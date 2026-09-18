@@ -111,4 +111,62 @@ func TestNilIgnoreMatcher(t *testing.T) {
 	if m.Match("/root", "/root/file.txt", false) {
 		t.Error("nil matcher should not match")
 	}
+
+	// Empty rules Explain
+	mEmpty := &IgnoreMatcher{}
+	if _, ok := mEmpty.Explain("/root", "/root/file.txt", false); ok {
+		t.Error("empty matcher should not explain")
+	}
+
+	// rel == "."
+	mValid := &IgnoreMatcher{rules: []IgnoreRule{{Pattern: "pat"}}}
+	if _, ok := mValid.Explain("/root", "/root", true); ok {
+		t.Error("rel == '.' should not match")
+	}
+}
+
+func TestReadIgnoreFile_CommentsAndMissing(t *testing.T) {
+	dir := t.TempDir()
+	f := filepath.Join(dir, "test.ignore")
+	content := "# comment line\n// another comment\n\n  *.log  \nvalid_rule/\n"
+	_ = os.WriteFile(f, []byte(content), 0644)
+
+	rules, err := readIgnoreFile(f)
+	if err != nil {
+		t.Fatalf("readIgnoreFile failed: %v", err)
+	}
+	if len(rules) != 2 || rules[0].Pattern != "*.log" || rules[1].Pattern != "valid_rule" {
+		t.Errorf("unexpected rules: %+v", rules)
+	}
+
+	// Missing file -> returns nil, nil
+	missingRules, err := readIgnoreFile(filepath.Join(dir, "missing.ignore"))
+	if err != nil || missingRules != nil {
+		t.Errorf("expected (nil, nil) for missing file, got (%v, %v)", missingRules, err)
+	}
+}
+
+func TestLoadIgnoreMatcher_WithGlobalAndSortaIgnore(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SORTA_DIR", home)
+	dir := t.TempDir()
+
+	// local .sorta/ignore
+	localSorta := filepath.Join(dir, ".sorta")
+	_ = os.MkdirAll(localSorta, 0755)
+	_ = os.WriteFile(filepath.Join(localSorta, "ignore"), []byte("local_sorta\n"), 0644)
+
+	// global ignore
+	_ = os.WriteFile(filepath.Join(home, "ignore"), []byte("global_sorta\n"), 0644)
+
+	m, err := LoadIgnoreMatcher(dir, nil)
+	if err != nil {
+		t.Fatalf("LoadIgnoreMatcher failed: %v", err)
+	}
+	if !m.Match(dir, filepath.Join(dir, "local_sorta"), false) {
+		t.Error("expected local_sorta to match")
+	}
+	if !m.Match(dir, filepath.Join(dir, "global_sorta"), false) {
+		t.Error("expected global_sorta to match")
+	}
 }

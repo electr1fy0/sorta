@@ -2,6 +2,7 @@ package dupl
 
 import (
 	"context"
+	"errors"
 	"os"
 	"path/filepath"
 	"strings"
@@ -232,5 +233,71 @@ func TestGroupByHashCtxContextCancel(t *testing.T) {
 	})
 	if err == nil {
 		t.Error("expected error from cancelled context")
+	}
+}
+
+func TestDuplicateFinder_ProgressAndStatsAndCache(t *testing.T) {
+	t.Setenv("SORTA_DIR", t.TempDir())
+	dir := t.TempDir()
+
+	f1 := filepath.Join(dir, "1.txt")
+	f2 := filepath.Join(dir, "2.txt")
+	_ = os.WriteFile(f1, []byte("identical"), 0644)
+	_ = os.WriteFile(f2, []byte("identical"), 0644)
+
+	d := NewDuplicateFinder()
+	var progressEvents []core.ProgressEvent
+	d.SetProgressReporter(func(e core.ProgressEvent) {
+		progressEvents = append(progressEvents, e)
+	})
+
+	files := []core.FileEntry{
+		{RootDir: dir, SourcePath: f1, Size: 9},
+		{RootDir: dir, SourcePath: f2, Size: 9},
+	}
+
+	// First run: cache misses
+	_, err := d.Decide(context.Background(), files)
+	if err != nil {
+		t.Fatalf("Decide failed: %v", err)
+	}
+
+	stats1 := d.Stats()
+	if stats1.FilesSeen != 2 {
+		t.Errorf("expected 2 files seen, got %d", stats1.FilesSeen)
+	}
+
+	// Second run with same finder: cache hits
+	_, err = d.Decide(context.Background(), files)
+	if err != nil {
+		t.Fatalf("Decide 2 failed: %v", err)
+	}
+
+	stats2 := d.Stats()
+	if stats2.CacheHits == 0 {
+		t.Errorf("expected cache hits on second run, got %d", stats2.CacheHits)
+	}
+}
+
+func TestHash_Errors(t *testing.T) {
+	// 1. partialHash on non-existent file
+	_, err := partialHash("/dev/null/impossible/file")
+	if err == nil {
+		t.Error("expected error for non-existent file in partialHash")
+	}
+
+	// 2. fullHash on non-existent file
+	_, err = fullHash("/dev/null/impossible/file")
+	if err == nil {
+		t.Error("expected error for non-existent file in fullHash")
+	}
+
+	// 3. hashFiles with failing hashFn
+	d := NewDuplicateFinder()
+	_, err = d.hashFiles(context.Background(), []core.FileEntry{{SourcePath: "a"}}, "test", func(f core.FileEntry) (string, error) {
+		return "", errors.New("hash failed")
+	})
+	if err == nil {
+		t.Error("expected error from hashFiles when hashFn fails")
 	}
 }

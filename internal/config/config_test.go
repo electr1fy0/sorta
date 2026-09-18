@@ -1,6 +1,8 @@
 package config
 
 import (
+	"os"
+	"path/filepath"
 	"regexp"
 	"strings"
 	"testing"
@@ -461,4 +463,129 @@ func TestCategorize(t *testing.T) {
 			t.Errorf("expected no match for .jpg.bak, got %q", got)
 		}
 	})
+
+	t.Run("empty rules categorize", func(t *testing.T) {
+		if got := Categorize(ConfigData{}, "file.txt"); got != "" {
+			t.Errorf("expected empty string for empty rules, got %q", got)
+		}
+	})
+
+	t.Run("matchTyped default", func(t *testing.T) {
+		if matchTyped(TypedMatcher{Type: MatcherType(99)}, "file", "file") {
+			t.Error("expected false for unknown MatcherType")
+		}
+	})
+}
+
+func TestConfig_Load_Resolve_Parse(t *testing.T) {
+	home := t.TempDir()
+	t.Setenv("SORTA_DIR", home)
+	targetDir := t.TempDir()
+
+	// 1. ResolveConfigPath with explicit path
+	exp, err := ResolveConfigPath("/explicit/config", targetDir)
+	if err != nil || exp != "/explicit/config" {
+		t.Errorf("ResolveConfigPath explicit failed: %v, %s", err, exp)
+	}
+
+	// 2. ResolveConfigPath with local .sorta/config
+	localDir := filepath.Join(targetDir, ".sorta")
+	_ = os.MkdirAll(localDir, 0755)
+	localPath := filepath.Join(localDir, "config")
+	_ = os.WriteFile(localPath, []byte("rules:\n  - folder: Local\n    keywords: [txt]\n"), 0644)
+
+	resLocal, err := ResolveConfigPath("", targetDir)
+	if err != nil || resLocal != localPath {
+		t.Errorf("ResolveConfigPath local failed: %v, %s", err, resLocal)
+	}
+
+	// 3. ResolveConfigPath global fallback (creates global config)
+	resGlobal, err := ResolveConfigPath("", t.TempDir())
+	if err != nil {
+		t.Fatalf("ResolveConfigPath global failed: %v", err)
+	}
+	if _, err := os.Stat(resGlobal); err != nil {
+		t.Errorf("expected global config to be created at %s", resGlobal)
+	}
+
+	// 4. LoadConfig with warnings
+	warnPath := filepath.Join(t.TempDir(), "warn_config")
+	warnContent := `
+rules:
+  - folder: UnknownMatch
+    keywords: [k]
+    match: unknown
+  - folder: EmptyMatchers
+  - folder: InvalidRegex
+    regex: ["[" ]
+  - folder: InvalidMatcher
+    keywords: ["regex([)"]
+`
+	_ = os.WriteFile(warnPath, []byte(warnContent), 0644)
+	cfgWarn, pathWarn, err := LoadConfig(warnPath, "")
+	if err != nil {
+		t.Fatalf("LoadConfig warn failed: %v", err)
+	}
+	if pathWarn != warnPath || len(cfgWarn.Warnings) == 0 {
+		t.Errorf("expected warnings from config: %+v", cfgWarn.Warnings)
+	}
+
+	// 5. ParseConfig non-existent
+	_, err = ParseConfig("/dev/null/impossible/file")
+	if err == nil {
+		t.Error("expected error for non-existent file in ParseConfig")
+	}
+
+	// 6. parseConfigFromReader
+	cfgRdr, err := parseConfigFromReader(strings.NewReader("rules:\n  - folder: Rdr\n    keywords: [a]\n"))
+	if err != nil || len(cfgRdr.Rules) != 1 {
+		t.Fatalf("parseConfigFromReader failed: %v", err)
+	}
+}
+
+func TestBuildConfigData_AllBranches(t *testing.T) {
+	// 1. Empty rules
+	_, err := BuildConfigData(nil)
+	if err == nil {
+		t.Error("expected error for empty rules")
+	}
+
+	// 2. Empty folder name
+	_, err = BuildConfigData([]RuleSpec{{Folder: " "}})
+	if err == nil {
+		t.Error("expected error for empty folder name")
+	}
+
+	// 3. Rule without matchers
+	_, err = BuildConfigData([]RuleSpec{{Folder: "F"}})
+	if err == nil {
+		t.Error("expected error for rule without matchers")
+	}
+
+	// 4. Invalid keyword / regex matcher
+	_, err = BuildConfigData([]RuleSpec{{Folder: "F", Keywords: []string{"regex(["}}})
+	if err == nil {
+		t.Error("expected error for malformed regex keyword")
+	}
+	_, err = BuildConfigData([]RuleSpec{{Folder: "F", Regex: []string{"["}}})
+	if err == nil {
+		t.Error("expected error for invalid regex spec")
+	}
+
+	// 5. Valid rules with keywords, regex, priority, matchAll
+	cfg, err := BuildConfigData([]RuleSpec{
+		{
+			Folder:   "Docs",
+			Keywords: []string{"pdf", " "},
+			Regex:    []string{"^inv_.*", " "},
+			Priority: 10,
+			MatchAll: true,
+		},
+	})
+	if err != nil {
+		t.Fatalf("BuildConfigData valid failed: %v", err)
+	}
+	if len(cfg.Rules) != 1 || len(cfg.Rules[0].Matchers) != 2 || !cfg.Rules[0].MatchAll {
+		t.Errorf("unexpected BuildConfigData result: %+v", cfg.Rules[0])
+	}
 }
