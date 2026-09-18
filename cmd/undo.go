@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"errors"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/electr1fy0/sorta/internal/ops"
@@ -22,7 +21,7 @@ var undoCmd = &cobra.Command{
 			return err
 		}
 		fmt.Printf("Are you sure you want to undo the last operation in %s? [y/N]: ", dir)
-		reader := bufio.NewReader(os.Stdin)
+		reader := bufio.NewReader(cmdStdin)
 		ans, _ := reader.ReadString('\n')
 		if strings.ToLower(strings.TrimSpace(ans)) != "y" {
 			fmt.Println("Undo cancelled.")

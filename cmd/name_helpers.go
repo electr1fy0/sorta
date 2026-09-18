@@ -39,7 +39,7 @@ func loadAgentNames(flagNames []string, namesFile string) ([]string, error) {
 }
 
 func collectAgentNames(prompts []string) ([]string, error) {
-	reader := bufio.NewReader(os.Stdin)
+	reader := bufio.NewReader(cmdStdin)
 	names := make([]string, 0, len(prompts))
 	for _, prompt := range prompts {
 		if strings.TrimSpace(prompt) == "" {

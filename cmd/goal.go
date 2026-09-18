@@ -4,7 +4,6 @@ import (
 	"bufio"
 	"context"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/electr1fy0/sorta/internal/agent"
@@ -66,7 +65,7 @@ var goalCmd = &cobra.Command{
 			}
 
 			fmt.Print("Do you want to execute this plan? [y/N]: ")
-			reader := bufio.NewReader(os.Stdin)
+			reader := bufio.NewReader(cmdStdin)
 			ans, _ := reader.ReadString('\n')
 			ans = strings.ToLower(strings.TrimSpace(ans))
 			if ans != "y" && ans != "yes" {

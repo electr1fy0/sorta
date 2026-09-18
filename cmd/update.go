@@ -11,21 +11,42 @@ import (
 	"github.com/spf13/cobra"
 )
 
+var (
+	runUpdateSelf = func(ctx context.Context, currentVersion string) (string, error) {
+		repo := selfupdate.ParseSlug("electr1fy0/sorta")
+		latest, err := selfupdate.UpdateSelf(ctx, currentVersion, repo)
+		if err != nil {
+			return "", err
+		}
+		return latest.Version(), nil
+	}
+	runDetectLatest = func(ctx context.Context, currentVersion string) (latestVersion string, isGreater bool, err error) {
+		repo := selfupdate.ParseSlug("electr1fy0/sorta")
+		latest, found, err := selfupdate.DetectLatest(ctx, repo)
+		if err != nil || !found {
+			return "", false, err
+		}
+		return latest.Version(), latest.GreaterThan(currentVersion), nil
+	}
+	isTerminalFunc = func() bool {
+		return isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd())
+	}
+)
+
 var updateCmd = &cobra.Command{
 	Use:   "update",
 	Short: "Update sorta to the latest version",
 	RunE: func(cmd *cobra.Command, args []string) error {
-		repo := selfupdate.ParseSlug("electr1fy0/sorta")
-		latest, err := selfupdate.UpdateSelf(context.Background(), Version, repo)
+		latestVersion, err := runUpdateSelf(context.Background(), Version)
 
 		if err != nil {
 			return fmt.Errorf("update failed: %w", err)
 		}
 
-		if latest.Version() == Version {
+		if latestVersion == Version {
 			fmt.Printf("sorta is already up to date (version %s)\n", Version)
 		} else {
-			fmt.Printf("Successfully updated sorta to version %s\n", latest.Version())
+			fmt.Printf("Successfully updated sorta to version %s\n", latestVersion)
 		}
 		return nil
 	},
@@ -35,22 +56,20 @@ func init() {
 	rootCmd.AddCommand(updateCmd)
 }
 
+// CheckForUpdates checks if a newer version of sorta has been released.
 func CheckForUpdates() {
-	if !isatty.IsTerminal(os.Stdout.Fd()) && !isatty.IsCygwinTerminal(os.Stdout.Fd()) {
+	if !isTerminalFunc() {
 		return
 	}
 
 	ctx, cancel := context.WithTimeout(context.Background(), 2*time.Second)
 	defer cancel()
 
-	repo := selfupdate.ParseSlug("electr1fy0/sorta")
-	latest, found, err := selfupdate.DetectLatest(ctx, repo)
-	if err != nil || !found {
+	latestVersion, isGreater, err := runDetectLatest(ctx, Version)
+	if err != nil || !isGreater {
 		return
 	}
 
-	if latest.GreaterThan(Version) {
-		fmt.Printf("\n--- A new version of sorta is available: %s ---\n", latest.Version())
-		fmt.Printf("Run 'sorta update' to install it.\n\n")
-	}
+	fmt.Printf("\n--- A new version of sorta is available: %s ---\n", latestVersion)
+	fmt.Printf("Run 'sorta update' to install it.\n\n")
 }

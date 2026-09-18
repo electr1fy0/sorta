@@ -3,7 +3,6 @@ package cmd
 import (
 	"bufio"
 	"fmt"
-	"os"
 	"strings"
 
 	"github.com/electr1fy0/sorta/internal/sorter"
@@ -14,7 +13,7 @@ func getDir(args []string) (string, error) {
 	var dirLine string
 	if len(args) < 1 {
 		fmt.Printf("Enter directory for sorta to run on: ")
-		reader := bufio.NewReader(os.Stdin)
+		reader := bufio.NewReader(cmdStdin)
 		input, err := reader.ReadString('\n')
 		if err != nil {
 			return "", err

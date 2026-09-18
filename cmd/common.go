@@ -4,6 +4,7 @@ import (
 	"bufio"
 	"context"
 	"fmt"
+	"io"
 	"os"
 	"os/signal"
 	"path/filepath"
@@ -14,7 +15,13 @@ import (
 	"github.com/electr1fy0/sorta/internal/ignore"
 	"github.com/electr1fy0/sorta/internal/ops"
 	"github.com/electr1fy0/sorta/internal/tui"
-	"github.com/mattn/go-isatty"
+)
+
+var (
+	cmdStdin         io.Reader = os.Stdin
+	selectOperations           = func(dir string, ops []core.FileOperation) ([]core.FileOperation, error) {
+		return tui.SelectOperations(dir, ops)
+	}
 )
 
 const (
@@ -124,7 +131,7 @@ func runSort(dir string, sorter core.Sorter, ignorePatterns []string) error {
 		return nil
 	}
 
-	if isatty.IsTerminal(os.Stdout.Fd()) || isatty.IsCygwinTerminal(os.Stdout.Fd()) {
+	if isTerminalFunc() {
 		var tuiOps []core.FileOperation
 		for _, op := range cleanedOps {
 			if op.OpType != core.OpSkip {
@@ -137,7 +144,7 @@ func runSort(dir string, sorter core.Sorter, ignorePatterns []string) error {
 			return nil
 		}
 
-		selectedOps, err := tui.SelectOperations(dir, tuiOps)
+		selectedOps, err := selectOperations(dir, tuiOps)
 		if err != nil {
 			fmt.Println("Operation cancelled.")
 			return nil
@@ -149,7 +156,7 @@ func runSort(dir string, sorter core.Sorter, ignorePatterns []string) error {
 		}
 	} else {
 		fmt.Print("\nDo you want to proceed? [y/N]: ")
-		reader := bufio.NewReader(os.Stdin)
+		reader := bufio.NewReader(cmdStdin)
 		ans, _ := reader.ReadString('\n')
 		if strings.ToLower(strings.TrimSpace(ans)) != "y" {
 			fmt.Println("Operation cancelled.")

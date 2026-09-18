@@ -13,6 +13,8 @@ var (
 	configPath string
 )
 
+var osExit = os.Exit
+
 var rootCmd = &cobra.Command{
 	Use:   "sorta",
 	Short: "CLI to sort files based on keywords and extensions",
@@ -24,11 +26,26 @@ var rootCmd = &cobra.Command{
 	},
 }
 
+// Execute executes the root command.
 func Execute() {
 	if err := rootCmd.Execute(); err != nil {
 		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
-		os.Exit(1)
+		osExit(1)
 	}
+}
+
+// ResetFlags resets CLI persistent flags to their defaults.
+func ResetFlags() {
+	dryRun = false
+	configPath = ""
+	ops.RecurseLevel = 1 << 10
+	ops.DuplNuke = false
+	rootCmd.SetArgs(nil)
+}
+
+// RootCmd returns the root cobra command (useful for testing).
+func RootCmd() *cobra.Command {
+	return rootCmd
 }
 
 func init() {
