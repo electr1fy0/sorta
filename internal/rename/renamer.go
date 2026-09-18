@@ -41,6 +41,7 @@ func hasPathTraversal(name string) bool {
 	return strings.Contains(name, "..") || strings.Contains(name, "/") || strings.Contains(name, "\\")
 }
 
+// CaseType specifies filename casing transformations.
 type CaseType int
 
 const (
@@ -54,6 +55,7 @@ const (
 	CaseTitle
 )
 
+// ParseCaseType parses a string representation of a case type.
 func ParseCaseType(s string) (CaseType, error) {
 	switch strings.ToLower(strings.TrimSpace(s)) {
 	case "snake":
@@ -204,6 +206,7 @@ func titleWord(w string) string {
 	return string(runes)
 }
 
+// Renamer plans filename renames using LLM suggestions and/or casing rules.
 type Renamer struct {
 	client   llm.Client
 	model    string
@@ -211,6 +214,7 @@ type Renamer struct {
 	caseType CaseType
 }
 
+// NewRenamer initializes a Renamer with an LLM client and optional hints.
 func NewRenamer(client llm.Client, model string, hints []string) *Renamer {
 	return &Renamer{
 		client: client,
@@ -219,16 +223,19 @@ func NewRenamer(client llm.Client, model string, hints []string) *Renamer {
 	}
 }
 
+// NewCaseRenamer initializes a Renamer that applies only casing transformations.
 func NewCaseRenamer(caseType CaseType) *Renamer {
 	return &Renamer{
 		caseType: caseType,
 	}
 }
 
+// SetCaseType configures the casing transformation on a Renamer.
 func (r *Renamer) SetCaseType(c CaseType) {
 	r.caseType = c
 }
 
+// Decide plans rename operations for candidate files based on casing rules or LLM suggestions.
 func (r *Renamer) Decide(ctx context.Context, files []core.FileEntry) ([]core.FileOperation, error) {
 	if len(files) == 0 {
 		return nil, nil
@@ -408,16 +415,23 @@ func (r *Renamer) renameWithLLM(ctx context.Context, files []core.FileEntry) ([]
 	return allNewNames, nil
 }
 
+// SelectionSorter filters candidate files against an allowed list before delegating to Renamer.
 type SelectionSorter struct {
 	renamer *Renamer
 	allowed map[string]struct{}
 }
 
+// NewSelectionSorter initializes a SelectionSorter with the default LLM client.
 func NewSelectionSorter(files []string, hints []string) (*SelectionSorter, error) {
 	client, err := llm.NewClient(llm.DefaultModel)
 	if err != nil {
 		return nil, err
 	}
+	return NewSelectionSorterWithClient(client, files, hints), nil
+}
+
+// NewSelectionSorterWithClient initializes a SelectionSorter with a custom LLM client.
+func NewSelectionSorterWithClient(client llm.Client, files []string, hints []string) *SelectionSorter {
 	allowed := make(map[string]struct{}, len(files))
 	for _, file := range files {
 		allowed[filepath.Clean(file)] = struct{}{}
@@ -425,12 +439,14 @@ func NewSelectionSorter(files []string, hints []string) (*SelectionSorter, error
 	return &SelectionSorter{
 		renamer: NewRenamer(client, llm.DefaultModel, hints),
 		allowed: allowed,
-	}, nil
+	}
 }
+
+var retryBackoff = []time.Duration{1 * time.Second, 2 * time.Second, 4 * time.Second}
 
 func retryLLM(ctx context.Context, fn func() (string, error)) (string, error) {
 	var lastErr error
-	backoff := []time.Duration{1 * time.Second, 2 * time.Second, 4 * time.Second}
+	backoff := retryBackoff
 
 	for attempt := 0; attempt <= len(backoff); attempt++ {
 		if attempt > 0 {
@@ -451,6 +467,7 @@ func retryLLM(ctx context.Context, fn func() (string, error)) (string, error) {
 	return "", lastErr
 }
 
+// Decide filters candidate files against the allowed list and delegates to the underlying Renamer.
 func (s *SelectionSorter) Decide(ctx context.Context, files []core.FileEntry) ([]core.FileOperation, error) {
 	if len(s.allowed) == 0 {
 		return s.renamer.Decide(ctx, files)

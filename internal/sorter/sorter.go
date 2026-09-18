@@ -11,14 +11,17 @@ import (
 	"github.com/electr1fy0/sorta/internal/core"
 )
 
+// ConfigSorter sorts files into destination directories using parsed config data.
 type ConfigSorter struct {
 	configData *config.ConfigData
 }
 
+// RuleSorter sorts files into destination directories using dynamically built RuleSpecs.
 type RuleSorter struct {
 	configData *config.ConfigData
 }
 
+// NewConfigSorter loads configuration from inline rules, explicit path, or target directory.
 func NewConfigSorter(folderPath, configPath, inline string) (*ConfigSorter, error) {
 	if inline != "" {
 		confData, err := config.ParseInline(inline)
@@ -35,6 +38,7 @@ func NewConfigSorter(folderPath, configPath, inline string) (*ConfigSorter, erro
 	return &ConfigSorter{configData: confData}, nil
 }
 
+// NewRuleSorter builds a RuleSorter from programmatic RuleSpecs.
 func NewRuleSorter(rules []config.RuleSpec) (*RuleSorter, error) {
 	confData, err := config.BuildConfigData(rules)
 	if err != nil {
@@ -43,10 +47,12 @@ func NewRuleSorter(rules []config.RuleSpec) (*RuleSorter, error) {
 	return &RuleSorter{configData: confData}, nil
 }
 
+// Decide computes the planned file move operations according to configuration rules.
 func (s *ConfigSorter) Decide(ctx context.Context, files []core.FileEntry) ([]core.FileOperation, error) {
 	return decide(ctx, s.configData, files)
 }
 
+// Decide computes the planned file move operations according to rule specifications.
 func (s *RuleSorter) Decide(ctx context.Context, files []core.FileEntry) ([]core.FileOperation, error) {
 	return decide(ctx, s.configData, files)
 }
@@ -95,10 +101,12 @@ func decide(ctx context.Context, configData *config.ConfigData, files []core.Fil
 	return ops, nil
 }
 
+// GetBlacklist returns the list of ignored path patterns from the configuration.
 func (s *ConfigSorter) GetBlacklist() []string {
 	return s.configData.Blacklist
 }
 
+// GetBlacklist returns the list of ignored path patterns from the configuration.
 func (s *RuleSorter) GetBlacklist() []string {
 	return s.configData.Blacklist
 }

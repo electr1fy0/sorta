@@ -10,21 +10,32 @@ import (
 	"github.com/openai/openai-go/v3/option"
 )
 
+// PlannerClient communicates with Groq via an OpenAI-compatible API.
 type PlannerClient struct {
 	client       *openai.Client
 	defaultModel string
 }
 
-func NewClient(model string) (*PlannerClient, error) {
+// NewClient initializes a new PlannerClient using GROQ_API_KEY, an optional GROQ_BASE_URL,
+// and optional custom openai request options.
+func NewClient(model string, opts ...option.RequestOption) (*PlannerClient, error) {
 	key := strings.TrimSpace(os.Getenv("GROQ_API_KEY"))
 	if key == "" {
 		return nil, fmt.Errorf("missing API credentials: set GROQ_API_KEY")
 	}
 
-	client := openai.NewClient(
+	baseURL := strings.TrimSpace(os.Getenv("GROQ_BASE_URL"))
+	if baseURL == "" {
+		baseURL = "https://api.groq.com/openai/v1/"
+	}
+
+	allOpts := []option.RequestOption{
 		option.WithAPIKey(key),
-		option.WithBaseURL("https://api.groq.com/openai/v1/"),
-	)
+		option.WithBaseURL(baseURL),
+	}
+	allOpts = append(allOpts, opts...)
+
+	client := openai.NewClient(allOpts...)
 
 	return &PlannerClient{
 		client:       &client,
