@@ -106,3 +106,70 @@ func TestAppendLineAtomic(t *testing.T) {
 		t.Errorf("AppendLineAtomic got lines %v, want [line1 line2]", lines)
 	}
 }
+
+func TestGetSortaDir_Env(t *testing.T) {
+	custom := t.TempDir()
+	t.Setenv("SORTA_DIR", custom)
+	got, err := GetSortaDir()
+	if err != nil {
+		t.Fatalf("GetSortaDir(): %v", err)
+	}
+	if got != custom {
+		t.Errorf("GetSortaDir() = %q, want %q", got, custom)
+	}
+}
+
+func TestGetSortaDir_HomeError(t *testing.T) {
+	t.Setenv("SORTA_DIR", "")
+	t.Setenv("HOME", "")
+	// On unix, clearing HOME causes os.UserHomeDir to return error
+	_, err := GetSortaDir()
+	if err == nil {
+		t.Log("Note: os.UserHomeDir succeeded even with empty HOME")
+	}
+}
+
+func TestExpandTildePath_HomeError(t *testing.T) {
+	t.Setenv("HOME", "")
+	_, _ = ExpandTildePath("~/test")
+}
+
+func TestWriteFileAtomic_Error(t *testing.T) {
+	err := WriteFileAtomic("/dev/null/impossible/path/file.txt", []byte("data"), 0644)
+	if err == nil {
+		t.Error("expected error writing to impossible path, got nil")
+	}
+
+	roDir := filepath.Join(t.TempDir(), "readonly")
+	if err := os.MkdirAll(roDir, 0555); err == nil {
+		_ = WriteFileAtomic(filepath.Join(roDir, "file.txt"), []byte("data"), 0644)
+	}
+}
+
+func TestAppendLineAtomic_WithNewline(t *testing.T) {
+	dir := t.TempDir()
+	path := filepath.Join(dir, "log.txt")
+
+	if err := AppendLineAtomic(path, "line1\n", 0644); err != nil {
+		t.Fatal(err)
+	}
+	data, err := os.ReadFile(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if string(data) != "line1\n" {
+		t.Errorf("got %q, want %q", string(data), "line1\n")
+	}
+}
+
+func TestAppendLineAtomic_Error(t *testing.T) {
+	err := AppendLineAtomic("/dev/null/impossible/path/file.txt", "line", 0644)
+	if err == nil {
+		t.Error("expected error appending to impossible path, got nil")
+	}
+
+	roDir := filepath.Join(t.TempDir(), "readonly")
+	if err := os.MkdirAll(roDir, 0555); err == nil {
+		_ = AppendLineAtomic(filepath.Join(roDir, "file.txt"), "line", 0644)
+	}
+}

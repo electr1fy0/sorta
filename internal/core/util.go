@@ -7,6 +7,7 @@ import (
 	"strings"
 )
 
+// HumanReadable formats a byte count into a human-friendly string (B, KB, MB, etc.).
 func HumanReadable(n int64) string {
 	const unit int64 = 1024
 	if n < unit {
@@ -22,6 +23,7 @@ func HumanReadable(n int64) string {
 	return fmt.Sprintf("%.1f %cB", float64(n)/float64(div), "KMGTPE"[exp])
 }
 
+// ExpandTildePath expands a leading ~ in a file path to the user's home directory.
 func ExpandTildePath(path string) (string, error) {
 	if strings.HasPrefix(path, "~") {
 		home, err := os.UserHomeDir()
@@ -33,7 +35,12 @@ func ExpandTildePath(path string) (string, error) {
 	return path, nil
 }
 
+// GetSortaDir returns the sorta configuration and data directory.
+// It checks the SORTA_DIR environment variable first, defaulting to ~/.sorta.
 func GetSortaDir() (string, error) {
+	if env := os.Getenv("SORTA_DIR"); env != "" {
+		return env, nil
+	}
 	home, err := os.UserHomeDir()
 	if err != nil {
 		return "", fmt.Errorf("cannot determine home directory: %w", err)
@@ -41,6 +48,7 @@ func GetSortaDir() (string, error) {
 	return filepath.Join(home, ".sorta"), nil
 }
 
+// WriteFileAtomic writes data to path atomically using a temporary file and rename.
 func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
@@ -69,6 +77,7 @@ func WriteFileAtomic(path string, data []byte, perm os.FileMode) error {
 	return os.Rename(tmpPath, path)
 }
 
+// AppendLineAtomic appends a line to path atomically and ensures a trailing newline.
 func AppendLineAtomic(path string, line string, perm os.FileMode) error {
 	dir := filepath.Dir(path)
 	if err := os.MkdirAll(dir, 0755); err != nil {
