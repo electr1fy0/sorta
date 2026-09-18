@@ -166,9 +166,13 @@ func (m model) View() string {
 	return fmt.Sprintf("%s\n%s\n%s", header, m.viewport.View(), help)
 }
 
-func SelectOperations(dir string, ops []core.FileOperation) ([]core.FileOperation, error) {
-	p := tea.NewProgram(initialModel(dir, ops))
-	m, err := p.Run()
+var runProgram = func(m tea.Model, opts ...tea.ProgramOption) (tea.Model, error) {
+	return tea.NewProgram(m, opts...).Run()
+}
+
+// SelectOperations launches an interactive TUI allowing the user to select which operations to apply.
+func SelectOperations(dir string, ops []core.FileOperation, opts ...tea.ProgramOption) ([]core.FileOperation, error) {
+	m, err := runProgram(initialModel(dir, ops), opts...)
 	if err != nil {
 		return nil, err
 	}

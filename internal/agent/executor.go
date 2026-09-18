@@ -11,6 +11,8 @@ import (
 	"github.com/electr1fy0/sorta/internal/sorter"
 )
 
+// ExecutePlan applies the planned actions (mkdir, sort rules, deduplication, renaming)
+// to the target directory.
 func ExecutePlan(ctx context.Context, dir string, plan ExecutionPlan) error {
 	for i := 0; i < len(plan.Actions); i++ {
 		action := plan.Actions[i]

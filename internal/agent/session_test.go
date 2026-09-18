@@ -93,3 +93,25 @@ func TestSessionPlanCanRequestFilenames(t *testing.T) {
 		t.Fatalf("unexpected filename requests: %#v", plan.RequestFilenames)
 	}
 }
+
+func TestSession_OptionsAndErrors(t *testing.T) {
+	// Custom MaxSteps
+	s := NewSession(&stubClient{}, SessionOptions{MaxSteps: 5})
+	if s.maxSteps != 5 {
+		t.Errorf("maxSteps = %d, want 5", s.maxSteps)
+	}
+
+	// SummarizeDirectory error with invalid directory
+	_, err := s.Plan(context.Background(), "/dev/null/impossible", "goal", "model", nil)
+	if err == nil {
+		t.Error("expected error for non-existent dir, got nil")
+	}
+
+	// Client Run error
+	sErr := NewSession(&stubClient{err: os.ErrPermission}, SessionOptions{})
+	dir := t.TempDir()
+	_, err = sErr.Plan(context.Background(), dir, "goal", "model", nil)
+	if err == nil {
+		t.Error("expected error for client failure, got nil")
+	}
+}
