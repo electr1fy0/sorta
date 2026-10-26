@@ -28,13 +28,22 @@ func LoadHashCache() (*HashCache, error) {
 	if err != nil {
 		return nil, err
 	}
-
 	if err := os.MkdirAll(sortaDir, 0755); err != nil {
 		return nil, err
 	}
+	return LoadHashCacheAt(sortaDir)
+}
 
+// LoadHashCacheAt loads the duplicate-content cache from an explicit cache
+// directory. It does not create the directory; Save creates it only when the
+// cache has new entries. This lets callers keep cache data out of a selected
+// organization root.
+func LoadHashCacheAt(cacheDir string) (*HashCache, error) {
+	if cacheDir == "" {
+		return nil, os.ErrInvalid
+	}
 	cache := &HashCache{
-		path:    filepath.Join(sortaDir, hashCacheFilename),
+		path:    filepath.Join(cacheDir, hashCacheFilename),
 		entries: make(map[string]hashCacheEntry),
 	}
 
@@ -49,9 +58,12 @@ func LoadHashCache() (*HashCache, error) {
 		return cache, nil
 	}
 
-	if err := json.Unmarshal(data, &cache.entries); err != nil {
+	var entries map[string]hashCacheEntry
+	if err := json.Unmarshal(data, &entries); err != nil || entries == nil {
+		cache.entries = make(map[string]hashCacheEntry)
 		return cache, nil
 	}
+	cache.entries = entries
 
 	return cache, nil
 }
@@ -70,9 +82,31 @@ func (c *HashCache) Get(path string, fp FileFingerprint) (string, bool) {
 	return entry.Hash, true
 }
 
+// GetSHA256 returns a cached value only when it has the expected lowercase
+// SHA-256 encoding. General Get retains its legacy behavior for CLI callers.
+func (c *HashCache) GetSHA256(path string, fp FileFingerprint) (string, bool) {
+	value, ok := c.Get(path, fp)
+	return value, ok && validSHA256(value)
+}
+
+func validSHA256(value string) bool {
+	if len(value) != 64 {
+		return false
+	}
+	for _, r := range value {
+		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f')) {
+			return false
+		}
+	}
+	return true
+}
+
 func (c *HashCache) Put(path string, fp FileFingerprint, hash string) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
+	if c.entries == nil {
+		c.entries = make(map[string]hashCacheEntry)
+	}
 
 	prev, ok := c.entries[path]
 	if ok && prev.Fingerprint == fp && prev.Hash == hash {

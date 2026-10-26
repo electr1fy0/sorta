@@ -4,6 +4,7 @@ import (
 	"os"
 	"path/filepath"
 	"testing"
+	"time"
 )
 
 func TestHashCacheGetPut(t *testing.T) {
@@ -190,5 +191,79 @@ func TestLoadHashCache_EmptyFile(t *testing.T) {
 	cache, err := LoadHashCache()
 	if err != nil || cache == nil {
 		t.Fatalf("LoadHashCache empty file failed: %v", err)
+	}
+}
+
+func TestLoadHashCacheNullDocumentFallsBackToWritableEmptyCache(t *testing.T) {
+	dir := t.TempDir()
+	if err := os.WriteFile(filepath.Join(dir, hashCacheFilename), []byte("null"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	cache, err := LoadHashCacheAt(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	cache.Put("/file", FileFingerprint{Size: 1}, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	if err := cache.Save(); err != nil {
+		t.Fatalf("Save() after null fallback panicked/failed: %v", err)
+	}
+}
+
+func TestLoadHashCacheAtUsesExplicitDirectoryAndLazilyCreatesIt(t *testing.T) {
+	dir := filepath.Join(t.TempDir(), "not-created-yet")
+	cache, err := LoadHashCacheAt(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(dir); !os.IsNotExist(err) {
+		t.Fatalf("LoadHashCacheAt created cache directory before Save: err=%v", err)
+	}
+	cache.Put("/file", FileFingerprint{Size: 1, ModTime: 2, Inode: 3, Device: 4, ChangeTime: 5}, "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef")
+	if err := cache.Save(); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(dir, hashCacheFilename)); err != nil {
+		t.Fatalf("explicit cache not saved: %v", err)
+	}
+}
+
+func TestHashCacheGetSHA256RejectsMalformedDigest(t *testing.T) {
+	cache := &HashCache{entries: make(map[string]hashCacheEntry)}
+	fingerprint := FileFingerprint{Size: 5, ModTime: 6}
+	cache.Put("/file", fingerprint, "not a sha256")
+	if _, ok := cache.GetSHA256("/file", fingerprint); ok {
+		t.Fatal("GetSHA256 accepted malformed cached digest")
+	}
+}
+
+func TestGetFingerprintCapturesDeviceAndChangeTime(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "file")
+	if err := os.WriteFile(path, []byte("before"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	before, err := GetFingerprint(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	info, err := os.Stat(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	time.Sleep(2 * time.Millisecond)
+	if err := os.WriteFile(path, []byte("after!"), 0644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Chtimes(path, info.ModTime(), info.ModTime()); err != nil {
+		t.Fatal(err)
+	}
+	after, err := GetFingerprint(path)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if before.Size != after.Size || before.ModTime != after.ModTime {
+		t.Fatalf("test did not restore size and modification time: before=%+v after=%+v", before, after)
+	}
+	if before.ChangeTime != 0 && before.ChangeTime == after.ChangeTime {
+		t.Fatalf("same-size content edit with restored mtime retained change-time: %d", before.ChangeTime)
 	}
 }
