@@ -16,7 +16,7 @@ import (
 type MatcherType int
 
 const (
-	MatcherKeyword   MatcherType = iota
+	MatcherKeyword MatcherType = iota
 	MatcherExtension
 	MatcherRegex
 	MatcherCatchAll
@@ -43,25 +43,25 @@ type ConfigData struct {
 }
 
 type RuleSpec struct {
-	Folder    string
-	Keywords  []string
-	Regex     []string
-	Priority  int
-	MatchAll  bool
+	Folder   string
+	Keywords []string
+	Regex    []string
+	Priority int
+	MatchAll bool
 }
 
 type yamlConfig struct {
-	Rules  []yamlRule  `yaml:"rules"`
-	Ignore []string    `yaml:"ignore,omitempty"`
+	Rules  []yamlRule `yaml:"rules"`
+	Ignore []string   `yaml:"ignore,omitempty"`
 }
 
 type yamlRule struct {
-	Folder    string   `yaml:"folder"`
-	Keywords  []string `yaml:"keywords,omitempty"`
-	Regex     []string `yaml:"regex,omitempty"`
-	Priority  int      `yaml:"priority,omitempty"`
-	Match     string   `yaml:"match,omitempty"`
-	CatchAll  bool     `yaml:"catch_all,omitempty"`
+	Folder   string   `yaml:"folder"`
+	Keywords []string `yaml:"keywords,omitempty"`
+	Regex    []string `yaml:"regex,omitempty"`
+	Priority int      `yaml:"priority,omitempty"`
+	Match    string   `yaml:"match,omitempty"`
+	CatchAll bool     `yaml:"catch_all,omitempty"`
 }
 
 func LoadConfig(explicitPath, targetDir string) (*ConfigData, string, error) {
@@ -117,6 +117,13 @@ func createGlobalConfig(dir, path string) error {
 func ParseInline(s string) (*ConfigData, error) {
 	normalized := strings.ReplaceAll(s, `\n`, "\n")
 	return parseYAML([]byte(normalized))
+}
+
+// ParseText parses the exact YAML text supplied by an editor. Unlike
+// ParseInline, it does not interpret literal backslash-n sequences, which
+// keeps editor validation faithful to the file the user will save.
+func ParseText(s string) (*ConfigData, error) {
+	return parseYAML([]byte(s))
 }
 
 func BuildConfigData(rules []RuleSpec) (*ConfigData, error) {

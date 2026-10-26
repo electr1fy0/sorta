@@ -25,6 +25,19 @@ func NewClient(model string, opts ...option.RequestOption) (*PlannerClient, erro
 	}
 
 	baseURL := strings.TrimSpace(os.Getenv("GROQ_BASE_URL"))
+	return NewClientWithCredentials(model, key, baseURL, opts...)
+}
+
+// NewClientWithCredentials constructs a planner client with explicitly supplied
+// credentials. Callers that receive credentials from a secure store should pass
+// them here instead of placing them in the process environment.
+func NewClientWithCredentials(model, key, baseURL string, opts ...option.RequestOption) (*PlannerClient, error) {
+	key = strings.TrimSpace(key)
+	if key == "" {
+		return nil, fmt.Errorf("missing API credentials")
+	}
+
+	baseURL = strings.TrimSpace(baseURL)
 	if baseURL == "" {
 		baseURL = "https://api.groq.com/openai/v1/"
 	}

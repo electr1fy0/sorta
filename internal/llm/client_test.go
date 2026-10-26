@@ -40,6 +40,46 @@ func TestNewClient_Success(t *testing.T) {
 	}
 }
 
+func TestNewClientWithCredentials_Success(t *testing.T) {
+	t.Setenv("GROQ_API_KEY", "")
+	t.Setenv("GROQ_BASE_URL", "")
+
+	var authorization string
+	transport := roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		authorization = r.Header.Get("Authorization")
+		resp := map[string]any{
+			"id": "chatcmpl-explicit",
+			"choices": []map[string]any{{
+				"index":         0,
+				"message":       map[string]string{"role": "assistant", "content": `{"ok":true}`},
+				"finish_reason": "stop",
+			}},
+		}
+		data, _ := json.Marshal(resp)
+		return &http.Response{
+			StatusCode: http.StatusOK,
+			Header:     http.Header{"Content-Type": []string{"application/json"}},
+			Body:       io.NopCloser(bytes.NewReader(data)),
+		}, nil
+	})
+	client, err := NewClientWithCredentials("explicit-model", "  transient-key  ", "http://localhost:8080/v1/", option.WithHTTPClient(&http.Client{Transport: transport}))
+	if err != nil {
+		t.Fatalf("NewClientWithCredentials failed: %v", err)
+	}
+	if _, err := client.Run(context.Background(), Request{SystemPrompt: "sys", UserPrompt: "usr"}); err != nil {
+		t.Fatalf("Run failed: %v", err)
+	}
+	if authorization != "Bearer transient-key" {
+		t.Fatalf("Authorization = %q, want transient credential", authorization)
+	}
+}
+
+func TestNewClientWithCredentials_RejectsEmptyKey(t *testing.T) {
+	if _, err := NewClientWithCredentials("model", " \t", ""); err == nil {
+		t.Fatal("expected an error for an empty credential")
+	}
+}
+
 func TestPlannerClient_Run_Success(t *testing.T) {
 	t.Setenv("GROQ_API_KEY", "dummy-key")
 
