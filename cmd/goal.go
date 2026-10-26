@@ -1,13 +1,8 @@
 package cmd
 
 import (
-	"bufio"
-	"context"
-	"fmt"
-	"strings"
-
-	"github.com/electr1fy0/sorta/internal/agent"
 	"github.com/electr1fy0/sorta/internal/llm"
+	"github.com/electr1fy0/sorta/internal/service"
 	"github.com/spf13/cobra"
 )
 
@@ -24,7 +19,7 @@ var goalCmd = &cobra.Command{
 	Aliases: []string{
 		"goal",
 	},
-	Args:  cobra.ExactArgs(2),
+	Args: cobra.ExactArgs(2),
 	RunE: func(cmd *cobra.Command, args []string) error {
 		dir, err := validateDir(args[0])
 		if err != nil {
@@ -36,47 +31,7 @@ var goalCmd = &cobra.Command{
 			return err
 		}
 
-		client, err := llm.NewClient(goalModel)
-		if err != nil {
-			return err
-		}
-
-		session := agent.NewSession(client, agent.SessionOptions{MaxSteps: goalMaxSteps})
-		for range goalMaxSteps {
-			plan, err := session.Plan(context.Background(), dir, args[1], goalModel, names)
-			if err != nil {
-				return err
-			}
-
-			if len(plan.RequestFilenames) > 0 {
-				fmt.Println(strings.TrimSpace(plan.Summary))
-				extraNames, err := collectAgentNames(plan.RequestFilenames)
-				if err != nil {
-					return err
-				}
-				names = append(names, extraNames...)
-				continue
-			}
-
-			fmt.Println(plan.String())
-			if dryRun {
-				fmt.Println("Dry run complete. No changes made.")
-				return nil
-			}
-
-			fmt.Print("Do you want to execute this plan? [y/N]: ")
-			reader := bufio.NewReader(cmdStdin)
-			ans, _ := reader.ReadString('\n')
-			ans = strings.ToLower(strings.TrimSpace(ans))
-			if ans != "y" && ans != "yes" {
-				fmt.Println("Operation cancelled.")
-				return nil
-			}
-
-			return agent.ExecutePlan(context.Background(), dir, plan)
-		}
-
-		return fmt.Errorf("planner hit max clarification rounds (%d)", goalMaxSteps)
+		return runOrganization(service.Request{Root: dir, Mode: "goal", Instruction: args[1], Model: goalModel, Hints: names}, goalMaxSteps)
 	},
 }
 

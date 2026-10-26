@@ -12,6 +12,7 @@ import (
 
 	"github.com/electr1fy0/sorta/internal/core"
 	"github.com/electr1fy0/sorta/internal/ignore"
+	"github.com/electr1fy0/sorta/internal/transactions"
 )
 
 var (
@@ -116,6 +117,21 @@ func applyOperationsWithoutHistory(ctx context.Context, rootDir string, operatio
 }
 
 func applyOperationsCtxFS(ctx context.Context, rootDir string, operations []core.FileOperation, executor *Executor, reporter *Reporter, fs core.FileSystem, logHistory bool) (*core.SortResult, error) {
+	if ctx == nil {
+		ctx = context.Background()
+	}
+	var result *core.SortResult
+	err := transactions.New("").WithMutationLock(ctx, func() error {
+		var applyErr error
+		result, applyErr = applyLegacyOperationsCtxFS(ctx, rootDir, operations, executor, reporter, fs, logHistory)
+		return applyErr
+	})
+	return result, err
+}
+
+// applyLegacyOperationsCtxFS retains compatibility for irreversible CLI-only
+// operations. It shares the mutation lock with the durable desktop engine.
+func applyLegacyOperationsCtxFS(ctx context.Context, rootDir string, operations []core.FileOperation, executor *Executor, reporter *Reporter, fs core.FileSystem, logHistory bool) (*core.SortResult, error) {
 	if ctx == nil {
 		ctx = context.Background()
 	}
@@ -377,7 +393,9 @@ func sortOperationsDeterministically(ops []core.FileOperation) {
 
 func createTransactionDirFS(rootDir string, fs core.FileSystem) (string, error) {
 	txnID := time.Now().UTC().Format("20060102T150405.000000000Z")
-	txnDir := filepath.Join(rootDir, ".sorta", "transactions", txnID)
+	// Legacy irreversible CLI operations have no durable journal and must not
+	// share the namespace used by the native engine's versioned records.
+	txnDir := filepath.Join(rootDir, ".sorta", "legacy-transactions", txnID)
 	if err := fs.MkdirAll(txnDir, 0755); err != nil {
 		return "", err
 	}

@@ -3,6 +3,7 @@ package cmd
 import (
 	"github.com/electr1fy0/sorta/internal/llm"
 	"github.com/electr1fy0/sorta/internal/rename"
+	"github.com/electr1fy0/sorta/internal/service"
 	"github.com/spf13/cobra"
 )
 
@@ -35,16 +36,9 @@ var renameCmd = &cobra.Command{
 		}
 
 		if len(names) == 0 && caseType != rename.CaseNone {
-			return runSort(dir, rename.NewCaseRenamer(caseType), nil)
+			return runOrganization(service.Request{Root: dir, Mode: "rename", Case: caseType.String()}, 1)
 		}
-
-		client, err := llm.NewClient(renameModel)
-		if err != nil {
-			return err
-		}
-		r := rename.NewRenamer(client, renameModel, names)
-		r.SetCaseType(caseType)
-		return runSort(dir, r, nil)
+		return runOrganization(service.Request{Root: dir, Mode: "ai_rename", Case: caseType.String(), Model: renameModel, Hints: names}, 1)
 	},
 }
 

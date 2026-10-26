@@ -3,6 +3,7 @@ package cmd
 import (
 	"github.com/electr1fy0/sorta/internal/dupl"
 	"github.com/electr1fy0/sorta/internal/ops"
+	"github.com/electr1fy0/sorta/internal/service"
 	"github.com/spf13/cobra"
 )
 
@@ -18,7 +19,10 @@ var duplCmd = &cobra.Command{
 			return err
 		}
 
-		return runSort(dir, dupl.NewDuplicateFinder(), nil)
+		if ops.DuplNuke {
+			return runSort(dir, dupl.NewDuplicateFinder(), nil)
+		}
+		return runOrganization(service.Request{Root: dir, Mode: "duplicates"}, 1)
 	},
 }
 

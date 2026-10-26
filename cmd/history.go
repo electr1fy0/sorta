@@ -13,10 +13,33 @@ import (
 
 var historyCmd = &cobra.Command{
 	Use:     "history",
+	Args:    cobra.MaximumNArgs(1),
 	Short:   "View operation history",
 	Aliases: []string{"log", "ls"},
 	Long:    "Displays a list of past sort operations recorded by sorta.",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if len(args) == 1 {
+			dir, err := validateDir(args[0])
+			if err != nil {
+				return err
+			}
+			svc, err := organizationService()
+			if err != nil {
+				return err
+			}
+			records, err := svc.History(cmd.Context(), dir)
+			if err != nil {
+				return err
+			}
+			if len(records) == 0 {
+				fmt.Println("No history found.")
+				return nil
+			}
+			for _, record := range records {
+				fmt.Printf("%s %s %d %s\n", record.ID, record.Status, len(record.Operations), record.Root)
+			}
+			return nil
+		}
 		transactions, err := ops.GetHistory()
 		if err != nil {
 			return fmt.Errorf("failed to retrieve history: %w", err)

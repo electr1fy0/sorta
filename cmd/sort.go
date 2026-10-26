@@ -5,7 +5,7 @@ import (
 	"fmt"
 	"strings"
 
-	"github.com/electr1fy0/sorta/internal/sorter"
+	"github.com/electr1fy0/sorta/internal/service"
 	"github.com/spf13/cobra"
 )
 
@@ -43,12 +43,7 @@ var sortCmd = &cobra.Command{
 			}
 		}
 
-		configSorter, err := sorter.NewConfigSorter(dir, configPath, inline)
-		if err != nil {
-			return fmt.Errorf("error creating config sorter: %w", err)
-		}
-
-		return runSort(dir, configSorter, configSorter.GetBlacklist())
+		return runOrganization(service.Request{Root: dir, Mode: "rules", ConfigPath: configPath, ConfigText: strings.ReplaceAll(inline, `\n`, "\n")}, 1)
 	},
 }
 
