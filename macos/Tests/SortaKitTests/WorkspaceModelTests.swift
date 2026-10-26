@@ -142,6 +142,21 @@ private struct AnyEncodable: Encodable {
 @MainActor
 @Suite
 struct WorkspaceModelTests {
+    @Test func changingDuplicateKeeperBlocksApplyingThePreviousPlan() async throws {
+        let transport = FixtureTransport(duplicateGroupCount: 1)
+        let model = makeModel(transport: transport)
+        await model.connect()
+        model.useFolder(try makeFolder(), saveBookmark: false)
+        model.mode = .duplicates
+        await model.analyze()
+        model.selectAllChanges()
+        #expect(model.canApply)
+        model.chooseKeeper(groupID: "group-0", path: "group-0/copy-1.txt")
+        #expect(model.duplicatePlanNeedsRebuild)
+        #expect(model.canApply == false)
+        await model.applySelected()
+        #expect(await transport.calls(for: "apply").isEmpty)
+    }
     @Test func recoveryOnlyShowsInterruptedWorkAndClearsResolvedState() async throws {
         let transport = FixtureTransport()
         let model = makeModel(transport: transport)

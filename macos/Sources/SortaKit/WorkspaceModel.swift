@@ -29,6 +29,7 @@ public final class WorkspaceModel: ObservableObject {
     @Published public private(set) var selectedBytes: Int64 = 0
     @Published public private(set) var selectedCount = 0
     @Published public private(set) var duplicateKeepers: [String: String] = [:]
+    @Published public private(set) var duplicatePlanNeedsRebuild = false
     @Published public private(set) var duplicateGroups: [DuplicateGroup] = []
     @Published public private(set) var duplicateGroupTotal = 0
     @Published public private(set) var duplicateGroupCursor = 0
@@ -91,7 +92,7 @@ public final class WorkspaceModel: ObservableObject {
     public var rootPath: String? { rootURL?.path }
     public var isBusy: Bool { state.isBusy || isLoadingDuplicateDetails }
     public var hasPlan: Bool { activePlan != nil }
-    public var canApply: Bool { !isBusy && activePlan != nil && selectedCount > 0 && state == .reviewing }
+    public var canApply: Bool { !isBusy && activePlan != nil && selectedCount > 0 && state == .reviewing && !duplicatePlanNeedsRebuild }
     public var selectedOperations: [Operation] { selectedOperationIDs.compactMap { selectedOperationCache[$0] } }
     public var activeWarnings: [String] { activePlan?.warnings ?? [] }
     public var clarificationQuestions: [String] { activePlan?.questions ?? [] }
@@ -214,6 +215,7 @@ public final class WorkspaceModel: ObservableObject {
             }
             guard generation == requestGeneration else { finishObsoleteRequestIfNeeded(root: rootURL); return }
             activePlan = plan
+            duplicatePlanNeedsRebuild = false
             resetDuplicateReview(for: plan, preserveKeepers: mode == .duplicates)
             statusMessage = plan.summary ?? "Review the proposed changes before applying them."
             if let questions = plan.questions, !questions.isEmpty {
@@ -267,7 +269,9 @@ public final class WorkspaceModel: ObservableObject {
     }
 
     public func chooseKeeper(groupID: String, path: String) {
+        guard duplicateKeepers[groupID] != path else { return }
         duplicateKeepers[groupID] = path
+        duplicatePlanNeedsRebuild = true
         statusMessage = "Keeper changed. Rebuild the plan to review the updated duplicate moves."
     }
 
@@ -859,6 +863,7 @@ public final class WorkspaceModel: ObservableObject {
 
     private func clearPlan(keepKeepers: Bool = false) {
         activePlan = nil
+        duplicatePlanNeedsRebuild = false
         operations = []
         operationTotal = 0
         currentCursor = 0
