@@ -1,0 +1,19 @@
+{
+  "hello_request": {"protocol_version": 1, "request_id": "fixture-hello", "method": "hello", "params": {}},
+  "hello_response": {"protocol_version": 1, "request_id": "fixture-hello", "seq": 1, "event": "completed", "result": {"protocol_version": 1, "engine_version": "fixture", "capabilities": ["rules", "rename", "duplicates", "goal", "ai_rename", "history", "undo", "recovery", "config", "pagination"]}},
+  "plan_response": {
+    "protocol_version": 1, "request_id": "fixture-plan", "job_id": "fixture-plan", "seq": 2, "event": "completed",
+    "result": {
+      "id": "plan-one", "root": "/tmp/sorta-fixture", "mode": "rules", "created_at": "2026-10-26T12:00:00Z",
+      "root_fingerprint": {"device": 1, "inode": 2, "size": 128, "mod_time": 1793016000123456789},
+      "operations": [
+        {"id": "folder", "kind": "mkdir", "destination": "Documents", "fingerprint": {"device": 0, "inode": 0, "size": 0, "mod_time": 0}, "reason": "Created for planned file placement"},
+        {"id": "move", "kind": "move", "source": "note.txt", "destination": "Documents/note.txt", "size": 4, "fingerprint": {"device": 1, "inode": 3, "size": 4, "mod_time": 1793016000123456789}, "reason": "Matched Documents", "depends_on": ["folder"]}
+      ],
+      "summary": "Move 1 file", "operation_count": 2, "next_cursor": 2, "total_bytes": 4
+    }
+  },
+  "clarification_response": {"protocol_version": 1, "request_id": "fixture-goal", "job_id": "fixture-goal", "seq": 1, "event": "completed", "result": {"id": "clarification-one", "root": "/tmp/sorta-fixture", "mode": "goal", "created_at": "2026-10-26T12:00:00Z", "operations": [], "summary": "Choose a project label", "continuation_id": "clarification-one", "questions": ["Which project name should I use?"], "operation_count": 0, "next_cursor": 0}},
+  "failure_response": {"protocol_version": 1, "request_id": "fixture-stale", "job_id": "fixture-stale", "seq": 1, "event": "failed", "error": {"code": "stale_plan", "message": "The source file changed after planning", "operation_id": "move", "recovery_action": "analyze_again"}},
+  "transaction_response": {"protocol_version": 1, "request_id": "fixture-apply", "job_id": "fixture-apply", "seq": 3, "event": "completed", "result": {"id": "transaction-one", "root": "/tmp/sorta-fixture", "status": "committed", "created_at": "2026-10-26T12:00:00Z", "operations": [], "request_key": "request-one", "plan_id": "plan-one"}}
+}
