@@ -157,7 +157,17 @@ func (s *Store) History(ctx context.Context, root string) ([]Record, error) {
 }
 
 func (s *Store) Inspect(ctx context.Context, root string) ([]Record, error) {
-	return s.readRecords(ctx, root)
+	records, err := s.readRecords(ctx, root)
+	if err != nil {
+		return nil, err
+	}
+	pending := make([]Record, 0)
+	for _, record := range records {
+		if record.Status != StatusCommitted && record.Status != StatusRecovered && record.Status != StatusRolledBack {
+			pending = append(pending, record)
+		}
+	}
+	return pending, nil
 }
 
 func (s *Store) readRecords(ctx context.Context, rootPath string) ([]Record, error) {

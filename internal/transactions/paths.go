@@ -53,6 +53,12 @@ func canonicalRoot(root string) (string, plans.Fingerprint, error) {
 	if err != nil {
 		return "", plans.Fingerprint{}, err
 	}
+	if err := plans.ValidateOrganizationRoot(resolved); err != nil {
+		return "", plans.Fingerprint{}, err
+	}
+	if err := validateRootVolume(resolved); err != nil {
+		return "", plans.Fingerprint{}, err
+	}
 	fp, err := plans.Snapshot(resolved, false)
 	if err != nil {
 		return "", plans.Fingerprint{}, err

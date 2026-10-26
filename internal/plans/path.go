@@ -3,6 +3,7 @@ package plans
 import (
 	"fmt"
 	"path"
+	"path/filepath"
 	"strings"
 )
 
@@ -28,6 +29,18 @@ func ValidateRelative(name string) error {
 	}
 	if clean != name {
 		return &Error{Code: "invalid_path", Message: fmt.Sprintf("path %q is not canonical", name)}
+	}
+	return nil
+}
+
+// ValidateOrganizationRoot keeps the engine's own recovery data out of scans.
+// Selecting a holding/staging folder as a new root must not make its records
+// ordinary organization candidates.
+func ValidateOrganizationRoot(root string) error {
+	for _, component := range strings.Split(filepath.ToSlash(filepath.Clean(root)), "/") {
+		if strings.EqualFold(component, ".sorta") {
+			return &Error{Code: "reserved_root", Message: "Choose the folder containing .sorta; recovery journals and held files cannot be organized as a separate folder"}
+		}
 	}
 	return nil
 }
