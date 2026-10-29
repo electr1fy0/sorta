@@ -10,7 +10,7 @@ import (
 	"github.com/electr1fy0/sorta/internal/plans"
 )
 
-func TestTmpTerminalBeforeShutdownStress(t *testing.T) {
+func TestShutdownWaitsForTerminalUnderRepeatedCancellation(t *testing.T) {
 	for i := 0; i < 10000; i++ {
 		input := append(request("job", "plan", map[string]any{}), request("stop", "shutdown", map[string]any{})...)
 		var out bytes.Buffer
