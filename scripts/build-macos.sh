@@ -1,0 +1,48 @@
+#!/bin/bash
+set -euo pipefail
+
+repo_root="$(cd "$(dirname "$0")/.." && pwd)"
+cd "$repo_root"
+configuration="${CONFIGURATION:-release}"
+if [[ "$configuration" != release && "$configuration" != debug ]]; then
+  echo "CONFIGURATION must be release or debug" >&2
+  exit 2
+fi
+architecture="$(uname -m)"
+case "$architecture" in
+  arm64) go_arch=arm64 ;;
+  x86_64) go_arch=amd64 ;;
+  *) echo "Unsupported build architecture: $architecture" >&2; exit 2 ;;
+esac
+revision="$(git rev-parse --short HEAD)"
+mkdir -p dist/macos
+staging="$(mktemp -d "$repo_root/dist/macos/.bundle.XXXXXX")"
+trap 'rm -rf "$staging"' EXIT
+bundle="$staging/Sorta.app"
+mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources"
+CGO_ENABLED=0 GOOS=darwin GOARCH="$go_arch" go build -trimpath -ldflags "-s -w -X main.version=$revision" -o "$bundle/Contents/Helpers/sorta-engine" ./engine
+swift build --package-path macos --configuration "$configuration" --product SortaApp
+bin_path="$(swift build --package-path macos --configuration "$configuration" --show-bin-path)"
+cp "$bin_path/SortaApp" "$bundle/Contents/MacOS/Sorta"
+cp scripts/macos/Info.plist "$bundle/Contents/Info.plist"
+plutil -replace SortaRevision -string "$revision" "$bundle/Contents/Info.plist"
+if [[ -n "${APP_VERSION:-}" ]]; then
+  if [[ ! "$APP_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]]; then echo "APP_VERSION must be numeric major.minor.patch" >&2; exit 2; fi
+  plutil -replace CFBundleShortVersionString -string "$APP_VERSION" "$bundle/Contents/Info.plist"
+fi
+if [[ -n "${APP_BUILD_NUMBER:-}" ]]; then
+  if [[ ! "$APP_BUILD_NUMBER" =~ ^[0-9]+$ ]]; then echo "APP_BUILD_NUMBER must be numeric" >&2; exit 2; fi
+  plutil -replace CFBundleVersion -string "$APP_BUILD_NUMBER" "$bundle/Contents/Info.plist"
+fi
+signing_identity="${SIGNING_IDENTITY:--}"
+if [[ "$signing_identity" == - ]]; then
+  codesign --force --sign - "$bundle/Contents/Helpers/sorta-engine"
+  codesign --force --sign - "$bundle"
+else
+  codesign --force --options runtime --timestamp --sign "$signing_identity" "$bundle/Contents/Helpers/sorta-engine"
+  codesign --force --options runtime --timestamp --sign "$signing_identity" "$bundle"
+fi
+codesign --verify --deep --strict --verbose=2 "$bundle"
+rm -rf "$repo_root/dist/macos/Sorta.app"
+mv "$bundle" "$repo_root/dist/macos/Sorta.app"
+echo "Built $repo_root/dist/macos/Sorta.app ($revision, $architecture)"

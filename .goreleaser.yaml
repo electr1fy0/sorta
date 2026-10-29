@@ -16,7 +16,10 @@ before:
     - go generate ./...
 
 builds:
-  - env:
+  - id: sorta-cli
+    main: .
+    binary: sorta
+    env:
       - CGO_ENABLED=0
     goos:
       - linux

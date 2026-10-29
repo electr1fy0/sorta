@@ -1,6 +1,10 @@
 # Sorta native macOS app implementation plan
 
-Prepared: 26 October 2026. Status: proposed implementation plan; application code has not been changed.
+Prepared: 26 October 2026. Status: implementation reference. Native application,
+engine protocol, shared service, durable transactions, tests, and packaging are
+implemented in this repository. See [development and verification](macos-development.md)
+for current build instructions and distribution requirements. The phases below
+retain the original design and intended completion criteria.
 
 ## 1. Product and technical decisions
 

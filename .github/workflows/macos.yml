@@ -1,0 +1,25 @@
+name: Native macOS
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  native-tests:
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+      - name: Test native app and engine
+        run: ./scripts/test-macos.sh
+      - name: Archive app with executable permissions
+        run: ditto -c -k --keepParent dist/macos/Sorta.app dist/macos/Sorta-local.zip
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sorta-macOS-local-build
+          path: dist/macos/Sorta-local.zip

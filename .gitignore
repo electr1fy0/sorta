@@ -6,4 +6,9 @@ learn.go
 cmd/watch.go
 *.md
 !docs/macos-app-plan.md
+!docs/macos-development.md
 .env
+macos/.build/
+macos/.swiftpm/
+.DS_Store
+__pycache__/

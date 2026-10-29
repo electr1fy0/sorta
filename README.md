@@ -1,5 +1,10 @@
 # sorta
 
+A native SwiftUI macOS app is available in this repository. Build it with
+`./scripts/build-macos.sh`, then open `dist/macos/Sorta.app`. See
+[native macOS development](docs/macos-development.md) for the workflow, tests,
+recovery, and signing instructions.
+
 `sorta` is a blazing-fast, safety-first CLI file organization tool that combines rule-based sorting, content-hash deduplication, and LLM-powered agentic capabilities. It categorizes files, intelligently renames them, solves natural language organization goals, and removes duplicates with atomic transactional rollback.
 
 ---
