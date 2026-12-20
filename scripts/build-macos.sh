@@ -3,6 +3,7 @@ set -euo pipefail
 
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo_root"
+source "$repo_root/scripts/swiftpm.sh"
 configuration="${CONFIGURATION:-release}"
 if [[ "$configuration" != release && "$configuration" != debug ]]; then
   echo "CONFIGURATION must be release or debug" >&2
@@ -14,6 +15,7 @@ case "$architecture" in
   x86_64) go_arch=amd64 ;;
   *) echo "Unsupported build architecture: $architecture" >&2; exit 2 ;;
 esac
+configure_swiftpm
 revision="$(git rev-parse --short HEAD)"
 mkdir -p dist/macos
 staging="$(mktemp -d "$repo_root/dist/macos/.bundle.XXXXXX")"
@@ -21,8 +23,8 @@ trap 'rm -rf "$staging"' EXIT
 bundle="$staging/Sorta.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources"
 CGO_ENABLED=0 GOOS=darwin GOARCH="$go_arch" go build -trimpath -ldflags "-s -w -X main.version=$revision" -o "$bundle/Contents/Helpers/sorta-engine" ./engine
-swift build --package-path macos --configuration "$configuration" --product SortaApp
-bin_path="$(swift build --package-path macos --configuration "$configuration" --show-bin-path)"
+swiftpm_build --package-path macos --configuration "$configuration" --product SortaApp
+bin_path="$(swiftpm_build --package-path macos --configuration "$configuration" --show-bin-path)"
 cp "$bin_path/SortaApp" "$bundle/Contents/MacOS/Sorta"
 cp scripts/macos/Info.plist "$bundle/Contents/Info.plist"
 plutil -replace SortaRevision -string "$revision" "$bundle/Contents/Info.plist"

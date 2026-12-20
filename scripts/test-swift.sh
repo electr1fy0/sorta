@@ -2,11 +2,10 @@
 set -euo pipefail
 repo_root="$(cd "$(dirname "$0")/.." && pwd)"
 cd "$repo_root/macos"
-developer_directory="$(xcode-select -p)"
-swift_binary="$(xcrun --find swift)"
+source "$repo_root/scripts/swiftpm.sh"
+configure_swiftpm
 swiftc_binary="$(xcrun --find swiftc)"
 toolchain_usr="$(cd "$(dirname "$swift_binary")/.." && pwd)"
-sdk_directory="$(xcrun --sdk macosx --show-sdk-path)"
 target_architecture="$(uname -m)"
 framework_directory=""
 for candidate in \
@@ -21,8 +20,8 @@ if [[ -z "$framework_directory" ]]; then
 fi
 plugin_directory="$toolchain_usr/lib/swift/host/plugins/testing"
 if [[ ! -d "$plugin_directory" ]]; then echo "Swift Testing macro plugin is unavailable: $plugin_directory" >&2; exit 2; fi
-"$swift_binary" build
-bin_path="$("$swift_binary" build --show-bin-path)"
+swiftpm_build --target SortaKit
+bin_path="$(swiftpm_build --show-bin-path)"
 "$swiftc_binary" -parse-as-library -enable-testing -module-name SortaStandaloneTests \
   -target "$target_architecture-apple-macosx14.0" -sdk "$sdk_directory" \
   -plugin-path "$plugin_directory" -I "$bin_path/Modules" \

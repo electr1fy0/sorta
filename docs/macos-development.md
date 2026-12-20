@@ -9,6 +9,11 @@ Requirements: macOS 14+, a Go version satisfying `go.mod`, and selected Apple
 developer tools with Swift 6 and the macOS SDK. Full Xcode is supported; the
 build also works with the Command Line Tools used during development.
 
+The scripts use SwiftPM's native build backend. When selected Command Line
+Tools lack SwiftUIMacros with a macOS 27 or newer SDK, they automatically use
+the installed macOS 26 SDK if available. Set `SDKROOT` to explicitly select an
+SDK. Full Xcode and older Command Line Tools use their selected SDK by default.
+
 ```sh
 ./scripts/build-macos.sh
 open dist/macos/Sorta.app
