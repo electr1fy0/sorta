@@ -330,11 +330,16 @@ func Categorize(configData ConfigData, filename string) string {
 
 	bestFolder := ""
 	bestPriority := -1
+	bestIsFallback := true
 
 	for _, rule := range configData.Rules {
 		matched := evaluateRule(rule, filename)
 		if matched {
-			if rule.Priority >= bestPriority {
+			// On equal priority, a standalone catch-all only handles files
+			// without a specific match. Later rules still break other ties.
+			fallback := len(rule.Matchers) == 1 && rule.Matchers[0].Type == MatcherCatchAll && !rule.Matchers[0].Negate
+			if rule.Priority > bestPriority || (rule.Priority == bestPriority && (bestIsFallback || !fallback)) {
+				bestIsFallback = fallback
 				bestFolder = rule.Folder
 				bestPriority = rule.Priority
 			}

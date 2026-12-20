@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+
+	"github.com/electr1fy0/sorta/templates"
 )
 
 func TestParseYAML(t *testing.T) {
@@ -587,5 +589,21 @@ func TestBuildConfigData_AllBranches(t *testing.T) {
 	}
 	if len(cfg.Rules) != 1 || len(cfg.Rules[0].Matchers) != 2 || !cfg.Rules[0].MatchAll {
 		t.Errorf("unexpected BuildConfigData result: %+v", cfg.Rules[0])
+	}
+}
+
+func TestDefaultDestinationFallback(t *testing.T) {
+	cfg, err := ParseText(templates.DefaultConfig)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for file, want := range map[string]string{"invoice.pdf": "Finance", "track.mp3": "Music", "photo.JPG": "Images", "archive.zip": "Archive", "notes.txt": "Others"} {
+		if got := Categorize(*cfg, file); got != want {
+			t.Errorf("%s: got %s, want %s", file, got, want)
+		}
+	}
+	cfg.Rules[len(cfg.Rules)-1].Priority = 2
+	if got := Categorize(*cfg, "invoice.pdf"); got != "Others" {
+		t.Fatalf("explicit higher priority ignored: %s", got)
 	}
 }
