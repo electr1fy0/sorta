@@ -1,6 +1,18 @@
 import Combine
 import Foundation
 
+public enum RuleEditingScope: String, CaseIterable, Sendable {
+    case folder
+    case global
+}
+
+public enum EffectiveRuleSource: Equatable, Sendable {
+    case folder
+    case global
+    case defaults
+    case other
+}
+
 @MainActor
 public final class WorkspaceModel: ObservableObject {
     @Published public private(set) var state: WorkspaceState = .disconnected
@@ -49,6 +61,10 @@ public final class WorkspaceModel: ObservableObject {
     @Published public private(set) var configDocument: ConfigDocument?
     @Published public var configText = ""
     @Published public private(set) var configValidation: ConfigDocument?
+    @Published public private(set) var effectiveConfigDocument: ConfigDocument?
+    @Published public private(set) var ruleEditingScope: RuleEditingScope = .folder
+    @Published public private(set) var isNewRulesTarget = false
+    @Published public private(set) var isLoadingRules = false
     @Published public private(set) var statusMessage = ""
     @Published public private(set) var activeJobID: String?
     @Published public private(set) var activeRequestID: String?
@@ -61,6 +77,7 @@ public final class WorkspaceModel: ObservableObject {
     private let transport: any EngineTransport
     private let credentials: any CredentialStore
     private let defaults: UserDefaults
+    public let globalRulesURL: URL
     private var generation = 0
     private var cursorHistory: [Int] = []
     private var duplicateGroupCursorHistory: [Int] = []
@@ -71,7 +88,7 @@ public final class WorkspaceModel: ObservableObject {
     private var transactionOperationCursor = 0
     private var selectedOperationCache: [String: Operation] = [:]
     private var excludedOperationBytes: [String: Int64] = [:]
-    private var configPath: String?
+    private var rulesLoadID = UUID()
     private var scopedRoot: URL?
     private var cancelWhenRequestAvailable = false
 
@@ -79,18 +96,27 @@ public final class WorkspaceModel: ObservableObject {
         transport: any EngineTransport = EngineClient(),
         credentials: any CredentialStore = KeychainCredentialStore(),
         bookmarks: FolderBookmarkStore = FolderBookmarkStore(),
-        defaults: UserDefaults = .standard
+        defaults: UserDefaults = .standard,
+        globalRulesURL: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".sorta/config")
     ) {
         self.transport = transport
         self.credentials = credentials
         self.bookmarks = bookmarks
         self.defaults = defaults
+        self.globalRulesURL = globalRulesURL.standardizedFileURL
         self.modelName = defaults.string(forKey: AppStorageSettings.modelKey) ?? "openai/gpt-oss-20b"
         self.baseURL = defaults.string(forKey: AppStorageSettings.baseURLKey) ?? "https://api.groq.com/openai/v1/"
     }
 
     @Published public private(set) var isSavingRules = false
     public var hasUnsavedRules: Bool { configDocument.map { $0.text != configText } ?? false }
+    public var canSaveRules: Bool {
+        configDocument != nil && (hasUnsavedRules || isNewRulesTarget) && !isSavingRules && !isLoadingRules && !isBusy
+    }
+    public var effectiveRuleSource: EffectiveRuleSource? {
+        guard let effectiveConfigDocument, let rootURL else { return nil }
+        return ruleSource(for: effectiveConfigDocument, root: rootURL)
+    }
     public func dismissMessage() { statusMessage = "" }
 
     public func closePreview() {
@@ -116,7 +142,6 @@ public final class WorkspaceModel: ObservableObject {
             connectedEngine = hello
             state = .ready
             statusMessage = ""
-            apiKeyConfigured = (try? await credentials.read()) != nil
         } catch {
             connectedEngine = nil
             state = .failed(error.localizedDescription)
@@ -136,8 +161,12 @@ public final class WorkspaceModel: ObservableObject {
             statusMessage = "Save or discard your rule changes before switching folders."
             return
         }
-        configPath = nil
+        rulesLoadID = UUID()
+        isLoadingRules = false
         configDocument = nil
+        effectiveConfigDocument = nil
+        ruleEditingScope = .folder
+        isNewRulesTarget = false
         configValidation = nil
         configText = ""
         lastTransaction = nil
@@ -232,7 +261,6 @@ public final class WorkspaceModel: ObservableObject {
                 if !answers.isEmpty { params["answers"] = .strings(answers) }
                 if let continuationID { params["continuation_id"] = .string(continuationID) }
             }
-            if let configPath { params["config_path"] = .string(configPath) }
             if mode == .duplicates && !keepers.isEmpty {
                 params["keepers"] = .object(keepers.mapValues(JSONValue.string))
             }
@@ -773,22 +801,78 @@ public final class WorkspaceModel: ObservableObject {
         }
     }
 
-    public func loadRules() async {
+    public func loadRules(discardChanges: Bool = false) async {
+        await loadRules(scope: ruleEditingScope, discardChanges: discardChanges)
+    }
+
+    public func selectRulesScope(_ scope: RuleEditingScope) async {
+        guard scope != ruleEditingScope else { return }
+        await loadRules(scope: scope, discardChanges: false)
+    }
+
+    private func loadRules(scope: RuleEditingScope, discardChanges: Bool) async {
         guard let rootURL else { statusMessage = "Choose a folder to load its rules."; return }
+        guard !isLoadingRules, !isSavingRules else { return }
+        guard discardChanges || !hasUnsavedRules else {
+            statusMessage = "Save or discard your rule changes before switching or reloading rules."
+            return
+        }
+        let loadID = UUID()
+        rulesLoadID = loadID
+        let originalText = configText
+        isLoadingRules = true
+        defer { if rulesLoadID == loadID { isLoadingRules = false } }
         do {
-            let document: ConfigDocument = try await requestValue("config", params: ["root": .string(rootURL.path)])
-            guard self.rootURL == rootURL else { return }
-            configDocument = document
-            configText = document.text
-            configPath = document.path
-            configValidation = document
+            let effective: ConfigDocument = try await requestValue("config", params: ["root": .string(rootURL.path)])
+            let source = ruleSource(for: effective, root: rootURL)
+            var editing = effective
+            var newTarget = source != .folder
+            if scope == .global {
+                newTarget = false
+                if source != .global {
+                    do {
+                        editing = try await requestValue("config", params: [
+                            "root": .string(rootURL.path), "path": .string(globalRulesURL.path),
+                        ])
+                    } catch EngineProtocolError.requestFailed("file_unavailable", _) {
+                        // The save uses an empty revision and will reject a target created in the meantime.
+                        editing = ConfigDocument(text: effective.text, revision: "", path: globalRulesURL.path,
+                                                 source: nil, valid: nil, errors: nil, warnings: nil)
+                        newTarget = true
+                    }
+                }
+            }
+            guard rulesLoadID == loadID, self.rootURL == rootURL else { return }
+            guard configText == originalText else {
+                statusMessage = "Rules changed while loading. Your edits have been kept."
+                return
+            }
+            effectiveConfigDocument = effective
+            ruleEditingScope = scope
+            isNewRulesTarget = newTarget
+            configDocument = editing
+            configText = editing.text
+            configValidation = editing
             statusMessage = ""
-        } catch { statusMessage = error.localizedDescription }
+        } catch {
+            if rulesLoadID == loadID { statusMessage = error.localizedDescription }
+        }
+    }
+
+    private func ruleSource(for document: ConfigDocument, root: URL) -> EffectiveRuleSource {
+        guard let path = document.path, !path.isEmpty else { return .defaults }
+        let location = URL(fileURLWithPath: path).standardizedFileURL
+        let project = root.resolvingSymlinksInPath().appendingPathComponent(".sorta/config").standardizedFileURL
+        if location == project { return .folder }
+        if location == globalRulesURL { return .global }
+        return .other
     }
 
     public func validateRules() async {
+        let draft = configText
         do {
-            let document: ConfigDocument = try await requestValue("validate_config", params: ["text": .string(configText)])
+            let document: ConfigDocument = try await requestValue("validate_config", params: ["text": .string(draft)])
+            guard configText == draft else { return }
             configValidation = document
             statusMessage = document.valid == false ? "The rules have validation errors." : "Rules are valid."
         } catch { statusMessage = error.localizedDescription }
@@ -796,31 +880,44 @@ public final class WorkspaceModel: ObservableObject {
 
     public func saveRules() async {
         guard let rootURL, let configDocument else { statusMessage = "Load the current rules before saving."; return }
-        guard !isSavingRules, !isBusy else { return }
+        guard canSaveRules else { return }
+        let scope = ruleEditingScope
+        let revision = isNewRulesTarget ? "" : configDocument.revision
+        guard isNewRulesTarget || !revision.isEmpty else {
+            statusMessage = "The rules have no revision. Reload them before saving."
+            return
+        }
         isSavingRules = true
         defer { isSavingRules = false }
         let draft = configText
         do {
-            let checked: ConfigDocument = try await requestValue("validate_config", params: ["text": .string(configText)])
+            let checked: ConfigDocument = try await requestValue("validate_config", params: ["text": .string(draft)])
             guard draft == configText else { return }
             configValidation = checked
             if checked.valid == false {
                 statusMessage = "Rules were not saved because validation found errors."
                 return
             }
-            var params: [String: JSONValue] = [
+            let params: [String: JSONValue] = [
                 "root": .string(rootURL.path),
-                "text": .string(configText),
-                "revision": .string(configDocument.revision),
+                "text": .string(draft),
+                "revision": .string(revision),
+                "path": .string(scope == .folder ? ".sorta/config" : globalRulesURL.path),
             ]
-            if let configPath { params["path"] = .string(configPath) }
             let saved: ConfigDocument = try await requestValue("save_config", params: params)
             self.configDocument = saved
             if configText == draft { configText = saved.text }
-            configPath = saved.path
+            isNewRulesTarget = false
             configValidation = saved
+            if scope == .folder || effectiveRuleSource == .global { effectiveConfigDocument = saved }
             if activePlan != nil { closePreview() }
             statusMessage = "Rules saved."
+            do {
+                let effective: ConfigDocument = try await requestValue("config", params: ["root": .string(rootURL.path)])
+                effectiveConfigDocument = effective
+            } catch {
+                statusMessage = "Rules saved. Couldn’t refresh the effective rules: \(error.localizedDescription)"
+            }
         } catch {
             statusMessage = "Rules were not saved: \(error.localizedDescription)"
         }

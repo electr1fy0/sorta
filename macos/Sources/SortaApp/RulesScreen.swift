@@ -87,13 +87,17 @@ struct RulesScreen: View {
             .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if model.hasUnsavedRules {
+            if model.hasUnsavedRules || model.isNewRulesTarget {
                 HStack {
-                    Button("Discard Changes") { resetAction = .discard; confirmReset = true }
+                    if model.hasUnsavedRules {
+                        Button("Discard Changes") { resetAction = .discard; confirmReset = true }
+                    }
                     Spacer()
-                    Button("Save Rules") { Task { await model.saveRules() } }
+                    Button(saveTitle) { Task { await model.saveRules() } }
                         .buttonStyle(.borderedProminent).keyboardShortcut("s")
-                }.disabled(model.isSavingRules || isLoading)
+                        .disabled(!model.canSaveRules)
+                }.disabled(model.isSavingRules || model.isLoadingRules || isLoading)
+                    .accessibilityLabel("Rule changes")
                     .padding(.horizontal, 28).padding(.vertical, 14).background(.bar)
             }
         }
@@ -148,6 +152,9 @@ struct RulesScreen: View {
         .onChange(of: yamlFocused) { _, focused in
             model.isTextEditingFocus = focused || ruleSheet != nil || ignoreSheet != nil
         }
+        .onChange(of: model.ruleEditingScope) { _, _ in
+            showYAML = RuleEditorDocument(text: model.configText) == nil
+        }
         .onChange(of: ruleSheet != nil || ignoreSheet != nil) { _, editing in
             model.isTextEditingFocus = editing || yamlFocused
         }
@@ -171,16 +178,65 @@ struct RulesScreen: View {
                     }
                 } label: { Image(systemName: "ellipsis.circle").font(.title2) }
                 .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("More rule options")
-                .disabled(isLoading || model.isSavingRules)
+                .disabled(isLoading || model.isLoadingRules || model.isSavingRules)
             }
         }
     }
 
     private var sourceInfo: some View {
-        let path = model.configDocument?.path ?? ""
-        let shared = !path.isEmpty && !URL(fileURLWithPath: path).standardizedFileURL.pathComponents.starts(with: model.rootURL?.standardizedFileURL.pathComponents ?? [])
-        return Text(shared ? "These rules are shared. Saving changes affects every folder that uses them." : "Choose where files go in \(model.rootURL?.lastPathComponent ?? "this folder").")
-            .foregroundStyle(.secondary).help(path)
+        VStack(alignment: .leading, spacing: 7) {
+            HStack {
+                Label(sourceTitle, systemImage: "checkmark.shield")
+                    .font(.headline)
+                    .help(model.effectiveConfigDocument?.path ?? "Built-in defaults")
+                Spacer()
+                Picker("Edit rules for", selection: Binding(
+                    get: { model.ruleEditingScope },
+                    set: { scope in Task { await model.selectRulesScope(scope) } }
+                )) {
+                    Text("This Folder").tag(RuleEditingScope.folder)
+                    Text("Global").tag(RuleEditingScope.global)
+                }
+                .labelsHidden()
+                .pickerStyle(.segmented)
+                .frame(width: 190)
+                .disabled(model.hasUnsavedRules || model.isSavingRules || model.isLoadingRules)
+                .help("Save or discard changes before switching rule scopes.")
+            }
+            Text(scopeDescription)
+                .font(.callout).foregroundStyle(.secondary)
+        }
+    }
+
+    private var scopeDescription: String {
+        if model.ruleEditingScope == .folder {
+            return model.isNewRulesTarget
+                ? "Saving creates rules for this folder. Inherited rules stay unchanged."
+                : "Changes apply to this folder."
+        }
+        if model.isNewRulesTarget {
+            return "Create global rules from the current rules for folders without their own."
+        }
+        return model.effectiveRuleSource == .folder
+            ? "This folder uses its own rules. Global edits apply to folders without their own."
+            : "Global edits apply to folders without their own rules."
+    }
+
+    private var sourceTitle: String {
+        switch model.effectiveRuleSource {
+        case .folder: "Using this folder’s rules"
+        case .global: "Using global rules"
+        case .defaults: "Using built-in defaults"
+        case .other: "Using rules from another location"
+        case nil: "Effective rules"
+        }
+    }
+
+    private var saveTitle: String {
+        if model.ruleEditingScope == .global {
+            return model.isNewRulesTarget ? "Create Global Rules" : "Save Global Rules"
+        }
+        return model.isNewRulesTarget ? "Save for This Folder" : "Save Folder Rules"
     }
 
     private func visualEditor(_ document: RuleEditorDocument) -> some View {
@@ -262,7 +318,7 @@ struct RulesScreen: View {
                 }
             }
         }
-        .disabled(model.isSavingRules)
+        .disabled(model.isSavingRules || model.isLoadingRules)
     }
 
     private func ruleRow(_ rule: EditableSortRule, index: Int, count: Int) -> some View {
@@ -351,7 +407,7 @@ struct RulesScreen: View {
                 .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
                 .accessibilityLabel("Raw YAML rules editor")
                 .focused($yamlFocused)
-                .disabled(model.isSavingRules)
+                .disabled(model.isSavingRules || model.isLoadingRules)
         }
     }
 
@@ -380,7 +436,7 @@ struct RulesScreen: View {
     private func reload() {
         isLoading = true
         Task {
-            await model.loadRules()
+            await model.loadRules(discardChanges: true)
             isLoading = false
             showYAML = RuleEditorDocument(text: model.configText) == nil
         }

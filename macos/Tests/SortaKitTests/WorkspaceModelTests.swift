@@ -18,13 +18,17 @@ private actor FixtureTransport: EngineTransport {
     private let planTotalBytes: Int64?
     private let duplicateGroupCount: Int?
     private let duplicateMemberCount: Int?
+    private let globalRulesPath: String
+    private var ruleFiles: [String: ConfigDocument]?
     private var recorded: [(String, [String: JSONValue])] = []
     private var recoveryStatus: String?
     private let testOperation = SortaKit.Operation(id: "op-1", kind: "move", source: "notes.txt", destination: "Documents/notes.txt", size: 128, fingerprint: nil, reason: "Matched Documents rule", groupID: nil, dependsOn: nil)
 
     init(planDelay: UInt64 = 0, asksClarification: Bool = false, staleConfigRevision: Bool = false,
          planOperationCount: Int? = nil, planTotalBytes: Int64? = nil, clarificationQuestionCount: Int = 1,
-         duplicateGroupCount: Int? = nil, duplicateMemberCount: Int? = nil) {
+         duplicateGroupCount: Int? = nil, duplicateMemberCount: Int? = nil,
+         ruleFiles: [String: ConfigDocument]? = nil,
+         globalRulesPath: String = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".sorta/config").path) {
         self.planDelay = planDelay
         self.asksClarification = asksClarification
         self.clarificationQuestionCount = clarificationQuestionCount
@@ -33,6 +37,8 @@ private actor FixtureTransport: EngineTransport {
         self.planTotalBytes = planTotalBytes
         self.duplicateGroupCount = duplicateGroupCount
         self.duplicateMemberCount = duplicateMemberCount
+        self.ruleFiles = ruleFiles
+        self.globalRulesPath = globalRulesPath
     }
 
     func request(_ method: String, params: [String: JSONValue]) async throws -> EngineRequest {
@@ -93,15 +99,42 @@ private actor FixtureTransport: EngineTransport {
             } ?? []
             value = TransactionList(transactions: records, nextCursor: nil, total: records.count)
         case "config":
-            value = ConfigDocument(text: "# Keep this comment\nrules: []\n", revision: "rev-1", path: "/tmp/.sorta/config", source: "project", valid: true, errors: [], warnings: [])
+            let root = URL(fileURLWithPath: params["root"]?.stringValue ?? "/tmp").resolvingSymlinksInPath()
+            let project = root.appendingPathComponent(".sorta/config").path
+            if ruleFiles == nil {
+                ruleFiles = [project: ConfigDocument(text: "# Keep this comment\nrules: []\n", revision: "rev-1",
+                                                     path: project, source: "project", valid: true, errors: [], warnings: [])]
+            }
+            let explicit = params["path"]?.stringValue
+            let path = explicit.map { $0.hasPrefix("/") ? $0 : root.appendingPathComponent($0).path }
+                ?? (ruleFiles?[project] != nil ? project : globalRulesPath)
+            if let document = ruleFiles?[path] {
+                value = document
+            } else if explicit != nil {
+                event = "failed"
+                error = EngineErrorInfo(code: "file_unavailable", message: "Rules were not found.")
+                value = [String: String]()
+            } else {
+                value = ConfigDocument(text: "rules:\n  - folder: Defaults\n    catch_all: true\n",
+                                       revision: "default-rev", path: "", source: nil, valid: true, errors: [], warnings: [])
+            }
         case "validate_config":
             value = ConfigDocument(text: params["text"]?.stringValue ?? "", revision: "rev-1", path: nil, source: nil, valid: true, errors: [], warnings: [])
         case "save_config":
-            if staleConfigRevision && params["revision"]?.stringValue != "rev-1" {
+            let root = URL(fileURLWithPath: params["root"]?.stringValue ?? "/tmp").resolvingSymlinksInPath()
+            let requested = params["path"]?.stringValue ?? ".sorta/config"
+            let path = requested.hasPrefix("/") ? requested : root.appendingPathComponent(requested).path
+            let revision = params["revision"]?.stringValue ?? ""
+            let current = ruleFiles?[path]
+            if (current != nil && current?.revision != revision) || (current == nil && !revision.isEmpty)
+                || (staleConfigRevision && revision != "rev-1") {
                 event = "failed"
                 error = EngineErrorInfo(code: "config_conflict", message: "Rules changed on disk. Reload before saving.")
             }
-            value = ConfigDocument(text: params["text"]?.stringValue ?? "", revision: "rev-2", path: params["path"]?.stringValue, source: "project", valid: true, errors: [], warnings: [])
+            let saved = ConfigDocument(text: params["text"]?.stringValue ?? "", revision: "rev-2", path: path,
+                                       source: nil, valid: true, errors: [], warnings: [])
+            if event == "completed" { ruleFiles?[path] = saved }
+            value = saved
         case "cancel":
             value = ["cancel_requested": true]
         default:
@@ -118,6 +151,7 @@ private actor FixtureTransport: EngineTransport {
 
     func calls(for method: String) -> [[String: JSONValue]] { recorded.filter { $0.0 == method }.map(\.1) }
     func setRecoveryStatus(_ status: String?) { recoveryStatus = status }
+    func setRuleFile(_ path: String, document: ConfigDocument?) { ruleFiles?[path] = document }
 
     private func makeDuplicateGroup(_ index: Int) -> DuplicateGroup {
         let count = duplicateMemberCount ?? 2
@@ -367,6 +401,138 @@ struct WorkspaceModelTests {
         #expect(saves.first?["text"]?.stringValue == "# Keep this comment exactly\nrules: []\n")
     }
 
+    @Test func inheritedRulesCreateAProjectOverrideWithoutChangingGlobalRules() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let global = URL(fileURLWithPath: "/tmp/sorta-global-\(UUID().uuidString)/config")
+        let shared = ruleDocument("rules:\n  - folder: Shared\n    catch_all: true\n", revision: "global-1", path: global.path)
+        let transport = FixtureTransport(ruleFiles: [global.path: shared], globalRulesPath: global.path)
+        let model = makeModel(transport: transport, globalRulesURL: global)
+        await model.connect()
+        model.useFolder(root, saveBookmark: false)
+        await model.loadRules()
+        #expect(model.effectiveRuleSource == .global)
+        #expect(model.ruleEditingScope == .folder)
+        #expect(model.isNewRulesTarget)
+        #expect(model.canSaveRules)
+        #expect(model.configText == shared.text)
+
+        model.configText = "rules:\n  - folder: Local\n    catch_all: true\n"
+        await model.selectRulesScope(.global)
+        #expect(model.ruleEditingScope == .folder)
+        #expect(model.hasUnsavedRules)
+        await model.loadRules()
+        #expect(model.configText.contains("Local"))
+        await model.saveRules()
+        let save = try #require(await transport.calls(for: "save_config").first)
+        #expect(save["path"]?.stringValue == ".sorta/config")
+        #expect(save["revision"]?.stringValue == "")
+        #expect(model.effectiveRuleSource == .folder)
+        #expect(!model.isNewRulesTarget)
+        await model.selectRulesScope(.global)
+        #expect(model.configText == shared.text)
+        #expect(model.effectiveRuleSource == .folder)
+    }
+
+    @Test func editingGlobalRulesNeverPinsOrganizeToTheGlobalFile() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectPath = root.resolvingSymlinksInPath().appendingPathComponent(".sorta/config").path
+        let global = URL(fileURLWithPath: "/tmp/sorta-global-\(UUID().uuidString)/config")
+        let project = ruleDocument("rules:\n  - folder: Local\n    catch_all: true\n", revision: "project-1", path: projectPath)
+        let shared = ruleDocument("rules:\n  - folder: Shared\n    catch_all: true\n", revision: "global-1", path: global.path)
+        let transport = FixtureTransport(ruleFiles: [projectPath: project, global.path: shared], globalRulesPath: global.path)
+        let model = makeModel(transport: transport, globalRulesURL: global)
+        await model.connect()
+        model.useFolder(root, saveBookmark: false)
+        await model.loadRules()
+        #expect(model.effectiveRuleSource == .folder)
+        await model.selectRulesScope(.global)
+        #expect(model.configText == shared.text)
+        #expect(model.effectiveRuleSource == .folder)
+        model.configText += "# global edit\n"
+        await model.saveRules()
+        let save = try #require(await transport.calls(for: "save_config").first)
+        #expect(save["path"]?.stringValue == global.path)
+        #expect(save["revision"]?.stringValue == "global-1")
+        #expect(model.effectiveConfigDocument?.text == project.text)
+        await model.analyze()
+        let plan = try #require(await transport.calls(for: "plan").last)
+        #expect(plan["config_path"] == nil)
+        #expect(plan["config_text"] == nil)
+    }
+
+    @Test func missingAndRemovedRuleFilesDoNotOverwriteConcurrentChanges() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let projectPath = root.resolvingSymlinksInPath().appendingPathComponent(".sorta/config").path
+        let global = URL(fileURLWithPath: "/tmp/sorta-global-\(UUID().uuidString)/config")
+        let transport = FixtureTransport(ruleFiles: [:], globalRulesPath: global.path)
+        let model = makeModel(transport: transport, globalRulesURL: global)
+        await model.connect()
+        model.useFolder(root, saveBookmark: false)
+        await model.loadRules()
+        #expect(model.effectiveRuleSource == .defaults)
+        await model.selectRulesScope(.global)
+        #expect(model.isNewRulesTarget)
+        model.configText += "# my draft\n"
+        let concurrent = ruleDocument("rules:\n  - folder: Other\n    catch_all: true\n", revision: "other-1", path: global.path)
+        await transport.setRuleFile(global.path, document: concurrent)
+        await model.saveRules()
+        #expect(model.hasUnsavedRules)
+        #expect(model.statusMessage.contains("not saved"))
+        #expect(await transport.calls(for: "save_config").first?["revision"]?.stringValue == "")
+        await model.loadRules(discardChanges: true)
+        #expect(model.configText == concurrent.text)
+        #expect(!model.isNewRulesTarget)
+
+        await model.selectRulesScope(.folder)
+        let project = ruleDocument("rules:\n  - folder: Local\n    catch_all: true\n", revision: "project-1", path: projectPath)
+        await transport.setRuleFile(projectPath, document: project)
+        await model.loadRules()
+        model.configText += "# edit\n"
+        await transport.setRuleFile(projectPath, document: nil)
+        await model.saveRules()
+        #expect(model.hasUnsavedRules)
+        #expect(model.statusMessage.contains("not saved"))
+        #expect(await transport.calls(for: "save_config").last?["revision"]?.stringValue == "project-1")
+    }
+
+    @Test func realHelperKeepsFolderRulesEffectiveWhileEditingGlobalRules() async throws {
+        guard let engine = ProcessInfo.processInfo.environment["SORTA_TEST_ENGINE"] else { return }
+        let base = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: base) }
+        let root = base.appendingPathComponent("folder", isDirectory: true)
+        let global = base.appendingPathComponent("global/config")
+        try FileManager.default.createDirectory(at: root, withIntermediateDirectories: true)
+        try FileManager.default.createDirectory(at: global.deletingLastPathComponent(), withIntermediateDirectories: true)
+        try Data("rules:\n  - folder: Shared\n    catch_all: true\n".utf8).write(to: global)
+        try Data("sample".utf8).write(to: root.appendingPathComponent("hello.txt"))
+        let client = EngineClient(executableURL: URL(fileURLWithPath: engine), launchArguments: [
+            "--data-dir", base.appendingPathComponent("data").path,
+            "--cache-dir", base.appendingPathComponent("cache").path,
+            "--global-config", global.path,
+        ])
+        let model = WorkspaceModel(transport: client, credentials: MemoryCredentials(), globalRulesURL: global)
+        await model.connect()
+        model.useFolder(root, saveBookmark: false)
+        await model.loadRules()
+        #expect(model.effectiveRuleSource == .global)
+        model.configText = "rules:\n  - folder: Local\n    catch_all: true\n"
+        await model.saveRules()
+        #expect(model.statusMessage == "Rules saved.")
+        #expect(model.effectiveRuleSource == .folder)
+        await model.selectRulesScope(.global)
+        #expect(model.configText.contains("Shared"))
+        model.configText = "rules:\n  - folder: ChangedGlobal\n    catch_all: true\n"
+        await model.saveRules()
+        #expect(model.statusMessage == "Rules saved.")
+        #expect(model.effectiveRuleSource == .folder)
+        await model.analyze()
+        #expect(model.operations.contains { $0.destination == "Local/hello.txt" })
+        await client.shutdown(gracefulTimeout: 1)
+    }
+
     @Test func historyAndTransactionDetailsStayPaged() async throws {
         let transport = FixtureTransport()
         let model = makeModel(transport: transport)
@@ -459,9 +625,13 @@ struct WorkspaceModelTests {
         #expect(model.selectedCount == 3)
     }
 
-    private func makeModel(transport: FixtureTransport) -> WorkspaceModel {
+    private func makeModel(transport: FixtureTransport, globalRulesURL: URL = FileManager.default.homeDirectoryForCurrentUser.appendingPathComponent(".sorta/config")) -> WorkspaceModel {
         let defaults = UserDefaults(suiteName: "sorta-tests-\(UUID().uuidString)")!
-        return WorkspaceModel(transport: transport, credentials: MemoryCredentials(), bookmarks: FolderBookmarkStore(defaults: defaults), defaults: defaults)
+        return WorkspaceModel(transport: transport, credentials: MemoryCredentials(), bookmarks: FolderBookmarkStore(defaults: defaults), defaults: defaults, globalRulesURL: globalRulesURL)
+    }
+
+    private func ruleDocument(_ text: String, revision: String, path: String) -> ConfigDocument {
+        ConfigDocument(text: text, revision: revision, path: path, source: nil, valid: true, errors: [], warnings: [])
     }
 
     private func makeFolder() throws -> URL {
