@@ -17,12 +17,16 @@ case "$architecture" in
 esac
 configure_swiftpm
 revision="$(git rev-parse --short HEAD)"
+build_date="$(date -u +%Y-%m-%d)"
 mkdir -p dist/macos
 staging="$(mktemp -d "$repo_root/dist/macos/.bundle.XXXXXX")"
 trap 'rm -rf "$staging"' EXIT
 bundle="$staging/Sorta.app"
 mkdir -p "$bundle/Contents/MacOS" "$bundle/Contents/Helpers" "$bundle/Contents/Resources"
 CGO_ENABLED=0 GOOS=darwin GOARCH="$go_arch" go build -trimpath -ldflags "-s -w -X main.version=$revision" -o "$bundle/Contents/Helpers/sorta-engine" ./engine
+CGO_ENABLED=0 GOOS=darwin GOARCH="$go_arch" go build -trimpath \
+  -ldflags "-s -w -X 'github.com/electr1fy0/sorta/cmd.Date=$build_date ($revision)'" \
+  -o "$bundle/Contents/Helpers/sorta" .
 swiftpm_build --package-path macos --configuration "$configuration" --product SortaApp
 bin_path="$(swiftpm_build --package-path macos --configuration "$configuration" --show-bin-path)"
 cp "$bin_path/SortaApp" "$bundle/Contents/MacOS/Sorta"
@@ -38,10 +42,14 @@ if [[ -n "${APP_BUILD_NUMBER:-}" ]]; then
 fi
 signing_identity="${SIGNING_IDENTITY:--}"
 if [[ "$signing_identity" == - ]]; then
-  codesign --force --sign - "$bundle/Contents/Helpers/sorta-engine"
+  for helper in sorta-engine sorta; do
+    codesign --force --sign - "$bundle/Contents/Helpers/$helper"
+  done
   codesign --force --sign - "$bundle"
 else
-  codesign --force --options runtime --timestamp --sign "$signing_identity" "$bundle/Contents/Helpers/sorta-engine"
+  for helper in sorta-engine sorta; do
+    codesign --force --options runtime --timestamp --sign "$signing_identity" "$bundle/Contents/Helpers/$helper"
+  done
   codesign --force --options runtime --timestamp --sign "$signing_identity" "$bundle"
 fi
 codesign --verify --deep --strict --verbose=2 "$bundle"

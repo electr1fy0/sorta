@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"os"
+	"path/filepath"
 	"time"
 
 	"github.com/creativeprojects/go-selfupdate"
@@ -37,6 +38,9 @@ var updateCmd = &cobra.Command{
 	Use:   "update",
 	Short: "Update sorta to the latest version",
 	RunE: func(cmd *cobra.Command, args []string) error {
+		if executable, err := os.Executable(); err == nil && filepath.Base(filepath.Dir(executable)) == "Helpers" && filepath.Base(filepath.Dir(filepath.Dir(executable))) == "Contents" {
+			return fmt.Errorf("update Sorta.app to update its bundled command line tool")
+		}
 		latestVersion, err := runUpdateSelf(context.Background(), Version)
 
 		if err != nil {
