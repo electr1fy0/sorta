@@ -49,7 +49,7 @@ public final class WorkspaceModel: ObservableObject {
     @Published public private(set) var configDocument: ConfigDocument?
     @Published public var configText = ""
     @Published public private(set) var configValidation: ConfigDocument?
-    @Published public private(set) var statusMessage = "Choose a folder to start."
+    @Published public private(set) var statusMessage = ""
     @Published public private(set) var activeJobID: String?
     @Published public private(set) var activeRequestID: String?
     @Published public private(set) var apiKeyConfigured = false
@@ -89,10 +89,22 @@ public final class WorkspaceModel: ObservableObject {
         self.baseURL = defaults.string(forKey: AppStorageSettings.baseURLKey) ?? "https://api.groq.com/openai/v1/"
     }
 
+    @Published public private(set) var isSavingRules = false
+    public var hasUnsavedRules: Bool { configDocument.map { $0.text != configText } ?? false }
+    public func dismissMessage() { statusMessage = "" }
+
+    public func closePreview() {
+        guard !isBusy else { return }
+        generation += 1
+        clearPlan()
+        statusMessage = ""
+        state = connectedEngine == nil ? .disconnected : .ready
+    }
+
     public var rootPath: String? { rootURL?.path }
     public var isBusy: Bool { state.isBusy || isLoadingDuplicateDetails }
     public var hasPlan: Bool { activePlan != nil }
-    public var canApply: Bool { !isBusy && activePlan != nil && selectedCount > 0 && state == .reviewing && !duplicatePlanNeedsRebuild }
+    public var canApply: Bool { !isBusy && !hasUnsavedRules && !isSavingRules && activePlan != nil && selectedCount > 0 && state == .reviewing && !duplicatePlanNeedsRebuild }
     public var selectedOperations: [Operation] { selectedOperationIDs.compactMap { selectedOperationCache[$0] } }
     public var activeWarnings: [String] { activePlan?.warnings ?? [] }
     public var clarificationQuestions: [String] { activePlan?.questions ?? [] }
@@ -103,7 +115,7 @@ public final class WorkspaceModel: ObservableObject {
             guard hello.protocolVersion == 1 else { throw EngineProtocolError.unsupportedProtocol(hello.protocolVersion) }
             connectedEngine = hello
             state = .ready
-            statusMessage = "Connected to Sorta engine \(hello.engineVersion)."
+            statusMessage = ""
             apiKeyConfigured = (try? await credentials.read()) != nil
         } catch {
             connectedEngine = nil
@@ -119,6 +131,16 @@ public final class WorkspaceModel: ObservableObject {
             statusMessage = "That location is not an available folder."
             return
         }
+        guard !isSavingRules, !hasUnsavedRules else {
+            page = .rules
+            statusMessage = "Save or discard your rule changes before switching folders."
+            return
+        }
+        configPath = nil
+        configDocument = nil
+        configValidation = nil
+        configText = ""
+        lastTransaction = nil
         let wasBusy = state.isBusy || activeRequestID != nil
         let currentJob = activeJobID
         if scopedRoot != nil { scopedRoot?.stopAccessingSecurityScopedResource() }
@@ -153,7 +175,7 @@ public final class WorkspaceModel: ObservableObject {
                 let stopped = await self.waitForSafeStop(timeoutSeconds: 30)
                 if stopped {
                     self.state = self.connectedEngine == nil ? .disconnected : .ready
-                    self.statusMessage = "Ready to analyze \(candidate.lastPathComponent)."
+                    self.statusMessage = ""
                 } else {
                     self.state = .recoveryRequired("The previous engine job did not stop before the timeout.")
                     self.statusMessage = "Reconnect to the engine and inspect recovery before analyzing this folder."
@@ -161,7 +183,7 @@ public final class WorkspaceModel: ObservableObject {
             }
         } else {
             state = connectedEngine == nil ? .disconnected : .ready
-            statusMessage = "Ready to analyze \(candidate.lastPathComponent)."
+            statusMessage = ""
         }
         if saveBookmark {
             do { try bookmarks.add(candidate) }
@@ -180,6 +202,11 @@ public final class WorkspaceModel: ObservableObject {
     public func removeSavedFolder(_ folder: SavedFolder) { bookmarks.remove(folder) }
 
     public func analyze(continuationID: String? = nil, answers: [String] = []) async {
+        guard !hasUnsavedRules, !isSavingRules else {
+            page = .rules
+            statusMessage = "Save or discard your rule changes before previewing."
+            return
+        }
         guard let rootURL else { statusMessage = "Choose a folder before analyzing."; return }
         guard connectedEngine != nil else { statusMessage = "The engine is not connected."; return }
         generation += 1
@@ -187,7 +214,7 @@ public final class WorkspaceModel: ObservableObject {
         let keepers = duplicateKeepers
         state = .analyzing
         progress = ProgressSnapshot(stage: "Preparing", message: "Starting analysis…")
-        statusMessage = "Analyzing \(rootURL.lastPathComponent)…"
+        statusMessage = ""
         activeJobID = nil
         clearPlan(keepKeepers: true)
         do {
@@ -217,7 +244,7 @@ public final class WorkspaceModel: ObservableObject {
             activePlan = plan
             duplicatePlanNeedsRebuild = false
             resetDuplicateReview(for: plan, preserveKeepers: mode == .duplicates)
-            statusMessage = plan.summary ?? "Review the proposed changes before applying them."
+            statusMessage = ""
             if let questions = plan.questions, !questions.isEmpty {
                 state = .needsClarification
                 operations = []
@@ -272,7 +299,7 @@ public final class WorkspaceModel: ObservableObject {
         guard duplicateKeepers[groupID] != path else { return }
         duplicateKeepers[groupID] = path
         duplicatePlanNeedsRebuild = true
-        statusMessage = "Keeper changed. Rebuild the plan to review the updated duplicate moves."
+        statusMessage = "Update the preview to use the copy you picked."
     }
 
     public func rebuildDuplicatePlan() async { await analyze() }
@@ -363,6 +390,26 @@ public final class WorkspaceModel: ObservableObject {
         return selectedOperationIDs.intersection(visibleIDs)
     }
 
+    /// Include required folders already shown in this preview. The engine
+    /// still validates dependencies that extend beyond the loaded page.
+    public func setIncluded(_ operation: Operation, _ included: Bool) {
+        guard !isBusy, state == .reviewing else { return }
+        var affected: Set<String> = [operation.id]
+        if included {
+            var pending = operation.dependsOn ?? []
+            while let id = pending.popLast() {
+                guard let dependency = operations.first(where: { $0.id == id && $0.kind == "mkdir" }),
+                      affected.insert(id).inserted else { continue }
+                pending.append(contentsOf: dependency.dependsOn ?? [])
+            }
+        } else if operation.kind == "mkdir" {
+            for item in operations where !(item.dependsOn ?? []).allSatisfy({ !affected.contains($0) }) {
+                affected.insert(item.id)
+            }
+        }
+        updateVisibleSelection(included ? affected : [], visible: operations.filter { affected.contains($0.id) })
+    }
+
     public func updateVisibleSelection(_ ids: Set<String>, visible: [Operation]) {
         let visibleIDs = Set(visible.map(\.id))
         let selectedVisible = ids.intersection(visibleIDs)
@@ -401,7 +448,7 @@ public final class WorkspaceModel: ObservableObject {
                 state = .reviewing
                 progress = nil
                 let conflicts = (validation.conflicts ?? []).count
-                statusMessage = conflicts > 0 ? "The engine found \(conflicts) conflict(s). Change the selection or analyze again." : "The selection needs changes before it can be applied."
+                statusMessage = conflicts > 0 ? "Some changes conflict. Adjust your selection or preview again." : "The selection needs changes before it can be applied."
                 return
             }
             state = .applying
@@ -417,7 +464,7 @@ public final class WorkspaceModel: ObservableObject {
             guard generation == requestGeneration else { return }
             lastTransaction = transaction
             state = transaction.status == "needs_attention" ? .recoveryRequired("The transaction needs attention.") : .completed
-            statusMessage = transaction.status == "needs_attention" ? "The engine reports that this transaction needs recovery." : "Applied \(transaction.operationCount ?? transaction.operations?.count ?? selectedCount) operation(s)."
+            statusMessage = transaction.status == "needs_attention" ? "Open History to recover interrupted changes." : ""
             progress = nil
             selectedOperationIDs.removeAll()
             allChangesSelected = false
@@ -592,6 +639,7 @@ public final class WorkspaceModel: ObservableObject {
                 "cursor": .int(cursor),
                 "limit": .int(25),
             ])
+            guard self.rootURL == rootURL else { return }
             historyRecords = value.transactions
             historyCursor = cursor
             historyCanGoBack = !historyCursorHistory.isEmpty
@@ -644,6 +692,7 @@ public final class WorkspaceModel: ObservableObject {
                 "cursor": .int(cursor),
                 "limit": .int(100),
             ])
+            guard self.rootURL == rootURL, selectedTransaction?.id == record.id else { return }
             selectedTransactionOperations = page.operations
             transactionOperationCursor = cursor
             selectedTransactionOperationCanGoBack = !transactionOperationCursorHistory.isEmpty
@@ -660,6 +709,7 @@ public final class WorkspaceModel: ObservableObject {
         guard let rootURL else { return }
         do {
             let value: TransactionList = try await requestValue("inspect", params: ["root": .string(rootURL.path)])
+            guard self.rootURL == rootURL else { return }
             recoveryRecords = value.transactions.filter { ["needs_attention", "prepared", "staging", "placing", "rolling_back"].contains($0.status) }
             if !recoveryRecords.isEmpty {
                 state = .recoveryRequired("An interrupted transaction needs inspection.")
@@ -700,6 +750,8 @@ public final class WorkspaceModel: ObservableObject {
             let plan: Plan = try await requestValue("undo_plan", params: [
                 "root": .string(rootURL.path), "transaction_id": .string(record.id),
             ]) { [weak self] response in self?.captureProgress(response) }
+            guard self.rootURL == rootURL else { return }
+            clearPlan()
             activePlan = plan
             mode = .rules
             generation += 1
@@ -709,15 +761,11 @@ public final class WorkspaceModel: ObservableObject {
             operations = Array((plan.operations ?? []).prefix(AppStorageSettings.operationPageSize))
             recordSelectedOperationDetails(operations)
             nextCursor = try usableCursor(plan.nextCursor ?? (operations.count < operationTotal ? operations.count : nil), total: operationTotal)
-            selectedOperationIDs = Set(operations.map(\.id))
-            allChangesSelected = false
-            excludedOperationIDs.removeAll()
-            excludedOperationBytes.removeAll()
-            refreshSelectionTotals()
+            selectAllChanges()
             progress = nil
             state = .reviewing
             page = .workspace
-            statusMessage = "Undo preview for transaction \(record.id). Review before applying."
+            statusMessage = ""
         } catch {
             progress = nil
             state = .failed(error.localizedDescription)
@@ -729,11 +777,12 @@ public final class WorkspaceModel: ObservableObject {
         guard let rootURL else { statusMessage = "Choose a folder to load its rules."; return }
         do {
             let document: ConfigDocument = try await requestValue("config", params: ["root": .string(rootURL.path)])
+            guard self.rootURL == rootURL else { return }
             configDocument = document
             configText = document.text
             configPath = document.path
             configValidation = document
-            statusMessage = "Loaded rules from \(document.source ?? document.path ?? "the effective configuration")."
+            statusMessage = ""
         } catch { statusMessage = error.localizedDescription }
     }
 
@@ -747,8 +796,13 @@ public final class WorkspaceModel: ObservableObject {
 
     public func saveRules() async {
         guard let rootURL, let configDocument else { statusMessage = "Load the current rules before saving."; return }
+        guard !isSavingRules, !isBusy else { return }
+        isSavingRules = true
+        defer { isSavingRules = false }
+        let draft = configText
         do {
             let checked: ConfigDocument = try await requestValue("validate_config", params: ["text": .string(configText)])
+            guard draft == configText else { return }
             configValidation = checked
             if checked.valid == false {
                 statusMessage = "Rules were not saved because validation found errors."
@@ -762,10 +816,11 @@ public final class WorkspaceModel: ObservableObject {
             if let configPath { params["path"] = .string(configPath) }
             let saved: ConfigDocument = try await requestValue("save_config", params: params)
             self.configDocument = saved
-            configText = saved.text
+            if configText == draft { configText = saved.text }
             configPath = saved.path
             configValidation = saved
-            statusMessage = "Rules saved. The engine accepted revision \(saved.revision)."
+            if activePlan != nil { closePreview() }
+            statusMessage = "Rules saved."
         } catch {
             statusMessage = "Rules were not saved: \(error.localizedDescription)"
         }
@@ -893,7 +948,7 @@ public final class WorkspaceModel: ObservableObject {
     private func finishObsoleteRequestIfNeeded(root: URL) {
         guard activeRequestID == nil, state.isBusy else { return }
         state = connectedEngine == nil ? .disconnected : .ready
-        statusMessage = "Ready to analyze \(root.lastPathComponent)."
+        statusMessage = ""
     }
 
     private func recordSelectedOperationDetails(_ values: [Operation]) {

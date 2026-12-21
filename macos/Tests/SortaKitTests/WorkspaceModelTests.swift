@@ -391,6 +391,74 @@ struct WorkspaceModelTests {
         #expect(model.historyNextCursor == nil)
     }
 
+    @Test func closingPreviewClearsSelectionWithoutTouchingFiles() async throws {
+        let transport = FixtureTransport()
+        let model = makeModel(transport: transport)
+        await model.connect()
+        #expect(model.statusMessage.isEmpty)
+        model.useFolder(try makeFolder(), saveBookmark: false)
+        #expect(model.statusMessage.isEmpty)
+        await model.analyze()
+        model.selectAllChanges()
+        model.closePreview()
+        #expect(model.activePlan == nil)
+        #expect(model.selectedCount == 0)
+        #expect(!model.canApply)
+        #expect(await transport.calls(for: "apply").isEmpty)
+    }
+
+    @Test func draftsProtectFolderBoundariesAndSavingInvalidatesPreview() async throws {
+        let transport = FixtureTransport()
+        let model = makeModel(transport: transport)
+        await model.connect()
+        let first = try makeFolder()
+        let second = try makeFolder()
+        model.useFolder(first, saveBookmark: false)
+        await model.analyze()
+        model.selectAllChanges()
+        await model.loadRules()
+        #expect(model.statusMessage.isEmpty)
+        model.configText += "# edited"
+        #expect(!model.canApply)
+        model.useFolder(second, saveBookmark: false)
+        #expect(model.rootURL?.path == first.path)
+        #expect(model.hasUnsavedRules)
+        await model.saveRules()
+        #expect(model.activePlan == nil)
+        #expect(model.statusMessage == "Rules saved.")
+        model.useFolder(second, saveBookmark: false)
+        #expect(model.rootURL?.path == second.path)
+        #expect(model.configDocument == nil)
+        #expect(model.configText.isEmpty)
+    }
+
+    @Test func selectingFileIncludesItsRequiredFoldersAndUncheckingParentClearsChildren() async throws {
+        guard let path = ProcessInfo.processInfo.environment["SORTA_TEST_ENGINE"] else { return }
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let metadata = root.appendingPathComponent(".sorta")
+        try FileManager.default.createDirectory(at: metadata, withIntermediateDirectories: true)
+        try Data("rules:\n  - folder: Documents/Notes\n    keywords: [.txt]\n".utf8).write(to: metadata.appendingPathComponent("config"))
+        try Data("sample".utf8).write(to: root.appendingPathComponent("hello.txt"))
+        let client = EngineClient(executableURL: URL(fileURLWithPath: path))
+        defer { Task { await client.shutdown(gracefulTimeout: 1) } }
+        let model = WorkspaceModel(transport: client, credentials: MemoryCredentials())
+        await model.connect()
+        model.useFolder(root, saveBookmark: false)
+        await model.analyze()
+        let file = try #require(model.operations.first { $0.kind == "move" })
+        let parent = try #require(model.operations.first { $0.destination == "Documents" })
+        model.setIncluded(file, true)
+        #expect(model.selectedCount == 3)
+        model.setIncluded(parent, false)
+        #expect(model.selectedCount == 0)
+        model.selectAllChanges()
+        model.setIncluded(parent, false)
+        #expect(model.selectedCount == 0)
+        model.setIncluded(file, true)
+        #expect(model.selectedCount == 3)
+    }
+
     private func makeModel(transport: FixtureTransport) -> WorkspaceModel {
         let defaults = UserDefaults(suiteName: "sorta-tests-\(UUID().uuidString)")!
         return WorkspaceModel(transport: transport, credentials: MemoryCredentials(), bookmarks: FolderBookmarkStore(defaults: defaults), defaults: defaults)
