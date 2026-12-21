@@ -1,6 +1,7 @@
 package cmd
 
 import (
+	"errors"
 	"fmt"
 	"os"
 
@@ -20,7 +21,7 @@ var rootCmd = &cobra.Command{
 	Short: "CLI to sort files based on keywords and extensions",
 	Long:  "A file organization tool that can sort by extension, config rules, or find duplicates.",
 	PersistentPostRun: func(cmd *cobra.Command, args []string) {
-		if cmd.Name() != "update" && cmd.Name() != "version" {
+		if cmd.Name() != "update" && cmd.Name() != "version" && !isMachineCommand(cmd) {
 			CheckForUpdates()
 		}
 	},
@@ -28,10 +29,23 @@ var rootCmd = &cobra.Command{
 
 // Execute executes the root command.
 func Execute() {
-	if err := rootCmd.Execute(); err != nil {
-		fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+	if err := executeCommand(); err != nil {
+		if !errors.Is(err, errMachineReported) {
+			fmt.Fprintf(os.Stderr, "Error: %v\n", err)
+		}
 		osExit(1)
 	}
+}
+
+func executeCommand() error {
+	cmd, err := rootCmd.ExecuteC()
+	if err != nil && isMachineCommand(cmd) {
+		if writeErr := writeMachineFailure(cmd, err); writeErr != nil {
+			return fmt.Errorf("cannot write machine response: %w", writeErr)
+		}
+		return fmt.Errorf("%w: %v", errMachineReported, err)
+	}
+	return err
 }
 
 // ResetFlags resets CLI persistent flags to their defaults.
