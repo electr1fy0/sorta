@@ -1,0 +1,12 @@
+{
+  "skills": {
+    "macos-design": {
+      "commit": "976ae0145280cdb90ae2a673f656d5ab5077c421",
+      "computedHash": "963d0dc054640bc4d2dc784ebb928c55d87b60e76bd5a52c0806b8a004d5ba61",
+      "skillPath": "plugins/all-skills/skills/macos-design/SKILL.md",
+      "source": "davepoon/buildwithclaude",
+      "sourceType": "github"
+    }
+  },
+  "version": 2
+}
