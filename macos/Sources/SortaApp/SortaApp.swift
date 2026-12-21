@@ -243,7 +243,6 @@ private struct WorkspaceScreen: View {
     @ObservedObject var model: WorkspaceModel
     let chooseFolder: () -> Void
     @State private var filterText = ""
-    @State private var clarificationAnswers: [String] = []
     @FocusState private var textInputFocused: Bool
 
     private var visibleOperations: [SortaKit.Operation] {
@@ -269,8 +268,6 @@ private struct WorkspaceScreen: View {
                 }
             } else if model.activePlan == nil {
                 setupScreen
-            } else if model.state == .needsClarification {
-                clarificationScreen
             } else {
                 reviewScreen
             }
@@ -300,10 +297,6 @@ private struct WorkspaceScreen: View {
                     action(.rename, "Rename files", "Make file names consistent.", .orange)
                     Divider().padding(.leading, 52)
                     action(.duplicates, "Find duplicates", "Keep one copy and set the others aside for undo.", .teal)
-                    Divider().padding(.leading, 52)
-                    action(.goal, "Organize with AI", "Describe how to group your files.", .purple)
-                    Divider().padding(.leading, 52)
-                    action(.aiRename, "Rename with AI", "Describe the names you want.", .indigo)
                 }
                 .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
                 .overlay(RoundedRectangle(cornerRadius: 12).stroke(.quaternary))
@@ -311,28 +304,39 @@ private struct WorkspaceScreen: View {
                     Picker("Name format", selection: $model.renameCase) {
                         ForEach(RenameCase.allCases) { Text($0.displayName).tag($0) }
                     }.fixedSize()
-                }
-                if model.mode.usesAI {
-                    if model.apiKeyConfigured {
-                        AIInstructionFields(model: model, textInputFocused: $textInputFocused)
-                    } else {
-                        SettingsLink { Label("Add an API key in Settings", systemImage: "key") }
-                    }
+                    Text("summer trip.jpg → " + renameExample)
+                        .font(.callout).foregroundStyle(.secondary)
+                } else if model.mode == .duplicates {
+                    Text("Extra copies stay on disk so you can restore them from History.")
+                        .font(.callout).foregroundStyle(.secondary)
                 }
                 HStack {
                     if model.mode == .rules || model.hasUnsavedRules {
-                        Button("Edit Rules") { model.page = .rules }
+                        Button("Edit Rules") { model.page = .rules }.keyboardShortcut("r", modifiers: .command)
                     }
                     Spacer()
                     Button("Preview Changes") { Task { await model.analyze() } }
+                        .keyboardShortcut(.return, modifiers: .command)
                         .buttonStyle(.borderedProminent).controlSize(.large)
-                        .disabled(model.connectedEngine == nil || (model.mode.usesAI && (!model.apiKeyConfigured || model.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)))
+                        .disabled(model.connectedEngine == nil)
                 }
             }.frame(maxWidth: 560).padding(.vertical, 24).padding(.horizontal, 16)
                 .frame(maxWidth: .infinity)
         }
         .disabled(model.isBusy)
         .overlay { if model.isBusy { ProgressPanel(model: model).frame(maxWidth: 480).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
+    }
+
+    private var renameExample: String {
+        switch model.renameCase {
+        case .lower: "summer trip.jpg"
+        case .upper: "SUMMER TRIP.jpg"
+        case .title: "Summer Trip.jpg"
+        case .snake: "summer_trip.jpg"
+        case .kebab: "summer-trip.jpg"
+        case .camel: "summerTrip.jpg"
+        case .pascal: "SummerTrip.jpg"
+        }
     }
 
     private func action(_ mode: SortMode, _ title: String, _ detail: String, _ color: Color) -> some View {
@@ -350,51 +354,11 @@ private struct WorkspaceScreen: View {
         }.buttonStyle(.plain).accessibilityAddTraits(model.mode == mode ? .isSelected : [])
     }
 
-    private var clarificationScreen: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Label("A little more detail is needed", systemImage: "bubble.left.and.bubble.right")
-                .font(.title2.weight(.semibold))
-            if let plan = model.activePlan {
-                ForEach(Array((plan.questions ?? []).enumerated()), id: \.offset) { index, question in
-                    Text(question).font(.body)
-                    TextField("Answer to question \(index + 1)", text: clarificationBinding(at: index), axis: .vertical)
-                        .textFieldStyle(.roundedBorder)
-                        .lineLimit(2...4)
-                        .focused($textInputFocused)
-                        .accessibilityLabel("Answer to question \(index + 1)")
-                }
-            }
-            HStack {
-                Button("Continue") {
-                    let answers = clarificationAnswers
-                    Task { await model.submitClarification(answers) }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(clarificationAnswers.count != model.clarificationQuestions.count || clarificationAnswers.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } || model.isBusy)
-                Button("Back") { model.closePreview() }.disabled(model.isBusy)
-            }
-            if model.isBusy { ProgressPanel(model: model) }
-        }
-        .frame(maxWidth: 620, alignment: .leading)
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .onAppear { clarificationAnswers = Array(repeating: "", count: model.clarificationQuestions.count) }
-        .onChange(of: model.clarificationQuestions) { _, questions in clarificationAnswers = Array(repeating: "", count: questions.count) }
-    }
-
-    private func clarificationBinding(at index: Int) -> Binding<String> {
-        Binding(
-            get: { clarificationAnswers.indices.contains(index) ? clarificationAnswers[index] : "" },
-            set: { value in
-                if clarificationAnswers.indices.contains(index) { clarificationAnswers[index] = value }
-                else if index == clarificationAnswers.count { clarificationAnswers.append(value) }
-            }
-        )
-    }
-
     private var reviewScreen: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
                 Button { model.closePreview() } label: { Image(systemName: "chevron.left") }
+                    .keyboardShortcut("[", modifiers: .command)
                     .disabled(model.isBusy).accessibilityLabel("Back")
                 VStack(alignment: .leading, spacing: 4) {
                     Text(model.activePlan?.mode == "undo" ? "Review undo" : "Review changes")
@@ -467,6 +431,7 @@ private struct WorkspaceScreen: View {
                 if model.operationTotal > model.operations.count { Button("Select Page") { model.selectCurrentPage() }
                     .disabled(model.operations.isEmpty || model.isBusy) }
                 Button("Select All Changes") { model.selectAllChanges() }
+                    .keyboardShortcut("a", modifiers: [.command, .shift])
                     .disabled(model.operationTotal == 0 || model.isBusy || (model.allChangesSelected && model.excludedOperationIDs.isEmpty))
                 Button("Clear Selection") { model.clearSelection() }
                     .disabled((model.selectedCount == 0 && !model.allChangesSelected) || model.isBusy)
@@ -655,29 +620,5 @@ private struct DuplicateKeeperPanel: View {
             }
         }
         .font(.callout.weight(.medium))
-    }
-}
-
-private struct AIInstructionFields: View {
-    @ObservedObject var model: WorkspaceModel
-    @FocusState.Binding var textInputFocused: Bool
-    var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text("Describe the goal")
-                .font(.callout.weight(.medium))
-            TextEditor(text: $model.instruction)
-                .font(.body)
-                .frame(minHeight: 74, maxHeight: 110)
-                .padding(4)
-                .background(.background, in: RoundedRectangle(cornerRadius: 7))
-                .overlay(RoundedRectangle(cornerRadius: 7).stroke(.quaternary))
-                .focused($textInputFocused)
-                .accessibilityLabel("Natural language file organization instruction")
-            Text("AI planning sends folder names, sampled relative file names, counts, and your instruction to the configured provider. It does not upload file contents.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .fixedSize(horizontal: false, vertical: true)
-        }
-        .frame(maxWidth: 520)
     }
 }

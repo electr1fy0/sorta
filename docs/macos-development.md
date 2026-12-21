@@ -50,13 +50,14 @@ At equal priority, specific matches take precedence over a standalone catch-all.
 The existing
 CLI rule syntax, match semantics, and ignore engine remain the authority.
 
-AI requires a provider key saved through the native settings screen. The app
-stores that secret in Keychain and sends it transiently to the bundled helper.
-The provider receives the instruction and filename/directory metadata described
-in the app; the desktop planner does not upload document contents. Each AI
-rename is resolved during planning. Applying an approved plan makes no model
-calls. Unsupported action compositions fail during planning rather than being
-applied in hidden stages.
+Rules opens on **This Folder**. Saving there creates or updates the selected
+folder’s `.sorta/config`. **Global** edits `~/.sorta/config`, which applies to
+folders without their own rules. A folder override replaces the global list.
+
+The app offers three local actions. Settings → Command Line copies a read-only
+preview command that runs the bundled CLI. External assistants can use
+[Sorta’s JSON commands](../README.md#automation-and-ai-assistants) without a
+provider key. The older CLI provider commands remain available separately.
 
 ## Verification
 

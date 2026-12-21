@@ -352,19 +352,12 @@ private struct HistoryOperationRow: View {
 }
 
 struct SettingsScreen: View {
-    private enum Field: Hashable {
-        case baseURL, model, apiKey
-    }
-
     @ObservedObject var model: WorkspaceModel
     @ObservedObject private var bookmarks: FolderBookmarkStore
-    @State private var keyEntry = ""
-    @State private var keyFeedback: String?
-    @State private var isSavingKey = false
     @State private var savedFoldersExpanded = false
-    @State private var showKeyRemoval = false
+    @State private var copiedCommand: String?
     @State private var folderToRemove: SavedFolder?
-    @FocusState private var focusedField: Field?
+
 
     init(model: WorkspaceModel) {
         self.model = model
@@ -373,45 +366,16 @@ struct SettingsScreen: View {
 
     var body: some View {
         Form {
-            Section {
-                TextField("Base URL", text: $model.baseURL)
-                    .textContentType(.URL)
-                    .focused($focusedField, equals: .baseURL)
-                    .accessibilityLabel("AI provider base URL")
-                TextField("Model", text: $model.modelName)
-                    .focused($focusedField, equals: .model)
-                    .accessibilityLabel("AI model name")
-                SecureField("API key", text: $keyEntry, prompt: Text("Enter API key"))
-                    .textContentType(.password)
-                    .focused($focusedField, equals: .apiKey)
-                    .accessibilityLabel("AI provider API key")
-                HStack {
-                    Label(model.apiKeyConfigured ? "Key saved in Keychain" : "No key saved",
-                          systemImage: model.apiKeyConfigured ? "key.fill" : "key")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                    Spacer()
-                    if model.apiKeyConfigured {
-                        Button("Remove") { showKeyRemoval = true }
-                            .disabled(isSavingKey)
-                    }
-                    Button("Save Key") {
-                        let key = keyEntry
-                        Task { await updateKey(key) }
-                    }
-                    .disabled(isSavingKey || keyEntry.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
-                }
-                if let keyFeedback, !keyFeedback.isEmpty {
-                    Text(keyFeedback)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-            } header: {
-                Text("AI Provider")
-            } footer: {
-                Text("Your API key is stored in macOS Keychain and used for AI actions.")
-                    .font(.caption)
+            Section("Command Line") {
+                Text("Use Sorta in Terminal or give a coding assistant a read-only preview command.")
                     .foregroundStyle(.secondary)
+                let command = previewCommand
+                Text(command).font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
+                Button(copiedCommand == command ? "Copied" : "Copy Command") {
+                    NSPasteboard.general.clearContents()
+                    if NSPasteboard.general.setString(command, forType: .string) { copiedCommand = command }
+                }
             }
 
             Section {
@@ -459,17 +423,6 @@ struct SettingsScreen: View {
         }
         .formStyle(.grouped)
         .padding(16)
-        .onChange(of: focusedField) { _, field in model.isTextEditingFocus = field != nil }
-        .onDisappear {
-            model.isTextEditingFocus = false
-            keyEntry = ""
-        }
-        .confirmationDialog("Remove the saved API key?", isPresented: $showKeyRemoval, titleVisibility: .visible) {
-            Button("Remove Key", role: .destructive) { Task { await updateKey("") } }
-            Button("Cancel", role: .cancel) {}
-        } message: {
-            Text("AI actions will need a new key before they can connect to your provider.")
-        }
         .confirmationDialog("Remove saved folder?", isPresented: Binding(
             get: { folderToRemove != nil },
             set: { if !$0 { folderToRemove = nil } }
@@ -486,16 +439,19 @@ struct SettingsScreen: View {
         }
     }
 
-    @MainActor
-    private func updateKey(_ key: String) async {
-        guard !isSavingKey else { return }
-        isSavingKey = true
-        keyFeedback = nil
-        await model.saveAPIKey(key)
-        keyFeedback = model.statusMessage
-        model.dismissMessage()
-        keyEntry = ""
-        isSavingKey = false
+    private var previewCommand: String {
+        let cli = Bundle.main.bundleURL.appendingPathComponent("Contents/Helpers/sorta").path
+        let folder = model.rootURL.map { shellQuote($0.path) } ?? "."
+        let command = shellQuote(cli) + " machine preview " + folder
+        switch model.mode {
+        case .rename: return command + " --mode rename --case " + model.renameCase.rawValue
+        case .duplicates: return command + " --mode duplicates"
+        default: return command
+        }
+    }
+
+    private func shellQuote(_ value: String) -> String {
+        "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
     }
 
     @MainActor
