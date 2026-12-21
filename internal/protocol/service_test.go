@@ -12,6 +12,7 @@ import (
 	"github.com/electr1fy0/sorta/internal/plans"
 	"github.com/electr1fy0/sorta/internal/service"
 	"github.com/electr1fy0/sorta/internal/transactions"
+	"github.com/electr1fy0/sorta/templates"
 )
 
 func TestCompactSelectionExpandsAuthoritativeIDsAndRejectsForgery(t *testing.T) {
@@ -138,5 +139,24 @@ func TestHistoryAdvertisesOnlyLatestEligibleUndoAcrossPages(t *testing.T) {
 		if record.ID == "newest" && !record.IsUndone {
 			t.Fatal("undone transaction lacks marker")
 		}
+	}
+}
+
+func TestDefaultConfigIsIndependentOfFolderAndGlobalFiles(t *testing.T) {
+	global := filepath.Join(t.TempDir(), "config")
+	if err := os.WriteFile(global, []byte("invalid rule"), 0600); err != nil {
+		t.Fatal(err)
+	}
+	handle := ServiceHandler(service.New(service.Options{DataDir: t.TempDir(), GlobalConfigPath: global}))
+	result, err := handle(context.Background(), "default_config", json.RawMessage("{}"), nil)
+	if err != nil {
+		t.Fatal(err)
+	}
+	doc := result.(service.ConfigDocument)
+	if doc.Text != templates.DefaultConfig || doc.Path != "" || doc.Revision == "" {
+		t.Fatal("expected built-in rules")
+	}
+	if _, err := handle(context.Background(), "default_config", json.RawMessage(`{"path":"elsewhere"}`), nil); err == nil {
+		t.Fatal("unexpected override accepted")
 	}
 }

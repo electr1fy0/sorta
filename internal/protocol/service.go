@@ -7,6 +7,7 @@ import (
 	"github.com/electr1fy0/sorta/internal/plans"
 	"github.com/electr1fy0/sorta/internal/service"
 	"github.com/electr1fy0/sorta/internal/transactions"
+	"github.com/electr1fy0/sorta/templates"
 )
 
 type selection struct {
@@ -168,6 +169,11 @@ func ServiceHandler(s *service.Service) Handler {
 				}
 				return pageRecords(records, request.Cursor, request.Limit)
 			}
+		case "default_config":
+			if err := Decode(params, &struct{}{}); err != nil {
+				return nil, err
+			}
+			return s.ValidateConfig(ctx, templates.DefaultConfig)
 		case "config", "save_config", "validate_config":
 			var request struct {
 				Root     string `json:"root,omitempty"`
