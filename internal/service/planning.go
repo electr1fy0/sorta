@@ -96,6 +96,15 @@ func (s *Service) plan(ctx context.Context, request Request, sink ProgressSink) 
 	var duplicateWarnings []string
 	switch mode {
 	case "rules":
+		if request.arrivals != nil {
+			filtered := scan.files[:0]
+			for _, f := range scan.files {
+				if fp, ok := request.arrivals[f.rel]; ok && fp == f.fp {
+					filtered = append(filtered, f)
+				}
+			}
+			scan.files = filtered
+		}
 		candidates, err = ruleCandidates(scan.files, configData)
 	case "rename", "ai_rename":
 		if mode == "ai_rename" || len(request.Hints) > 0 {

@@ -24,6 +24,7 @@ type Options struct {
 // Request describes a plan operation. All paths inside the selected root are
 // returned using slash separators.
 type Request struct {
+	arrivals        map[string]plans.Fingerprint
 	Root            string            `json:"root"`
 	Mode            string            `json:"mode"`
 	Case            string            `json:"case,omitempty"`

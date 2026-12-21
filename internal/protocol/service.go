@@ -169,6 +169,13 @@ func ServiceHandler(s *service.Service) Handler {
 				}
 				return pageRecords(records, request.Cursor, request.Limit)
 			}
+		case "auto_sort":
+			var request service.Arrivals
+			if err := Decode(params, &request); err != nil {
+				return nil, err
+			}
+			moved, err := s.AutoSort(ctx, request)
+			return map[string]int{"moved": moved}, err
 		case "default_config":
 			if err := Decode(params, &struct{}{}); err != nil {
 				return nil, err
