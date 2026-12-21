@@ -18,6 +18,7 @@ public final class WorkspaceModel: ObservableObject {
     @Published public private(set) var state: WorkspaceState = .disconnected
     @Published public private(set) var connectedEngine: EngineHello?
     @Published public private(set) var rootURL: URL?
+    @Published public private(set) var currentFolderID: UUID?
     @Published public var page: WorkspacePage = .workspace
     @Published public var mode: SortMode = .rules
     @Published public var renameCase: RenameCase = .lower
@@ -114,7 +115,9 @@ public final class WorkspaceModel: ObservableObject {
         configDocument != nil && (hasUnsavedRules || isNewRulesTarget) && !isSavingRules && !isLoadingRules && !isBusy
     }
     public var effectiveRuleSource: EffectiveRuleSource? {
-        guard let effectiveConfigDocument, let rootURL else { return nil }
+        guard let effectiveConfigDocument else { return nil }
+        if ruleEditingScope == .global { return isNewRulesTarget ? .defaults : .global }
+        guard let rootURL else { return nil }
         return ruleSource(for: effectiveConfigDocument, root: rootURL)
     }
     public func dismissMessage() { statusMessage = "" }
@@ -150,10 +153,24 @@ public final class WorkspaceModel: ObservableObject {
     }
 
     public func useFolder(_ url: URL, saveBookmark: Bool = true) {
+        useFolder(url, saveBookmark: saveBookmark, savedFolderID: nil)
+    }
+
+    private func useFolder(_ url: URL, saveBookmark: Bool, savedFolderID: UUID?) {
         let candidate = url.standardizedFileURL
         var isDirectory: ObjCBool = false
         guard FileManager.default.fileExists(atPath: candidate.path, isDirectory: &isDirectory), isDirectory.boolValue else {
             statusMessage = "That location is not an available folder."
+            return
+        }
+        if rootURL?.resolvingSymlinksInPath() == candidate.resolvingSymlinksInPath() {
+            returnToFolder(.workspace)
+            guard page == .workspace else { return }
+            if saveBookmark {
+                do { try bookmarks.add(candidate) }
+                catch { statusMessage = "Folder opened. Could not save its bookmark: \(error.localizedDescription)" }
+            }
+            currentFolderID = savedFolderID ?? matchingSavedFolderID(for: candidate)
             return
         }
         guard !isSavingRules, !hasUnsavedRules else {
@@ -161,14 +178,7 @@ public final class WorkspaceModel: ObservableObject {
             statusMessage = "Save or discard your rule changes before switching folders."
             return
         }
-        rulesLoadID = UUID()
-        isLoadingRules = false
-        configDocument = nil
-        effectiveConfigDocument = nil
-        ruleEditingScope = .folder
-        isNewRulesTarget = false
-        configValidation = nil
-        configText = ""
+        clearRulesEditor()
         lastTransaction = nil
         let wasBusy = state.isBusy || activeRequestID != nil
         let currentJob = activeJobID
@@ -176,6 +186,7 @@ public final class WorkspaceModel: ObservableObject {
         _ = candidate.startAccessingSecurityScopedResource()
         scopedRoot = candidate
         rootURL = candidate
+        currentFolderID = savedFolderID ?? matchingSavedFolderID(for: candidate)
         generation += 1
         clearPlan()
         historyRecords = []
@@ -215,7 +226,10 @@ public final class WorkspaceModel: ObservableObject {
             statusMessage = ""
         }
         if saveBookmark {
-            do { try bookmarks.add(candidate) }
+            do {
+                try bookmarks.add(candidate)
+                currentFolderID = savedFolderID ?? matchingSavedFolderID(for: candidate)
+            }
             catch { statusMessage = "Folder opened. Could not save its bookmark: \(error.localizedDescription)" }
         }
     }
@@ -225,10 +239,78 @@ public final class WorkspaceModel: ObservableObject {
             statusMessage = "The saved folder bookmark is stale. Choose the folder again."
             return
         }
-        useFolder(url, saveBookmark: false)
+        useFolder(url, saveBookmark: false, savedFolderID: folder.id)
     }
 
-    public func removeSavedFolder(_ folder: SavedFolder) { bookmarks.remove(folder) }
+    private func matchingSavedFolderID(for url: URL) -> UUID? {
+        let canonical = url.resolvingSymlinksInPath().standardizedFileURL
+        return bookmarks.folders.first {
+            bookmarks.resolve($0)?.resolvingSymlinksInPath().standardizedFileURL == canonical
+        }?.id
+    }
+
+    public func removeSavedFolder(_ folder: SavedFolder) {
+        guard currentFolderID == folder.id else { bookmarks.remove(folder); return }
+        guard !isBusy, !isSavingRules, !isLoadingRules, activeRequestID == nil, !hasUnsavedRules else {
+            statusMessage = "Finish your current work and save or discard rule changes before removing this folder."
+            return
+        }
+        bookmarks.remove(folder)
+        scopedRoot?.stopAccessingSecurityScopedResource()
+        scopedRoot = nil
+        rootURL = nil
+        currentFolderID = nil
+        clearRulesEditor()
+        generation += 1
+        clearPlan()
+        lastTransaction = nil
+        historyRecords = []
+        historyTotal = 0
+        historyNextCursor = nil
+        historyCanGoBack = false
+        historyCursor = 0
+        historyCursorHistory = []
+        recoveryRecords = []
+        selectedTransaction = nil
+        selectedTransactionOperations = []
+        selectedTransactionOperationTotal = 0
+        selectedTransactionOperationNextCursor = nil
+        selectedTransactionOperationCanGoBack = false
+        transactionOperationCursorHistory = []
+        transactionOperationCursor = 0
+        state = connectedEngine == nil ? .disconnected : .ready
+        page = .workspace
+        statusMessage = "Folder removed from the sidebar."
+    }
+
+    public func returnToFolder(_ page: WorkspacePage) {
+        guard page == .workspace || page == .history else { return }
+        guard !isSavingRules else { statusMessage = "Wait for rules to finish saving."; return }
+        if ruleEditingScope == .global {
+            guard !hasUnsavedRules else {
+                self.page = .rules
+                statusMessage = "Save or discard your global rule changes before returning to the folder."
+                return
+            }
+            clearRulesEditor()
+        } else if isLoadingRules {
+            rulesLoadID = UUID()
+            isLoadingRules = false
+        }
+        self.page = page
+        statusMessage = ""
+    }
+
+    private func clearRulesEditor() {
+        rulesLoadID = UUID()
+        isLoadingRules = false
+        configDocument = nil
+        effectiveConfigDocument = nil
+        ruleEditingScope = .folder
+        isNewRulesTarget = false
+        configValidation = nil
+        configText = ""
+    }
 
     public func analyze(continuationID: String? = nil, answers: [String] = []) async {
         guard !hasUnsavedRules, !isSavingRules else {
@@ -805,17 +887,40 @@ public final class WorkspaceModel: ObservableObject {
         await loadRules(scope: ruleEditingScope, discardChanges: discardChanges)
     }
 
-    public func selectRulesScope(_ scope: RuleEditingScope) async {
-        guard scope != ruleEditingScope else { return }
+    public func openRules(_ scope: RuleEditingScope) async {
+        guard !isSavingRules else { statusMessage = "Wait for rules to finish saving."; return }
+        page = .rules
+        guard !isLoadingRules else { return }
+        guard scope == ruleEditingScope || !hasUnsavedRules else {
+            statusMessage = "Save or discard your rule changes before switching rule scopes."
+            return
+        }
+        if scope == ruleEditingScope, configDocument != nil { return }
         await loadRules(scope: scope, discardChanges: false)
     }
 
+    public func selectRulesScope(_ scope: RuleEditingScope) async {
+        guard scope != ruleEditingScope else { return }
+        await openRules(scope)
+    }
+
+    private var globalRequestRoot: URL { FileManager.default.homeDirectoryForCurrentUser }
+
     private func loadRules(scope: RuleEditingScope, discardChanges: Bool) async {
-        guard let rootURL else { statusMessage = "Choose a folder to load its rules."; return }
         guard !isLoadingRules, !isSavingRules else { return }
         guard discardChanges || !hasUnsavedRules else {
             statusMessage = "Save or discard your rule changes before switching or reloading rules."
             return
+        }
+        let folder = rootURL
+        if scope == .folder, folder == nil {
+            if ruleEditingScope != scope { clearRulesEditor() }
+            statusMessage = "Choose a folder to load its rules."
+            return
+        }
+        if scope != ruleEditingScope {
+            clearRulesEditor()
+            ruleEditingScope = scope
         }
         let loadID = UUID()
         rulesLoadID = loadID
@@ -823,26 +928,34 @@ public final class WorkspaceModel: ObservableObject {
         isLoadingRules = true
         defer { if rulesLoadID == loadID { isLoadingRules = false } }
         do {
-            let effective: ConfigDocument = try await requestValue("config", params: ["root": .string(rootURL.path)])
-            let source = ruleSource(for: effective, root: rootURL)
-            var editing = effective
-            var newTarget = source != .folder
+            let effective: ConfigDocument
+            let editing: ConfigDocument
+            let newTarget: Bool
             if scope == .global {
-                newTarget = false
-                if source != .global {
-                    do {
-                        editing = try await requestValue("config", params: [
-                            "root": .string(rootURL.path), "path": .string(globalRulesURL.path),
-                        ])
-                    } catch EngineProtocolError.requestFailed("file_unavailable", _) {
-                        // The save uses an empty revision and will reject a target created in the meantime.
-                        editing = ConfigDocument(text: effective.text, revision: "", path: globalRulesURL.path,
-                                                 source: nil, valid: nil, errors: nil, warnings: nil)
-                        newTarget = true
-                    }
+                do {
+                    let global: ConfigDocument = try await requestValue("config", params: [
+                        "root": .string(globalRequestRoot.path), "path": .string(globalRulesURL.path),
+                    ])
+                    effective = global
+                    editing = global
+                    newTarget = false
+                } catch EngineProtocolError.requestFailed("file_unavailable", _) {
+                    let defaults: ConfigDocument = try await requestValue("default_config", params: [:])
+                    effective = defaults
+                    // An empty revision protects a global file created since the editor opened.
+                    editing = ConfigDocument(text: defaults.text, revision: "", path: globalRulesURL.path,
+                                             source: nil, valid: nil, errors: nil, warnings: defaults.warnings)
+                    newTarget = true
                 }
+            } else if let folder {
+                let document: ConfigDocument = try await requestValue("config", params: ["root": .string(folder.path)])
+                effective = document
+                editing = document
+                newTarget = ruleSource(for: document, root: folder) != .folder
+            } else {
+                return
             }
-            guard rulesLoadID == loadID, self.rootURL == rootURL else { return }
+            guard rulesLoadID == loadID, self.rootURL == folder else { return }
             guard configText == originalText else {
                 statusMessage = "Rules changed while loading. Your edits have been kept."
                 return
@@ -879,9 +992,13 @@ public final class WorkspaceModel: ObservableObject {
     }
 
     public func saveRules() async {
-        guard let rootURL, let configDocument else { statusMessage = "Load the current rules before saving."; return }
-        guard canSaveRules else { return }
+        guard let configDocument else { statusMessage = "Load the current rules before saving."; return }
         let scope = ruleEditingScope
+        guard let rootURL = scope == .global ? globalRequestRoot : rootURL else {
+            statusMessage = "Choose a folder before saving its rules."
+            return
+        }
+        guard canSaveRules else { return }
         let revision = isNewRulesTarget ? "" : configDocument.revision
         guard isNewRulesTarget || !revision.isEmpty else {
             statusMessage = "The rules have no revision. Reload them before saving."
@@ -909,9 +1026,10 @@ public final class WorkspaceModel: ObservableObject {
             if configText == draft { configText = saved.text }
             isNewRulesTarget = false
             configValidation = saved
-            if scope == .folder || effectiveRuleSource == .global { effectiveConfigDocument = saved }
+            effectiveConfigDocument = saved
             if activePlan != nil { closePreview() }
             statusMessage = "Rules saved."
+            if scope == .global { return }
             do {
                 let effective: ConfigDocument = try await requestValue("config", params: ["root": .string(rootURL.path)])
                 effectiveConfigDocument = effective

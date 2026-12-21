@@ -5,7 +5,6 @@ import SwiftUI
 struct RulesScreen: View {
     @ObservedObject var model: WorkspaceModel
     @State private var showYAML = false
-    @State private var isLoading = false
     @State private var ruleSheet: RuleSheet?
     @State private var ignoreSheet: IgnoreSheet?
     @State private var pendingRemoval: Removal?
@@ -52,27 +51,29 @@ struct RulesScreen: View {
     var body: some View {
         let document = RuleEditorDocument(text: model.configText)
         ScrollView {
-            VStack(alignment: .leading, spacing: 24) {
-                heading
-                if model.rootURL == nil {
-                    ContentUnavailableView("Choose a folder first", systemImage: "folder",
-                                           description: Text("Sorta loads the effective rules for the selected folder."))
-                        .frame(maxWidth: .infinity)
-                } else if model.configDocument == nil {
-                    if isLoading {
+            VStack(alignment: .leading, spacing: 26) {
+                if model.configDocument == nil {
+                    if model.isLoadingRules {
                         ProgressView("Loading rules…")
-                            .frame(maxWidth: .infinity, minHeight: 160)
+                            .frame(maxWidth: .infinity, minHeight: 180)
                     } else {
                         ContentUnavailableView {
-                            Label("Rules unavailable", systemImage: "folder.badge.questionmark")
+                            Label("Rules unavailable", systemImage: "doc.text")
                         } description: {
-                            Text("Try loading the rules again.")
+                            Text("The rules couldn’t be loaded.")
                         } actions: {
-                            Button("Reload") { reload() }
+                            Button("Try Again") {
+                                Task { await model.openRules(model.ruleEditingScope) }
+                            }
                         }
                     }
                 } else {
-                    sourceInfo
+                    if model.isNewRulesTarget || model.ruleEditingScope == .global {
+                        Label(newTargetDescription, systemImage: "info.circle")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                            .fixedSize(horizontal: false, vertical: true)
+                    }
                     if showYAML || document == nil {
                         yamlEditor(unsupported: document == nil)
                     } else if let document {
@@ -81,34 +82,33 @@ struct RulesScreen: View {
                     validationInfo
                 }
             }
-            .frame(maxWidth: 740, alignment: .leading)
-            .padding(.horizontal, 28)
-            .padding(.vertical, 24)
+            .frame(maxWidth: 700, alignment: .leading)
+            .padding(.horizontal, 24)
+            .padding(.vertical, 22)
             .frame(maxWidth: .infinity)
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if model.hasUnsavedRules || model.isNewRulesTarget {
-                HStack {
+                HStack(spacing: 12) {
                     if model.hasUnsavedRules {
-                        Button("Discard Changes") { resetAction = .discard; confirmReset = true }
+                        Label("Unsaved changes", systemImage: "circle.fill")
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
+                        Button("Discard") { resetAction = .discard; confirmReset = true }
                     }
                     Spacer()
                     Button(saveTitle) { Task { await model.saveRules() } }
-                        .buttonStyle(.borderedProminent).keyboardShortcut("s")
+                        .buttonStyle(.borderedProminent)
+                        .keyboardShortcut("s")
                         .disabled(!model.canSaveRules)
-                }.disabled(model.isSavingRules || model.isLoadingRules || isLoading)
-                    .accessibilityLabel("Rule changes")
-                    .padding(.horizontal, 28).padding(.vertical, 14).background(.bar)
+                }
+                .disabled(model.isSavingRules || model.isLoadingRules)
+                .padding(.horizontal, 24)
+                .padding(.vertical, 12)
+                .background(.bar)
+                .overlay(alignment: .top) { Divider() }
+                .accessibilityLabel("Rule changes")
             }
-        }
-        .task(id: model.rootURL?.path) {
-            guard model.rootURL != nil else { return }
-            if model.configDocument == nil {
-                isLoading = true
-                await model.loadRules()
-                isLoading = false
-            }
-            showYAML = RuleEditorDocument(text: model.configText) == nil
         }
         .sheet(item: $ruleSheet) { selection in
             RuleEditSheet(rule: selection.rule, isNew: selection.index == nil) { updated in
@@ -133,9 +133,9 @@ struct RulesScreen: View {
             Button(resetAction == .discard ? "Discard Changes" : "Reload", role: .destructive) {
                 if resetAction == .discard {
                     if let document = model.configDocument { model.configText = document.text }
-                    showYAML = RuleEditorDocument(text: model.configText) == nil
+                    showYAML = false
                 } else {
-                    reload()
+                    reload(discardChanges: true)
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -152,84 +152,18 @@ struct RulesScreen: View {
         .onChange(of: yamlFocused) { _, focused in
             model.isTextEditingFocus = focused || ruleSheet != nil || ignoreSheet != nil
         }
-        .onChange(of: model.ruleEditingScope) { _, _ in
-            showYAML = RuleEditorDocument(text: model.configText) == nil
-        }
+        .onChange(of: model.ruleEditingScope) { _, _ in showYAML = false }
         .onChange(of: ruleSheet != nil || ignoreSheet != nil) { _, editing in
             model.isTextEditingFocus = editing || yamlFocused
         }
         .onDisappear { model.isTextEditingFocus = false }
     }
 
-    private var heading: some View {
-        HStack {
-            Text("Rules").font(.largeTitle.weight(.semibold))
-            Spacer()
-            if model.configDocument != nil {
-                if showYAML && RuleEditorDocument(text: model.configText) != nil {
-                    Button("Show List") { showYAML = false }
-                }
-                Menu {
-                    if !showYAML { Button("Edit YAML…") { showYAML = true } }
-                    Button("Check Rules") { Task { await model.validateRules() } }
-                    Button("Reload Rules") {
-                        if model.hasUnsavedRules { resetAction = .reload; confirmReset = true }
-                        else { reload() }
-                    }
-                } label: { Image(systemName: "ellipsis.circle").font(.title2) }
-                .menuStyle(.borderlessButton).fixedSize().accessibilityLabel("More rule options")
-                .disabled(isLoading || model.isLoadingRules || model.isSavingRules)
-            }
+    private var newTargetDescription: String {
+        if model.ruleEditingScope == .global {
+            return "These defaults apply to every folder without its own rules."
         }
-    }
-
-    private var sourceInfo: some View {
-        VStack(alignment: .leading, spacing: 7) {
-            HStack {
-                Label(sourceTitle, systemImage: "checkmark.shield")
-                    .font(.headline)
-                    .help(model.effectiveConfigDocument?.path ?? "Built-in defaults")
-                Spacer()
-                Picker("Edit rules for", selection: Binding(
-                    get: { model.ruleEditingScope },
-                    set: { scope in Task { await model.selectRulesScope(scope) } }
-                )) {
-                    Text("This Folder").tag(RuleEditingScope.folder)
-                    Text("Global").tag(RuleEditingScope.global)
-                }
-                .labelsHidden()
-                .pickerStyle(.segmented)
-                .frame(width: 190)
-                .disabled(model.hasUnsavedRules || model.isSavingRules || model.isLoadingRules)
-                .help("Save or discard changes before switching rule scopes.")
-            }
-            Text(scopeDescription)
-                .font(.callout).foregroundStyle(.secondary)
-        }
-    }
-
-    private var scopeDescription: String {
-        if model.ruleEditingScope == .folder {
-            return model.isNewRulesTarget
-                ? "Saving creates rules for this folder. Inherited rules stay unchanged."
-                : "Changes apply to this folder."
-        }
-        if model.isNewRulesTarget {
-            return "Create global rules from the current rules for folders without their own."
-        }
-        return model.effectiveRuleSource == .folder
-            ? "This folder uses its own rules. Global edits apply to folders without their own."
-            : "Global edits apply to folders without their own rules."
-    }
-
-    private var sourceTitle: String {
-        switch model.effectiveRuleSource {
-        case .folder: "Using this folder’s rules"
-        case .global: "Using global rules"
-        case .defaults: "Using built-in defaults"
-        case .other: "Using rules from another location"
-        case nil: "Effective rules"
-        }
+        return "Using inherited rules. Save a copy to customize this folder."
     }
 
     private var saveTitle: String {
@@ -239,162 +173,183 @@ struct RulesScreen: View {
         return model.isNewRulesTarget ? "Save for This Folder" : "Save Folder Rules"
     }
 
+    private var moreOptions: some View {
+        Menu {
+            Button(showYAML ? "Show Rule List" : "Edit YAML…") { showYAML.toggle() }
+                .disabled(RuleEditorDocument(text: model.configText) == nil)
+            Button("Check Rules") { Task { await model.validateRules() } }
+            Divider()
+            Button("Reload Rules") {
+                if model.hasUnsavedRules { resetAction = .reload; confirmReset = true }
+                else { reload(discardChanges: false) }
+            }
+        } label: {
+            Image(systemName: "ellipsis")
+                .frame(width: 22, height: 22)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel("More rule options")
+        .help("More rule options")
+        .disabled(model.isLoadingRules || model.isSavingRules)
+    }
+
     private func visualEditor(_ document: RuleEditorDocument) -> some View {
-        VStack(alignment: .leading, spacing: 24) {
+        VStack(alignment: .leading, spacing: 26) {
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Destinations").font(.title2.weight(.semibold))
+                HStack(alignment: .center, spacing: 10) {
+                    Text("Destinations").font(.title3.weight(.semibold))
                     Spacer()
+                    moreOptions
                     Button {
                         ruleSheet = RuleSheet(index: nil, originalText: model.configText,
                                               rule: EditableSortRule(keywords: [""]))
                     } label: {
                         Label("Add Rule", systemImage: "plus")
                     }
+                    .controlSize(.small)
                 }
-                Text("Match files by name or extension.")
-                    .font(.caption)
+                Text("Move matching files into these folders.")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                 if document.rules.isEmpty {
-                    Text("No destinations yet. Add a rule to get started.")
-                        .foregroundStyle(.secondary)
-                        .padding(12)
-                }
-                ForEach(Array(document.rules.enumerated()), id: \.offset) { index, rule in
-                    ruleRow(rule, index: index, count: document.rules.count)
+                    emptyGroup("No destination rules yet.")
+                } else {
+                    groupedRows {
+                        ForEach(Array(document.rules.enumerated()), id: \.offset) { index, rule in
+                            RuleListRow(icon: "folder", title: rule.folder,
+                                        summary: matchSummary(rule)) {
+                                ruleSheet = RuleSheet(index: index, originalText: model.configText, rule: rule)
+                            } actions: {
+                                Button("Edit Rule…") {
+                                    ruleSheet = RuleSheet(index: index, originalText: model.configText, rule: rule)
+                                }
+                                Button("Move Up") {
+                                    changeDocument { $0.moveRule(from: index, to: index - 1) }
+                                }.disabled(index == 0)
+                                Button("Move Down") {
+                                    changeDocument { $0.moveRule(from: index, to: index + 1) }
+                                }.disabled(index == document.rules.count - 1)
+                                Divider()
+                                Button("Remove Rule", role: .destructive) {
+                                    pendingRemoval = .rule(index, rule.folder)
+                                }
+                            }
+                            if index < document.rules.count - 1 { rowDivider }
+                        }
+                    }
                 }
             }
             VStack(alignment: .leading, spacing: 10) {
-                HStack {
-                    Text("Skip these files").font(.title2.weight(.semibold))
+                HStack(spacing: 10) {
+                    Text("Skip Files").font(.title3.weight(.semibold))
                     Spacer()
                     Button {
                         ignoreSheet = IgnoreSheet(index: nil, originalText: model.configText, pattern: "")
                     } label: {
                         Label("Add Pattern", systemImage: "plus")
                     }
+                    .controlSize(.small)
                 }
-                Text("For example, *.tmp skips temporary files.")
-                    .font(.caption)
+                Text("Ignore patterns are checked in order. Prefix a pattern with ! to include it again.")
+                    .font(.callout)
                     .foregroundStyle(.secondary)
                 if document.ignoredPatterns.isEmpty {
-                    Text("No ignore patterns.")
-                        .foregroundStyle(.secondary)
-                        .padding(12)
+                    emptyGroup("No ignore patterns.")
                 } else {
-                    VStack(spacing: 0) {
+                    groupedRows {
                         ForEach(Array(document.ignoredPatterns.enumerated()), id: \.offset) { index, pattern in
-                            HStack(spacing: 10) {
-                                Image(systemName: "line.3.horizontal.decrease")
-                                    .foregroundStyle(.secondary)
-                                    .accessibilityHidden(true)
-                                Text(pattern)
-                                    .font(.system(.body, design: .monospaced))
-                                    .textSelection(.enabled)
-                                Spacer()
-                                orderButtons(index: index, count: document.ignoredPatterns.count) { to in
-                                    changeDocument { $0.moveIgnore(from: index, to: to) }
-                                }
-                                Button("Edit") {
+                            RuleListRow(icon: "line.3.horizontal.decrease", title: pattern, summary: nil,
+                                        monospaced: true) {
+                                ignoreSheet = IgnoreSheet(index: index, originalText: model.configText, pattern: pattern)
+                            } actions: {
+                                Button("Edit Pattern…") {
                                     ignoreSheet = IgnoreSheet(index: index, originalText: model.configText, pattern: pattern)
                                 }
-                                Menu {
-                                    Button("Remove Pattern", role: .destructive) {
-                                        pendingRemoval = .ignore(index, pattern)
-                                    }
-                                } label: {
-                                    Image(systemName: "ellipsis.circle")
+                                Button("Move Up") {
+                                    changeDocument { $0.moveIgnore(from: index, to: index - 1) }
+                                }.disabled(index == 0)
+                                Button("Move Down") {
+                                    changeDocument { $0.moveIgnore(from: index, to: index + 1) }
+                                }.disabled(index == document.ignoredPatterns.count - 1)
+                                Divider()
+                                Button("Remove Pattern", role: .destructive) {
+                                    pendingRemoval = .ignore(index, pattern)
                                 }
-                                .menuStyle(.borderlessButton)
-                                .fixedSize()
-                                .accessibilityLabel("Pattern actions")
                             }
-                            .padding(12)
-                            if index < document.ignoredPatterns.count - 1 { Divider() }
+                            if index < document.ignoredPatterns.count - 1 { rowDivider }
                         }
                     }
-                    .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 10))
-                    .overlay(RoundedRectangle(cornerRadius: 10).stroke(.quaternary))
                 }
             }
         }
         .disabled(model.isSavingRules || model.isLoadingRules)
     }
 
-    private func ruleRow(_ rule: EditableSortRule, index: Int, count: Int) -> some View {
-        HStack(alignment: .top, spacing: 12) {
-            Image(systemName: "folder.fill")
-                .font(.title3)
-                .foregroundStyle(.tint)
-                .frame(width: 36, height: 36)
-                .background(Color.accentColor.opacity(0.12), in: RoundedRectangle(cornerRadius: 8))
-                .accessibilityHidden(true)
-            VStack(alignment: .leading, spacing: 7) {
-                Text(rule.folder).font(.headline).textSelection(.enabled)
-                if rule.catchAll {
-                    Text("Everything else").font(.caption.weight(.medium)).foregroundStyle(.secondary)
-                }
-                if !rule.keywords.isEmpty {
-                    RuleTokenList(values: rule.keywords)
-                }
-                if !rule.regularExpressions.isEmpty {
-                    Text("Regular expressions: " + rule.regularExpressions.joined(separator: ", "))
-                        .font(.caption.monospaced())
-                        .foregroundStyle(.secondary)
-                        .textSelection(.enabled)
-                }
-                if rule.matchAll || rule.priority != 0 {
-                    Text([rule.matchAll ? "Match all" : nil,
-                          rule.priority != 0 ? "Priority \(rule.priority)" : nil].compactMap { $0 }.joined(separator: " · "))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
-            }
-            Spacer(minLength: 4)
-            VStack(alignment: .trailing, spacing: 7) {
-                Button("Edit") {
-                    ruleSheet = RuleSheet(index: index, originalText: model.configText, rule: rule)
-                }
-                HStack(spacing: 5) {
-                    orderButtons(index: index, count: count) { to in
-                        changeDocument { $0.moveRule(from: index, to: to) }
-                    }
-                    Menu {
-                        Button("Remove Rule", role: .destructive) { pendingRemoval = .rule(index, rule.folder) }
-                    } label: {
-                        Image(systemName: "ellipsis.circle")
-                    }
-                    .menuStyle(.borderlessButton)
-                    .fixedSize()
-                    .accessibilityLabel("Rule actions")
-                }
-            }
-        }
-        .padding(14)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 11))
-        .overlay(RoundedRectangle(cornerRadius: 11).stroke(.quaternary))
+    private func groupedRows<Content: View>(@ViewBuilder content: () -> Content) -> some View {
+        VStack(spacing: 0, content: content)
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.quaternary, lineWidth: 1))
     }
 
-    private func orderButtons(index: Int, count: Int, move: @escaping (Int) -> Void) -> some View {
-        HStack(spacing: 3) {
-            Button { move(index - 1) } label: { Image(systemName: "chevron.up") }
-                .disabled(index == 0)
-                .accessibilityLabel("Move up")
-                .help("Move up")
-            Button { move(index + 1) } label: { Image(systemName: "chevron.down") }
-                .disabled(index >= count - 1)
-                .accessibilityLabel("Move down")
-                .help("Move down")
+    private var rowDivider: some View {
+        Divider().padding(.leading, 42)
+    }
+
+    private func emptyGroup(_ title: String) -> some View {
+        Text(title)
+            .font(.callout)
+            .foregroundStyle(.secondary)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(14)
+            .background(Color(nsColor: .controlBackgroundColor), in: RoundedRectangle(cornerRadius: 9))
+            .overlay(RoundedRectangle(cornerRadius: 9).strokeBorder(.quaternary, lineWidth: 1))
+    }
+
+    private func matchSummary(_ rule: EditableSortRule) -> String {
+        func describe(_ value: String) -> String {
+            let negated = value.hasPrefix("!")
+            let raw = negated ? String(value.dropFirst()).trimmingCharacters(in: .whitespaces) : value
+            let description: String
+            if raw == "*" {
+                description = "All files"
+            } else if raw.hasPrefix("regex(") && raw.hasSuffix(")") {
+                description = "Name matches \(raw.dropFirst(6).dropLast())"
+            } else if raw.hasPrefix(".") {
+                description = "Extension \(raw)"
+            } else {
+                description = "Name contains “\(raw)”"
+            }
+            return negated ? "Not: \(description)" : description
         }
-        .buttonStyle(.borderless)
+        var conditions = rule.keywords.filter { !$0.isEmpty }.map(describe)
+        conditions += rule.regularExpressions.map { "Name matches \($0)" }
+        let summary: String
+        if rule.catchAll && (!rule.matchAll || conditions.isEmpty) {
+            summary = "All files"
+        } else if conditions.isEmpty {
+            summary = "No match conditions"
+        } else if conditions.count == 1 {
+            summary = conditions[0]
+        } else {
+            summary = (rule.matchAll ? "All of: " : "Any of: ") + conditions.joined(separator: " · ")
+        }
+        return rule.priority == 0 ? summary : summary + " · Priority \(rule.priority)"
     }
 
     private func yamlEditor(unsupported: Bool) -> some View {
         VStack(alignment: .leading, spacing: 10) {
-            Text("YAML Configuration").font(.title2.weight(.semibold))
+            HStack {
+                Text("YAML Configuration").font(.title3.weight(.semibold))
+                Spacer()
+                moreOptions
+                if !unsupported {
+                    Button("Show Rule List") { showYAML = false }.controlSize(.small)
+                }
+            }
             Text(unsupported
-                 ? "This configuration uses YAML the visual editor can’t safely rewrite. You can edit it here."
+                 ? "This configuration uses YAML the visual editor can’t safely rewrite. Edit it directly here."
                  : "Edit the complete configuration, including comments and formatting.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
@@ -404,7 +359,7 @@ struct RulesScreen: View {
                 .frame(minHeight: 360)
                 .padding(8)
                 .background(Color(nsColor: .textBackgroundColor), in: RoundedRectangle(cornerRadius: 8))
-                .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
+                .overlay(RoundedRectangle(cornerRadius: 8).strokeBorder(.quaternary))
                 .accessibilityLabel("Raw YAML rules editor")
                 .focused($yamlFocused)
                 .disabled(model.isSavingRules || model.isLoadingRules)
@@ -413,11 +368,6 @@ struct RulesScreen: View {
 
     @ViewBuilder
     private var validationInfo: some View {
-        if model.hasUnsavedRules {
-            Label("Unsaved changes", systemImage: "circle.dotted")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
         if let validation = model.configValidation, validation.text == model.configText {
             if validation.valid == false {
                 Label(validation.errors?.joined(separator: "\n") ?? "Rules need attention.", systemImage: "exclamationmark.triangle")
@@ -433,12 +383,10 @@ struct RulesScreen: View {
         }
     }
 
-    private func reload() {
-        isLoading = true
+    private func reload(discardChanges: Bool) {
         Task {
-            await model.loadRules(discardChanges: true)
-            isLoading = false
-            showYAML = RuleEditorDocument(text: model.configText) == nil
+            await model.loadRules(discardChanges: discardChanges)
+            showYAML = false
         }
     }
 
@@ -483,26 +431,64 @@ struct RulesScreen: View {
     }
 }
 
-private struct RuleTokenList: View {
-    let values: [String]
-    var body: some View {
-        ViewThatFits(in: .horizontal) {
-            HStack(spacing: 5) {
-                ForEach(Array(values.enumerated()), id: \.offset) { _, value in token(value) }
-            }
-            VStack(alignment: .leading, spacing: 4) {
-                ForEach(Array(values.enumerated()), id: \.offset) { _, value in token(value) }
-            }
-        }
-    }
+private struct RuleListRow<Actions: View>: View {
+    let icon: String
+    let title: String
+    let summary: String?
+    var monospaced = false
+    let edit: () -> Void
+    @ViewBuilder let actions: () -> Actions
+    @State private var hovering = false
 
-    private func token(_ value: String) -> some View {
-        Text(value)
-            .font(.caption.monospaced())
-            .padding(.horizontal, 7)
-            .padding(.vertical, 3)
-            .background(Color.secondary.opacity(0.12), in: Capsule())
-            .textSelection(.enabled)
+    var body: some View {
+        HStack(spacing: 6) {
+            Button(action: edit) {
+                HStack(alignment: .center, spacing: 10) {
+                    Image(systemName: icon)
+                        .font(.system(size: 16))
+                        .foregroundStyle(.secondary)
+                        .frame(width: 22)
+                        .accessibilityHidden(true)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(title)
+                            .font(monospaced ? .system(.body, design: .monospaced).weight(.medium) : .body.weight(.medium))
+                            .foregroundStyle(.primary)
+                            .lineLimit(1)
+                            .truncationMode(.middle)
+                        if let summary {
+                            Text(summary)
+                                .font(.callout)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(2)
+                                .fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                    Spacer(minLength: 0)
+                }
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityLabel("Edit \(title)")
+            .help("Edit \(title)")
+            Menu {
+                actions()
+            } label: {
+                Image(systemName: "ellipsis")
+                    .foregroundStyle(.secondary)
+                    .frame(width: 25, height: 24)
+                    .contentShape(Rectangle())
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .accessibilityLabel("Actions for \(title)")
+        }
+        .padding(.horizontal, 11)
+        .padding(.vertical, 9)
+        .frame(minHeight: 42)
+        .background(hovering ? Color.primary.opacity(0.045) : .clear)
+        .onHover { hovering = $0 }
     }
 }
 
@@ -536,36 +522,45 @@ private struct RuleEditSheet: View {
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 16) {
-            Text(isNew ? "Add Rule" : "Edit Rule")
-                .font(.title2.weight(.semibold))
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    VStack(alignment: .leading, spacing: 6) {
-                        Text("Destination folder").font(.callout.weight(.medium))
-                        TextField("Documents", text: $rule.folder)
-                            .textFieldStyle(.roundedBorder)
-                        Text("Use a relative path for nested folders.")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    valueFields("Keywords", placeholder: ".pdf or invoice", values: $rule.keywords)
-                    Toggle("Match every file", isOn: $rule.catchAll)
+        VStack(spacing: 0) {
+            HStack {
+                Text(isNew ? "Add Rule" : "Edit Rule").font(.title2.weight(.semibold))
+                Spacer()
+            }
+            .padding(.horizontal, 20)
+            .padding(.vertical, 16)
+            Divider()
+            Form {
+                Section {
+                    TextField("Folder", text: $rule.folder, prompt: Text("Documents"))
+                } header: {
+                    Text("Destination")
+                } footer: {
+                    Text("Use a relative path for nested folders.")
+                }
+                Section {
+                    valueFields("Name or extension", placeholder: ".pdf or invoice", values: $rule.keywords)
+                    Toggle("Match all files", isOn: $rule.catchAll)
+                } header: {
+                    Text("Match Files")
+                }
+                Section {
                     DisclosureGroup("Advanced matching", isExpanded: $expanded) {
-                        VStack(alignment: .leading, spacing: 12) {
-                            valueFields("Regular expressions", placeholder: "Expression", values: $rule.regularExpressions)
-                            Toggle("Require all matchers", isOn: $rule.matchAll)
-                            HStack {
-                                Text("Priority").help("Higher priorities win. At equal priority, specific rules beat a catch-all. Later rules win other ties.")
-                                TextField("0", value: $rule.priority, format: .number)
-                                    .textFieldStyle(.roundedBorder)
-                                    .frame(width: 76)
-                            }
+                        valueFields("Regular expressions", placeholder: "Expression", values: $rule.regularExpressions)
+                        Toggle("Require all conditions", isOn: $rule.matchAll)
+                        LabeledContent("Priority") {
+                            TextField("0", value: $rule.priority, format: .number)
+                                .frame(width: 70)
+                                .multilineTextAlignment(.trailing)
                         }
-                        .padding(.top, 8)
+                        Text("Higher priorities win. Later rules break ties between specific matches.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
                     }
                 }
-                .frame(maxWidth: .infinity, alignment: .leading)
             }
+            .formStyle(.grouped)
+            Divider()
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -577,17 +572,17 @@ private struct RuleEditSheet: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(cleaned.folder.isEmpty || (!cleaned.catchAll && cleaned.keywords.isEmpty && cleaned.regularExpressions.isEmpty))
             }
+            .padding(16)
         }
-        .padding(24)
-        .frame(width: 460, height: 470)
+        .frame(width: 480, height: 460)
     }
 
     private func valueFields(_ title: String, placeholder: String, values: Binding<[String]>) -> some View {
         VStack(alignment: .leading, spacing: 7) {
-            Text(title).font(.callout.weight(.medium))
+            Text(title).font(.callout).foregroundStyle(.secondary)
             ForEach(values.wrappedValue.indices, id: \.self) { index in
                 HStack {
-                    TextField(placeholder, text: values[index]).textFieldStyle(.roundedBorder)
+                    TextField(placeholder, text: values[index])
                     Button {
                         values.wrappedValue.remove(at: index)
                     } label: {
@@ -614,14 +609,24 @@ private struct IgnoreEditSheet: View {
     let save: (String) -> Void
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(isNew ? "Add Ignore Pattern" : "Edit Ignore Pattern")
-                .font(.title2.weight(.semibold))
-            TextField("Pattern, for example *.tmp", text: $pattern)
-                .textFieldStyle(.roundedBorder)
-                .font(.system(.body, design: .monospaced))
-            Text("Use ! before a pattern to include a previously excluded file.")
-                .font(.caption).foregroundStyle(.secondary)
+        VStack(spacing: 0) {
+            HStack {
+                Text(isNew ? "Add Ignore Pattern" : "Edit Ignore Pattern")
+                    .font(.title2.weight(.semibold))
+                Spacer()
+            }
+            .padding(20)
+            Divider()
+            Form {
+                Section {
+                    TextField("Pattern", text: $pattern, prompt: Text("*.tmp"))
+                        .font(.system(.body, design: .monospaced))
+                } footer: {
+                    Text("Prefix a pattern with ! to include a previously excluded file.")
+                }
+            }
+            .formStyle(.grouped)
+            Divider()
             HStack {
                 Spacer()
                 Button("Cancel") { dismiss() }.keyboardShortcut(.cancelAction)
@@ -633,8 +638,8 @@ private struct IgnoreEditSheet: View {
                 .buttonStyle(.borderedProminent)
                 .disabled(pattern.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
+            .padding(16)
         }
-        .padding(24)
-        .frame(width: 400)
+        .frame(width: 420, height: 230)
     }
 }

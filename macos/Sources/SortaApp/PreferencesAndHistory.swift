@@ -5,30 +5,12 @@ import SwiftUI
 struct HistoryScreen: View {
     @ObservedObject var model: WorkspaceModel
     @State private var isLoading = false
+    @State private var loadingID = UUID()
     @State private var isRecovering = false
     @State private var showRecoveryConfirmation = false
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 20) {
-            HStack(alignment: .top, spacing: 16) {
-                VStack(alignment: .leading, spacing: 5) {
-                    Text("History")
-                        .font(.largeTitle.weight(.semibold))
-                    Text(model.rootURL.map { "Changes in \($0.lastPathComponent)" } ?? "Review changes made by Sorta.")
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                }
-                Spacer()
-                if model.rootURL != nil {
-                    Button {
-                        Task { await refresh() }
-                    } label: {
-                        Label("Refresh", systemImage: "arrow.clockwise")
-                    }
-                    .disabled(isLoading || isRecovering || model.isBusy)
-                }
-            }
-
+        Group {
             if model.rootURL == nil {
                 ContentUnavailableView {
                     Label("Choose a folder", systemImage: "folder")
@@ -37,32 +19,48 @@ struct HistoryScreen: View {
                 } actions: {
                     Button("Organize Files") { model.page = .workspace }
                 }
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-            } else {
-                if !model.recoveryRecords.isEmpty {
-                    recoveryPanel
+            } else if isLoading && model.historyRecords.isEmpty && model.recoveryRecords.isEmpty {
+                ProgressView("Loading history…")
+                    .frame(maxWidth: .infinity, maxHeight: .infinity)
+            } else if model.historyRecords.isEmpty && model.recoveryRecords.isEmpty {
+                ContentUnavailableView {
+                    Label("No changes yet", systemImage: "clock.arrow.circlepath")
+                } description: {
+                    Text("Changes you apply to this folder will appear here.")
+                } actions: {
+                    Button("Organize Files") { model.page = .workspace }
                 }
-
-                if model.historyRecords.isEmpty && model.recoveryRecords.isEmpty && !isLoading {
-                    ContentUnavailableView {
-                        Label("No changes yet", systemImage: "clock.arrow.circlepath")
-                    } description: {
-                        Text("Changes you apply to this folder will appear here.")
-                    } actions: {
-                        Button("Organize Files") { model.page = .workspace }
+            } else {
+                VStack(spacing: 0) {
+                    if !model.recoveryRecords.isEmpty {
+                        recoveryPanel
+                            .padding(16)
+                        Divider()
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
-                } else {
-                    HStack(alignment: .top, spacing: 16) {
+                    HSplitView {
                         historyList
+                            .frame(minWidth: 180, idealWidth: 225, maxWidth: 300, maxHeight: .infinity)
                         historyDetail
+                            .frame(minWidth: 260, maxWidth: .infinity, maxHeight: .infinity)
                     }
-                    .frame(maxWidth: .infinity, maxHeight: .infinity)
                 }
             }
         }
-        .padding(24)
-        .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .toolbar {
+            if model.rootURL != nil {
+                ToolbarItem(placement: .primaryAction) {
+                    Button {
+                        Task { await refresh() }
+                    } label: {
+                        Label("Refresh History", systemImage: "arrow.clockwise")
+                            .labelStyle(.iconOnly)
+                    }
+                    .help("Refresh History")
+                    .disabled(isLoading || isRecovering || model.isBusy)
+                }
+            }
+        }
         .task(id: model.rootURL?.path) {
             if model.rootURL != nil { await refresh() }
         }
@@ -70,9 +68,9 @@ struct HistoryScreen: View {
             Button("Recover Changes") {
                 isRecovering = true
                 Task {
+                    defer { isRecovering = false }
                     await model.recover()
-                    await model.loadHistory()
-                    isRecovering = false
+                    await refresh()
                 }
             }
             Button("Cancel", role: .cancel) {}
@@ -83,51 +81,47 @@ struct HistoryScreen: View {
 
     private var recoveryPanel: some View {
         VStack(alignment: .leading, spacing: 10) {
-            Label("Interrupted changes need attention", systemImage: "exclamationmark.triangle.fill")
-                .font(.headline)
-                .foregroundStyle(.orange)
+            HStack(alignment: .firstTextBaseline) {
+                Label("Interrupted changes need attention", systemImage: "exclamationmark.triangle.fill")
+                    .font(.headline)
+                    .foregroundStyle(.orange)
+                Spacer()
+                Button("Recover Changes…") { showRecoveryConfirmation = true }
+                    .disabled(model.isBusy || isRecovering)
+            }
             Text("Inspect the affected files before trying to restore them.")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-            ForEach(model.recoveryRecords) { record in
-                HStack {
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(historyStatus(record))
-                        Text(historyDate(record.createdAt))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
+            ScrollView {
+                VStack(alignment: .leading, spacing: 8) {
+                    ForEach(model.recoveryRecords) { record in
+                        HStack {
+                            Text(historyDate(record.createdAt))
+                                .font(.callout)
+                            Spacer()
+                            Button("Inspect Files") {
+                                Task { await model.selectHistoryRecord(record) }
+                            }
+                            .disabled(model.isBusy || isRecovering)
+                        }
                     }
-                    Spacer()
-                    Button("Inspect Files") {
-                        Task { await model.selectHistoryRecord(record) }
-                    }
-                    .disabled(model.isBusy || isRecovering)
                 }
             }
-            Button("Recover Changes…") { showRecoveryConfirmation = true }
-                .disabled(model.isBusy || isRecovering)
+            .frame(maxHeight: 132)
         }
-        .padding(16)
+        .padding(12)
         .frame(maxWidth: .infinity, alignment: .leading)
-        .background(.orange.opacity(0.09), in: RoundedRectangle(cornerRadius: 10))
+        .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
     }
 
     private var historyList: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            HStack {
-                Text("Changes")
-                    .font(.headline)
-                Spacer()
-                Text("\(model.historyTotal)")
-                    .font(.caption.monospacedDigit())
-                    .foregroundStyle(.secondary)
-            }
+        VStack(spacing: 0) {
             if model.historyRecords.isEmpty {
                 Text("No saved changes")
                     .font(.callout)
                     .foregroundStyle(.secondary)
-                    .padding(.vertical, 12)
-                Spacer()
+                    .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
+                    .padding(16)
             } else {
                 List(selection: Binding(
                     get: { model.selectedTransaction?.id },
@@ -137,18 +131,20 @@ struct HistoryScreen: View {
                     }
                 )) {
                     ForEach(model.historyRecords) { record in
-                        VStack(alignment: .leading, spacing: 4) {
-                            Text(historyStatus(record))
-                                .font(.callout.weight(.medium))
-                            Text(historyDate(record.createdAt))
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
-                            Text("\(record.operationCount ?? record.operations?.count ?? 0) changes")
-                                .font(.caption)
-                                .foregroundStyle(.secondary)
+                        HStack(alignment: .top, spacing: 8) {
+                            Image(systemName: historySymbol(record))
+                                .foregroundStyle(historyTint(record))
+                                .accessibilityHidden(true)
+                            VStack(alignment: .leading, spacing: 3) {
+                                Text(historyDate(record.createdAt))
+                                    .font(.callout.weight(.medium))
+                                Text("\(historyStatus(record)) · \(changeCount(record))")
+                                    .font(.caption)
+                                    .foregroundStyle(.secondary)
+                            }
                         }
-                        .tag(record.id)
                         .padding(.vertical, 4)
+                        .tag(record.id)
                     }
                 }
                 .listStyle(.inset)
@@ -156,16 +152,33 @@ struct HistoryScreen: View {
                 .accessibilityLabel("Change history")
             }
             if model.historyCanGoBack || model.historyNextCursor != nil {
+                Divider()
                 HStack {
-                    Button("Previous") { Task { await moveHistoryPage(forward: false) } }
-                        .disabled(!model.historyCanGoBack || isLoading || isRecovering)
+                    Text("\(model.historyTotal.formatted()) entries")
+                        .font(.caption)
+                        .foregroundStyle(.secondary)
                     Spacer()
-                    Button("Next") { Task { await moveHistoryPage(forward: true) } }
-                        .disabled(model.historyNextCursor == nil || isLoading || isRecovering)
+                    Button {
+                        Task { await moveHistoryPage(forward: false) }
+                    } label: {
+                        Label("Previous History Page", systemImage: "chevron.left")
+                    }
+                    .labelStyle(.iconOnly)
+                    .help("Previous History Page")
+                    .disabled(!model.historyCanGoBack || isLoading || isRecovering)
+                    Button {
+                        Task { await moveHistoryPage(forward: true) }
+                    } label: {
+                        Label("Next History Page", systemImage: "chevron.right")
+                    }
+                    .labelStyle(.iconOnly)
+                    .help("Next History Page")
+                    .disabled(model.historyNextCursor == nil || isLoading || isRecovering)
                 }
+                .buttonStyle(.borderless)
+                .padding(12)
             }
         }
-        .frame(minWidth: 190, idealWidth: 240, maxWidth: 280, maxHeight: .infinity, alignment: .topLeading)
     }
 
     @ViewBuilder
@@ -173,17 +186,13 @@ struct HistoryScreen: View {
         if let record = model.selectedTransaction {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    HStack(alignment: .top, spacing: 12) {
+                    VStack(alignment: .leading, spacing: 4) {
                         Label(historyStatus(record), systemImage: historySymbol(record))
-                            .font(.title3.weight(.semibold))
-                        Spacer()
-                        if record.canUndo {
-                            Button("Preview Undo…", systemImage: "arrow.uturn.backward") {
-                                Task { await model.previewUndo(record) }
-                            }
-                            .buttonStyle(.borderedProminent)
-                            .disabled(model.isBusy || isRecovering)
-                        }
+                            .font(.title2.weight(.semibold))
+                            .foregroundStyle(historyTint(record))
+                        Text(historyDate(record.createdAt))
+                            .font(.callout)
+                            .foregroundStyle(.secondary)
                     }
                     VStack(alignment: .leading, spacing: 8) {
                         LabeledContent("Folder") {
@@ -192,10 +201,17 @@ struct HistoryScreen: View {
                                 .truncationMode(.middle)
                                 .textSelection(.enabled)
                         }
-                        LabeledContent("Date", value: historyDate(record.createdAt))
-                        LabeledContent("Changes", value: "\(record.operationCount ?? record.operations?.count ?? 0)")
-                        Button("Show in Finder", systemImage: "folder") {
-                            NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: record.root)])
+                        LabeledContent("Changes", value: changeCount(record))
+                        HStack {
+                            if record.canUndo {
+                                Button("Preview Undo…") {
+                                    Task { await model.previewUndo(record) }
+                                }
+                                .disabled(model.isBusy || isRecovering)
+                            }
+                            Button("Show in Finder") {
+                                NSWorkspace.shared.activateFileViewerSelecting([URL(fileURLWithPath: record.root)])
+                            }
                         }
                     }
                     .font(.callout)
@@ -211,9 +227,6 @@ struct HistoryScreen: View {
                                     .textSelection(.enabled)
                             }
                         }
-                        .padding(12)
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
                     }
                     Divider()
                     Text("Affected Files")
@@ -244,34 +257,38 @@ struct HistoryScreen: View {
                         }
                     }
                 }
-                .padding(16)
+                .padding(20)
                 .frame(maxWidth: .infinity, alignment: .topLeading)
             }
-            .background(.quaternary.opacity(0.22), in: RoundedRectangle(cornerRadius: 10))
-            .frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ContentUnavailableView("Select a change", systemImage: "clock", description: Text("Choose an entry to inspect its files."))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
     }
 
     @MainActor
     private func refresh() async {
-        guard !isLoading, model.rootURL != nil else { return }
+        guard let root = model.rootURL else { return }
+        let id = UUID()
+        loadingID = id
         isLoading = true
-        defer { isLoading = false }
+        defer { if loadingID == id { isLoading = false } }
         await model.loadHistory()
+        guard !Task.isCancelled, model.rootURL == root else { return }
         await model.inspectRecovery()
+        guard !Task.isCancelled, model.rootURL == root else { return }
         await selectVisibleHistoryIfNeeded()
     }
 
     @MainActor
     private func moveHistoryPage(forward: Bool) async {
-        guard !isLoading else { return }
+        guard !isLoading, let root = model.rootURL else { return }
+        let id = UUID()
+        loadingID = id
         isLoading = true
-        defer { isLoading = false }
+        defer { if loadingID == id { isLoading = false } }
         if forward { await model.loadNextHistoryPage() }
         else { await model.loadPreviousHistoryPage() }
+        guard model.rootURL == root else { return }
         await selectVisibleHistoryIfNeeded()
     }
 
@@ -283,10 +300,17 @@ struct HistoryScreen: View {
         }
     }
 
+    private func changeCount(_ record: TransactionRecord) -> String {
+        let count = record.operationCount ?? record.operations?.count ?? 0
+        return "\(count.formatted()) \(count == 1 ? "change" : "changes")"
+    }
+
     private func historyStatus(_ record: TransactionRecord) -> String {
         if record.isUndone == true { return "Undone" }
         switch record.status {
-        case "committed": return record.undoOf == nil ? "Applied" : "Undo completed"
+        case "committed":
+            if record.requestKey?.hasPrefix("watch-") == true { return "Auto-Sorted" }
+            return record.undoOf == nil ? "Applied" : "Undo completed"
         case "committed_with_warning", "committed_with_cleanup_warning": return "Applied with warnings"
         case "rolled_back": return "Rolled back"
         case "recovered": return "Recovered"
@@ -307,6 +331,16 @@ struct HistoryScreen: View {
         }
     }
 
+    private func historyTint(_ record: TransactionRecord) -> Color {
+        switch record.status {
+        case "needs_attention", "prepared", "staging", "placing", "rolling_back",
+             "committed_with_warning", "committed_with_cleanup_warning":
+            return .orange
+        default:
+            return Color(nsColor: .secondaryLabelColor)
+        }
+    }
+
     private func historyDate(_ value: String?) -> String {
         guard let value, !value.isEmpty else { return "Date unavailable" }
         let formatter = ISO8601DateFormatter()
@@ -324,8 +358,8 @@ private struct HistoryOperationRow: View {
     let operation: SortaKit.Operation
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Text(operation.displayAction)
+        VStack(alignment: .leading, spacing: 5) {
+            Label(operation.displayAction, systemImage: symbol)
                 .font(.callout.weight(.medium))
             if !operation.source.isEmpty {
                 pathLine("From", path: operation.source)
@@ -337,6 +371,17 @@ private struct HistoryOperationRow: View {
         .padding(.vertical, 3)
     }
 
+    private var symbol: String {
+        switch operation.kind {
+        case "move": "arrow.right"
+        case "rename": "textformat"
+        case "dedupe": "doc.on.doc"
+        case "mkdir": "folder.badge.plus"
+        case "rmdir": "folder"
+        default: "doc"
+        }
+    }
+
     private func pathLine(_ title: String, path: String) -> some View {
         HStack(alignment: .firstTextBaseline, spacing: 8) {
             Text(title)
@@ -344,8 +389,7 @@ private struct HistoryOperationRow: View {
                 .foregroundStyle(.secondary)
                 .frame(width: 32, alignment: .leading)
             Text(path)
-                .font(.caption)
-                .foregroundStyle(.secondary)
+                .font(.callout)
                 .textSelection(.enabled)
         }
     }
@@ -353,89 +397,50 @@ private struct HistoryOperationRow: View {
 
 struct SettingsScreen: View {
     @ObservedObject var model: WorkspaceModel
-    @ObservedObject private var bookmarks: FolderBookmarkStore
-    @State private var savedFoldersExpanded = false
-    @State private var copiedCommand: String?
-    @State private var folderToRemove: SavedFolder?
-
-
-    init(model: WorkspaceModel) {
-        self.model = model
-        _bookmarks = ObservedObject(wrappedValue: model.bookmarks)
-    }
+    @State private var copied = false
 
     var body: some View {
         Form {
-            Section("Command Line") {
-                Text("Use Sorta in Terminal or give a coding assistant a read-only preview command.")
-                    .foregroundStyle(.secondary)
-                let command = previewCommand
-                Text(command).font(.system(.callout, design: .monospaced))
-                    .textSelection(.enabled).fixedSize(horizontal: false, vertical: true)
-                Button(copiedCommand == command ? "Copied" : "Copy Command") {
-                    NSPasteboard.general.clearContents()
-                    if NSPasteboard.general.setString(command, forType: .string) { copiedCommand = command }
-                }
-            }
-
             Section {
-                if let root = model.rootURL {
-                    LabeledContent("Current folder") {
-                        Text(root.path)
-                            .lineLimit(2)
-                            .truncationMode(.middle)
-                            .textSelection(.enabled)
-                    }
-                } else {
-                    LabeledContent("Current folder", value: "None selected")
-                }
-                Button("Choose Folder…", systemImage: "folder") { chooseSettingsFolder() }.disabled(model.isBusy || model.isSavingRules)
-                DisclosureGroup("Saved folders", isExpanded: $savedFoldersExpanded) {
-                    if bookmarks.folders.isEmpty {
-                        Text("No saved folders")
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        ForEach(bookmarks.folders) { folder in
-                            HStack {
-                                Label(folder.name, systemImage: "folder")
-                                Spacer()
-                                Button {
-                                    folderToRemove = folder
-                                } label: {
-                                    Image(systemName: "minus.circle")
-                                }
-                                .buttonStyle(.borderless)
-                                .help("Remove from saved folders")
-                                .accessibilityLabel("Remove \(folder.name) from saved folders")
-                            }
-                        }
+                Text("Preview changes from Terminal or a coding assistant.")
+                    .foregroundStyle(.secondary)
+                Text(previewCommand)
+                    .font(.system(.callout, design: .monospaced))
+                    .textSelection(.enabled)
+                    .fixedSize(horizontal: false, vertical: true)
+                    .padding(10)
+                    .frame(maxWidth: .infinity, alignment: .leading)
+                    .background(.quaternary.opacity(0.4), in: RoundedRectangle(cornerRadius: 6))
+                HStack {
+                    Spacer()
+                    Button {
+                        NSPasteboard.general.clearContents()
+                        copied = NSPasteboard.general.setString(previewCommand, forType: .string)
+                    } label: {
+                        Label(copied ? "Copied" : "Copy Command", systemImage: copied ? "checkmark" : "doc.on.doc")
                     }
                 }
             } header: {
-                Text("Folder Access")
+                Text("Command Line")
             } footer: {
-                Text("Choose a folder again if it has moved or macOS has revoked access.")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
+                Text("The preview command leaves your files unchanged.")
             }
 
+            Section {
+                Text("Sorta accesses folders you choose. If a folder moves or access is denied, choose it again in the main window.")
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            } header: {
+                Text("Folder Access")
+            }
         }
         .formStyle(.grouped)
-        .padding(16)
-        .confirmationDialog("Remove saved folder?", isPresented: Binding(
-            get: { folderToRemove != nil },
-            set: { if !$0 { folderToRemove = nil } }
-        ), titleVisibility: .visible) {
-            if let folder = folderToRemove {
-                Button("Remove \(folder.name)", role: .destructive) {
-                    model.removeSavedFolder(folder)
-                    folderToRemove = nil
-                }
-            }
-            Button("Cancel", role: .cancel) { folderToRemove = nil }
-        } message: {
-            Text("This removes the folder from Sorta’s sidebar. Its files stay in place.")
+        .padding(12)
+        .onChange(of: previewCommand) { _, _ in copied = false }
+        .task(id: copied) {
+            guard copied else { return }
+            try? await Task.sleep(for: .seconds(2))
+            if !Task.isCancelled { copied = false }
         }
     }
 
@@ -452,17 +457,6 @@ struct SettingsScreen: View {
 
     private func shellQuote(_ value: String) -> String {
         "'" + value.replacingOccurrences(of: "'", with: "'\\''") + "'"
-    }
-
-    @MainActor
-    private func chooseSettingsFolder() {
-        let panel = NSOpenPanel()
-        panel.title = "Choose a folder to organize"
-        panel.prompt = "Choose Folder"
-        panel.canChooseDirectories = true
-        panel.canChooseFiles = false
-        panel.allowsMultipleSelection = false
-        if panel.runModal() == .OK, let url = panel.url { model.useFolder(url) }
     }
 }
 

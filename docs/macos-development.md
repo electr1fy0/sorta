@@ -50,9 +50,20 @@ At equal priority, specific matches take precedence over a standalone catch-all.
 The existing
 CLI rule syntax, match semantics, and ignore engine remain the authority.
 
-Rules opens on **This Folder**. Saving there creates or updates the selected
-folder’s `.sorta/config`. **Global** edits `~/.sorta/config`, which applies to
-folders without their own rules. A folder override replaces the global list.
+**Global Rules** in the sidebar edits `~/.sorta/config` even with no folder open.
+Select a folder and use **Organize**, **Rules** or **History** (⌘1, ⌘2, ⌘3).
+Saving folder rules creates or updates that folder’s `.sorta/config`. A folder
+override replaces the global list. Use ⌘O to add a folder.
+
+**Auto-Sort** is off by default. Switch it on in Organize for each folder you
+want to watch. Sorta remembers these choices and watches all enabled folders
+while the app runs. New top-level files must have unchanged size, modification
+time and identity across observations five seconds apart. This is a settling
+delay, not a guarantee that a writer has closed the file. Hidden files, common
+partial downloads, symlinks, existing files and subfolders are skipped. Files
+added while Sorta is closed require a manual preview. Saved rules apply, and
+History shows automatic moves with the same undo controls as manual sorts.
+Removing a folder from the sidebar stops its watcher and leaves files intact.
 
 The app offers three local actions. Settings → Command Line copies a read-only
 preview command that runs the bundled CLI. External assistants can use

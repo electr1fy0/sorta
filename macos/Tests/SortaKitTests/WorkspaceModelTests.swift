@@ -98,6 +98,9 @@ private actor FixtureTransport: EngineTransport {
                 [TransactionRecord(id: "recovery", root: "/tmp", status: status, createdAt: nil, operations: [], operationCount: 1, undoOf: nil, requestKey: nil, warnings: [], canUndoFlag: false, isUndone: nil)]
             } ?? []
             value = TransactionList(transactions: records, nextCursor: nil, total: records.count)
+        case "default_config":
+            value = ConfigDocument(text: "rules:\n  - folder: Defaults\n    catch_all: true\n",
+                                   revision: "default-rev", path: "", source: nil, valid: true, errors: [], warnings: [])
         case "config":
             let root = URL(fileURLWithPath: params["root"]?.stringValue ?? "/tmp").resolvingSymlinksInPath()
             let project = root.appendingPathComponent(".sorta/config").path
@@ -176,6 +179,39 @@ private struct AnyEncodable: Encodable {
 @MainActor
 @Suite
 struct WorkspaceModelTests {
+    @Test func globalRulesWithoutFolderProtectDraftAndKeepFolderSelectionSeparate() async throws {
+        let root = try makeFolder()
+        defer { try? FileManager.default.removeItem(at: root) }
+        let global = root.appendingPathComponent("global")
+        let transport = FixtureTransport(ruleFiles: [:], globalRulesPath: global.path)
+        let model = makeModel(transport: transport, globalRulesURL: global)
+        await model.connect()
+        await model.openRules(.global)
+        #expect(model.rootURL == nil)
+        #expect(model.configText.contains("Defaults"))
+        #expect(model.page == .rules)
+        model.configText += "# Draft"
+        model.useFolder(root)
+        #expect(model.rootURL == nil)
+        #expect(model.hasUnsavedRules)
+        await model.saveRules()
+        #expect(await transport.calls(for: "save_config").first?["path"]?.stringValue == global.path)
+        model.useFolder(root)
+        let saved = try #require(model.bookmarks.folders.first)
+        #expect(model.currentFolderID == saved.id)
+        #expect(model.page == .workspace)
+        await model.openRules(.folder)
+        model.configText += "# Local"
+        model.removeSavedFolder(saved)
+        #expect(model.currentFolderID == saved.id)
+        #expect(model.hasUnsavedRules)
+        await model.loadRules(discardChanges: true)
+        model.removeSavedFolder(saved)
+        #expect(model.currentFolderID == nil)
+        #expect(model.rootURL == nil)
+        #expect(model.bookmarks.folders.isEmpty)
+    }
+
     @Test func changingDuplicateKeeperBlocksApplyingThePreviousPlan() async throws {
         let transport = FixtureTransport(duplicateGroupCount: 1)
         let model = makeModel(transport: transport)
@@ -431,6 +467,8 @@ struct WorkspaceModelTests {
         #expect(!model.isNewRulesTarget)
         await model.selectRulesScope(.global)
         #expect(model.configText == shared.text)
+        #expect(model.effectiveRuleSource == .global)
+        await model.openRules(.folder)
         #expect(model.effectiveRuleSource == .folder)
     }
 
@@ -449,12 +487,14 @@ struct WorkspaceModelTests {
         #expect(model.effectiveRuleSource == .folder)
         await model.selectRulesScope(.global)
         #expect(model.configText == shared.text)
-        #expect(model.effectiveRuleSource == .folder)
+        #expect(model.effectiveRuleSource == .global)
         model.configText += "# global edit\n"
         await model.saveRules()
         let save = try #require(await transport.calls(for: "save_config").first)
         #expect(save["path"]?.stringValue == global.path)
         #expect(save["revision"]?.stringValue == "global-1")
+        #expect(model.effectiveRuleSource == .global)
+        await model.openRules(.folder)
         #expect(model.effectiveConfigDocument?.text == project.text)
         await model.analyze()
         let plan = try #require(await transport.calls(for: "plan").last)
@@ -527,7 +567,10 @@ struct WorkspaceModelTests {
         model.configText = "rules:\n  - folder: ChangedGlobal\n    catch_all: true\n"
         await model.saveRules()
         #expect(model.statusMessage == "Rules saved.")
+        #expect(model.effectiveRuleSource == .global)
+        await model.openRules(.folder)
         #expect(model.effectiveRuleSource == .folder)
+        model.returnToFolder(.workspace)
         await model.analyze()
         #expect(model.operations.contains { $0.destination == "Local/hello.txt" })
         await client.shutdown(gracefulTimeout: 1)

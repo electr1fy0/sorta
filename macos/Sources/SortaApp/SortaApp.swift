@@ -6,24 +6,35 @@ import UniformTypeIdentifiers
 @main
 struct SortaApp: App {
     @StateObject private var workspace = WorkspaceModel()
+    @StateObject private var watcher = FolderWatcher()
     @NSApplicationDelegateAdaptor(SmokeTestDelegate.self) private var appDelegate
 
     var body: some Scene {
         WindowGroup {
-            MainWindowView(model: workspace)
+            MainWindowView(model: workspace, watcher: watcher)
                 .environmentObject(workspace)
                 .frame(minWidth: 920, minHeight: 620)
-                .onAppear { appDelegate.workspace = workspace }
+                .onAppear { appDelegate.workspace = workspace; appDelegate.watcher = watcher }
                 .task {
-                    if !CommandLine.arguments.contains("--smoke-test") { await workspace.connect() }
+                    if !CommandLine.arguments.contains("--smoke-test") { watcher.sync(workspace.bookmarks); await workspace.connect() }
                 }
         }
         .defaultSize(width: 1160, height: 780)
         .commands {
             CommandGroup(replacing: .newItem) {
-                Button("Open Folder…") { chooseFolder() }
+                Button("Add Folder…") { chooseFolder() }
                     .disabled(workspace.isBusy || workspace.isSavingRules)
                     .keyboardShortcut("o", modifiers: .command)
+            }
+            CommandGroup(after: .sidebar) {
+                Button("Global Rules") { Task { await workspace.openRules(.global) } }
+                    .keyboardShortcut("r", modifiers: [.command, .shift])
+                    .disabled(workspace.isBusy || workspace.isSavingRules)
+                Group {
+                    Button("Organize") { workspace.returnToFolder(.workspace) }.keyboardShortcut("1")
+                    Button("Folder Rules") { Task { await workspace.openRules(.folder) } }.keyboardShortcut("2")
+                    Button("Folder History") { workspace.returnToFolder(.history) }.keyboardShortcut("3")
+                }.disabled(workspace.rootURL == nil || workspace.isBusy || workspace.isSavingRules)
             }
             CommandGroup(after: .undoRedo) {
                 Button("Preview Undo") {
@@ -37,7 +48,7 @@ struct SortaApp: App {
         Settings {
             SettingsWindow(model: workspace)
                 .environmentObject(workspace)
-                .frame(width: 520, height: 560)
+                .frame(width: 500, height: 330)
         }
     }
 
@@ -45,7 +56,7 @@ struct SortaApp: App {
     private func chooseFolder() {
         let panel = NSOpenPanel()
         panel.title = "Choose a folder to organize"
-        panel.prompt = "Choose Folder"
+        panel.prompt = "Add Folder"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
@@ -56,6 +67,7 @@ struct SortaApp: App {
 @MainActor
 private final class SmokeTestDelegate: NSObject, NSApplicationDelegate {
     weak var workspace: WorkspaceModel?
+    weak var watcher: FolderWatcher?
     private var smokeTestMode = false
     private var terminationPending = false
 
@@ -91,8 +103,16 @@ private final class SmokeTestDelegate: NSObject, NSApplicationDelegate {
     func applicationShouldTerminate(_ sender: NSApplication) -> NSApplication.TerminateReply {
         if smokeTestMode || terminationPending { return .terminateNow }
         guard let workspace else { return .terminateNow }
+        if workspace.hasUnsavedRules || workspace.isSavingRules {
+            let alert = NSAlert()
+            alert.messageText = workspace.isSavingRules ? "Saving rules…" : "Discard unsaved rules?"
+            alert.addButton(withTitle: "Keep Editing")
+            if !workspace.isSavingRules { alert.addButton(withTitle: "Discard and Quit") }
+            guard alert.runModal() == .alertSecondButtonReturn else { return .terminateCancel }
+        }
         terminationPending = true
         Task { @MainActor in
+            await watcher?.shutdown()
             if workspace.isBusy || workspace.activeRequestID != nil {
                 await workspace.cancelCurrentJob()
                 _ = await workspace.waitForSafeStop(timeoutSeconds: 25)
@@ -111,7 +131,11 @@ private struct MainWindowView: View {
     @ObservedObject private var bookmarks: FolderBookmarkStore
     @State private var isDropTargeted = false
 
-    init(model: WorkspaceModel) {
+    @ObservedObject var watcher: FolderWatcher
+    private enum Destination: Hashable { case global, folder(UUID) }
+
+    init(model: WorkspaceModel, watcher: FolderWatcher) {
+        self.watcher = watcher
         self.model = model
         _bookmarks = ObservedObject(wrappedValue: model.bookmarks)
     }
@@ -119,7 +143,7 @@ private struct MainWindowView: View {
     var body: some View {
         NavigationSplitView {
             sidebar
-                .navigationSplitViewColumnWidth(min: 210, ideal: 245, max: 300)
+                .navigationSplitViewColumnWidth(min: 185, ideal: 218, max: 290)
         } detail: {
             mainContent
                 .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -134,59 +158,96 @@ private struct MainWindowView: View {
                     }
                 }
                 .dropDestination(for: URL.self) { urls, _ in
-                    guard !model.isBusy, let url = urls.first, url.isFileURL else { return false }
+                    guard !navigationLocked, urls.count == 1, let url = urls.first, url.isFileURL else { return false }
                     model.useFolder(url)
                     return true
                 } isTargeted: { isDropTargeted = $0 }
         }
         .background(.background)
-        .navigationTitle(model.page == .workspace && model.activePlan == nil ? "Sorta" : model.rootURL?.lastPathComponent ?? "Sorta")
-        .onChange(of: model.page) { _, _ in
-            if model.state == .ready && !model.hasUnsavedRules { model.dismissMessage() }
+        .navigationTitle(global ? "Global Rules" : model.rootURL?.lastPathComponent ?? "Sorta")
+        .toolbar {
+            if !global, model.rootURL != nil {
+                ToolbarItem(placement: .principal) {
+                    Picker("Folder view", selection: Binding(get: { model.page }, set: { page in
+                        if page == .rules { Task { await model.openRules(.folder) } }
+                        else { model.returnToFolder(page) }
+                    })) {
+                        Text("Organize").tag(WorkspacePage.workspace)
+                        Text(model.hasUnsavedRules ? "Rules •" : "Rules").tag(WorkspacePage.rules)
+                        Text("History").tag(WorkspacePage.history)
+                    }
+                    .labelsHidden().pickerStyle(.segmented).fixedSize()
+                    .disabled(navigationLocked)
+                }
+            }
+        }
+        .onChange(of: bookmarks.folders) { _, _ in watcher.sync(bookmarks) }
+        .onChange(of: watcher.lastMove) { _, _ in
+            if model.page == .history && !model.isBusy { Task { await model.loadHistory() } }
         }
     }
 
+    private var global: Bool { model.page == .rules && model.ruleEditingScope == .global }
+    private var navigationLocked: Bool { model.isBusy || model.isSavingRules || model.isLoadingRules }
+
+    private var selection: Binding<Destination?> {
+        Binding(get: {
+            global ? .global : model.currentFolderID.map(Destination.folder)
+        }, set: { destination in
+            guard !navigationLocked else { return }
+            switch destination {
+            case .global: Task { await model.openRules(.global) }
+            case .folder(let id):
+                if let folder = bookmarks.folders.first(where: { $0.id == id }) {
+                    model.openSavedFolder(folder)
+                }
+            case nil: break
+            }
+        })
+    }
+
     private var sidebar: some View {
-        List(selection: Binding(get: { model.page }, set: { if let page = $0 { model.page = page } })) {
-            Section {
-                Label("Organize", systemImage: "folder").tag(WorkspacePage.workspace)
-                if model.rootURL != nil {
-                    Label(model.hasUnsavedRules ? "Rules •" : "Rules", systemImage: "slider.horizontal.3").tag(WorkspacePage.rules)
-                    Label("History", systemImage: "clock.arrow.circlepath").tag(WorkspacePage.history)
+        List(selection: selection) {
+            Label("Global Rules", systemImage: "slider.horizontal.3")
+                .tag(Destination.global)
+            if !bookmarks.folders.isEmpty {
+                Section("Folders") {
+                    ForEach(bookmarks.folders) { folder in
+                        HStack {
+                            Label(folder.name, systemImage: "folder").lineLimit(1).truncationMode(.middle)
+                            Spacer()
+                            if let error = watcher.errors[folder.id] {
+                                Image(systemName: "exclamationmark.triangle.fill").foregroundStyle(.orange).help(error)
+                            } else if watcher.enabled.contains(folder.id) {
+                                Image(systemName: "bolt.fill").font(.caption).help("Auto-Sort is on")
+                            }
+                        }
+                        .tag(Destination.folder(folder.id))
+                        .contextMenu {
+                            Button("Show in Finder") {
+                                if let url = bookmarks.resolve(folder) { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                            }
+                            Divider()
+                            Button("Remove from Sidebar") { model.removeSavedFolder(folder) }
+                        }
+                    }
                 }
             }
-            Section("Folders") {
-                ForEach(bookmarks.folders) { folder in
-                    Button {
-                        model.openSavedFolder(folder)
-                    } label: {
-                        Label(folder.name, systemImage: "folder")
-                            .lineLimit(1)
-                            .frame(maxWidth: .infinity, alignment: .leading)
-                            .contentShape(Rectangle())
-                            .help(folder.name)
-                    }
-                    .buttonStyle(.plain)
-                    .contextMenu {
-                        Button("Remove from Sidebar", role: .destructive) { model.removeSavedFolder(folder) }
-                    }
-                }
-                Button(action: chooseFolder) {
-                    Label("Choose Folder…", systemImage: "plus")
-                        .frame(maxWidth: .infinity, alignment: .leading)
-                        .contentShape(Rectangle())
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .disabled(model.isBusy || model.isSavingRules)
-        .safeAreaInset(edge: .bottom) {
-            SettingsLink { Label("Settings", systemImage: "gearshape") }
-                .buttonStyle(.plain).foregroundStyle(.secondary)
-                .frame(maxWidth: .infinity, alignment: .leading).padding(18)
         }
         .listStyle(.sidebar)
-
+        .disabled(navigationLocked)
+        .safeAreaInset(edge: .bottom, spacing: 0) {
+            HStack {
+                Button("Add Folder…", systemImage: "plus", action: chooseFolder)
+                    .help("Add Folder (⌘O)").disabled(navigationLocked)
+                Spacer()
+                SettingsLink { Label("Settings", systemImage: "gearshape").labelStyle(.iconOnly) }
+                    .help("Settings (⌘,)")
+            }
+            .buttonStyle(.borderless)
+            .padding(.horizontal, 16).padding(.vertical, 12)
+            .background(.bar).overlay(alignment: .top) { Divider() }
+        }
     }
 
     @ViewBuilder
@@ -211,7 +272,7 @@ private struct MainWindowView: View {
 
     @ViewBuilder
     private var mainContent: some View {
-        if model.rootURL == nil && model.page != .settings {
+        if model.rootURL == nil && !global && model.page != .settings {
             WelcomeScreen(chooseFolder: chooseFolder)
         } else {
             contentForPage
@@ -220,8 +281,8 @@ private struct MainWindowView: View {
 
     @ViewBuilder private var contentForPage: some View {
         switch model.page {
-        case .workspace: WorkspaceScreen(model: model, chooseFolder: chooseFolder)
-        case .rules: RulesScreen(model: model)
+        case .workspace: WorkspaceScreen(model: model, watcher: watcher)
+        case .rules: RulesScreen(model: model).id(model.ruleEditingScope)
         case .history: HistoryScreen(model: model)
         case .settings: SettingsScreen(model: model)
         }
@@ -231,7 +292,7 @@ private struct MainWindowView: View {
     private func chooseFolder() {
         let panel = NSOpenPanel()
         panel.title = "Choose a folder to organize"
-        panel.prompt = "Choose Folder"
+        panel.prompt = "Add Folder"
         panel.canChooseDirectories = true
         panel.canChooseFiles = false
         panel.allowsMultipleSelection = false
@@ -241,7 +302,7 @@ private struct MainWindowView: View {
 
 private struct WorkspaceScreen: View {
     @ObservedObject var model: WorkspaceModel
-    let chooseFolder: () -> Void
+    @ObservedObject var watcher: FolderWatcher
     @State private var filterText = ""
     @FocusState private var textInputFocused: Bool
 
@@ -280,17 +341,17 @@ private struct WorkspaceScreen: View {
     private var setupScreen: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 20) {
-                HStack(spacing: 14) {
-                    Image(systemName: "folder.fill").font(.system(size: 40)).foregroundStyle(.cyan.gradient)
-                    VStack(alignment: .leading, spacing: 3) {
-                        Text(model.rootURL?.lastPathComponent ?? "Folder").font(.title.bold()).lineLimit(1)
-                        Text(model.rootURL?.deletingLastPathComponent().path ?? "")
+                if let url = model.rootURL {
+                    HStack {
+                        Label(url.path, systemImage: "folder.fill")
                             .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                            .help(url.path).draggable(url)
+                        Spacer()
+                        Button("Show in Finder") { NSWorkspace.shared.activateFileViewerSelecting([url]) }
+                            .buttonStyle(.link)
                     }
-                    Spacer()
-                    Button("Change…", action: chooseFolder)
                 }
-                Text("What would you like to do?").font(.headline).padding(.top, 6)
+                Text("Organize Files").font(.title2.weight(.semibold))
                 VStack(spacing: 0) {
                     action(.rules, "Sort into folders", "Move files using your rules.", .blue)
                     Divider().padding(.leading, 52)
@@ -312,7 +373,7 @@ private struct WorkspaceScreen: View {
                 }
                 HStack {
                     if model.mode == .rules || model.hasUnsavedRules {
-                        Button("Edit Rules") { model.page = .rules }.keyboardShortcut("r", modifiers: .command)
+                        Button("Edit Folder Rules") { Task { await model.openRules(.folder) } }.keyboardShortcut("r", modifiers: .command)
                     }
                     Spacer()
                     Button("Preview Changes") { Task { await model.analyze() } }
@@ -320,7 +381,26 @@ private struct WorkspaceScreen: View {
                         .buttonStyle(.borderedProminent).controlSize(.large)
                         .disabled(model.connectedEngine == nil)
                 }
-            }.frame(maxWidth: 560).padding(.vertical, 24).padding(.horizontal, 16)
+                if let id = model.currentFolderID, let url = model.rootURL {
+                    Divider()
+                    VStack(alignment: .leading, spacing: 6) {
+                        Toggle(isOn: Binding(get: { watcher.enabled.contains(id) },
+                            set: { watcher.setEnabled($0, id: id, url: url) })) {
+                            Text("Auto-Sort").font(.headline)
+                        }.toggleStyle(.switch)
+                        Text("While Sorta is open, move new files in this folder using saved rules. Existing files and subfolders stay untouched.")
+                            .foregroundStyle(.secondary).font(.callout).fixedSize(horizontal: false, vertical: true)
+                        if let error = watcher.errors[id] {
+                            Label("Paused. " + error + " Turn Auto-Sort off and on to retry.", systemImage: "exclamationmark.triangle")
+                                .foregroundStyle(.orange).font(.callout)
+                        } else if let date = watcher.lastMove[id] {
+                            Button("Sorted new files at " + date.formatted(date: .omitted, time: .shortened) + " · View History") {
+                                model.returnToFolder(.history)
+                            }.buttonStyle(.link)
+                        }
+                    }
+                }
+            }.frame(maxWidth: 590).padding(.vertical, 24).padding(.horizontal, 16)
                 .frame(maxWidth: .infinity)
         }
         .disabled(model.isBusy)
@@ -372,6 +452,7 @@ private struct WorkspaceScreen: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 230)
                     .focused($textInputFocused)
+                    .onCommand(#selector(NSResponder.performTextFinderAction(_:))) { textInputFocused = true }
                     .accessibilityLabel("Filter operations by path or reason") }
             }
 
@@ -422,6 +503,7 @@ private struct WorkspaceScreen: View {
         .accessibilityLabel("Proposed file changes")
         .overlay {
             if model.isBusy { Rectangle().fill(.background.opacity(0.35)) }
+            else if visibleOperations.isEmpty && !filterText.isEmpty { ContentUnavailableView.search(text: filterText) }
         }
     }
 
@@ -488,20 +570,18 @@ private struct WelcomeScreen: View {
                 .font(.system(size: 58, weight: .light))
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
-            Text("Choose a folder to organize")
+            Text("Add a folder")
                 .font(.largeTitle.weight(.semibold))
-            Text("Sort files, rename them, or find duplicates. You’ll see a preview before anything changes.")
+            Text("Drop a folder here or choose one to preview changes.")
                 .font(.title3)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
                 .frame(maxWidth: 510)
-            Button("Choose Folder…", systemImage: "folder.badge.plus", action: chooseFolder)
+            Button("Add Folder…", systemImage: "folder.badge.plus", action: chooseFolder)
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .keyboardShortcut("o", modifiers: .command)
-            Text("Or drop a folder here.")
-                .font(.caption)
-                .foregroundStyle(.secondary)
+
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
