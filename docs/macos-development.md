@@ -34,7 +34,7 @@ Xcode project or third-party project generator.
 
 ## Workflow
 
-Choose or drop a folder, choose an action, and Analyze. Review the current and
+Choose or drop a folder, pick an action, and click Preview Changes. Review the current and
 proposed relative paths and select the changes to apply. Directory creation is
 included in the review and operation dependencies are validated by the engine.
 Selecting all changes uses a compact selection, including for large plans.
@@ -43,8 +43,11 @@ Duplicates move to `.sorta/holding` under the selected folder. Holding files
 does not reclaim disk space. They remain available for undo. Permanent deletion
 is deliberately absent from the native app.
 
-Rules can be edited as exact YAML, validated, and saved with an on-disk revision
-check. Comments and unsupported fields are preserved in the text. The existing
+Use Rules to edit destinations, keywords, and files to skip. The More menu
+opens the YAML editor for advanced syntax. Unsupported documents open there
+automatically. Saving checks the on-disk revision and validates the rules.
+At equal priority, specific matches take precedence over a standalone catch-all.
+The existing
 CLI rule syntax, match semantics, and ignore engine remain the authority.
 
 AI requires a provider key saved through the native settings screen. The app

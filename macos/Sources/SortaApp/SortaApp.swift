@@ -22,10 +22,11 @@ struct SortaApp: App {
         .commands {
             CommandGroup(replacing: .newItem) {
                 Button("Open Folder…") { chooseFolder() }
+                    .disabled(workspace.isBusy || workspace.isSavingRules)
                     .keyboardShortcut("o", modifiers: .command)
             }
             CommandGroup(after: .undoRedo) {
-                Button("Undo Latest Sorta Transaction") {
+                Button("Preview Undo") {
                     guard let record = workspace.historyRecords.first(where: \.canUndo) else { return }
                     Task { await workspace.previewUndo(record) }
                 }
@@ -121,7 +122,8 @@ private struct MainWindowView: View {
                 .navigationSplitViewColumnWidth(min: 210, ideal: 245, max: 300)
         } detail: {
             mainContent
-                .padding(.bottom, 24)
+                .frame(maxWidth: .infinity, maxHeight: .infinity)
+                .safeAreaInset(edge: .top, spacing: 0) { notice }
                 .overlay {
                     if isDropTargeted {
                         RoundedRectangle(cornerRadius: 14)
@@ -132,31 +134,36 @@ private struct MainWindowView: View {
                     }
                 }
                 .dropDestination(for: URL.self) { urls, _ in
-                    guard let url = urls.first, url.isFileURL else { return false }
+                    guard !model.isBusy, let url = urls.first, url.isFileURL else { return false }
                     model.useFolder(url)
                     return true
                 } isTargeted: { isDropTargeted = $0 }
         }
-        .toolbar { workspaceToolbar }
-        .safeAreaInset(edge: .bottom, spacing: 0) { statusBar }
         .background(.background)
-        .navigationTitle(model.rootURL?.lastPathComponent ?? "Sorta")
+        .navigationTitle(model.page == .workspace && model.activePlan == nil ? "Sorta" : model.rootURL?.lastPathComponent ?? "Sorta")
+        .onChange(of: model.page) { _, _ in
+            if model.state == .ready && !model.hasUnsavedRules { model.dismissMessage() }
+        }
     }
 
     private var sidebar: some View {
         List(selection: Binding(get: { model.page }, set: { if let page = $0 { model.page = page } })) {
-            Section("Folders") {
-                if bookmarks.folders.isEmpty {
-                    Text("No saved folders")
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+            Section {
+                Label("Organize", systemImage: "folder").tag(WorkspacePage.workspace)
+                if model.rootURL != nil {
+                    Label(model.hasUnsavedRules ? "Rules •" : "Rules", systemImage: "slider.horizontal.3").tag(WorkspacePage.rules)
+                    Label("History", systemImage: "clock.arrow.circlepath").tag(WorkspacePage.history)
                 }
+            }
+            Section("Folders") {
                 ForEach(bookmarks.folders) { folder in
                     Button {
                         model.openSavedFolder(folder)
                     } label: {
                         Label(folder.name, systemImage: "folder")
                             .lineLimit(1)
+                            .frame(maxWidth: .infinity, alignment: .leading)
+                            .contentShape(Rectangle())
                             .help(folder.name)
                     }
                     .buttonStyle(.plain)
@@ -166,97 +173,57 @@ private struct MainWindowView: View {
                 }
                 Button(action: chooseFolder) {
                     Label("Choose Folder…", systemImage: "plus")
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .contentShape(Rectangle())
                 }
                 .buttonStyle(.plain)
             }
-            Section("Sorta") {
-                Label("Workspace", systemImage: "rectangle.3.group")
-                    .tag(WorkspacePage.workspace)
-                Label("Rules", systemImage: "slider.horizontal.3")
-                    .tag(WorkspacePage.rules)
-                Label("History", systemImage: "clock.arrow.circlepath")
-                    .tag(WorkspacePage.history)
-                Label("Settings", systemImage: "gearshape")
-                    .tag(WorkspacePage.settings)
-            }
+        }
+        .disabled(model.isBusy || model.isSavingRules)
+        .safeAreaInset(edge: .bottom) {
+            SettingsLink { Label("Settings", systemImage: "gearshape") }
+                .buttonStyle(.plain).foregroundStyle(.secondary)
+                .frame(maxWidth: .infinity, alignment: .leading).padding(18)
         }
         .listStyle(.sidebar)
-        .accessibilityLabel("Sorta navigation")
+
     }
 
-    @ToolbarContentBuilder
-    private var workspaceToolbar: some ToolbarContent {
-        ToolbarItemGroup(placement: .primaryAction) {
-            Picker("Action", selection: $model.mode) {
-                ForEach(SortMode.allCases) { mode in
-                    Label(mode.title, systemImage: mode.symbol).tag(mode)
+    @ViewBuilder
+    private var notice: some View {
+        if model.connectedEngine == nil, case .failed = model.state {
+            HStack {
+                Label("Sorta couldn’t start.", systemImage: "exclamationmark.triangle")
+                Button("Try Again") { Task { await model.connect() } }
+            }.padding()
+        } else if !model.statusMessage.isEmpty && !model.isBusy {
+            HStack(spacing: 12) {
+                Text(model.statusMessage).textSelection(.enabled).lineLimit(4)
+                Spacer()
+                if case .recoveryRequired = model.state, model.page != .history {
+                    Button("View History") { model.page = .history }
                 }
-            }
-            .pickerStyle(.menu)
-            .labelsHidden()
-            .disabled(model.isBusy)
-            .accessibilityLabel("Analysis action")
-
-            if model.isBusy {
-                Button("Cancel", systemImage: "stop.circle") {
-                    Task { await model.cancelCurrentJob() }
-                }
-                .help("Ask the engine to stop at a safe point")
-            } else {
-                Button("Analyze", systemImage: "sparkle.magnifyingglass") {
-                    Task { await model.analyze() }
-                }
-                .buttonStyle(.borderedProminent)
-                .disabled(model.rootURL == nil || model.connectedEngine == nil || (model.mode.usesAI && model.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
-                .help("Create a reviewable plan")
-            }
+                Button { model.dismissMessage() } label: { Image(systemName: "xmark.circle.fill") }
+                    .buttonStyle(.plain).accessibilityLabel("Dismiss")
+            }.padding(.horizontal, 24).padding(.vertical, 12).background(.bar)
         }
     }
 
     @ViewBuilder
     private var mainContent: some View {
+        if model.rootURL == nil && model.page != .settings {
+            WelcomeScreen(chooseFolder: chooseFolder)
+        } else {
+            contentForPage
+        }
+    }
+
+    @ViewBuilder private var contentForPage: some View {
         switch model.page {
         case .workspace: WorkspaceScreen(model: model, chooseFolder: chooseFolder)
         case .rules: RulesScreen(model: model)
         case .history: HistoryScreen(model: model)
         case .settings: SettingsScreen(model: model)
-        }
-    }
-
-    private var statusBar: some View {
-        HStack(spacing: 8) {
-            Circle()
-                .fill(model.connectedEngine == nil ? Color.orange : Color.green)
-                .frame(width: 7, height: 7)
-                .accessibilityHidden(true)
-            Text(model.connectedEngine.map { "Engine \($0.engineVersion)" } ?? "Engine unavailable")
-                .font(.caption)
-                .foregroundStyle(.secondary)
-            if let root = model.rootURL {
-                Divider().frame(height: 14)
-                Text(root.path)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .help(root.path)
-            }
-            Spacer()
-            Text(model.statusMessage)
-                .font(.caption)
-                .foregroundStyle(statusColor)
-                .lineLimit(1)
-                .accessibilityLabel("Status: \(model.statusMessage)")
-        }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 8)
-        .background(.bar)
-    }
-
-    private var statusColor: Color {
-        switch model.state {
-        case .failed, .recoveryRequired: .orange
-        default: .secondary
         }
     }
 
@@ -290,8 +257,16 @@ private struct WorkspaceScreen: View {
 
     var body: some View {
         Group {
-            if model.rootURL == nil {
-                WelcomeScreen(chooseFolder: chooseFolder)
+            if model.state == .completed {
+                VStack(spacing: 16) {
+                    Image(systemName: "checkmark.circle.fill").font(.system(size: 48)).foregroundStyle(.green)
+                    Text("Changes applied").font(.title.bold())
+                    Text("You can review or undo these changes in History.").foregroundStyle(.secondary)
+                    HStack {
+                        Button("View History") { model.page = .history }
+                        Button("Done") { model.closePreview() }.buttonStyle(.borderedProminent)
+                    }.controlSize(.large)
+                }
             } else if model.activePlan == nil {
                 setupScreen
             } else if model.state == .needsClarification {
@@ -306,36 +281,73 @@ private struct WorkspaceScreen: View {
     }
 
     private var setupScreen: some View {
-        VStack(spacing: 20) {
-            Image(systemName: model.mode.symbol)
-                .font(.system(size: 42, weight: .regular))
-                .foregroundStyle(.tint)
-            Text(model.mode == .rules ? "Ready to organize" : "Ready for \(model.mode.title.lowercased())")
-                .font(.title2.weight(.semibold))
-            Text("Sorta will analyze this folder and show every proposed change for review before anything is applied.")
-                .multilineTextAlignment(.center)
-                .foregroundStyle(.secondary)
-                .frame(maxWidth: 480)
-            if model.mode == .rename {
-                Picker("Case style", selection: $model.renameCase) {
-                    ForEach(RenameCase.allCases) { Text($0.displayName).tag($0) }
+        ScrollView {
+            VStack(alignment: .leading, spacing: 20) {
+                HStack(spacing: 14) {
+                    Image(systemName: "folder.fill").font(.system(size: 40)).foregroundStyle(.cyan.gradient)
+                    VStack(alignment: .leading, spacing: 3) {
+                        Text(model.rootURL?.lastPathComponent ?? "Folder").font(.title.bold()).lineLimit(1)
+                        Text(model.rootURL?.deletingLastPathComponent().path ?? "")
+                            .foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
+                    }
+                    Spacer()
+                    Button("Change…", action: chooseFolder)
                 }
-                .frame(width: 220)
-            }
-            if model.mode.usesAI { AIInstructionFields(model: model, textInputFocused: $textInputFocused) }
-            if model.isBusy { ProgressPanel(model: model) }
-            else {
-                Button("Analyze Folder", systemImage: "sparkle.magnifyingglass") {
-                    Task { await model.analyze() }
+                Text("What would you like to do?").font(.headline).padding(.top, 6)
+                VStack(spacing: 0) {
+                    action(.rules, "Sort into folders", "Move files using your rules.", .blue)
+                    Divider().padding(.leading, 52)
+                    action(.rename, "Rename files", "Make file names consistent.", .orange)
+                    Divider().padding(.leading, 52)
+                    action(.duplicates, "Find duplicates", "Keep one copy and set the others aside for undo.", .teal)
+                    Divider().padding(.leading, 52)
+                    action(.goal, "Organize with AI", "Describe how to group your files.", .purple)
+                    Divider().padding(.leading, 52)
+                    action(.aiRename, "Rename with AI", "Describe the names you want.", .indigo)
                 }
-                .buttonStyle(.borderedProminent)
-                .controlSize(.large)
-                .disabled(model.connectedEngine == nil || (model.mode.usesAI && model.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty))
-            }
-            Button("Choose a different folder…", action: chooseFolder)
-                .buttonStyle(.link)
+                .background(.background.secondary, in: RoundedRectangle(cornerRadius: 12))
+                .overlay(RoundedRectangle(cornerRadius: 12).stroke(.quaternary))
+                if model.mode == .rename {
+                    Picker("Name format", selection: $model.renameCase) {
+                        ForEach(RenameCase.allCases) { Text($0.displayName).tag($0) }
+                    }.fixedSize()
+                }
+                if model.mode.usesAI {
+                    if model.apiKeyConfigured {
+                        AIInstructionFields(model: model, textInputFocused: $textInputFocused)
+                    } else {
+                        SettingsLink { Label("Add an API key in Settings", systemImage: "key") }
+                    }
+                }
+                HStack {
+                    if model.mode == .rules || model.hasUnsavedRules {
+                        Button("Edit Rules") { model.page = .rules }
+                    }
+                    Spacer()
+                    Button("Preview Changes") { Task { await model.analyze() } }
+                        .buttonStyle(.borderedProminent).controlSize(.large)
+                        .disabled(model.connectedEngine == nil || (model.mode.usesAI && (!model.apiKeyConfigured || model.instruction.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)))
+                }
+            }.frame(maxWidth: 560).padding(.vertical, 24).padding(.horizontal, 16)
+                .frame(maxWidth: .infinity)
         }
-        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .disabled(model.isBusy)
+        .overlay { if model.isBusy { ProgressPanel(model: model).frame(maxWidth: 480).background(.regularMaterial, in: RoundedRectangle(cornerRadius: 12)) } }
+    }
+
+    private func action(_ mode: SortMode, _ title: String, _ detail: String, _ color: Color) -> some View {
+        Button { model.mode = mode } label: {
+            HStack(spacing: 12) {
+                Image(systemName: mode.symbol).font(.title2).foregroundStyle(color).frame(width: 28)
+                VStack(alignment: .leading, spacing: 3) {
+                    Text(title).font(.body.weight(.medium))
+                    Text(detail).font(.callout).foregroundStyle(.secondary)
+                }
+                Spacer()
+                Image(systemName: model.mode == mode ? "checkmark.circle.fill" : "circle")
+                    .foregroundStyle(model.mode == mode ? Color.accentColor : Color.secondary.opacity(0.4)).font(.title3)
+            }.padding(.horizontal, 14).padding(.vertical, 11).contentShape(Rectangle())
+        }.buttonStyle(.plain).accessibilityAddTraits(model.mode == mode ? .isSelected : [])
     }
 
     private var clarificationScreen: some View {
@@ -343,10 +355,8 @@ private struct WorkspaceScreen: View {
             Label("A little more detail is needed", systemImage: "bubble.left.and.bubble.right")
                 .font(.title2.weight(.semibold))
             if let plan = model.activePlan {
-                ForEach(Array((plan.questions ?? []).enumerated()), id: \.offset) { _, question in
+                ForEach(Array((plan.questions ?? []).enumerated()), id: \.offset) { index, question in
                     Text(question).font(.body)
-                }
-                ForEach(Array((plan.questions ?? []).enumerated()), id: \.offset) { index, _ in
                     TextField("Answer to question \(index + 1)", text: clarificationBinding(at: index), axis: .vertical)
                         .textFieldStyle(.roundedBorder)
                         .lineLimit(2...4)
@@ -361,7 +371,7 @@ private struct WorkspaceScreen: View {
                 }
                 .buttonStyle(.borderedProminent)
                 .disabled(clarificationAnswers.count != model.clarificationQuestions.count || clarificationAnswers.contains { $0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty } || model.isBusy)
-                Button("Start over") { Task { await model.analyze() } }
+                Button("Back") { model.closePreview() }.disabled(model.isBusy)
             }
             if model.isBusy { ProgressPanel(model: model) }
         }
@@ -384,19 +394,21 @@ private struct WorkspaceScreen: View {
     private var reviewScreen: some View {
         VStack(alignment: .leading, spacing: 14) {
             HStack(alignment: .firstTextBaseline) {
+                Button { model.closePreview() } label: { Image(systemName: "chevron.left") }
+                    .disabled(model.isBusy).accessibilityLabel("Back")
                 VStack(alignment: .leading, spacing: 4) {
-                    Text(model.activePlan?.mode.capitalized ?? "Review")
+                    Text(model.activePlan?.mode == "undo" ? "Review undo" : "Review changes")
                         .font(.title2.weight(.semibold))
                     Text("\(model.operationTotal) proposed change\(model.operationTotal == 1 ? "" : "s") in \(model.rootURL?.lastPathComponent ?? "folder")")
                         .font(.callout)
                         .foregroundStyle(.secondary)
                 }
                 Spacer()
-                TextField("Filter this page", text: $filterText)
+                if !model.operations.isEmpty { TextField("Filter this page", text: $filterText)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 230)
                     .focused($textInputFocused)
-                    .accessibilityLabel("Filter operations by path or reason")
+                    .accessibilityLabel("Filter operations by path or reason") }
             }
 
             if !model.activeWarnings.isEmpty {
@@ -406,6 +418,9 @@ private struct WorkspaceScreen: View {
                 DuplicateKeeperPanel(model: model, groups: model.duplicateGroups)
             }
             if model.isBusy { ProgressPanel(model: model) }
+            if model.hasUnsavedRules {
+                Button("Review unsaved rules before applying changes") { model.page = .rules }
+            }
 
             if model.operations.isEmpty {
                 ContentUnavailableView("No changes proposed", systemImage: "checkmark.circle", description: Text("This folder already matches the selected action."))
@@ -413,15 +428,18 @@ private struct WorkspaceScreen: View {
             } else {
                 reviewTable
             }
-            reviewFooter
+            if !model.operations.isEmpty { reviewFooter }
         }
     }
 
     private var reviewTable: some View {
-        Table(visibleOperations, selection: Binding(
-            get: { model.visibleSelectedOperationIDs(for: visibleOperations) },
-            set: { model.updateVisibleSelection($0, visible: visibleOperations) }
-        )) {
+        Table(visibleOperations) {
+            TableColumn("Use") { operation in
+                Toggle("Include \(operation.source)", isOn: Binding(
+                    get: { model.visibleSelectedOperationIDs(for: [operation]).contains(operation.id) },
+                    set: { model.setIncluded(operation, $0) }
+                )).labelsHidden().toggleStyle(.checkbox).disabled(model.isBusy)
+            }.width(36)
             TableColumn("Action") { operation in
                 Label(operation.displayAction, systemImage: symbol(for: operation.kind))
                     .lineLimit(1)
@@ -429,21 +447,13 @@ private struct WorkspaceScreen: View {
             }
             .width(min: 100, ideal: 125)
             TableColumn("Current path") { operation in
-                Text(operation.source).lineLimit(1).truncationMode(.middle).help(operation.source)
+                Text(operation.source.isEmpty ? "—" : operation.source).lineLimit(1).truncationMode(.middle).help(operation.source)
             }
             .width(min: 190, ideal: 300)
             TableColumn("Proposed path") { operation in
-                Text(operation.destination).lineLimit(1).truncationMode(.middle).help(operation.destination)
+                Text(operation.kind == "dedupe" ? "Set aside for undo" : operation.destination).lineLimit(1).truncationMode(.middle).help(operation.destination + " • " + operation.reason + " • " + operation.displaySize)
             }
             .width(min: 190, ideal: 300)
-            TableColumn("Size") { operation in
-                Text(operation.displaySize).monospacedDigit().foregroundStyle(.secondary)
-            }
-            .width(min: 72, ideal: 90)
-            TableColumn("Why") { operation in
-                Text(operation.reason).lineLimit(1).foregroundStyle(.secondary).help(operation.reason)
-            }
-            .width(min: 150, ideal: 210)
         }
         .accessibilityLabel("Proposed file changes")
         .overlay {
@@ -454,13 +464,14 @@ private struct WorkspaceScreen: View {
     private var reviewFooter: some View {
         VStack(spacing: 10) {
             HStack {
-                Button("Select Page") { model.selectCurrentPage() }
-                    .disabled(model.operations.isEmpty || model.isBusy)
+                if model.operationTotal > model.operations.count { Button("Select Page") { model.selectCurrentPage() }
+                    .disabled(model.operations.isEmpty || model.isBusy) }
                 Button("Select All Changes") { model.selectAllChanges() }
                     .disabled(model.operationTotal == 0 || model.isBusy || (model.allChangesSelected && model.excludedOperationIDs.isEmpty))
                 Button("Clear Selection") { model.clearSelection() }
                     .disabled((model.selectedCount == 0 && !model.allChangesSelected) || model.isBusy)
                 Spacer()
+                if model.operationTotal > model.operations.count {
                 Button("Previous") { Task { await model.loadPreviousPage() } }
                     .disabled(!model.canGoBack || model.isBusy)
                 Text("\(model.currentCursor + 1)–\(min(model.currentCursor + model.operations.count, model.operationTotal)) of \(model.operationTotal)")
@@ -469,14 +480,15 @@ private struct WorkspaceScreen: View {
                     .frame(minWidth: 125)
                 Button("Next") { Task { await model.loadNextPage() } }
                     .disabled(model.nextCursor == nil || model.isBusy)
+                }
             }
             HStack(spacing: 10) {
                 Label("\(model.selectedCount) selected", systemImage: "checkmark.circle")
-                Text("•").foregroundStyle(.tertiary)
+                Text("•").foregroundStyle(.secondary)
                 Text(ByteCountFormatter.string(fromByteCount: model.selectedBytes, countStyle: .file))
                     .foregroundStyle(.secondary)
-                if model.mode == .duplicates && !model.duplicateKeepers.isEmpty {
-                    Button("Rebuild duplicate plan") { Task { await model.rebuildDuplicatePlan() } }
+                if model.duplicatePlanNeedsRebuild {
+                    Button("Update Preview") { Task { await model.rebuildDuplicatePlan() } }
                         .buttonStyle(.link)
                 }
                 Spacer()
@@ -507,13 +519,13 @@ private struct WelcomeScreen: View {
     let chooseFolder: () -> Void
     var body: some View {
         VStack(spacing: 18) {
-            Image(systemName: "folder.badge.gearshape")
+            Image(systemName: "folder.fill")
                 .font(.system(size: 58, weight: .light))
                 .foregroundStyle(.tint)
                 .accessibilityHidden(true)
-            Text("Make room for what matters")
+            Text("Choose a folder to organize")
                 .font(.largeTitle.weight(.semibold))
-            Text("Choose a folder. Sorta will prepare a reviewable plan, then apply only the changes you select.")
+            Text("Sort files, rename them, or find duplicates. You’ll see a preview before anything changes.")
                 .font(.title3)
                 .foregroundStyle(.secondary)
                 .multilineTextAlignment(.center)
@@ -522,9 +534,9 @@ private struct WelcomeScreen: View {
                 .buttonStyle(.borderedProminent)
                 .controlSize(.large)
                 .keyboardShortcut("o", modifiers: .command)
-            Text("You can also drop a folder into this window.")
+            Text("Or drop a folder here.")
                 .font(.caption)
-                .foregroundStyle(.tertiary)
+                .foregroundStyle(.secondary)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
@@ -549,6 +561,8 @@ private struct ProgressPanel: View {
                 }
                 Spacer()
             }
+            Button("Cancel") { Task { await model.cancelCurrentJob() } }
+                .disabled(model.state == .rollingBack)
             if model.state == .rollingBack {
                 Label("Rolling back safely before stopping", systemImage: "arrow.uturn.backward.circle")
                     .font(.caption)
@@ -557,7 +571,7 @@ private struct ProgressPanel: View {
         }
         .padding(12)
         .background(.quaternary.opacity(0.45), in: RoundedRectangle(cornerRadius: 10))
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: .contain)
         .accessibilityLabel("\(model.progress?.stage ?? "Working"). \(model.progress?.message ?? "")")
     }
 }
@@ -665,286 +679,5 @@ private struct AIInstructionFields: View {
                 .fixedSize(horizontal: false, vertical: true)
         }
         .frame(maxWidth: 520)
-    }
-}
-
-private struct RulesScreen: View {
-    @ObservedObject var model: WorkspaceModel
-    @State private var loadedForRoot: String?
-    @FocusState private var textInputFocused: Bool
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("Rules").font(.title2.weight(.semibold))
-                    Text(model.configDocument?.source ?? model.configDocument?.path ?? "Effective configuration")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                Spacer()
-                Button("Reload") { Task { await model.loadRules() } }
-                    .disabled(model.rootURL == nil)
-                Button("Validate") { Task { await model.validateRules() } }
-                Button("Save Rules") { Task { await model.saveRules() } }
-                    .buttonStyle(.borderedProminent)
-                    .disabled(model.configDocument == nil || model.configValidation?.valid == false)
-            }
-            if model.rootURL == nil {
-                ContentUnavailableView("Choose a folder first", systemImage: "folder", description: Text("Sorta loads the effective rules for the selected folder."))
-            } else {
-                TextEditor(text: $model.configText)
-                    .font(.system(.body, design: .monospaced))
-                    .scrollContentBackground(.hidden)
-                    .padding(8)
-                    .background(.background, in: RoundedRectangle(cornerRadius: 8))
-                    .overlay(RoundedRectangle(cornerRadius: 8).stroke(.quaternary))
-                    .focused($textInputFocused)
-                    .accessibilityLabel("Raw YAML rules editor")
-                HStack(spacing: 8) {
-                    if let validation = model.configValidation {
-                        Image(systemName: validation.valid == false ? "xmark.circle.fill" : "checkmark.circle.fill")
-                            .foregroundStyle(validation.valid == false ? .orange : .green)
-                            .accessibilityHidden(true)
-                        Text(validation.valid == false ? (validation.errors?.joined(separator: "\n") ?? "Rules are invalid.") : "Configuration validated")
-                            .font(.callout)
-                            .foregroundStyle(.secondary)
-                    } else {
-                        Text("The raw editor preserves comments and formatting. Save uses the loaded revision to detect external edits.")
-                            .font(.callout).foregroundStyle(.secondary)
-                    }
-                    Spacer()
-                    if let revision = model.configDocument?.revision {
-                        Text("Revision \(revision.prefix(12))")
-                            .font(.caption.monospaced()).foregroundStyle(.tertiary)
-                    }
-                }
-            }
-        }
-        .task(id: model.rootURL?.path) {
-            guard let root = model.rootURL?.path, loadedForRoot != root else { return }
-            loadedForRoot = root
-            await model.loadRules()
-        }
-        .onChange(of: textInputFocused) { _, focused in model.isTextEditingFocus = focused }
-        .onDisappear { model.isTextEditingFocus = false }
-    }
-}
-
-private struct HistoryScreen: View {
-    @ObservedObject var model: WorkspaceModel
-    @State private var loadedForRoot: String?
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack {
-                VStack(alignment: .leading, spacing: 4) {
-                    Text("History").font(.title2.weight(.semibold))
-                    Text(model.rootURL?.path ?? "Select a folder to inspect its transactions")
-                        .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                }
-                Spacer()
-                Button("Refresh") { Task { await model.loadHistory(); await model.inspectRecovery() } }
-                    .disabled(model.rootURL == nil)
-                if !model.recoveryRecords.isEmpty {
-                    Button("Recover…", systemImage: "arrow.clockwise.circle") { Task { await model.recover() } }
-                        .buttonStyle(.borderedProminent)
-                }
-                Button("Previous") { Task { await model.loadPreviousHistoryPage() } }
-                    .disabled(!model.historyCanGoBack)
-                Button("More History") { Task { await model.loadNextHistoryPage() } }
-                    .disabled(model.historyNextCursor == nil)
-            }
-            if model.rootURL == nil {
-                ContentUnavailableView("No folder selected", systemImage: "clock.arrow.circlepath", description: Text("Choose a folder to see its transaction history."))
-            } else {
-                if !model.recoveryRecords.isEmpty {
-                    recoveryPanel
-                }
-                HStack(spacing: 12) {
-                    transactionList
-                    transactionDetail
-                }
-            }
-        }
-        .task(id: model.rootURL?.path) {
-            guard let root = model.rootURL?.path, loadedForRoot != root else { return }
-            loadedForRoot = root
-            await model.loadHistory()
-            await model.inspectRecovery()
-        }
-    }
-
-    private var transactionList: some View {
-        List(selection: Binding(
-            get: { model.selectedTransaction?.id },
-            set: { id in
-                if let record = model.historyRecords.first(where: { $0.id == id }) {
-                    Task { await model.selectHistoryRecord(record) }
-                }
-            }
-        )) {
-            ForEach(model.historyRecords) { record in
-                VStack(alignment: .leading, spacing: 5) {
-                    HStack {
-                        Text(record.displayStatus)
-                            .font(.callout.weight(.medium))
-                        Spacer()
-                        Text(record.createdAt ?? "")
-                            .font(.caption).foregroundStyle(.secondary)
-                    }
-                    Text("\(record.operationCount ?? record.operations?.count ?? 0) operation(s) · \(record.id.prefix(10))")
-                        .font(.caption).foregroundStyle(.secondary)
-                }
-                .tag(record.id)
-                .padding(.vertical, 3)
-            }
-        }
-        .listStyle(.inset)
-        .frame(minWidth: 320, idealWidth: 410)
-        .accessibilityLabel("Transaction history")
-    }
-
-    private var recoveryPanel: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Label("Interrupted transactions", systemImage: "exclamationmark.triangle.fill")
-                .font(.callout.weight(.semibold))
-                .foregroundStyle(.orange)
-            ForEach(model.recoveryRecords) { record in
-                HStack {
-                    Text("\(record.displayStatus) · \(record.id)")
-                        .font(.caption.monospaced())
-                        .lineLimit(1)
-                    Spacer()
-                    Button("Inspect files") { Task { await model.selectHistoryRecord(record) } }
-                        .buttonStyle(.link)
-                }
-            }
-            Text("Review the affected paths before recovery. Sorta will not overwrite a file that has appeared in a restore location.")
-                .font(.caption).foregroundStyle(.secondary)
-        }
-        .padding(12)
-        .background(.orange.opacity(0.08), in: RoundedRectangle(cornerRadius: 8))
-    }
-
-    @ViewBuilder
-    private var transactionDetail: some View {
-        if let record = model.selectedTransaction {
-            VStack(alignment: .leading, spacing: 14) {
-                Label(record.displayStatus, systemImage: statusSymbol(record.status))
-                    .font(.title3.weight(.semibold))
-                LabeledContent("Transaction", value: record.id)
-                LabeledContent("Folder", value: record.root)
-                LabeledContent("Created", value: record.createdAt ?? "Unknown")
-                LabeledContent("Changes", value: "\(record.operationCount ?? record.operations?.count ?? 0)")
-                if let warnings = record.warnings, !warnings.isEmpty {
-                    WarningsPanel(warnings: warnings)
-                }
-                if !model.selectedTransactionOperations.isEmpty {
-                    List(model.selectedTransactionOperations.prefix(40)) { operation in
-                        VStack(alignment: .leading, spacing: 3) {
-                            Text(operation.displayAction).font(.caption.weight(.medium))
-                            Text("\(operation.source) → \(operation.destination)")
-                                .font(.caption).foregroundStyle(.secondary).lineLimit(1).truncationMode(.middle)
-                        }
-                    }
-                    .listStyle(.plain)
-                    .frame(minHeight: 120)
-                }
-                if model.selectedTransactionOperationCanGoBack || model.selectedTransactionOperationNextCursor != nil {
-                    HStack {
-                        Button("Previous Changes") { Task { await model.loadPreviousTransactionOperations() } }
-                            .disabled(!model.selectedTransactionOperationCanGoBack)
-                        Spacer()
-                        Text("\(model.selectedTransactionOperations.count) loaded · \(model.selectedTransactionOperationTotal) total")
-                            .font(.caption).foregroundStyle(.secondary)
-                        Spacer()
-                        Button("More Changes") { Task { await model.loadMoreTransactionOperations() } }
-                            .disabled(model.selectedTransactionOperationNextCursor == nil)
-                    }
-                }
-                Spacer()
-                if record.canUndo {
-                    Button("Preview Undo…", systemImage: "arrow.uturn.backward") {
-                        Task { await model.previewUndo(record) }
-                    }
-                    .buttonStyle(.borderedProminent)
-                }
-            }
-            .padding(16)
-            .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
-            .background(.quaternary.opacity(0.25), in: RoundedRectangle(cornerRadius: 10))
-        } else {
-            ContentUnavailableView("No transaction selected", systemImage: "clock", description: Text("Completed and interrupted transactions appear here."))
-                .frame(maxWidth: .infinity, maxHeight: .infinity)
-        }
-    }
-
-    private func statusSymbol(_ status: String) -> String {
-        if status.contains("attention") || status.contains("failed") { return "exclamationmark.triangle" }
-        if status == "committed" { return "checkmark.circle" }
-        return "clock"
-    }
-}
-
-private struct SettingsScreen: View {
-    @ObservedObject var model: WorkspaceModel
-    @State private var keyEntry = ""
-    @State private var savedFoldersExpanded = true
-    @FocusState private var textInputFocused: Bool
-
-    var body: some View {
-        Form {
-            Section("AI provider") {
-                TextField("API base URL", text: $model.baseURL)
-                    .textContentType(.URL)
-                    .focused($textInputFocused)
-                    .accessibilityLabel("AI provider base URL")
-                TextField("Model", text: $model.modelName)
-                    .focused($textInputFocused)
-                    .accessibilityLabel("AI model name")
-                SecureField("API key", text: $keyEntry)
-                    .textContentType(.password)
-                    .focused($textInputFocused)
-                    .accessibilityLabel("AI provider API key")
-                HStack {
-                    Label(model.apiKeyConfigured ? "Key stored in Keychain" : "No API key stored", systemImage: model.apiKeyConfigured ? "key.fill" : "key")
-                        .font(.caption).foregroundStyle(.secondary)
-                    Spacer()
-                    Button("Save Key") {
-                        let key = keyEntry
-                        keyEntry = ""
-                        Task { await model.saveAPIKey(key) }
-                    }
-                    .disabled(keyEntry.isEmpty)
-                    Button("Remove") { Task { await model.saveAPIKey("") } }
-                        .disabled(!model.apiKeyConfigured)
-                }
-                Text("The key is stored in macOS Keychain and sent only to the bundled helper for AI requests. It is not stored in preferences or history.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Section("Folder access") {
-                LabeledContent("Current folder", value: model.rootURL?.path ?? "None selected")
-                    .lineLimit(1)
-                Text("Folder bookmarks are stored in Sorta’s application preferences. Select a folder again if macOS revokes access or it has moved.")
-                    .font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-            Section("Engine") {
-                LabeledContent("Status", value: model.connectedEngine?.engineVersion ?? "Unavailable")
-                LabeledContent("Protocol", value: model.connectedEngine.map { "v\($0.protocolVersion)" } ?? "—")
-                Button("Reconnect") { Task { await model.connect() } }
-            }
-        }
-        .formStyle(.grouped)
-        .padding(12)
-        .onChange(of: textInputFocused) { _, focused in model.isTextEditingFocus = focused }
-        .onDisappear { model.isTextEditingFocus = false }
-    }
-}
-
-private struct SettingsWindow: View {
-    @ObservedObject var model: WorkspaceModel
-    var body: some View {
-        SettingsScreen(model: model)
-            .navigationTitle("Sorta Settings")
     }
 }
