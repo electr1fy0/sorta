@@ -22,7 +22,7 @@ plugin_directory="$toolchain_usr/lib/swift/host/plugins/testing"
 if [[ ! -d "$plugin_directory" ]]; then echo "Swift Testing macro plugin is unavailable: $plugin_directory" >&2; exit 2; fi
 swiftpm_build --target SortaKit
 bin_path="$(swiftpm_build --show-bin-path)"
-"$swiftc_binary" -parse-as-library -enable-testing -module-name SortaStandaloneTests \
+"$swiftc_binary" -parse-as-library -enable-testing -whole-module-optimization -module-name SortaStandaloneTests \
   -target "$target_architecture-apple-macosx14.0" -sdk "$sdk_directory" \
   -plugin-path "$plugin_directory" -I "$bin_path/Modules" \
   -F "$framework_directory" -framework Testing \
