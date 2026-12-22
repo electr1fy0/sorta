@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorta: tidy a messy folder</title>
+<meta name="description" content="Sorta puts the files in a folder where they belong. You see every change first, and you can undo it. Free for macOS, Windows and Linux.">
+<meta name="theme-color" content="#121314">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://electr1fy0.github.io/sorta/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sorta">
+<meta property="og:description" content="Tidy a messy folder. See every change first, and undo any of them.">
+<meta property="og:url" content="https://electr1fy0.github.io/sorta/">
+<meta property="og:image" content="https://electr1fy0.github.io/sorta/assets/social.png">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Inter; src: url(assets/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+:root { color-scheme: dark; --bg: #121314; --panel: #1c1d20; --line: #2a2b2f; --ink: #f2f2f4; --soft: #a2a3a9; --blue: #4a9bff; }
+* { box-sizing: border-box; min-width: 0; margin: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--bg); color: var(--ink); font: 17px/1.6 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+.wrap { width: min(1080px, 100% - 40px); margin-inline: auto; }
+a { color: inherit; text-decoration: none; }
+a:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 6px; }
+h1, h2 { font-weight: 600; letter-spacing: -.03em; line-height: 1.08; text-wrap: balance; }
+h2 { font-size: clamp(28px, 4vw, 38px); }
+h3 { font-size: 17px; font-weight: 600; }
+p { color: var(--soft); text-wrap: pretty; }
+
+header { display: flex; align-items: center; justify-content: space-between; padding-block: 20px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; padding-block: 8px; }
+.brand img { width: 30px; height: 30px; }
+nav { display: flex; gap: 28px; font-size: 15px; color: var(--soft); }
+nav a, footer a { padding-block: 10px; transition: color .15s; }
+nav a:hover, footer a:hover { color: var(--ink); }
+
+.hero { text-align: center; padding-top: clamp(56px, 9vw, 112px); }
+h1 { font-size: clamp(42px, 7.4vw, 76px); letter-spacing: -.045em; line-height: 1.02; }
+.hero p { font-size: clamp(17px, 2vw, 20px); max-width: 33em; margin: 24px auto 32px; }
+.button { display: inline-block; background: var(--ink); color: #121314; font-weight: 600; font-size: 16px; padding: 12px 22px; border-radius: 10px; transition: background .15s; }
+.button:hover { background: #fff; }
+.hero small { display: block; margin-top: 16px; font-size: 14px; color: var(--soft); }
+.shot { display: block; width: 100%; height: auto; margin-top: clamp(48px, 7vw, 80px); border: 1px solid var(--line); border-radius: clamp(8px, 1.4vw, 16px); }
+
+section { padding-top: clamp(88px, 13vw, 160px); }
+.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 64px; }
+.features p { margin-top: 6px; }
+
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 64px; align-items: center; }
+.split p { margin-top: 18px; }
+code, pre { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
+code { font-size: .88em; color: var(--ink); }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px 26px; font-size: 14px; line-height: 1.75; color: var(--soft); overflow-x: auto; }
+pre b { font-weight: 500; color: var(--ink); }
+pre i { font-style: normal; color: var(--blue); }
+
+.systems { list-style: none; padding: 0; margin-top: 32px; border-top: 1px solid var(--line); }
+.systems li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 32px; padding-block: 14px; border-bottom: 1px solid var(--line); }
+.systems span { display: flex; gap: 24px; }
+.systems a { color: var(--blue); padding-block: 8px; }
+.systems a:hover { text-decoration: underline; text-underline-offset: 4px; }
+.note { font-size: 15px; margin-top: 20px; }
+.note a { color: var(--ink); text-decoration: underline; text-decoration-color: #5a5b61; text-underline-offset: 4px; }
+
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 28px; margin-top: clamp(88px, 13vw, 160px); padding-block: 24px 40px; font-size: 15px; color: var(--soft); }
+footer div { display: flex; gap: 28px; }
+
+@media (max-width: 760px) {
+  .features, .split { grid-template-columns: minmax(0, 1fr); }
+  .features { gap: 32px; }
+  .split { gap: 32px; }
+  nav { gap: 20px; }
+  pre { font-size: 13px; padding: 20px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="./"><img src="assets/icon.svg" alt="">Sorta</a>
+  <nav><a href="#download">Download</a><a href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
+</header>
+
+<main class="wrap">
+  <div class="hero">
+    <h1>Tidy a messy folder.</h1>
+    <p>Sorta puts files where they belong. You see every change before it happens, and you can undo it after.</p>
+    <a class="button" id="get" href="#download">Download</a>
+    <small>Free and open source, for macOS, Windows and Linux</small>
+    <img class="shot" src="assets/app.webp" width="1880" height="1280" alt="Sorta showing which folder each file in Downloads will move to, with a button to move 15 files">
+  </div>
+
+  <section class="features" aria-label="What Sorta does">
+    <div><h3>Sort by your rules</h3><p>A rule is a folder and what goes in it. Or ask in plain words, like “put screenshots together”, with your own Groq key.</p></div>
+    <div><h3>Set duplicates aside</h3><p>Sorta finds identical files and moves the extra copies out of the way. The app never deletes them.</p></div>
+    <div><h3>Clean up names</h3><p>Give every file the same letter case, or let AI suggest clearer names. It sees file names, never what is inside.</p></div>
+    <div><h3>Keep it tidy</h3><p>Watch a folder and new files are sorted as they arrive. Turn it on or off from the menu bar or system tray.</p></div>
+  </section>
+
+  <section class="split">
+    <div>
+      <h2>Also a command</h2>
+      <p>The app comes with <code>sorta</code> for your terminal and scripts. It shows the same preview and has the same undo.</p>
+      <p>Using an AI agent? Tell it to run <code>sorta guide</code>.</p>
+    </div>
+<pre tabindex="0" aria-label="Example of the sorta command"><i>$</i> <b>sorta sort ~/Downloads</b>
+Documents (2)
+  Invoice April.pdf
+  Invoice March.pdf
+Images (2)
+  IMG_2041.HEIC
+  IMG_2042.HEIC
+<i>&gt;</i> Move 4 files? <i>Yes</i>
+Moved 4 files.
+
+<i>$</i> <b>sorta undo ~/Downloads --yes</b>
+Put back 4 files.</pre>
+  </section>
+
+  <section id="download">
+    <h2>Download</h2>
+    <!-- The script below points these at the latest release's files. Without it they open the release. -->
+    <ul class="systems">
+      <li><h3>macOS</h3><span>
+        <a data-file="(arm64|aarch64).*\.dmg$" href="https://github.com/electr1fy0/sorta/releases">Apple silicon</a>
+        <a data-file="(x86_64|x64|amd64).*\.dmg$" href="https://github.com/electr1fy0/sorta/releases">Intel</a></span></li>
+      <li><h3>Windows</h3><span>
+        <a data-file="(x86_64|x64|amd64).*\.exe$" href="https://github.com/electr1fy0/sorta/releases">x64</a>
+        <a data-file="(arm64|aarch64).*\.exe$" href="https://github.com/electr1fy0/sorta/releases">ARM</a></span></li>
+      <li><h3>Linux</h3><span>
+        <a data-file="(x86_64|x64|amd64).*\.deb$" href="https://github.com/electr1fy0/sorta/releases">.deb</a>
+        <a data-file="(x86_64|x64|amd64).*\.AppImage$" href="https://github.com/electr1fy0/sorta/releases">AppImage</a>
+        <a data-file="(arm64|aarch64).*\.deb$" href="https://github.com/electr1fy0/sorta/releases">ARM .deb</a></span></li>
+    </ul>
+    <p class="note" id="soon" hidden>The desktop app comes with the next release. Until then, you can <a href="https://github.com/electr1fy0/sorta#development">build it from source</a>.</p>
+    <p class="note">On a Mac, the first open is blocked because the app isn’t signed with Apple yet. Allow it under System Settings &gt; Privacy &amp; Security.</p>
+  </section>
+</main>
+
+<footer class="wrap">
+  <a href="https://github.com/electr1fy0/sorta/blob/main/LICENSE">MIT License</a>
+  <div><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
+</footer>
+
+<script>
+{
+  const agent = navigator.userAgent;
+  const phone = /Android|iPhone|iPad/.test(agent) || (/Mac/.test(agent) && navigator.maxTouchPoints > 1);
+  const system = phone ? "" : /Mac/.test(agent) ? "macOS" : /Windows/.test(agent) ? "Windows" : /Linux/.test(agent) ? "Linux" : "";
+  // Browsers don't say which chip a Mac has, so the button leads to the list.
+  if (system) document.getElementById("get").textContent = `Download for ${system}`;
+
+  fetch("https://api.github.com/repos/electr1fy0/sorta/releases/latest")
+    .then((answer) => (answer.ok ? answer.json() : Promise.reject(answer.status)))
+    .then(({ assets }) => {
+      let found = 0;
+      for (const link of document.querySelectorAll("[data-file]")) {
+        const file = assets.find(({ name }) => new RegExp(link.dataset.file, "i").test(name));
+        if (file) { link.href = file.browser_download_url; found++; }
+      }
+      document.getElementById("soon").hidden = found > 0;
+    })
+    .catch(() => {});
+}
+</script>
+</body>
+</html>
