@@ -49,6 +49,10 @@ pub fn rules(app: &App, k: &Kit) -> El {
     for (i, rule) in rules {
         let words =
             if rule.is_fallback() { "Everything else".to_owned() } else { rule_words(rule).replace(", ", "  ") };
+        let names = match &rule.names.pattern {
+            Some(pattern) => Some(format!("Named {pattern}")),
+            None => rule.names.clean.then(|| "Names cleaned up".to_owned()),
+        };
         let remove = IconButton::new(&glyphs::CLOSE)
             .variant(IconButtonVariant::GhostMuted)
             .help(format!("Delete the {} rule", rule.folder))
@@ -72,7 +76,8 @@ pub fn rules(app: &App, k: &Kit) -> El {
                     .min_w(140.0)
                     .child(text(rule.folder.clone()).font(k.ty.ui_medium).color(k.c.text_base).shrink().truncate()),
             )
-            .child(muted(k, words).truncate().shrink().min_w(0.0));
+            .child(muted(k, words).truncate().shrink().min_w(0.0))
+            .child_if(names.map(|names| row().grow(1.0).justify_end().child(small(k, names))));
         let line = row().w_full().px(12.0).gap(8.0).center_y().hover_fill(k.c.hover).child(open).child(remove);
         list = list.child_if((i > 0).then(|| divider(k))).child(line);
     }

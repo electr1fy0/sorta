@@ -15,7 +15,7 @@ use crate::ignore::{Ignore, IgnoreRule};
 use crate::names::details::Cache;
 use crate::names::{self, Recipe, Wish, name_files};
 use crate::platform::stat;
-use crate::scan::{Scan, scan};
+use crate::scan::{FoundFile, Scan, scan};
 use crate::{DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, duplicates, paths};
 
 const MAX_CONFIG_BYTES: u64 = 1 << 20;
@@ -234,6 +234,18 @@ impl Sorta {
         }
         draft.add(candidates, job)?;
         draft.finish()
+    }
+
+    /// The name that a recipe gives one file once it is in `folder`, or `None` if it can't name it.
+    pub fn example(&self, root: &Path, rel: &str, folder: &str, recipe: &Recipe) -> Result<Option<String>> {
+        let root = Root::open(root)?;
+        paths::validate(rel)?;
+        let path = paths::on_disk(&root.path, rel);
+        let found = stat(&path).map_err(|e| Error::io(&path, &e))?;
+        let file = FoundFile { rel: rel.to_owned(), path, fingerprint: (&found).into() };
+        let wish = Wish { file: &file, folder: Some(folder) };
+        let names = name_files(&root.path, recipe, &[wish], &BTreeMap::new(), &self.details, &Job::default())?;
+        Ok(names.into_iter().flatten().next().and_then(|name| name.ok()))
     }
 
     /// Proposes the moves and renames in `moves`, from old path to new. A new path that ends with `/`

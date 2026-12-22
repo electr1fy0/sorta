@@ -6,24 +6,15 @@ use rune_kit::{
     SegmentedLook, Spinner, glyphs,
 };
 use sorta_core::Mode;
-use sorta_core::case::Case;
 
-use super::{ChildIf, centered, divider, label, muted, small};
+use super::{ChildIf, centered, divider, label, muted, rename, small};
+use crate::rename::Way;
 use crate::rows::{GroupIcon, Row, describe, file_name};
-use crate::state::{App, Folder, Tab};
+use crate::state::{App, Tab};
 
 const ROW_HEIGHT: f32 = 36.0;
 const TABS: [Tab; 3] = [Tab::Tidy, Tab::Duplicates, Tab::Rename];
 const LABELS: [&str; 3] = ["Tidy", "Duplicates", "Rename"];
-const CASES: [(Case, &str); 7] = [
-    (Case::Lower, "my file"),
-    (Case::Title, "My File"),
-    (Case::Kebab, "my-file"),
-    (Case::Snake, "my_file"),
-    (Case::Camel, "myFile"),
-    (Case::Pascal, "MyFile"),
-    (Case::Upper, "MY_FILE"),
-];
 
 pub fn reveal_button(app: &App, k: &Kit) -> El {
     let path = app.folder.path.clone();
@@ -78,25 +69,12 @@ pub fn page(app: &App, k: &Kit) -> El {
                 .pb(12.0)
                 .gap(12.0)
                 .child(row().w_full().child(tabs))
-                .child_if((folder.tab == Tab::Rename).then(|| case_picker(folder, k)))
+                .child_if((folder.tab == Tab::Rename).then(|| rename::options(app, k)))
                 .child_if(notice(app, k)),
         )
         .child(panel)
         .child(divider(k))
         .child(footer(app, k))
-}
-
-fn case_picker(folder: &Folder, k: &Kit) -> El {
-    let mut choices = row().w_full().gap(6.0).flex_wrap();
-    for (case, example) in CASES {
-        let chosen = folder.case == Some(case);
-        let button = Button::new(example)
-            .variant(if chosen { ButtonVariant::Contrast } else { ButtonVariant::Outline })
-            .pressed(chosen)
-            .on_press(move |app: &mut App| app.set_case(case));
-        choices = choices.child(button.build(k).key(format!("case:{}", case.as_str())));
-    }
-    choices
 }
 
 /// The one thing to know about before looking at the list.
@@ -130,7 +108,7 @@ fn content(app: &App, k: &Kit) -> El {
     let folder = &app.folder;
     let Some(plan) = &folder.plan else {
         return match &folder.work {
-            Some(work) => col()
+            Some(work) if work.is_slow() || folder.tab != Tab::Rename => col()
                 .w_full()
                 .h_full()
                 .items_center()
@@ -138,16 +116,24 @@ fn content(app: &App, k: &Kit) -> El {
                 .gap(12.0)
                 .child(Spinner::new().build(k))
                 .child(muted(k, work.label.clone()).key("working").role("status")),
-            None if folder.tab == Tab::Rename => {
-                centered(k, &glyphs::CURSOR_TEXT, "How should names look?", "Pick a style to see every new name first.")
+            None if folder.tab == Tab::Rename && app.rename.is_waiting() => {
+                centered(k, &glyphs::SEARCH, "What should change?", "Type what to find, and see every new name first.")
             }
-            None => col(),
+            _ => col(),
         };
     };
     if folder.rows.is_empty() {
         let (title, detail) = match plan.mode {
             Mode::Duplicates => ("No duplicates", "Every file here is different."),
-            Mode::Rename => ("Nothing to rename", "Every name already looks like that."),
+            Mode::Rename => match app.rename.way {
+                Way::Photos => ("No photos to rename", "There are none here, or their names already look like that."),
+                Way::Music => ("No music to rename", "There is none here, or the names already look like that."),
+                Way::Documents => {
+                    ("No documents to rename", "There are none here, or their names already look like that.")
+                }
+                Way::Replace => ("Nothing found", "No name here has that in it."),
+                _ => ("Nothing to rename", "Every name already looks like that."),
+            },
             _ => ("All tidy", "Every file here is where your rules want it."),
         };
         return centered(k, &glyphs::CIRCLE_CHECK, title, detail).key("empty");
@@ -168,11 +154,17 @@ fn content(app: &App, k: &Kit) -> El {
         )
         .virtual_rows_version(folder.version);
     let nothing = plan.operations.is_empty().then(|| {
-        row()
-            .w_full()
-            .px(24.0)
-            .pb(8.0)
-            .child(muted(k, "Nothing to move. These files stay where they are.").key("empty"))
+        row().w_full().px(24.0).pb(8.0).child(
+            muted(
+                k,
+                if plan.mode == Mode::Rename {
+                    "Nothing to rename. These files keep their names."
+                } else {
+                    "Nothing to move. These files stay where they are."
+                },
+            )
+            .key("empty"),
+        )
     });
     let scroll =
         col().key("list").w_full().grow(1.0).min_h(0.0).px(16.0).scroll(ScrollSpec { stick_bottom: false }).child(list);
@@ -234,6 +226,9 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                 );
             base().hover_fill(k.c.hover).child(check).child(open_line)
         }
+        Row::Change(op) if plan.mode == Mode::Rename => {
+            base().hover_fill(k.c.hover).child(rename::line(app, k, *op, &plan.operations[*op]))
+        }
         Row::Change(op) => {
             let i = *op;
             let op = &plan.operations[i];
@@ -243,8 +238,7 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                 .build(k)
                 .shrink()
                 .min_w(0.0);
-            let nested = plan.mode != Mode::Rename;
-            base().child_if(nested.then(indent)).child(check)
+            base().child(indent()).child(check)
         }
         Row::Copy(group, member) => {
             let group = &plan.duplicate_groups[*group];
@@ -285,7 +279,9 @@ fn footer(app: &App, k: &Kit) -> El {
     let folder = &app.folder;
     let saved = app.saved();
     let bar = row().w_full().px(24.0).py(12.0).gap(16.0).center_y();
-    if let Some(work) = folder.work.as_ref().filter(|_| folder.plan.is_some()) {
+    if let Some(work) =
+        folder.work.as_ref().filter(|work| folder.plan.is_some() && (app.is_applying() || work.is_slow()))
+    {
         let part = (work.total > 0).then(|| work.completed as f32 / work.total as f32);
         let stop = Button::new("Stop").on_press(|app: &mut App| app.cancel()).build(k).key("stop");
         return bar
@@ -313,7 +309,7 @@ fn footer(app: &App, k: &Kit) -> El {
     let go = ready.then(|| {
         Button::new(app.action())
             .variant(ButtonVariant::Contrast)
-            .disabled(app.selected() == 0)
+            .disabled(!app.is_ready())
             .on_press(|app: &mut App| app.apply())
             .build(k)
             .key("apply")

@@ -5,8 +5,8 @@ use std::path::PathBuf;
 
 use rune::TextEdit;
 use sorta_core::Sorta;
-use sorta_core::case::Case;
 
+use crate::rename::Way;
 use crate::state::{App, Page, Step, Tab};
 
 const FILES: [(&str, usize); 20] = [
@@ -58,7 +58,12 @@ pub fn first_launch() -> App {
         // Copies of one photo have the same content, and nothing else does.
         let seed = name.split([' ', '(']).next().unwrap_or(name).trim_end_matches(".jpg").trim_end_matches(".zip");
         let content: Vec<u8> = if seed == "beach" || seed == "photos-export" { seed } else { name }.bytes().collect();
-        fs::write(downloads.join(name), content.repeat(size / content.len() + 1)).expect("a temporary file");
+        let mut content = content.repeat(size / content.len() + 1);
+        if name.ends_with(".HEIC") {
+            // Taken in Panjim. What a file holds counts, not its ending.
+            content.splice(0..0, *include_bytes!("scene-photo.jpg"));
+        }
+        fs::write(downloads.join(name), content).expect("a temporary file");
     }
     fs::write(downloads.join("Documents/Reading list.md"), "an older one").expect("a temporary file");
     fs::write(home.join("Desktop/todo.txt"), "todo").expect("a temporary file");
@@ -141,17 +146,42 @@ fn delete(app: &mut App) {
 fn rename(app: &mut App) {
     open(app);
     app.set_tab(Tab::Rename);
-    app.set_case(Case::Kebab);
     app.settle();
 }
 
-fn rename_start(app: &mut App) {
-    open(app);
-    app.set_tab(Tab::Rename);
+fn rename_photos(app: &mut App) {
+    rename(app);
+    app.set_way(Way::Photos);
+    app.settle();
 }
 
+fn rename_mistake(app: &mut App) {
+    rename_photos(app);
+    if let Some(pattern) = app.rename.pattern_mut() {
+        *pattern = TextEdit::new("{date} {plaec}");
+    }
+    app.preview();
+}
+
+fn rename_replace(app: &mut App) {
+    rename(app);
+    app.set_way(Way::Replace);
+    app.rename.find = TextEdit::new("invoice");
+    app.rename.with = TextEdit::new("Bill");
+    app.preview();
+    app.settle();
+}
+
+/// With a rule that also names its files.
 fn rules(app: &mut App) {
     open(app);
+    app.new_rule(None);
+    app.rule.folder = TextEdit::new("Invoices");
+    app.rule.words = TextEdit::new("invoice, receipt");
+    app.rule.pattern = TextEdit::new("{year}-{month} {name}");
+    app.open_rules(None);
+    app.save_rule();
+    app.settle();
     app.open_rules(None);
 }
 
@@ -160,6 +190,16 @@ fn new_rule(app: &mut App) {
     app.new_rule(Some("poster-draft.psd"));
     app.rule.folder = TextEdit::new("Design");
     app.rule.words = TextEdit::new(".psd, .sketch");
+}
+
+fn rule_names(app: &mut App) {
+    rules(app);
+    app.change_rule(6);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.rule.example.is_none() && std::time::Instant::now() < deadline {
+        app.receive();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
 
 fn history(app: &mut App) {
@@ -188,9 +228,12 @@ pub const ALL: &[Scene] = &[
     ("set-aside", set_aside),
     ("delete", delete),
     ("rename", rename),
-    ("rename-start", rename_start),
+    ("rename-photos", rename_photos),
+    ("rename-mistake", rename_mistake),
+    ("rename-replace", rename_replace),
     ("rules", rules),
     ("new-rule", new_rule),
+    ("rule-names", rule_names),
     ("history", history),
     ("settings", settings),
 ];

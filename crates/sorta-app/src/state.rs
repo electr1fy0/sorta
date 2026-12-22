@@ -10,11 +10,12 @@ use std::time::{Duration, Instant};
 
 use rune::TextEdit;
 use rune_kit::shell::PaneState;
-use sorta_core::case::Case;
 use sorta_core::config::{Config, Rule};
-use sorta_core::names::Recipe;
 use sorta_core::{ConfigDocument, Error, Job, Kind, Mode, Plan, Progress, Record, Request, Result, Rules, Sorta};
 
+use sorta_core::names::{Block, Pattern, Recipe};
+
+use crate::rename::{Rename, insert_block};
 use crate::rows::{Row, file_name, files, rows, size};
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::skill::{self, Agents};
@@ -77,7 +78,15 @@ pub struct Work {
     pub label: String,
     pub completed: usize,
     pub total: usize,
+    started: Instant,
     cancel: Arc<AtomicBool>,
+}
+
+impl Work {
+    /// Whether it takes long enough to say so. Saying it for a moment would only flicker.
+    pub fn is_slow(&self) -> bool {
+        self.started.elapsed() > Duration::from_millis(300)
+    }
 }
 
 /// What just happened, with a way back if there is one.
@@ -103,7 +112,6 @@ pub struct Folder {
     pub work: Option<Work>,
     pub error: Option<String>,
     pub finished: Option<Finished>,
-    pub case: Option<Case>,
     /// Results of an older request are ignored.
     request: u64,
 }
@@ -123,6 +131,11 @@ pub struct RuleEditor {
     pub index: Option<usize>,
     pub folder: TextEdit,
     pub words: TextEdit,
+    /// How to name the files. Empty keeps their names.
+    pub pattern: TextEdit,
+    pub clean: bool,
+    /// A file on screen that the rule would catch, and its new name.
+    pub example: Option<(String, String)>,
     pub error: Option<String>,
 }
 
@@ -132,6 +145,7 @@ pub struct App {
     pub sidebar: PaneState,
     pub page: Page,
     pub folder: Folder,
+    pub rename: Rename,
     pub rules: RulesPage,
     pub rule: RuleEditor,
     pub history: Option<Vec<Record>>,
@@ -161,6 +175,7 @@ impl App {
             sidebar: PaneState::new(220.0).range(180.0, 340.0),
             page: if settings.setup_due { Page::Setup(Step::Hello) } else { Page::Welcome },
             folder: Folder::default(),
+            rename: Rename::default(),
             rules: RulesPage { root: None, document: None, ignore: TextEdit::new(""), error: None },
             rule: RuleEditor::default(),
             history: None,
@@ -307,6 +322,7 @@ impl App {
             }
             self.stop();
             self.folder = Folder { path, request: self.folder.request, ..Default::default() };
+            self.rename.forget_files();
             self.preview();
         }
     }
@@ -371,11 +387,8 @@ impl App {
         }
         self.folder.tab = tab;
         self.folder.finished = None;
-        self.preview();
-    }
-
-    pub fn set_case(&mut self, case: Case) {
-        self.folder.case = Some(case);
+        self.rename.forget_files();
+        self.show(None);
         self.preview();
     }
 
@@ -405,7 +418,8 @@ impl App {
     fn start(&mut self, label: String) -> Arc<AtomicBool> {
         self.stop();
         let cancel = Arc::new(AtomicBool::new(false));
-        self.folder.work = Some(Work { label, completed: 0, total: 0, cancel: cancel.clone() });
+        self.folder.work =
+            Some(Work { label, completed: 0, total: 0, started: Instant::now(), cancel: cancel.clone() });
         self.folder.error = None;
         cancel
     }
@@ -416,14 +430,22 @@ impl App {
             return;
         }
         let request_number = next_request();
-        let folder = &mut self.folder;
-        folder.request = request_number;
-        let (tab, case) = (folder.tab, folder.case);
-        if tab == Tab::Rename && case.is_none() {
-            self.stop();
-            self.show(None);
-            return;
-        }
+        self.folder.request = request_number;
+        let tab = self.folder.tab;
+        self.rename.error = None;
+        let recipe = match self.rename.recipe() {
+            Ok(_) if tab == Tab::Rename && self.rename.is_waiting() => {
+                self.stop();
+                self.show(None);
+                return;
+            }
+            Err(e) if tab == Tab::Rename => {
+                self.stop();
+                self.rename_mistake(&e);
+                return;
+            }
+            recipe => recipe.unwrap_or_default(),
+        };
         let name = file_name(&self.folder.path.to_string_lossy()).to_owned();
         let label = match tab {
             Tab::Duplicates => format!("Comparing files in {name}…"),
@@ -434,7 +456,7 @@ impl App {
             rules: Rules::Automatic,
             max_depth: if self.saved().subfolders { usize::MAX } else { 0 },
             keepers: self.folder.keepers.clone(),
-            ..Default::default()
+            names: self.rename.names.clone(),
         };
         let cancel = self.start(label);
         self.run(move |sorta, link| {
@@ -443,7 +465,7 @@ impl App {
             let result = match tab {
                 Tab::Tidy => sorta.plan_sort(&request, &job),
                 Tab::Duplicates => sorta.plan_duplicates(&request, &job),
-                Tab::Rename => sorta.plan_rename(&request, &Recipe { case, ..Default::default() }, &job),
+                Tab::Rename => sorta.plan_rename(&request, &recipe, &job),
             };
             link.send(move |app| {
                 if app.folder.request != request_number {
@@ -453,6 +475,7 @@ impl App {
                 match result {
                     Ok(plan) => app.show(Some(plan)),
                     Err(e) if e.code == "cancelled" => {}
+                    Err(e) if e.code == "invalid_regex" => app.rename_mistake(&e),
                     Err(e) => {
                         app.show(None);
                         app.folder.error = Some(sentence(&e));
@@ -464,7 +487,10 @@ impl App {
 
     fn show(&mut self, plan: Option<Plan>) {
         let folder = &mut self.folder;
-        folder.unchecked.clear();
+        // Someone who unticks a file and then goes on typing a pattern still doesn't want it renamed.
+        let renames = plan.iter().filter(|plan| plan.mode == Mode::Rename).flat_map(|plan| &plan.operations);
+        let left_out = renames.filter(|op| self.rename.left_out.contains(&op.source));
+        folder.unchecked = left_out.map(|op| op.id.clone()).collect();
         folder.plan = plan;
         self.redraw_rows();
     }
@@ -486,13 +512,15 @@ impl App {
     pub fn check(&mut self, operations: &[usize]) {
         let folder = &mut self.folder;
         let Some(plan) = &folder.plan else { return };
-        let ids: Vec<&String> = operations.iter().filter_map(|i| plan.operations.get(*i)).map(|op| &op.id).collect();
-        if ids.iter().any(|id| folder.unchecked.contains(*id)) {
-            ids.into_iter().for_each(|id| {
-                folder.unchecked.remove(id);
-            });
+        let chosen: Vec<_> = operations.iter().filter_map(|i| plan.operations.get(*i)).collect();
+        if chosen.iter().any(|op| folder.unchecked.contains(&op.id)) {
+            for op in chosen {
+                folder.unchecked.remove(&op.id);
+                self.rename.left_out.remove(&op.source);
+            }
         } else {
-            folder.unchecked.extend(ids.into_iter().cloned());
+            folder.unchecked.extend(chosen.iter().map(|op| op.id.clone()));
+            self.rename.left_out.extend(chosen.iter().map(|op| op.source.clone()));
         }
         folder.version += 1;
     }
@@ -521,9 +549,15 @@ impl App {
         }
     }
 
+    /// Whether the list on screen is what would happen now.
+    pub fn is_ready(&self) -> bool {
+        let mistaken = self.folder.tab == Tab::Rename && (self.rename.error.is_some() || self.rename.typing.is_some());
+        self.folder.work.is_none() && !mistaken && self.selected() > 0
+    }
+
     /// Makes the checked changes.
     pub fn apply(&mut self) {
-        if self.is_applying() || self.selected() == 0 {
+        if !self.is_ready() {
             return;
         }
         let Some(plan) = self.folder.plan.clone() else { return };
@@ -569,6 +603,9 @@ impl App {
             Err(e) => sentence(e),
         };
         self.history_note = result.is_err().then(|| note.clone());
+        if result.is_ok() {
+            self.rename.forget_files();
+        }
         self.preview();
         match result {
             Ok(record) if !self.shows(&record) => {}
@@ -609,7 +646,7 @@ impl App {
 
     /// Whether reading the folder again would throw nothing away.
     fn selected_is_untouched(&self) -> bool {
-        self.folder.unchecked.is_empty()
+        self.folder.unchecked.is_empty() && self.rename.names.is_empty() && self.rename.typing.is_none()
     }
 
     pub fn delete_for_good(&mut self) {
@@ -712,18 +749,72 @@ impl App {
 
     pub fn change_rule(&mut self, index: usize) {
         let Some(rule) = self.rules.document.as_ref().and_then(|doc| doc.config.rules.get(index)) else { return };
-        let (folder, words) = (rule.folder.clone(), rule_words(rule));
+        let (folder, words, names) = (rule.folder.clone(), rule_words(rule), rule.names.clone());
         self.edit_rule(Some(index), &folder, &words);
+        self.rule.pattern = TextEdit::new(names.pattern.map(|pattern| pattern.to_string()).unwrap_or_default());
+        self.rule.clean = names.clean;
+        self.show_example();
     }
 
     fn edit_rule(&mut self, index: Option<usize>, folder: &str, words: &str) {
-        self.rule =
-            RuleEditor { open: true, index, folder: TextEdit::new(folder), words: TextEdit::new(words), error: None };
+        self.rule = RuleEditor {
+            open: true,
+            index,
+            folder: TextEdit::new(folder),
+            words: TextEdit::new(words),
+            ..RuleEditor::default()
+        };
     }
 
     fn edited_rule(&self) -> Result<Rule> {
         let words: Vec<&str> = split_words(&self.rule.words.text);
-        Rule::new(&self.rule.folder.text, &words)
+        Ok(Rule { names: self.rule_names()?, ..Rule::new(&self.rule.folder.text, &words)? })
+    }
+
+    fn rule_names(&self) -> Result<Recipe> {
+        let text = self.rule.pattern.text.trim();
+        let pattern = if text.is_empty() { None } else { Some(Pattern::parse(text)?) };
+        Ok(Recipe { clean: self.rule.clean, pattern, ..Recipe::default() })
+    }
+
+    pub fn add_rule_block(&mut self, block: Block) {
+        insert_block(&mut self.rule.pattern, block);
+        self.show_example();
+    }
+
+    /// Finds out what the rule would call a file on screen. Reading the file happens elsewhere.
+    pub fn show_example(&mut self) {
+        self.rule.error = None;
+        let names = match self.rule_names() {
+            Ok(names) if !names.changes_nothing() => names,
+            result => {
+                self.rule.example = None;
+                self.rule.error = result.err().map(|e| sentence(&e));
+                return;
+            }
+        };
+        let words = split_words(&self.rule.words.text);
+        let Ok(rule) = Rule::new("x", &words) else { return };
+        let config = Config { rules: vec![rule], ..Default::default() };
+        let on_screen =
+            self.folder.plan.iter().flat_map(|plan| plan.operations.iter().map(|op| &op.source).chain(&plan.unmatched));
+        let Some(file) = on_screen.into_iter().find(|rel| config.categorize(file_name(rel)).is_some()).cloned() else {
+            self.rule.example = None;
+            return;
+        };
+        let (root, folder, pattern) =
+            (self.folder.path.clone(), self.rule.folder.text.trim().to_owned(), self.rule.pattern.text.clone());
+        let clean = self.rule.clean;
+        self.run(move |sorta, link| {
+            let folder = if folder.is_empty() { "New folder" } else { &folder };
+            let name = sorta.example(&root, &file, folder, &names).ok().flatten();
+            link.send(move |app| {
+                // Something else may have been typed since.
+                if app.rule.open && app.rule.pattern.text == pattern && app.rule.clean == clean {
+                    app.rule.example = name.map(|name| (file_name(&file).to_owned(), name));
+                }
+            });
+        });
     }
 
     /// Files on screen that the rule being edited would catch.

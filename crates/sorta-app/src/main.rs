@@ -6,6 +6,7 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod rename;
 mod rows;
 #[cfg(any(test, debug_assertions))]
 mod scenes;

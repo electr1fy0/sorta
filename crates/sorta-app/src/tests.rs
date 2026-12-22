@@ -2,7 +2,7 @@
 
 use std::path::{Path, PathBuf};
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 
 use crate::scenes;
 use crate::state::{App, Page, Step, Tab};
@@ -60,6 +60,26 @@ impl Ui {
         self.click(key);
         self.rt.key(KeyEvent { key: Key::Text(text.into()), mods: Mods::default() });
         self.wait();
+    }
+
+    /// Types into whatever has the focus.
+    fn type_keys(&mut self, text: &str) {
+        self.rt.key(KeyEvent { key: Key::Text(text.into()), mods: Mods::default() });
+        self.wait();
+    }
+
+    fn press(&mut self, key: Key) {
+        self.rt.key(KeyEvent { key, mods: Mods::default() });
+        self.wait();
+    }
+
+    fn wait_for(&mut self, key: &str) {
+        let start = std::time::Instant::now();
+        while !self.sees(key) {
+            assert!(start.elapsed().as_secs() < 10, "{key} never came");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            self.wait();
+        }
     }
 
     fn app(&self) -> &App {
@@ -189,13 +209,83 @@ fn copies_are_set_aside_put_back_and_deleted() {
 }
 
 #[test]
-fn names_change_to_the_chosen_style() {
+fn names_are_cleaned_up_or_get_a_letter_case() {
     let mut ui = Ui::open();
     ui.click("tab:rename");
-    assert!(!ui.sees("apply"));
+    assert!(ui.sees("apply"), "cleaning up needs no choices");
+    ui.click("way:case");
     ui.click("case:kebab");
     ui.click("apply");
     assert!(ui.has("invoice-march.pdf"));
+    ui.click("undo");
+    assert!(ui.has("Invoice March.pdf"));
+}
+
+#[test]
+fn a_pattern_is_built_from_blocks() {
+    let mut ui = Ui::open();
+    ui.click("tab:rename");
+    ui.click("way:photos");
+    ui.click("check:beach.jpg");
+    let pattern = |ui: &Ui| ui.app().rename.pattern().unwrap().text.clone();
+    ui.rt.update(|app, _| *app.rename.pattern_mut().unwrap() = TextEdit::new("Trip"));
+    ui.click("block:place");
+    assert_eq!(pattern(&ui), "Trip {place}");
+    ui.type_keys(" {plaec}");
+    assert_eq!(pattern(&ui), "Trip {place} {plaec}", "the field has the focus");
+    assert!(ui.sees("rename-error") && !ui.app().is_ready());
+    ui.rt.update(|app, _| *app.rename.pattern_mut().unwrap() = TextEdit::new("{date} {place|name}"));
+    ui.click("clean-too");
+    assert_eq!(ui.app().folder.unchecked.len(), 1, "beach.jpg is still unticked");
+    ui.click("apply");
+    assert!(ui.has("2026-12-19 Panjim.HEIC") && ui.has("2026-12-19 Panjim 2.HEIC") && ui.has("beach.jpg"));
+    let left: Vec<_> = ui.app().folder.plan.iter().flat_map(|plan| &plan.operations).map(|op| &op.source).collect();
+    assert_eq!(left, ["beach.jpg"], "the others have their names");
+}
+
+#[test]
+fn one_name_can_be_typed() {
+    let mut ui = Ui::open();
+    ui.click("tab:rename");
+    ui.click("way:replace");
+    assert!(!ui.sees("apply"));
+    ui.type_in("find", "Invoice");
+    ui.type_in("replace-with", "Bill");
+    ui.click("type:Invoice March.pdf");
+    assert!(ui.sees("typed-name") && !ui.app().is_ready());
+    ui.type_keys("Rent");
+    ui.press(Key::Enter);
+    assert!(!ui.sees("typed-name"));
+    ui.click("type:Invoice April.pdf");
+    ui.type_keys("Nothing");
+    ui.press(Key::Escape);
+    ui.click("apply");
+    assert!(ui.has("Rent.pdf") && ui.has("Bill April.pdf"), "typing replaces the proposed name");
+}
+
+#[test]
+fn a_rule_names_its_files_and_its_editor_fits_a_small_window() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_in("rule-words", "invoice");
+    ui.type_in("rule-folder", "Bills");
+    ui.click("rule-block:name");
+    ui.type_keys(" paid");
+    ui.wait_for("rule-example");
+    ui.click("rule-save");
+    ui.click(&format!("folder:{}", ui.downloads.display()));
+    ui.click("apply");
+    assert!(ui.has("Bills/Invoice March paid.pdf"));
+
+    let app = scenes::demo();
+    let mut small = Runtime::new(app, view, (680.0, 460.0), Env { system_dark: false, scale: 1.0 });
+    small.update(|app, _| app.new_rule(None));
+    for _ in 0..30 {
+        small.frame(FRAME);
+    }
+    let (_, y) = small.find("rule-save").unwrap();
+    assert!((0.0..460.0).contains(&y), "Save is at {y}");
 }
 
 #[test]

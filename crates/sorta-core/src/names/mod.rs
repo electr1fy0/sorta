@@ -300,10 +300,13 @@ impl<'a> Maker<'a> {
         let mut order: Vec<usize> = (0..items.len()).collect();
         order.sort_by_cached_key(|i| {
             let at = by_date.then(|| (items[*i].when.date, items[*i].when.time));
-            (at, natural(&group[*i].file.rel))
+            // `beach.jpg` comes before `beach (1).jpg`.
+            let folder = paths::parent(&group[*i].file.rel).map(natural);
+            (at, folder, natural(items[*i].stem), items[*i].ending)
         });
         // The photo and the video of one moment have the same name, and keep having the same one.
         let mut numbers: HashMap<(Option<&str>, &str), usize> = HashMap::new();
+        let mut suffixes: HashMap<String, usize> = HashMap::new();
         for i in order {
             if names[i].is_some() {
                 continue;
@@ -317,10 +320,13 @@ impl<'a> Maker<'a> {
                     Err(missing) => break Err(missing),
                 };
                 let mut name = format!("{stem}{}", item.ending);
-                let mut n = 2;
-                while !numbered && !taken.insert(paths::collision_key(&name)) {
-                    name = format!("{stem}{suffix}{n}{}", item.ending);
-                    n += 1;
+                if !numbered && !taken.insert(paths::collision_key(&name)) {
+                    // Going on from the last one keeps this quick for thousands of files.
+                    let n = suffixes.entry(paths::collision_key(&name)).or_insert(1);
+                    while *n == 1 || !taken.insert(paths::collision_key(&name)) {
+                        *n += 1;
+                        name = format!("{stem}{suffix}{n}{}", item.ending);
+                    }
                 }
                 if !numbered || taken.insert(paths::collision_key(&name)) {
                     break Ok(name);

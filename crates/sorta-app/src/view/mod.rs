@@ -3,6 +3,7 @@
 mod dialogs;
 mod folder;
 mod pages;
+mod rename;
 mod setup;
 mod sidebar;
 

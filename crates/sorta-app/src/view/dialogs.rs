@@ -1,7 +1,9 @@
-use rune::{El, col, row, text};
-use rune_kit::{Button, ButtonVariant, Dialog, Kit, TextInput};
+use rune::{El, Tx, col, row, text};
+use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Kit, TextInput};
 
-use super::{ChildIf, small};
+use sorta_core::names::Block;
+
+use super::{ChildIf, rename, small};
 use crate::rows::size;
 use crate::state::{App, RuleEditor};
 
@@ -23,6 +25,7 @@ pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .label("Files with any of these in the name")
         .placeholder("invoice, receipt, .pdf")
         .on_edit(|app: &mut App| &mut app.rule.words)
+        .on_change(|app: &mut App, _| app.show_example())
         .on_submit(|app: &mut App, _| app.save_rule())
         .build(k)
         .key("rule-words");
@@ -33,6 +36,36 @@ pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .on_submit(|app: &mut App, _| app.save_rule())
         .build(k)
         .key("rule-folder");
+    let pattern = TextInput::new(&rule.pattern)
+        .label("Give them new names")
+        .placeholder("Keep their names")
+        .spans(rename::block_spans(k, &rule.pattern.text))
+        .on_edit(|app: &mut App| &mut app.rule.pattern)
+        .on_change(|app: &mut App, _| app.show_example())
+        .on_submit(|app: &mut App, _| app.save_rule())
+        .build(k)
+        .key("rule-pattern");
+    let blocks = [Block::Date, Block::Year, Block::Month, Block::Title, Block::Number, Block::Name];
+    let add = |app: &mut App, block, tx: &mut Tx| {
+        app.add_rule_block(block);
+        tx.focus("rule-pattern", true);
+    };
+    let clean = Checkbox::new(rule.clean)
+        .label("Clean up their names")
+        .on_toggle(|app: &mut App| {
+            app.rule.clean = !app.rule.clean;
+            app.show_example();
+        })
+        .build(k)
+        .key("rule-clean");
+    let example = rule.example.as_ref().map(|(old, new)| {
+        let text = if old == new { format!("{old} keeps its name.") } else { format!("{old} becomes {new}") };
+        small(k, text).key("rule-example").wrap()
+    });
+    let names = field(k, "Give them new names", pattern, "")
+        .child(rename::block_buttons(k, "rule-block", &blocks, add))
+        .child(row().child(clean))
+        .child_if(example);
     let matches = app.rule_matches().map(|(count, names)| {
         let text = match count {
             0 => "Fits none of the files on screen.".to_owned(),
@@ -75,6 +108,7 @@ pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
                 .child(field(k, "Files with any of these in the name", words, "Put commas between them."))
                 .child(field(k, "Go to this folder", folder, ""))
                 .child_if(matches)
+                .child(names)
                 .child_if(error),
         )
         .footer(buttons)
