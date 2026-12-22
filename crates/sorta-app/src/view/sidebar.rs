@@ -1,0 +1,70 @@
+use rune::{El, FileDialogOptions, Icon, Tx};
+use rune_kit::shell::{RowStatus, Sidebar, SidebarRow};
+use rune_kit::{Kit, glyphs};
+
+use crate::rows::file_name;
+use crate::state::{App, Page};
+
+static SLIDERS: Icon = Icon {
+    name: "sorta-sliders",
+    view: 16.0,
+    body: r#"<path d="M2.5 5H13.5M2.5 11H13.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="6" cy="5" r="1.75" fill="currentColor"/><circle cx="10.5" cy="11" r="1.75" fill="currentColor"/>"#,
+};
+
+pub fn pick_folder(_: &mut App, tx: &mut Tx) {
+    let options = FileDialogOptions { title: "Choose a folder to tidy".into(), ..Default::default() };
+    tx.open_folder(options, |app: &mut App, answer, _| match answer {
+        Ok(Some(path)) => app.open_folder(path),
+        Ok(None) => {}
+        Err(e) => app.history_note = Some(format!("Couldn't open the folder picker: {e}")),
+    });
+}
+
+pub fn view(app: &App, k: &Kit) -> El {
+    let mut sidebar = Sidebar::new().label("Folders");
+    for folder in &app.settings.folders {
+        let shown = app.page == Page::Folder && app.folder.path == folder.path;
+        let name = file_name(&folder.path.to_string_lossy()).to_owned();
+        let (open, remove) = (folder.path.clone(), folder.path.clone());
+        let mut row = SidebarRow::new(name)
+            .icon(if shown { &glyphs::FOLDER_OPEN } else { &glyphs::FOLDER })
+            .selected(shown)
+            .on_select(move |app: &mut App, _| app.open_folder(open.clone()))
+            .on_close(move |app: &mut App, _| app.remove_folder(&remove));
+        if folder.automatic {
+            row = row.detail("Auto");
+        }
+        if app.folder.path == folder.path && app.folder.work.is_some() {
+            row = row.status(RowStatus::Busy);
+        }
+        sidebar = sidebar.child(row.build(k).key(format!("folder:{}", folder.path.display())));
+    }
+    let add = SidebarRow::new("Add folder…").icon(&glyphs::PLUS).on_select(pick_folder);
+    sidebar = sidebar.child(add.build(k).key("add-folder"));
+
+    let page =
+        |name: &str, symbol, page: Page| SidebarRow::new(name.to_owned()).icon(symbol).selected(app.page == page);
+    sidebar
+        .footer(
+            page("Rules", &glyphs::FILE_TEXT, Page::Rules)
+                .on_select(|app: &mut App, _| app.open_rules(None))
+                .build(k)
+                .key("rules"),
+        )
+        .footer(
+            page("History", &glyphs::CLOCK, Page::History)
+                .on_select(|app: &mut App, _| {
+                    app.page = Page::History;
+                    app.load_history();
+                })
+                .build(k)
+                .key("history"),
+        )
+        .footer(
+            page("Settings", &SLIDERS, Page::Settings)
+                .on_select(|app: &mut App, _| app.open_settings())
+                .build(k)
+                .key("settings"),
+        )
+        .build(k)
+}

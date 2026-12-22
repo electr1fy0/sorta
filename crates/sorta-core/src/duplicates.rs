@@ -20,7 +20,8 @@ pub(crate) struct Found {
     pub warnings: Vec<String>,
 }
 
-/// `keepers` maps a group's id to the member to keep. Other groups keep their first path.
+/// `keepers` maps a group's id to the member to keep. Other groups keep the
+/// shortest name, because programs add " copy" or " (1)" to the others.
 pub(crate) fn find(
     root: &Path,
     files: &[FoundFile],
@@ -40,7 +41,10 @@ pub(crate) fn find(
                 return Err(Error::new("invalid_keeper", message));
             }
             Some(keeper) => keeper.clone(),
-            None => members[0].rel.clone(),
+            None => {
+                let shortest = members.iter().min_by_key(|file| (paths::name(&file.rel).chars().count(), &file.rel));
+                shortest.map(|file| file.rel.clone()).unwrap_or_default()
+            }
         };
         let mut inodes = HashSet::new();
         if members.iter().any(|file| !inodes.insert(file.fingerprint.inode)) {
@@ -65,6 +69,7 @@ pub(crate) fn find(
             });
         }
     }
+    found.groups.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.keeper.cmp(&b.keeper)));
     Ok(found)
 }
 

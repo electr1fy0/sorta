@@ -1,0 +1,241 @@
+use jiff::Zoned;
+use jiff::tz::TimeZone;
+use rune::{El, ScrollSpec, col, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Callout, Checkbox, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
+use sorta_core::{Record, Status};
+
+use super::sidebar::pick_folder;
+use super::{ChildIf, centered, divider, heading, label, muted, small};
+use crate::rows::file_name;
+use crate::state::{App, rule_words};
+
+/// A page that scrolls, with a comfortable line length.
+fn sheet(key: &str) -> El {
+    col().key(key.to_owned()).w_full().max_w(720.0).px(24.0).py(20.0).gap(16.0)
+}
+
+fn scrolling(content: El) -> El {
+    col().w_full().scroll(ScrollSpec { stick_bottom: false }).child(content)
+}
+
+pub fn welcome(k: &Kit) -> El {
+    let choose = Button::new("Choose a folder…")
+        .variant(ButtonVariant::Contrast)
+        .on_press(pick_folder)
+        .build(k)
+        .key("choose-folder");
+    col()
+        .w_full()
+        .items_center()
+        .justify_center()
+        .gap(8.0)
+        .padding(32.0)
+        .child(icon(&glyphs::FOLDER_OPEN, 32.0).color(k.c.icon_muted))
+        .child(text("Which folder needs tidying?").font(heading(k)).color(k.c.text_base).role("heading").mt(6.0))
+        .child(muted(k, "Pick one on the left, or drop one here."))
+        .child(muted(k, "You see every change first. Nothing moves until you say so, and you can undo it."))
+        .child(choose.mt(12.0))
+}
+
+pub fn rules(app: &App, k: &Kit) -> El {
+    let page = &app.rules;
+    let about = if app.rules_are_local() {
+        "These rules are only for this folder. A file goes to a folder when its name has one of the words."
+    } else {
+        "A file goes to a folder when its name has one of the words. When two rules fit, the lower one wins."
+    };
+    let mut list = col().w_full().radius(k.radius.lg).border(1.0, k.c.border_base);
+    let rules = page.document.iter().flat_map(|document| &document.config.rules).enumerate();
+    for (i, rule) in rules {
+        let words =
+            if rule.is_fallback() { "Everything else".to_owned() } else { rule_words(rule).replace(", ", "  ") };
+        let remove = IconButton::new(&glyphs::CLOSE)
+            .variant(IconButtonVariant::GhostMuted)
+            .help(format!("Delete the {} rule", rule.folder))
+            .on_press(move |app: &mut App| app.delete_rule(i))
+            .build(k)
+            .key(format!("delete-rule:{i}"));
+        let open = row()
+            .grow(1.0)
+            .min_w(0.0)
+            .gap(10.0)
+            .center_y()
+            .py(10.0)
+            .role("button")
+            .label(format!("Change the {} rule: {words}", rule.folder))
+            .key(format!("rule:{i}"))
+            .on_press(move |app: &mut App| app.change_rule(i))
+            .child(icon(&glyphs::FOLDER, 16.0).color(k.c.icon_base))
+            .child(
+                row()
+                    .w(140.0)
+                    .min_w(140.0)
+                    .child(text(rule.folder.clone()).font(k.ty.ui_medium).color(k.c.text_base).shrink().truncate()),
+            )
+            .child(muted(k, words).truncate().shrink().min_w(0.0));
+        let line = row().w_full().px(12.0).gap(8.0).center_y().hover_fill(k.c.hover).child(open).child(remove);
+        list = list.child_if((i > 0).then(|| divider(k))).child(line);
+    }
+    let add = Button::new("Add a rule…")
+        .icon(&glyphs::PLUS)
+        .on_press(|app: &mut App| app.new_rule(None))
+        .build(k)
+        .key("add-rule");
+    let ignore = TextInput::new(&page.ignore)
+        .label("Never touch")
+        .placeholder("*.tmp, Work in progress")
+        .on_edit(|app: &mut App| &mut app.rules.ignore)
+        .on_submit(|app: &mut App, _| app.save_ignore())
+        .on_blur(|app: &mut App, _| app.save_ignore())
+        .build(k)
+        .key("ignore")
+        .w_full();
+    let error = page.error.as_ref().map(|error| {
+        let callout = Callout::danger().title(error.clone());
+        callout.on_close(|app: &mut App| app.rules.error = None).build(k).key("rules-error").w_full()
+    });
+    scrolling(
+        sheet("rules-page").child(muted(k, about).wrap()).child_if(error).child(list).child(row().child(add)).child(
+            col()
+                .w_full()
+                .gap(6.0)
+                .mt(8.0)
+                .child(text("Never touch").font(k.ty.ui_medium).color(k.c.text_base))
+                .child(ignore)
+                .child(small(k, "Files and folders to leave alone, with commas between them. * stands for anything.")),
+        ),
+    )
+}
+
+fn when(record: &Record) -> String {
+    let then = record.created_at.to_zoned(TimeZone::system());
+    let now = Zoned::now();
+    let day = if then.date() == now.date() {
+        "Today".to_owned()
+    } else if now.yesterday().is_ok_and(|yesterday| yesterday.date() == then.date()) {
+        "Yesterday".to_owned()
+    } else if then.year() == now.year() {
+        then.strftime("%-d %b").to_string()
+    } else {
+        then.strftime("%-d %b %Y").to_string()
+    };
+    format!("{day}, {}", then.strftime("%H:%M"))
+}
+
+pub fn history(app: &App, k: &Kit) -> El {
+    let Some(records) = &app.history else { return col() };
+    if records.is_empty() {
+        return centered(k, &glyphs::CLOCK, "Nothing yet", "Everything Sorta does is listed here, so you can undo it.");
+    }
+    let busy = app.is_applying();
+    let mut list = col().w_full();
+    // Older changes are still in the command's history.
+    for (i, record) in records.iter().take(200).enumerate() {
+        let id = record.id.clone();
+        let side = if record.can_undo() {
+            let undo = Button::new("Undo").disabled(busy).on_press(move |app: &mut App| app.undo(&id));
+            undo.build(k).key(format!("undo:{}", record.id))
+        } else {
+            small(
+                k,
+                match record.status {
+                    _ if record.undone_by.is_some() => "Undone",
+                    Status::RolledBack => "Put back",
+                    Status::NeedsAttention => "Interrupted",
+                    _ => "",
+                },
+            )
+        };
+        let folder = file_name(&record.root).to_owned();
+        let line = row()
+            .w_full()
+            .py(10.0)
+            .gap(12.0)
+            .center_y()
+            .child(
+                col()
+                    .grow(1.0)
+                    .min_w(0.0)
+                    .gap(2.0)
+                    .child(label(k, format!("{} in {folder}", record.summary())).truncate())
+                    .child(small(k, when(record))),
+            )
+            .child(side);
+        list = list.child_if((i > 0).then(|| divider(k))).child(line);
+    }
+    let note = app.history_note.as_ref().map(|note| {
+        let callout = Callout::neutral().title(note.clone());
+        callout.on_close(|app: &mut App| app.history_note = None).build(k).key("history-note").w_full()
+    });
+    scrolling(sheet("history-page").child_if(note).child(list))
+}
+
+fn setting(k: &Kit, title: &str, detail: &str, control: El) -> El {
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text(title.to_owned()).font(k.ty.ui_medium).color(k.c.text_base))
+        .child(small(k, detail).wrap());
+    row().w_full().gap(24.0).center_y().child(words).child(control)
+}
+
+pub fn settings(app: &App, k: &Kit) -> El {
+    let key = if app.settings.has_key {
+        let remove = Button::new("Remove key").on_press(|app: &mut App| app.remove_key()).build(k).key("remove-key");
+        setting(k, "Asking in plain words", "Your Groq key is saved in this computer's password store.", remove)
+    } else {
+        let input = TextInput::new(&app.key)
+            .label("Groq API key")
+            .placeholder("gsk_…")
+            .secure()
+            .on_edit(|app: &mut App| &mut app.key)
+            .on_submit(|app: &mut App, _| app.save_key())
+            .build(k)
+            .key("key")
+            .w(220.0);
+        let save = Button::new("Save")
+            .disabled(app.key.text.trim().is_empty())
+            .on_press(|app: &mut App| app.save_key())
+            .build(k)
+            .key("save-key");
+        let detail = "Needs a Groq API key, free at console.groq.com. Only file names are sent, never what is inside.";
+        setting(k, "Asking in plain words", detail, row().gap(8.0).child(input).child(save))
+    };
+    let on = app.open_at_login == Some(true);
+    let login = Checkbox::new(on)
+        .label("Open at login")
+        .hide_label()
+        .on_toggle(move |app: &mut App| app.set_open_at_login(!on))
+        .build(k)
+        .key("open-at-login");
+    let install = Button::new(if app.settings.command.is_some() { "Install again" } else { "Install" })
+        .on_press(|app: &mut App| app.install_command())
+        .build(k)
+        .key("install-command");
+    let note = app.settings_note.as_ref().map(|note| {
+        let callout = Callout::neutral().title(note.clone());
+        callout.on_close(|app: &mut App| app.settings_note = None).build(k).key("settings-note").w_full()
+    });
+    scrolling(
+        sheet("settings-page")
+            .child_if(note)
+            .child(key)
+            .child(divider(k))
+            .child(setting(
+                k,
+                "Open at login",
+                "Folders that sort new files automatically only do so while Sorta is open.",
+                login,
+            ))
+            .child(divider(k))
+            .child(setting(
+                k,
+                "The sorta command",
+                "Do the same things from a terminal, or let a coding agent do them.",
+                install,
+            ))
+            .child(divider(k))
+            .child(small(k, format!("Sorta {}", env!("CARGO_PKG_VERSION")))),
+    )
+}

@@ -1,0 +1,138 @@
+//! Drawing. Nothing here changes state except through a method on [`App`].
+
+mod dialogs;
+mod folder;
+mod pages;
+mod sidebar;
+
+pub use sidebar::pick_folder;
+
+use rune::{Color, Cx, El, Icon, Shadow, TextStyle, col, icon, row, text};
+use rune_kit::shell::{SplitView, Toolbar};
+use rune_kit::{Button, ButtonVariant, Callout, CheckboxColors, Kit};
+
+use crate::rows::file_name;
+use crate::state::{App, Page};
+
+pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    let k = theme(cx.system_dark());
+    let (title, page) = match app.page {
+        Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
+        Page::Folder => (file_name(&app.folder.path.to_string_lossy()).to_owned(), folder::page(app, &k)),
+        Page::Rules => ("Rules".to_owned(), pages::rules(app, &k)),
+        Page::History => ("History".to_owned(), pages::history(app, &k)),
+        Page::Settings => ("Settings".to_owned(), pages::settings(app, &k)),
+    };
+    let main = col().key("main").w_full().h_full().child_if(recovery(app, &k)).child(page.grow(1.0).min_h(0.0));
+    let mut toolbar = Toolbar::new().title(title);
+    if app.page == Page::Folder {
+        toolbar = toolbar.trailing(folder::reveal_button(app, &k));
+    }
+    let body = SplitView::new(main)
+        .sidebar(&app.sidebar, |app: &mut App| &mut app.sidebar, sidebar::view(app, &k))
+        .toolbar(toolbar)
+        .titlebar_inset(cx.titlebar_inset())
+        .reduced_motion(cx.is_reduced_motion())
+        .build(&k);
+    let mut layer = Vec::new();
+    dialogs::rule(app, &k, &mut layer);
+    dialogs::delete_for_good(app, &k, &mut layer);
+    rune_kit::root(body, layer).on_drop_files(|app: &mut App, paths, _| {
+        if let Some(path) = paths.first() {
+            app.open_folder(path.clone());
+        }
+    })
+}
+
+/// Shown on every page until the user decides.
+fn recovery(app: &App, k: &Kit) -> Option<El> {
+    let record = app.interrupted.first()?;
+    let name = file_name(&record.root).to_owned();
+    let (put_back, leave) = (record.id.clone(), record.id.clone());
+    let buttons = row()
+        .gap(8.0)
+        .child(
+            Button::new("Put files back")
+                .variant(ButtonVariant::Contrast)
+                .on_press(move |app: &mut App| app.recover(&put_back, true))
+                .build(k)
+                .key("recover"),
+        )
+        .child(
+            Button::new("Leave them")
+                .variant(ButtonVariant::Ghost)
+                .on_press(move |app: &mut App| app.recover(&leave, false))
+                .build(k)
+                .key("dismiss"),
+        );
+    let callout = Callout::warning()
+        .title(format!("Sorta was interrupted while changing {name}"))
+        .description("Some files may have moved and others not.")
+        .action(buttons)
+        .build(k);
+    Some(row().w_full().px(24.0).pt(12.0).child(callout.grow(1.0)))
+}
+
+/// Rune's plain look, with boxes and fields that stand out and small text that is easier to read.
+fn theme(dark: bool) -> Kit {
+    let mut k = Kit::neutral(dark);
+    let accent = k.c.bg_accent;
+    k.metrics.checkbox = Some(CheckboxColors {
+        fill: accent,
+        border: accent,
+        mark: Color::WHITE,
+        unchecked_border: Some(k.c.text_muted.alpha(0.6)),
+        ..CheckboxColors::kit(&k)
+    });
+    let edge = Shadow { spread: 0.75, color: k.c.text_muted.alpha(0.45), ..Shadow::default() };
+    k.elevation = k.elevation.clone().with_input(vec![edge]);
+    k.ty.small = TextStyle { size: 12.0, ..k.ty.small }.lh(16.0);
+    k
+}
+
+trait ChildIf {
+    fn child_if(self, child: Option<El>) -> Self;
+}
+
+impl ChildIf for El {
+    fn child_if(self, child: Option<El>) -> El {
+        match child {
+            Some(child) => self.child(child),
+            None => self,
+        }
+    }
+}
+
+fn label(k: &Kit, content: impl Into<String>) -> El {
+    text(content.into()).font(k.ty.ui).color(k.c.text_base)
+}
+
+fn muted(k: &Kit, content: impl Into<String>) -> El {
+    text(content.into()).font(k.ty.ui).color(k.c.text_muted)
+}
+
+fn small(k: &Kit, content: impl Into<String>) -> El {
+    text(content.into()).font(k.ty.small).color(k.c.text_muted)
+}
+
+fn heading(k: &Kit) -> TextStyle {
+    TextStyle { size: 20.0, ..k.ty.body_medium }.lh(26.0)
+}
+
+/// One idea in the middle of an empty page.
+fn centered(k: &Kit, symbol: &'static Icon, title: impl Into<String>, detail: impl Into<String>) -> El {
+    col()
+        .w_full()
+        .h_full()
+        .items_center()
+        .justify_center()
+        .gap(6.0)
+        .padding(32.0)
+        .child(icon(symbol, 28.0).color(k.c.icon_muted))
+        .child(text(title.into()).font(heading(k)).color(k.c.text_base).role("heading").mt(6.0))
+        .child(muted(k, detail).wrap().max_w(420.0).align(rune::Align::Center))
+}
+
+fn divider(k: &Kit) -> El {
+    row().w_full().h(1.0).fill(k.c.border_muted)
+}

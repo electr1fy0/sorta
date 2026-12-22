@@ -1,0 +1,65 @@
+//! What the app remembers between launches.
+
+use std::path::{Path, PathBuf};
+
+use serde::{Deserialize, Serialize};
+use sorta_core::{Error, Result, write_atomic};
+
+#[derive(Debug, Clone, Default, Serialize, Deserialize)]
+#[serde(default)]
+pub struct Settings {
+    pub folders: Vec<SavedFolder>,
+    /// Whether an API key is in the system's credential store. Asking the store itself can show a prompt.
+    pub has_key: bool,
+    /// Where the `sorta` command was installed from this app, and which version.
+    pub command: Option<InstalledCommand>,
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(default)]
+pub struct SavedFolder {
+    pub path: PathBuf,
+    pub subfolders: bool,
+    /// Sort new files as they arrive.
+    pub automatic: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct InstalledCommand {
+    pub path: PathBuf,
+    pub version: String,
+}
+
+impl Settings {
+    fn path(data_dir: &Path) -> PathBuf {
+        data_dir.join("app.json")
+    }
+
+    /// The saved settings, or Downloads and Desktop on the first launch.
+    pub fn load(data_dir: &Path, home: Option<PathBuf>) -> Self {
+        let saved = std::fs::read(Self::path(data_dir)).ok().and_then(|data| serde_json::from_slice(&data).ok());
+        saved.unwrap_or_else(|| {
+            let usual = home.into_iter().flat_map(|home| ["Downloads", "Desktop"].map(|name| home.join(name)));
+            let folders = usual.filter(|path| path.is_dir()).map(|path| SavedFolder { path, ..Default::default() });
+            Settings { folders: folders.collect(), ..Default::default() }
+        })
+    }
+
+    pub fn save(&self, data_dir: &Path) -> Result<()> {
+        let path = Self::path(data_dir);
+        let data = serde_json::to_vec_pretty(self).map_err(|e| Error::new("save_failed", e.to_string()))?;
+        write_atomic(&path, &data).map_err(|e| Error::io(&path, &e))
+    }
+
+    pub fn folder(&self, path: &Path) -> Option<&SavedFolder> {
+        self.folders.iter().find(|folder| folder.path == path)
+    }
+
+    pub fn folder_mut(&mut self, path: &Path) -> Option<&mut SavedFolder> {
+        self.folders.iter_mut().find(|folder| folder.path == path)
+    }
+
+    pub fn automatic(&self) -> Vec<PathBuf> {
+        self.folders.iter().filter(|folder| folder.automatic).map(|folder| folder.path.clone()).collect()
+    }
+}
