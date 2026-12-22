@@ -1,9 +1,9 @@
-//! Turns a preview into the lines of a list.
+//! Turns a preview, or the history, into the lines of a list.
 
 use std::collections::{BTreeMap, HashSet};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
-use sorta_core::{Kind, Mode, Operation, Plan};
+use sorta_core::{Kind, Mode, Operation, Past, Place, Plan, Record};
 
 /// Such as "Downloads, Desktop and 2 more".
 pub fn folders(paths: &[PathBuf]) -> String {
@@ -172,4 +172,83 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
 pub fn describe(op: &Operation) -> String {
     let (old, new) = (file_name(&op.source), file_name(&op.destination));
     if old == new { op.source.clone() } else { format!("{old} → {new}") }
+}
+
+/// One line of the history. Indexes point into the list of changes, and into the files of one.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PastRow {
+    Change(usize),
+    File(usize, usize),
+}
+
+/// The changes, with the files of the opened ones below them, folder by folder.
+pub fn past_rows(past: &[Past], opened: &HashSet<String>) -> Vec<PastRow> {
+    let mut rows = Vec::new();
+    for (i, past) in past.iter().enumerate() {
+        rows.push(PastRow::Change(i));
+        if opened.contains(&past.record.id) {
+            let ops = &past.record.operations;
+            let mut files: Vec<usize> = (0..ops.len()).collect();
+            files.sort_by_cached_key(|o| split(&ops[*o].destination).map(str::to_lowercase));
+            rows.extend(files.into_iter().map(|o| PastRow::File(i, o)));
+        }
+    }
+    rows
+}
+
+/// The folder of a file, which is empty for the top one, and the file's name.
+fn split(rel: &str) -> [&str; 2] {
+    rel.rsplit_once('/').map_or(["", rel], |(folder, name)| [folder, name])
+}
+
+/// What a change did, by name if it was to one file.
+pub fn title(record: &Record) -> String {
+    let summary = record.summary();
+    match record.operations.as_slice() {
+        [one] => summary.replacen("1 file", file_name(&one.destination), 1),
+        _ => summary,
+    }
+}
+
+/// The name of a file that Sorta moved, and what became of it if it isn't there any more. `folder` names the
+/// folder of a path.
+pub fn whereabouts(past: &Past, file: usize, folder: impl Fn(&str) -> String) -> (&str, Option<String>) {
+    let (record, op, now) = (&past.record, &past.record.operations[file], &past.files[file]);
+    let (old, new) = (file_name(&op.source), file_name(&op.destination));
+    let found = now.path.as_ref().and_then(|path| Some((path.file_name()?.to_str()?, path)));
+    let now_in = found.and_then(|(_, path)| {
+        let rel = path.strip_prefix(Path::new(&record.root)).ok()?;
+        Some(folder(&rel.to_string_lossy().replace('\\', "/")))
+    });
+    match now.place {
+        Place::MovedOn => (new, Some("Moved again later".to_owned())),
+        Place::PutBack if now.is_old_news => (new, Some("Moved again later".to_owned())),
+        Place::PutBack => (old, Some(format!("Put back in {}", now_in.unwrap_or_else(|| folder(&op.source))))),
+        Place::Moved => match (found, now_in) {
+            (Some((name, _)), Some(folder)) => (name, Some(format!("You moved this to {folder}"))),
+            _ => (new, Some("You moved or deleted this".to_owned())),
+        },
+        Place::Here | Place::Unknown => (new, None),
+    }
+}
+
+/// Where a file came from and where it went, such as "Downloads → Documents".
+pub fn journey(record: &Record, op: &Operation) -> String {
+    let (old, new) = (file_name(&op.source), file_name(&op.destination));
+    let undo = record.mode == Mode::Undo;
+    let place = |rel: &str| match rel.rsplit_once('/') {
+        Some((folder, _)) => folder.to_owned(),
+        None => file_name(&record.root).to_owned(),
+    };
+    let (from, to) = (place(&op.source), place(&op.destination));
+    let went = match op.kind {
+        Kind::Trash if undo => format!("Trash → {to}"),
+        Kind::Trash => format!("{from} → Trash"),
+        Kind::Dedupe => format!("Set aside from {from}"),
+        // It was set aside, which is in a hidden folder.
+        _ if undo && from.starts_with(".sorta") => return format!("Put back in {to}"),
+        _ if from == to => return if old == new { from } else { format!("Was {old}") },
+        _ => format!("{from} → {to}"),
+    };
+    if old == new || op.kind != Kind::Move { went } else { format!("{went}, was {old}") }
 }

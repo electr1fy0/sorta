@@ -254,6 +254,20 @@ fn history(app: &mut App) {
     app.read_history();
 }
 
+/// A change with its files, after someone put one back, moved two and deleted one.
+fn history_files(app: &mut App) {
+    history(app);
+    let id = app.history.as_ref().expect("a history")[0].record.id.clone();
+    app.undo_file(&id, "Documents/Budget 2026.xlsx");
+    app.settle();
+    let downloads = app.folder.path.clone();
+    fs::create_dir_all(downloads.join("Trip")).expect("a temporary folder");
+    fs::rename(downloads.join("Images/IMG_2042.HEIC"), downloads.join("Trip/IMG_2042.HEIC")).expect("a move");
+    fs::remove_file(downloads.join("Images/beach copy.jpg")).expect("a removal");
+    app.toggle_change(&id);
+    app.read_history();
+}
+
 /// A day of watching Downloads, with one file put back.
 pub fn watched() -> App {
     let mut app = demo();
@@ -344,6 +358,7 @@ pub const ALL: &[Scene] = &[
     ("new-rule", new_rule),
     ("rule-names", rule_names),
     ("history", history),
+    ("history-files", history_files),
     ("today", today),
     ("nothing-today", nothing_today),
     ("not-watching", not_watching),
