@@ -30,6 +30,22 @@ jobs:
         run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
         run: cargo test --workspace --locked
+      - name: Open the app
+        shell: bash
+        run: |
+          cargo build --locked -p sorta-app
+          if [ "$RUNNER_OS" = Linux ]; then
+            sudo apt-get install -y -q xvfb libxkbcommon-x11-0
+            xvfb-run -a scripts/smoke.sh
+          else
+            scripts/smoke.sh
+          fi
+      - uses: actions/upload-artifact@v4
+        if: always() && runner.os != 'Linux'
+        with:
+          name: screen-${{ matrix.os }}
+          path: dist/screen.png
+          if-no-files-found: ignore
 
   package:
     if: github.event_name == 'push'
