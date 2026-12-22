@@ -542,7 +542,7 @@ impl App {
         self.history_note = result.is_err().then(|| note.clone());
         self.preview();
         match result {
-            Ok(record) if Path::new(&record.root) != self.folder.path => {}
+            Ok(record) if !self.shows(&record) => {}
             Ok(record) => {
                 self.folder.finished = Some(Finished {
                     text: note,
@@ -561,7 +561,7 @@ impl App {
     /// The watcher moved new files.
     pub fn arrived(&mut self, record: Record) {
         self.load_history();
-        if self.folder.path == Path::new(&record.root) && self.folder.work.is_none() && self.selected_is_untouched() {
+        if self.shows(&record) && self.folder.work.is_none() && self.selected_is_untouched() {
             self.preview();
             self.folder.finished = Some(Finished {
                 text: format!("New here: {}", lower_first(&done_text(&record))),
@@ -569,6 +569,13 @@ impl App {
                 set_aside: None,
             });
         }
+    }
+
+    /// Whether the record is about the folder on screen. Records have the real path, and the folder may
+    /// have been opened through a link.
+    fn shows(&self, record: &Record) -> bool {
+        let root = Path::new(&record.root);
+        self.folder.path == root || dunce::canonicalize(&self.folder.path).is_ok_and(|path| path == root)
     }
 
     /// Whether reading the folder again would throw nothing away.

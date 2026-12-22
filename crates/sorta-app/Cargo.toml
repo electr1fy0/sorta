@@ -7,6 +7,7 @@ rust-version.workspace = true
 license.workspace = true
 
 [dependencies]
+dunce = "1"
 jiff = "0.2"
 rune.workspace = true
 rune-kit.workspace = true

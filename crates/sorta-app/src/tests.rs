@@ -101,6 +101,20 @@ fn a_folder_is_tidied_and_put_back() {
     assert!(ui.app().folder.error.is_none());
 }
 
+#[cfg(unix)]
+#[test]
+fn a_folder_opened_through_a_link_can_be_undone() {
+    let mut ui = Ui::new();
+    let link = ui.downloads.with_file_name("Link");
+    std::os::unix::fs::symlink(&ui.downloads, &link).unwrap();
+    ui.rt.update(move |app, _| app.open_folder(link));
+    ui.wait();
+    ui.click("apply");
+    assert!(!ui.has("beach.jpg"));
+    ui.click("undo");
+    assert!(ui.has("beach.jpg"));
+}
+
 #[test]
 fn history_undoes_an_older_change() {
     let mut ui = Ui::open();
