@@ -37,9 +37,10 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .brand img { width: 24px; height: 24px; }
 nav { display: flex; gap: 28px; font-size: 15px; color: var(--soft); }
 .github { display: inline-flex; align-items: center; gap: 10px; }
-#stars:not([hidden]) { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 8px; border-radius: 99px; background: var(--raised); box-shadow: inset 0 0 0 1px #ffffff14; font-size: 13px; color: var(--ink); }
-#stars svg { width: 13px; height: 13px; fill: #ffc94d; }
-#stars b { font-weight: 500; }
+.github svg { width: 21px; height: 21px; fill: currentColor; }
+#stars:not([hidden]) { display: inline-flex; align-items: center; gap: 4px; }
+#stars svg { width: 13px; height: 13px; }
+#stars b { font-weight: 500; font-size: 14px; font-variant-numeric: tabular-nums; }
 nav a, footer a { padding-block: 10px; transition: color .15s; }
 nav a:hover, footer a:hover { color: var(--ink); }
 
@@ -223,7 +224,7 @@ footer div { display: flex; gap: 28px; }
 <body>
 <header class="wrap">
   <a class="brand" href="./"><img src="assets/icon.svg" alt="">Sorta</a>
-  <nav><a class="github" href="https://github.com/electr1fy0/sorta">GitHub<span id="stars" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2 10.1 5.6 14.9 6.2 11.4 9.5 12.3 14.3 8 12 3.7 14.3 4.6 9.5 1.1 6.2 5.9 5.6z"/></svg><b></b></span></a></nav>
+  <nav><a class="github" href="https://github.com/electr1fy0/sorta" aria-label="Sorta on GitHub"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10.226 17.284c-2.965-.36-5.054-2.493-5.054-5.256 0-1.123.404-2.336 1.078-3.144-.292-.741-.247-2.314.09-2.965.898-.112 2.111.36 2.83 1.01.853-.269 1.752-.404 2.853-.404 1.1 0 1.999.135 2.807.382.696-.629 1.932-1.1 2.83-.988.315.606.36 2.179.067 2.942.72.854 1.101 2 1.101 3.167 0 2.763-2.089 4.852-5.098 5.234.763.494 1.28 1.572 1.28 2.807v2.336c0 .674.561 1.056 1.235.786 4.066-1.55 7.255-5.615 7.255-10.646C23.5 6.188 18.334 1 11.978 1 5.62 1 .5 6.188.5 12.545c0 4.986 3.167 9.12 7.435 10.669.606.225 1.19-.18 1.19-.786V20.63a2.9 2.9 0 0 1-1.078.224c-1.483 0-2.359-.808-2.987-2.313-.247-.607-.517-.966-1.034-1.033-.27-.023-.359-.135-.359-.27 0-.27.45-.471.898-.471.652 0 1.213.404 1.797 1.235.45.651.921.943 1.483.943.561 0 .92-.202 1.437-.719.382-.381.674-.718.944-.943"/></svg><span id="stars" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg><b></b></span></a></nav>
 </header>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -634,7 +635,7 @@ Put back 10 files.</span></pre>
       if (!count) return;
       const stars = document.getElementById("stars");
       stars.querySelector("b").textContent = Intl.NumberFormat("en", { notation: "compact" }).format(count);
-      stars.title = `${count} ${count === 1 ? "star" : "stars"} on GitHub`;
+      stars.parentNode.ariaLabel = `Sorta on GitHub, ${count} ${count === 1 ? "star" : "stars"}`;
       stars.hidden = false;
     })
     .catch(() => {});
