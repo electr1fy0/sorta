@@ -365,7 +365,8 @@ impl Sorta {
         for record in &mut records {
             let Some((by, put_back)) = undone.remove(&record.id) else { continue };
             // Files that weren't where Sorta left them may come back, so they don't count as undone.
-            let is_back = |op: &Operation| put_back.contains(&op.destination);
+            let known: HashSet<&String> = put_back.iter().collect();
+            let is_back = |op: &Operation| known.contains(&op.destination);
             if record.operations.iter().all(is_back) {
                 record.undone_by = Some(by);
             }

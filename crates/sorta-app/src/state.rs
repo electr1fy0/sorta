@@ -22,7 +22,7 @@ use sorta_core::{
 use sorta_core::names::{Block, Pattern, Recipe};
 
 use crate::rename::{Rename, insert_block};
-use crate::rows::{Row, file_name, files, rows, size};
+use crate::rows::{PastRow, Row, file_name, files, past_rows, rows, size};
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::skill::{self, Agents};
 use crate::system::{self, Trouble, Watched};
@@ -109,6 +109,8 @@ pub struct Finished {
 
 /// A file that was sorted when it arrived in a watched folder.
 pub struct Arrival<'a> {
+    pub past: &'a Past,
+    pub index: usize,
     pub record: &'a Record,
     pub operation: &'a Operation,
     pub file: &'a FileNow,
@@ -230,6 +232,11 @@ pub struct App {
     pub rules: RulesPage,
     pub rule: RuleEditor,
     pub history: Option<Vec<Past>>,
+    /// The changes in it whose files are listed.
+    pub opened: HashSet<String>,
+    pub history_rows: Vec<PastRow>,
+    /// Changes whenever the rows do.
+    pub history_version: u64,
     /// Which reading of the history is the latest. An older one can take longer.
     history_request: u64,
     /// Shown on every page.
@@ -266,6 +273,9 @@ impl App {
             rules: RulesPage { root: None, document: None, ignore: TextEdit::new(""), error: None },
             rule: RuleEditor::default(),
             history: None,
+            opened: HashSet::new(),
+            history_rows: Vec::new(),
+            history_version: 0,
             history_request: 0,
             notice: None,
             history_note: None,
@@ -307,7 +317,9 @@ impl App {
     #[cfg(any(test, debug_assertions))]
     pub fn read_history(&mut self) {
         self.history_request = next_request();
-        self.history = self.sorta.look_back(SHOWN_CHANGES).ok();
+        if let Ok(past) = self.sorta.look_back(SHOWN_CHANGES, &self.opened) {
+            self.show_history(past);
+        }
     }
 
     /// Waits for running work, for tests and pictures.
@@ -854,20 +866,42 @@ impl App {
     pub fn load_history(&mut self) {
         let request = next_request();
         self.history_request = request;
+        let opened = self.opened.clone();
         self.run(move |sorta, link| {
             let interrupted = sorta.interrupted().unwrap_or_default();
             link.send(move |app| app.interrupted = interrupted);
-            let past = sorta.look_back(SHOWN_CHANGES);
+            let past = sorta.look_back(SHOWN_CHANGES, &opened);
             link.send(move |app| {
                 if app.history_request != request {
                     return;
                 }
                 match past {
-                    Ok(past) => app.history = Some(past),
+                    Ok(past) => app.show_history(past),
                     Err(e) => app.history_note = Some(sentence(&e)),
                 }
             });
         });
+    }
+
+    fn show_history(&mut self, past: Vec<Past>) {
+        self.opened.retain(|id| past.iter().any(|past| past.record.id == *id));
+        self.history = Some(past);
+        self.redraw_history();
+    }
+
+    fn redraw_history(&mut self) {
+        self.history_rows = past_rows(self.history.as_deref().unwrap_or_default(), &self.opened);
+        self.history_version += 1;
+    }
+
+    /// Lists the files of a change, or hides them again. They are there at once, and what became of them
+    /// follows when Sorta has looked.
+    pub fn toggle_change(&mut self, id: &str) {
+        if !self.opened.remove(id) {
+            self.opened.insert(id.to_owned());
+            self.load_history();
+        }
+        self.redraw_history();
     }
 
     /// The files that watching sorted today, newest first. A file that Sorta moved again since is listed once
@@ -879,9 +913,9 @@ impl App {
             record.arrivals && record.status == Status::Done && record.created_at.to_zoned(zone.clone()).date() == today
         };
         let past = self.history.iter().flatten().filter(|past| arrived(&past.record));
-        past.flat_map(|Past { record, files }| {
-            let files = record.operations.iter().zip(files);
-            files.map(move |(operation, file)| Arrival { record, operation, file })
+        past.flat_map(|past| {
+            let files = past.record.operations.iter().zip(&past.files).enumerate();
+            files.map(move |(index, (operation, file))| Arrival { past, index, record: &past.record, operation, file })
         })
         .filter(|arrival| !arrival.file.is_old_news && arrival.file.place != Place::MovedOn)
         .collect()

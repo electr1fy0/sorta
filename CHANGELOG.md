@@ -7,6 +7,8 @@
 - The menu bar window and **History** say when you moved a file yourself, instead of offering an Undo that can't work.
 - **Sort again** hands a file that you moved or put back to your rules once more. It is in the menu bar window and in **History**.
 - The menu bar window is smaller. It keeps one switch for watching, and the switches for each folder are in **Settings**.
+- Click a change in **History** to see its files: where each came from, where it went and what became of it. Each has its own **Undo**, which also takes the files that belong to it. A click on a file shows it in its folder.
+- A change to one file has that file's name in **History**.
 - `sorta undo` skips changes whose files are all gone, and undoes the last one that it can.
 
 ## 0.9.1

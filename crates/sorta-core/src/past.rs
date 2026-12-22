@@ -22,6 +22,8 @@ pub struct Past {
     pub record: Record,
     /// By operation.
     pub files: Vec<FileNow>,
+    /// Sorta looked at every file, and not only until it knew whether to offer Undo.
+    pub is_complete: bool,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -53,7 +55,7 @@ pub enum Place {
 impl Past {
     fn unknown(record: Record) -> Self {
         let files = vec![FileNow::default(); record.operations.len()];
-        Past { record, files }
+        Past { record, files, is_complete: false }
     }
 
     /// Whether undoing it would put back a file, as far as Sorta knows.
@@ -261,26 +263,29 @@ fn find_again(records: &[Record], away: &[Away], files: &[FoundFile]) -> Vec<Opt
 }
 
 impl Sorta {
-    /// The newest changes, and what became of their files.
-    pub fn look_back(&self, count: usize) -> Result<Vec<Past>> {
+    /// The newest changes, and what became of their files. Looking at every file can take a while, so that
+    /// is only done for arrivals and for the changes with these ids.
+    pub fn look_back(&self, count: usize, opened: &HashSet<String>) -> Result<Vec<Past>> {
         let records = self.records(None)?;
         let index = Index::new(&records);
         let mut roots: HashMap<&str, bool> = HashMap::new();
         let mut past: Vec<Past> = records.iter().take(count).cloned().map(Past::unknown).collect();
         let mut away: HashMap<&str, Vec<At>> = HashMap::new();
         for (r, (record, past)) in records.iter().zip(&mut past).enumerate() {
+            let every = record.arrivals || opened.contains(&record.id);
+            past.is_complete = every;
             let is_there = roots.entry(&record.root).or_insert_with(|| Path::new(&record.root).is_dir());
             if !*is_there || record.status != Status::Done || record.undo_of.is_some() {
                 continue;
             }
             for (o, op) in record.operations.iter().enumerate() {
                 past.files[o] = index.look(r, op);
-                // Files that arrived are listed one by one. For the others, one is enough to offer Undo.
-                if !record.arrivals && past.files[o].place == Place::Here {
+                // One is enough to offer Undo.
+                if !every && past.files[o].place == Place::Here {
                     break;
                 }
             }
-            if record.mode == Mode::Sort && (record.arrivals || !past.can_undo()) {
+            if record.mode == Mode::Sort && (every || !past.can_undo()) {
                 let lost = past.files.iter().enumerate().filter(|(_, file)| file.is_away() && !file.is_old_news);
                 away.entry(&record.root).or_default().extend(lost.map(|(o, _)| (r, o)));
             }
@@ -431,7 +436,7 @@ mod tests {
 
         /// The only file of a change.
         fn file(&self, id: &str) -> FileNow {
-            let past = self.sorta.look_back(99).unwrap();
+            let past = self.sorta.look_back(99, &HashSet::new()).unwrap();
             past.into_iter().find(|past| past.record.id == id).unwrap().files.remove(0)
         }
 
@@ -542,7 +547,7 @@ mod tests {
     fn a_file_that_was_put_back_is_sorted_again_with_what_belongs_to_it() {
         let (t, id) = sorted(&["IMG_2041.HEIC", "IMG_2041.MOV", "bill.pdf"]);
         t.undo(&id);
-        let past = t.sorta.look_back(9).unwrap().pop().unwrap();
+        let past = t.sorta.look_back(9, &HashSet::new()).unwrap().pop().unwrap();
         assert!(past.can_sort() && !past.can_undo());
         assert!(past.files.iter().all(|file| file.place == Place::PutBack && file.can_sort));
         assert_eq!(t.again(&id, Some("Images/IMG_2041.MOV")).unwrap().operations.len(), 2);
@@ -578,6 +583,31 @@ mod tests {
         t.sorta.save_config(&t.sorta.global_config_path(), rules).unwrap();
         assert!(!t.file(&id).can_sort);
         assert_eq!(t.again(&id, None).unwrap_err().message, "your rules leave it where it is");
+    }
+
+    #[test]
+    fn every_file_of_an_opened_change_is_looked_at() {
+        let (t, _) = sorted(&["old.pdf"]);
+        for name in ["a.pdf", "b.pdf", "c.pdf", "d.pdf"] {
+            t.write(name, name);
+        }
+        let request = Request { root: t.root.clone(), ..Request::default() };
+        let plan = t.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let id = t.sorta.apply(&plan, None, &Job::default()).unwrap().id;
+        t.mv("Documents/b.pdf", "Taxes/b.pdf");
+        fs::remove_file(t.root.join("Documents/c.pdf")).unwrap();
+        let look = |opened: &[&String]| {
+            let opened = opened.iter().map(|id| (*id).clone()).collect();
+            t.sorta.look_back(9, &opened).unwrap().into_iter().find(|past| past.record.id == id).unwrap()
+        };
+        let closed = look(&[]);
+        assert!(!closed.is_complete && closed.can_undo() && closed.files[1].place == Place::Unknown);
+
+        let past = look(&[&id]);
+        assert!(past.is_complete && past.can_undo());
+        let places: Vec<_> = past.files.iter().map(|file| (file.place, file.can_sort)).collect();
+        assert_eq!(places, [(Place::Here, false), (Place::Moved, true), (Place::Moved, false), (Place::Here, false)]);
+        assert_eq!(past.files[1].path, Some(t.root.join("Taxes/b.pdf")));
     }
 
     #[test]

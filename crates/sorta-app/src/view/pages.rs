@@ -1,21 +1,18 @@
-use jiff::Zoned;
-use jiff::tz::TimeZone;
 use rune::{El, ScrollSpec, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Callout, Checkbox, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
-use sorta_core::{Past, Place, Record, Status};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, centered, divider, heading, label, muted, small};
+use super::{ChildIf, divider, heading, muted, small};
 use crate::rows::file_name;
 use crate::shortcuts::Command;
 use crate::state::{App, rule_question};
 
 /// A page that scrolls, with a comfortable line length.
-fn sheet(key: &str) -> El {
+pub fn sheet(key: &str) -> El {
     col().key(key.to_owned()).w_full().max_w(720.0).px(24.0).py(20.0).gap(16.0)
 }
 
-fn scrolling(content: El) -> El {
+pub fn scrolling(content: El) -> El {
     col().w_full().scroll(ScrollSpec { stick_bottom: false }).child(content)
 }
 
@@ -112,95 +109,6 @@ pub fn rules(app: &App, k: &Kit) -> El {
                 .child(small(k, "Files and folders to leave alone, with commas between them. * stands for anything.")),
         ),
     )
-}
-
-fn when(record: &Record) -> String {
-    let then = record.created_at.to_zoned(TimeZone::system());
-    let now = Zoned::now();
-    let day = if then.date() == now.date() {
-        "Today".to_owned()
-    } else if now.yesterday().is_ok_and(|yesterday| yesterday.date() == then.date()) {
-        "Yesterday".to_owned()
-    } else if then.year() == now.year() {
-        then.strftime("%-d %b").to_string()
-    } else {
-        then.strftime("%-d %b %Y").to_string()
-    };
-    format!("{day}, {}", then.strftime("%H:%M"))
-}
-
-/// Why there is nothing to undo.
-fn what_became(past: &Past) -> &'static str {
-    let any = |place: Place| past.files.iter().any(|file| file.place == place);
-    let one = past.files.len() == 1;
-    match past.record.status {
-        _ if past.record.undone_by.is_some() => "Undone",
-        Status::RolledBack => "Put back",
-        Status::NeedsAttention => "Interrupted",
-        _ if any(Place::MovedOn) => "Moved again later",
-        _ if any(Place::PutBack) => "Undone",
-        _ if !any(Place::Moved) => "",
-        // Sorta only looks for files that it can sort again.
-        _ if past.files.iter().any(|file| file.place == Place::Moved && file.path.is_some()) => {
-            if one {
-                "You moved this"
-            } else {
-                "You moved these"
-            }
-        }
-        _ => {
-            if one {
-                "You moved or deleted this"
-            } else {
-                "You moved or deleted these"
-            }
-        }
-    }
-}
-
-pub fn history(app: &App, k: &Kit) -> El {
-    let Some(past) = &app.history else { return col() };
-    if past.is_empty() {
-        return centered(k, &glyphs::CLOCK, "Nothing yet", "Everything Sorta does is listed here, so you can undo it.");
-    }
-    let busy = app.is_applying();
-    let mut list = col().w_full();
-    for (i, past) in past.iter().enumerate() {
-        let record = &past.record;
-        let side = if past.can_undo() {
-            let id = record.id.clone();
-            let undo = Button::new("Undo").disabled(busy).on_press(move |app: &mut App| app.undo(&id));
-            undo.build(k).key(format!("undo:{}", record.id))
-        } else {
-            let again = past.can_sort().then(|| {
-                let id = record.id.clone();
-                let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_again(&id, None));
-                again.disabled(busy).build(k).key(format!("sort-again:{}", record.id))
-            });
-            row().gap(12.0).center_y().child(small(k, what_became(past))).child_if(again)
-        };
-        let folder = file_name(&record.root).to_owned();
-        let line = row()
-            .w_full()
-            .py(10.0)
-            .gap(12.0)
-            .center_y()
-            .child(
-                col()
-                    .grow(1.0)
-                    .min_w(0.0)
-                    .gap(2.0)
-                    .child(label(k, format!("{} in {folder}", record.summary())).truncate())
-                    .child(small(k, when(record))),
-            )
-            .child(side);
-        list = list.child_if((i > 0).then(|| divider(k))).child(line);
-    }
-    let note = app.history_note.as_ref().map(|note| {
-        let callout = Callout::neutral().title(note.clone());
-        callout.on_close(|app: &mut App| app.history_note = None).build(k).key("history-note").w_full()
-    });
-    scrolling(sheet("history-page").child_if(note).child(list))
 }
 
 fn setting(k: &Kit, title: &str, detail: &str, control: El) -> El {
