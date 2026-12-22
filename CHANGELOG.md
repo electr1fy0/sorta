@@ -16,6 +16,7 @@
 - Click a change in **History** to see its files: where each came from, where it went and what became of it. Each has its own **Undo**, which also takes the files that belong to it. A click on a file shows it in its folder.
 - A change to one file has that file's name in **History**.
 - `sorta undo` skips changes whose files are all gone, and undoes the last one that it can.
+- **Duplicates** keeps the original. A file loses if its name or its folder's name says it is a copy, such as `beach copy.jpg`, `beach (1).jpg` or `dist copy/beach.jpg`. Of the rest, the oldest stays. Before, it was the one with the shortest name.
 
 ## 0.9.1
 

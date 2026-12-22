@@ -17,6 +17,25 @@ static LEFTOVER: LazyLock<Regex> = LazyLock::new(|| {
 /// A version counts as a leftover only next to one, as in `final_v3`. `Contract v2` keeps it.
 static VERSION: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)^(?<rest>.*[^-_ ])[-_ ]+v\d+(?:\.\d+)*$"));
 static COPY_OF: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)^copy (?:\(\d{1,2}\) )?of (?<rest>.+)$"));
+/// What systems add to the name of a copy: `copy`, `copy 2`, `- Copy (2)`, `(1)`, `(copy)`, `(3rd copy)`.
+static COPY: LazyLock<Regex> = LazyLock::new(|| {
+    regex(concat!(
+        r"(?i)^(?<rest>.*[^-_ ])(?:[-_ ]*\(\d{1,2}\)|[-_ ]+copy(?:[-_ ]+\d{1,2})?",
+        r"|[-_ ]*\((?:another |\d+(?:st|nd|rd|th) )?copy(?: \d{1,2})?\))$"
+    ))
+});
+
+/// How many times a name, without its extension, says that it is a copy.
+pub(crate) fn copy_marks(stem: &str) -> usize {
+    let mut rest = stem.trim();
+    let mut marks = 0;
+    while let Some(found) = COPY_OF.captures(rest).or_else(|| COPY.captures(rest)).and_then(|found| found.name("rest"))
+    {
+        rest = found.as_str();
+        marks += 1;
+    }
+    marks
+}
 
 /// Removes leftovers and writes dates one way. A name that is nothing else stays as it is.
 pub(crate) fn clean(stem: &str) -> String {
@@ -75,6 +94,30 @@ mod tests {
         ] {
             assert_eq!(clean(name), want, "{name}");
             assert_eq!(clean(want), want, "cleaning again changes nothing");
+        }
+    }
+
+    #[test]
+    fn copies_are_told_by_their_names() {
+        for (name, want) in [
+            ("beach", 0),
+            ("copy", 0),
+            ("(1)", 0),
+            ("photocopy", 0),
+            ("Dune (2021)", 0),
+            ("beach final", 0),
+            ("beach 2", 0),
+            ("beach (1)", 1),
+            ("beach copy", 1),
+            ("beach_copy_2", 1),
+            ("beach (copy)", 1),
+            ("beach (another copy)", 1),
+            ("beach (3rd copy)", 1),
+            ("Copy of beach", 1),
+            ("beach - Copy (2)", 2),
+            ("Copy of Copy of beach", 2),
+        ] {
+            assert_eq!(copy_marks(name), want, "{name}");
         }
     }
 

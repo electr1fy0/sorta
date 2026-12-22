@@ -15,6 +15,7 @@ use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
 use regex::{NoExpand, Regex};
 
+pub(crate) use self::clean::copy_marks;
 pub use self::details::FileType;
 pub use self::pattern::{Block, Pattern};
 
