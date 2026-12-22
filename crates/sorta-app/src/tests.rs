@@ -682,3 +682,24 @@ fn every_shortcut_is_its_own() {
     assert_eq!(labels.len(), Command::ALL.len());
     assert!(!shortcuts::menu().is_empty());
 }
+
+#[test]
+fn the_folder_options_never_touch_the_tabs() {
+    for width in [680.0, 880.0, 881.0, 940.0] {
+        for tab in [Tab::Sort, Tab::Duplicates, Tab::Rename] {
+            let mut app = scenes::demo();
+            scenes::open(&mut app);
+            app.set_tab(tab);
+            app.settle();
+            let home = app.settings.folders[0].path.parent().unwrap().to_path_buf();
+            let mut rt = Runtime::new(app, view, (width, 460.0), Env { system_dark: false, scale: 1.0 });
+            rt.frame(0.0);
+            let (tabs, options) = (rt.find("tab:rename").unwrap(), rt.find("subfolders").unwrap());
+            // These are the middles. A tab is 90 wide and the shorter option 142.
+            assert!(options.1 - tabs.1 > 30.0 || options.0 - tabs.0 > 116.0, "{width} {tab:?}: {tabs:?} {options:?}");
+            let last = rt.find("automatic").map_or(0.0, |(x, _)| x + 73.0);
+            assert!(last <= width - 30.0, "{width}: it ends at {last}");
+            std::fs::remove_dir_all(home).ok();
+        }
+    }
+}

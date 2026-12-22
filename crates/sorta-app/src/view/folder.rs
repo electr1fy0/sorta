@@ -11,7 +11,7 @@ use super::{ChildIf, centered, label, messages, muted, rename, small, trouble};
 use crate::rename::Way;
 use crate::rows::{GroupIcon, Row, describe, file_name};
 use crate::shortcuts::Command;
-use crate::state::{App, Tab};
+use crate::state::{App, Tab, Work};
 use crate::system::Trouble;
 
 const ROW_HEIGHT: f32 = 36.0;
@@ -34,7 +34,7 @@ pub fn reveal_button(app: &App, k: &Kit) -> El {
         .key("reveal")
 }
 
-pub fn page(app: &App, k: &Kit) -> El {
+pub fn page(app: &App, wide: bool, k: &Kit) -> El {
     let folder = &app.folder;
     let shown = TABS.iter().position(|tab| *tab == folder.tab);
     // Rune gives a tab under the pointer the same ink as the chosen one. Here only the chosen one is
@@ -64,6 +64,10 @@ pub fn page(app: &App, k: &Kit) -> El {
         .scrolls(false)
         .on_pick(|app: &mut App, i, _| app.set_tab(TABS[i]))
         .build(k);
+    // Side by side they need about 610 points.
+    let top = if wide { row().center_y() } else { col() }.w_full().gap(12.0).child(row().child(tabs));
+    let top = top.child_if(wide.then(|| row().grow(1.0)));
+    let top = top.child_if(folder.closed.is_none().then(|| options(app, k)));
     let panel = col().w_full().grow(1.0).min_h(0.0).key("tab-panel").role("tabpanel").label(LABELS[shown.unwrap_or(0)]);
     let panel = panel.child(content(app, k).grow(1.0).min_h(0.0));
     col()
@@ -75,7 +79,7 @@ pub fn page(app: &App, k: &Kit) -> El {
                 .pt(12.0)
                 .pb(12.0)
                 .gap(12.0)
-                .child(row().w_full().child(tabs))
+                .child(top)
                 .child_if((folder.tab == Tab::Rename).then(|| rename::options(app, k))),
         )
         .child(panel)
@@ -276,31 +280,14 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
     }
 }
 
-/// The choices and buttons below the list, unless Sorta leaves the folder alone.
-pub fn controls(app: &App, k: &Kit) -> Option<El> {
-    let folder = &app.folder;
-    if folder.closed.is_some() {
-        return None;
-    }
-    let saved = app.saved();
-    let bar = row().w_full().min_h(BAR).px(24.0).py(12.0).gap(16.0).center_y();
-    if let Some(work) =
-        folder.work.as_ref().filter(|work| folder.plan.is_some() && (app.is_applying() || work.is_slow()))
-    {
-        let part = (work.total > 0).then(|| work.completed as f32 / work.total as f32);
-        let stop = Button::new("Stop").on_press(|app: &mut App| app.cancel()).build(k).key("stop");
-        let bar = bar
-            .child(muted(k, work.label.clone()).key("working").role("status"))
-            .child(Progress::new(part).label(work.label.clone()).build(k).grow(1.0))
-            .child(stop);
-        return Some(bar);
-    }
-    let subfolders = Checkbox::new(saved.subfolders)
+/// What holds for the folder, whatever the tab. In a narrow window it goes below the tabs.
+fn options(app: &App, k: &Kit) -> El {
+    let subfolders = Checkbox::new(app.saved().subfolders)
         .label("Include subfolders")
         .on_toggle(|app: &mut App| app.set_subfolders(!app.saved().subfolders))
         .build(k)
         .key("subfolders");
-    let automatic = (folder.tab == Tab::Sort).then(|| {
+    let automatic = (app.folder.tab == Tab::Sort).then(|| {
         Checkbox::new(app.is_watched())
             .label("Watch for new files")
             .on_toggle(|app: &mut App| {
@@ -311,6 +298,29 @@ pub fn controls(app: &App, k: &Kit) -> Option<El> {
             .key("automatic")
             .help("New files here are sorted by your rules, also while this window is closed. You can undo each move.")
     });
+    row().gap(16.0).center_y().child(subfolders).child_if(automatic)
+}
+
+/// One row below the list: the button that changes files, how far it is, or what it did. Only a `wide`
+/// window has room for more than one name of a folder.
+pub fn action(app: &App, wide: bool, k: &Kit) -> Option<El> {
+    let folder = &app.folder;
+    let bar = row().w_full().min_h(BAR).px(24.0).py(12.0).gap(16.0).center_y();
+    // Reading the folder again after a change must not hide the way back from it.
+    let shown = |work: &&Work| app.is_applying() || folder.finished.is_none() && work.is_slow();
+    if let Some(work) = folder.work.as_ref().filter(|_| folder.plan.is_some()).filter(shown) {
+        let part = (work.total > 0).then(|| work.completed as f32 / work.total as f32);
+        let stop = Button::new("Stop").on_press(|app: &mut App| app.cancel()).build(k).key("stop");
+        let bar = bar
+            .child(muted(k, work.label.clone()).key("working").role("status"))
+            .child(Progress::new(part).label(work.label.clone()).build(k).grow(1.0))
+            .child(stop);
+        return Some(bar);
+    }
+    let result = folder.finished.as_ref().map(|done| messages::result(app, done, wide, k));
+    if result.is_none() && folder.plan.as_ref().is_none_or(|plan| plan.operations.is_empty()) {
+        return None;
+    }
     let ready = app.selected() > 0;
     let go = ready.then(|| {
         Button::new(app.action())
@@ -328,6 +338,6 @@ pub fn controls(app: &App, k: &Kit) -> Option<El> {
             .build(k)
             .key("trash-copies")
     });
-    let buttons = row().gap(8.0).center_y().child_if(trash).child_if(go);
-    Some(bar.child(subfolders).child_if(automatic).child(row().grow(1.0)).child(buttons))
+    let (words, buttons) = result.unwrap_or_else(|| (row(), row().gap(8.0)));
+    Some(bar.child(messages::line(words, buttons.child_if(trash).child_if(go), None)))
 }

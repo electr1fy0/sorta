@@ -16,7 +16,7 @@ const PLACES: usize = 3;
 /// How long the files of one folder wait for those of the folder before it.
 const STEP: f64 = 0.14;
 
-/// Everything to know about on this page, with what just happened last, next to the buttons.
+/// Everything to know about on this page, above the row with what just happened.
 pub fn all(app: &App, k: &Kit) -> Option<El> {
     let mut lines: Vec<El> = recovery(app, k).into_iter().chain(notice(app, k)).collect();
     match app.page {
@@ -24,7 +24,6 @@ pub fn all(app: &App, k: &Kit) -> Option<El> {
             lines.extend(not_watching(app, k));
             lines.extend(folder_error(app, k));
             lines.extend(warnings(app, k));
-            lines.extend(app.folder.finished.as_ref().map(|done| finished(app, done, k)));
         }
         Page::Rules => lines.extend(app.rules.error.as_ref().map(|error| {
             problem(k, k.c.danger.fg, error, "", row(), Some(|app| app.rules.error = None)).key("rules-error")
@@ -49,7 +48,7 @@ fn close(k: &Kit, forget: fn(&mut App)) -> El {
 }
 
 /// Words with their buttons, which go below the words where there is no room beside them.
-fn line(words: El, buttons: El, close: Option<El>) -> El {
+pub fn line(words: El, buttons: El, close: Option<El>) -> El {
     let words = words.grow(1.0).flex_basis(200.0).min_w(0.0);
     let line = row().grow(1.0).min_w(0.0).gap(10.0).center_y().flex_wrap().child(words).child(buttons);
     row().w_full().gap(8.0).center_y().child(line).child_if(close)
@@ -126,17 +125,20 @@ fn warnings(app: &App, k: &Kit) -> Option<El> {
     shown.then(|| problem(k, k.c.warning.fg, &warnings.join("\n"), "", row(), None).key("warnings"))
 }
 
-/// What just happened: a sentence, the folders with the files dropping into them, and the way back.
-fn finished(app: &App, done: &Finished, k: &Kit) -> El {
+/// What just happened: a sentence, the folders with the files dropping into them, and the
+/// buttons for the way back.
+pub fn result(app: &App, done: &Finished, wide: bool, k: &Kit) -> (El, El) {
     let title = text(done.title.clone()).font(k.ty.ui_medium).color(k.c.text_base).wrap();
     let mut first = row().w_full().gap(14.0).center_y().flex_wrap().child(title);
-    for (i, (place, count)) in done.places.iter().take(PLACES).enumerate() {
-        let name = muted(k, place.name()).truncate_middle().max_w(180.0);
+    let named = if wide || done.places.len() == 1 { PLACES } else { 0 };
+    for (i, (place, count)) in done.places.iter().take(named.max(1)).enumerate() {
+        let name = if named == 0 { format!("{} folders", done.places.len()) } else { place.name().to_owned() };
+        let name = muted(k, name).truncate_middle().max_w(120.0);
         let mark = landing(place, *count, STEP * i as f64, k).key(format!("landing:{}:{i}", done.number));
         first = first.child(row().gap(6.0).center_y().child(mark).child(name));
     }
     let more = done.places.len().saturating_sub(PLACES);
-    first = first.child_if((more > 0).then(|| muted(k, format!("and {more} more"))));
+    first = first.child_if((named > 0 && more > 0).then(|| muted(k, format!("and {more} more"))));
     let words = col().role("status").label(done.sentence(PLACES)).gap(2.0).child(first);
     let words = words.child_if(done.detail.as_ref().map(|detail| small(k, detail.clone()).wrap()));
     let words = words.child_if(done.stayed.as_ref().map(|stayed| {
@@ -145,17 +147,17 @@ fn finished(app: &App, done: &Finished, k: &Kit) -> El {
         small(k, stayed.sentence()).spans(vec![name]).wrap().key("stayed")
     }));
 
-    let mut buttons = row().gap(8.0);
+    let mut buttons = row().gap(8.0).center_y();
     if let Some(record) = done.set_aside.clone() {
         let delete = Button::new("Delete for good…").variant(ButtonVariant::Ghost);
         let ask = move |app: &mut App| app.deleting = Some(record.clone());
         buttons = buttons.child(delete.on_press(ask).build(k).key("delete"));
     }
     if let Some(id) = done.undo.clone() {
-        let undo = Button::new("Undo").shortcut(Command::Undo.keys()).disabled(app.folder.work.is_some());
+        let undo = Button::new("Undo").shortcut(Command::Undo.keys()).disabled(app.is_applying());
         buttons = buttons.child(undo.on_press(move |app: &mut App| app.undo(&id)).build(k).key("undo"));
     }
-    line(words, buttons, None).key("done")
+    (words.key("done"), buttons)
 }
 
 /// A sheet falls in and is gone.

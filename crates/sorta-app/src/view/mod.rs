@@ -23,25 +23,27 @@ use crate::system::Trouble;
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = theme(cx.system_dark());
+    let sidebar = if app.sidebar.is_open() { app.sidebar.width() } else { 0.0 };
+    let wide = cx.window_width() - sidebar > 660.0;
     let (title, page) = match app.page {
         Page::Setup(step) => (String::new(), setup::page(app, step, &k)),
         Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
-        Page::Folder => (file_name(&app.folder.path.to_string_lossy()).to_owned(), folder::page(app, &k)),
+        Page::Folder => (file_name(&app.folder.path.to_string_lossy()).to_owned(), folder::page(app, wide, &k)),
         Page::Rules => ("Rules".to_owned(), pages::rules(app, &k)),
         Page::History => ("History".to_owned(), pages::history(app, &k)),
         Page::Settings => ("Settings".to_owned(), pages::settings(app, &k)),
     };
     let messages = messages::all(app, &k);
-    let controls = (app.page == Page::Folder).then(|| folder::controls(app, &k)).flatten();
+    let action = (app.page == Page::Folder).then(|| folder::action(app, wide, &k)).flatten();
     let main = col()
         .key("main")
         .w_full()
         .h_full()
         .child(page.grow(1.0).min_h(0.0))
-        .child_if((messages.is_some() || controls.is_some()).then(|| divider(&k)))
-        // The controls below have room above them already.
-        .child_if(messages.map(|messages| if controls.is_some() { messages.pb(0.0) } else { messages }))
-        .child_if(controls);
+        .child_if((messages.is_some() || action.is_some()).then(|| divider(&k)))
+        // The row below has room above them already.
+        .child_if(messages.map(|messages| if action.is_some() { messages.pb(0.0) } else { messages }))
+        .child_if(action);
     let mut toolbar = Toolbar::new().title(title);
     if app.page == Page::Folder {
         toolbar = toolbar.trailing(folder::reveal_button(app, &k));

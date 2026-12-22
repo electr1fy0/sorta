@@ -123,6 +123,8 @@ normal window, and the icon also has a short menu.
 `crates/sorta-app/src/view/messages.rs` has everything the app says, in one place: a line at the bottom of the
 page, above the buttons, without a box. `finished.rs` puts what just happened into words.
 
+- The bottom has one row for the action: the button before, the progress during, and the result after. What
+  holds for the folder, such as watching it, is at the top next to the tabs.
 - A result stays until the next change, or until another tab or folder is opened, so **Undo** never runs away.
   For a minute, news from watching doesn't replace it either.
 - Its folders catch their files once, when it appears. With reduced motion they don't move.
