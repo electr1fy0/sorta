@@ -94,7 +94,14 @@ impl Record {
 }
 
 /// Only one copy of Sorta changes files at a time.
-struct Lock(#[allow(dead_code)] File);
+struct Lock(File);
+
+impl Drop for Lock {
+    /// Closing the file isn't enough: a program that is just being started can hold it for a moment longer.
+    fn drop(&mut self) {
+        let _ = self.0.unlock();
+    }
+}
 
 impl Sorta {
     fn lock(&self, job: &Job) -> Result<Lock> {
@@ -1155,6 +1162,31 @@ mod tests {
         std::fs::remove_file(bench.root.join("s/b.txt")).unwrap();
         assert_eq!(bench.apply(&third).unwrap_err().code, "stale_plan");
         assert_eq!(bench.files(), ["a.txt", "d.txt", "t/b.txt"]);
+    }
+
+    #[test]
+    fn starting_another_program_does_not_hide_an_interrupted_change() {
+        let bench = Bench::new(&[("a.txt", "1")]);
+        let crash = |text: &str| if text == "before move" { Err(Error::new("crash", "")) } else { Ok(()) };
+        bench.sorta.apply_with(&bench.sort(), None, false, &Job::default(), &crash).unwrap_err();
+        let done = AtomicBool::new(false);
+        std::thread::scope(|scope| {
+            for _ in 0..4 {
+                scope.spawn(|| {
+                    while !done.load(Ordering::Relaxed) {
+                        let _ = std::process::Command::new("hostname").output();
+                    }
+                });
+            }
+            let found = (0..300).filter(|_| {
+                // Taking the lock and letting go of it, as a change does.
+                drop(bench.sorta.lock(&Job::default()));
+                bench.sorta.interrupted().unwrap().len() == 1
+            });
+            let found = found.count();
+            done.store(true, Ordering::Relaxed);
+            assert_eq!(found, 300);
+        });
     }
 
     /// Stops the work at every step in turn, as if the power went out.
