@@ -15,11 +15,11 @@
 <meta property="og:image" content="https://electr1fy0.github.io/sorta/assets/social.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
-<link rel="preload" href="assets/gabarito.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fraunces.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: Inter; src: url(assets/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
-@font-face { font-family: Gabarito; src: url(assets/gabarito.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+@font-face { font-family: Fraunces; src: url(assets/fraunces.woff2) format("woff2"); font-display: swap; }
 :root { color-scheme: dark; --bg: #070708; --panel: #0e0f10; --raised: #17181a; --line: #1f2023; --ink: #f2f2f4; --soft: #94959c; --blue: #4a9bff; }
 * { box-sizing: border-box; min-width: 0; margin: 0; }
 html { overflow-x: clip; }
@@ -27,21 +27,20 @@ body { background: var(--bg); color: var(--ink); font: 16px/1.6 Inter, system-ui
 .wrap { width: min(820px, 100% - 40px); margin-inline: auto; }
 a { color: inherit; text-decoration: none; }
 a:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 6px; }
-h1, h2, h3, .brand { font-family: Gabarito, Inter, system-ui, sans-serif; }
-h1, h2 { font-weight: 600; letter-spacing: -.02em; line-height: 1.08; text-wrap: balance; }
+h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 400; letter-spacing: -.02em; line-height: 1.08; text-wrap: balance; }
 h2 { font-size: clamp(24px, 3.4vw, 30px); }
-h3 { font-size: 18px; font-weight: 600; }
+h3 { font-size: 16px; font-weight: 600; }
 p { color: var(--soft); text-wrap: pretty; }
 
 header { display: flex; align-items: center; justify-content: space-between; padding-block: 20px; }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 21px; padding-block: 8px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; padding-block: 8px; }
 .brand img { width: 30px; height: 30px; }
 nav { display: flex; gap: 28px; font-size: 15px; color: var(--soft); }
 nav a, footer a { padding-block: 10px; transition: color .15s; }
 nav a:hover, footer a:hover { color: var(--ink); }
 
 .hero { position: relative; text-align: center; padding-top: clamp(40px, 8vw, 92px); }
-h1 { font-size: clamp(46px, 8.4vw, 76px); letter-spacing: -.03em; line-height: .98; }
+h1 { font-size: clamp(47px, 8.8vw, 82px); letter-spacing: -.03em; line-height: 1; }
 .hero p { font-size: clamp(16px, 2vw, 18px); max-width: 29em; margin: 20px auto 28px; }
 .install { max-width: 500px; margin-inline: auto; }
 .install button { font: 500 14px Inter, system-ui, sans-serif; color: var(--soft); background: none; border: 0; min-height: 44px; cursor: pointer; transition: color .15s; }
@@ -58,20 +57,33 @@ h1 { font-size: clamp(46px, 8.4vw, 76px); letter-spacing: -.03em; line-height: .
 .folders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 3vw, 28px); max-width: 660px; margin-inline: auto; }
 .folder { position: relative; }
 .folder svg { display: block; width: 100%; overflow: visible; }
-.folder .front { position: absolute; inset: 0; z-index: 3; transform-origin: 50% 100%; }
+.folder { cursor: pointer; }
+.folder .front { position: absolute; inset: 0; z-index: 3; transform-origin: 50% 100%; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+.folder:hover .front, .folder.open .front { transform: perspective(500px) rotateX(-24deg); }
 .folder .back { position: relative; z-index: 1; }
-.folder.land .front { animation: land .35s ease-out; }
 .folder span { display: block; margin-top: 10px; font-size: clamp(13px, 2vw, 15px); color: var(--soft); }
-@keyframes land { 40% { transform: scaleY(.93); } }
-.file { position: absolute; left: 0; top: 0; z-index: 2; width: 84px; margin: -50px 0 0 -42px; pointer-events: none; transition: transform .8s cubic-bezier(.5, 0, .15, 1); will-change: transform; }
-.file svg { display: block; width: 84px; height: 100px; filter: drop-shadow(0 8px 14px #0009); }
+.file { position: absolute; left: 0; top: 0; z-index: 2; width: 84px; margin: -50px 0 0 -42px; cursor: grab; touch-action: manipulation; user-select: none; -webkit-user-select: none; will-change: transform; }
+.file.held { z-index: 4; cursor: grabbing; }
+.file.in { pointer-events: none; }
+/* Loose files drift a little, and lean with the pointer. */
+.file div { translate: calc(var(--x, 0) * var(--far) * 1px) calc(var(--y, 0) * var(--far) * 1px); transition: translate .5s ease-out; animation: drift var(--slow) ease-in-out infinite alternate; }
+.file.in div, .file.held div { translate: none; animation: none; }
+@keyframes drift { from { transform: translateY(-4px) rotate(-1.2deg); } to { transform: translateY(5px) rotate(1.4deg); } }
+.file svg { display: block; width: 84px; height: 100px; filter: drop-shadow(0 8px 14px #0009); transition: scale .2s; }
+.file:hover svg { scale: 1.07; }
 .file span { display: block; margin: 7px -24px 0; font-size: 12px; line-height: 1.3; color: var(--soft); transition: opacity .25s; }
-.tidy .file span { opacity: 0; }
+.file.in span { opacity: 0; }
 .play { font: 500 14px Inter, system-ui, sans-serif; color: var(--ink); background: var(--raised); border: 1px solid #ffffff1a; border-radius: 99px; min-width: 104px; min-height: 44px; margin-top: 26px; padding: 0 18px; cursor: pointer; transition: background .15s; }
 .play:hover { background: #222327; }
 .play:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
 
 .window { position: relative; margin-top: clamp(80px, 12vw, 128px); }
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .window { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 42%; transform-origin: 50% 100%; }
+  }
+}
+@keyframes rise { from { transform: perspective(1400px) rotateX(20deg) scale(.93); } to { transform: perspective(1400px); } }
 .shot { position: relative; display: block; width: 100%; height: auto; border-radius: clamp(8px, 1.6vw, 13px); box-shadow: 0 0 0 1px #ffffff17, 0 40px 80px -20px #000; }
 /* The app leaves this corner free for the window's own buttons. */
 .lights { position: absolute; z-index: 1; left: 2.1%; top: 2.9%; width: 5.4%; display: flex; justify-content: space-between; }
@@ -79,6 +91,8 @@ h1 { font-size: clamp(46px, 8.4vw, 76px); letter-spacing: -.03em; line-height: .
 
 .features { padding-top: clamp(80px, 12vw, 128px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.card { transition: border-color .25s, background .25s; }
+.card:hover { border-color: #33353a; background: #111214; }
 .card > div:last-child { padding: 0 22px 22px; }
 .card p { margin-top: 4px; font-size: 15px; line-height: 1.55; }
 .art { height: 176px; padding: 0 22px; display: flex; flex-direction: column; justify-content: center; gap: 8px; font-size: 13px; color: var(--soft); white-space: nowrap; }
@@ -91,12 +105,19 @@ h1 { font-size: clamp(46px, 8.4vw, 76px); letter-spacing: -.03em; line-height: .
 .copy { margin-inline: 26px -6px; border-style: dashed; border-color: #ffffff1f; background: none; animation: aside 6s ease-in-out infinite; }
 .was { text-decoration: line-through; text-decoration-color: #ffffff40; }
 .down { align-self: center; color: #5b5c63; }
-.switch { flex: none; width: 30px; height: 18px; margin-left: auto; padding: 2px; border-radius: 9px; background: var(--blue); }
-.switch::after { content: ""; display: block; width: 14px; height: 14px; margin-left: 12px; border-radius: 50%; background: #fff; }
-.arrive { animation: arrive 6s ease-out infinite; }
-.arrive + .arrive { animation-delay: .35s; }
+.row button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+.row button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+.row .switch { position: relative; flex: none; width: 30px; height: 18px; margin-left: auto; padding: 2px; border-radius: 9px; background: #3a3b40; transition: background .2s; }
+.switch::before, .case::before { content: ""; position: absolute; inset: -13px; }
+.switch::after { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.switch[aria-checked=true] { background: var(--blue); }
+.switch[aria-checked=true]::after { transform: translateX(12px); }
+.row .case { position: relative; margin-left: auto; padding: 3px 9px; border-radius: 6px; background: #ffffff12; color: var(--ink); font-size: 12px; transition: background .15s; }
+.row .case:hover { background: #ffffff20; }
+.arrive { transition: opacity .3s, transform .4s cubic-bezier(.2, .8, .2, 1); }
+.arrive:nth-child(3) { transition-delay: .12s; }
+.off .arrive { opacity: 0; transform: translateY(-14px); }
 @keyframes aside { 0%, 15% { transform: translate(-26px, -44px); opacity: 0; } 30%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
-@keyframes arrive { 0%, 8% { transform: translateY(-10px); opacity: 0; } 18%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
 
 /* One big folder, with a terminal tucked in it like the files at the top. */
 .big { position: relative; margin-top: clamp(80px, 12vw, 128px); padding-top: 34px; }
@@ -109,12 +130,14 @@ h1 { font-size: clamp(46px, 8.4vw, 76px); letter-spacing: -.03em; line-height: .
 .front-text { position: relative; padding: clamp(32px, 5vw, 52px) 24px clamp(36px, 5.4vw, 56px); text-align: center; }
 .front-text::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#2d77e8, #1652b8); border-radius: 26px; box-shadow: inset 0 1.5px 0 #ffffff73, 0 -10px 30px #0005; transform: perspective(1200px) rotateX(-7deg); transform-origin: 50% 100%; }
 .front-text > * { position: relative; }
-.big h2 { font-size: clamp(32px, 5.4vw, 50px); }
+.big h2 { font-size: clamp(36px, 6vw, 58px); }
 .big p { max-width: 30em; margin: 14px auto 0; color: #e6efff; font-size: clamp(16px, 2vw, 17px); }
 .big p code { color: #fff; background: #0a2f7099; border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
 code, pre { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
 code { font-size: .88em; color: var(--ink); }
 pre { padding: 14px 22px 62px; font-size: clamp(10px, 3vw, 15px); line-height: 1.75; color: var(--soft); overflow-x: auto; }
+.wait { opacity: 0; }
+pre .later { visibility: hidden; }
 pre b { font-weight: 500; color: var(--ink); }
 pre i { font-style: normal; color: var(--blue); }
 
@@ -186,16 +209,16 @@ footer div { display: flex; gap: 28px; }
       <div><h3>Set duplicates aside</h3><p>Sorta finds identical files and moves the extra copies out of the way. The app never deletes them.</p></div>
     </div>
     <div class="card">
-      <div class="art" aria-hidden="true">
+      <div class="art">
         <div class="row"><svg><use href="#file"/></svg><span class="was">Meeting Notes FINAL.docx</span></div>
         <span class="down"><svg><use href="#down"/></svg></span>
-        <div class="row"><svg><use href="#file"/></svg><b>meeting-notes-final.docx</b></div>
+        <div class="row"><svg><use href="#file"/></svg><b id="named">meeting-notes-final.docx</b><button class="case" id="case" type="button" aria-label="Try another letter case">kebab</button></div>
       </div>
       <div><h3>Clean up names</h3><p>Give every file the same letter case, or let AI suggest clearer names. It sees file names, never what is inside.</p></div>
     </div>
     <div class="card">
-      <div class="art" aria-hidden="true">
-        <div class="row"><b>Watch for new files</b><span class="switch"></span></div>
+      <div class="art">
+        <div class="row"><b>Watch for new files</b><button class="switch" id="watch" type="button" role="switch" aria-checked="true" aria-label="Watch for new files"></button></div>
         <div class="row arrive"><svg><use href="#file"/></svg>Lease agreement.docx<em>Documents</em></div>
         <div class="row arrive"><svg><use href="#file"/></svg>IMG_2043.HEIC<em>Images</em></div>
       </div>
@@ -207,12 +230,12 @@ footer div { display: flex; gap: 28px; }
     <svg class="tab" viewBox="0 0 250 60" aria-hidden="true"><path d="M0 60V24C0 9 9 0 24 0h142c9 0 15 3 21 9l25 25h38v26z" fill="#174a99"/></svg>
     <div class="terminal">
       <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
-<pre tabindex="0" aria-label="Example of the sorta command"><i>$</i> <b>sorta sort ~/Downloads --yes</b>
+<pre tabindex="0" aria-label="Example of the sorta command"><i>$</i> <b>sorta sort ~/Downloads --yes</b><span>
 Moved 10 files.
 To put them back: sorta undo ~/Downloads
 
-<i>$</i> <b>sorta undo ~/Downloads --yes</b>
-Put back 10 files.</pre>
+<i>$</i> </span><b>sorta undo ~/Downloads --yes</b><span>
+Put back 10 files.</span></pre>
     </div>
     <div class="front-text">
       <h2>Or just type it.</h2>
@@ -248,71 +271,226 @@ Put back 10 files.</pre>
 
   const hero = document.getElementById("hero");
   const play = document.getElementById("play");
+  const pile = hero.querySelector(".pile");
   const folders = [...hero.querySelectorAll(".folder")];
-  const cards = files.map(([name, , drawing], i) => {
-    const card = document.createElement("div");
-    card.className = "file";
-    card.ariaHidden = "true";
-    card.innerHTML = `<svg viewBox="0 0 84 100">${drawing.replaceAll("#p)", `#p${i})`).replace('id="p"', `id="p${i}"`)}</svg><span>${name}</span>`;
-    hero.append(card);
-    return card;
+  const fronts = folders.map((folder) => folder.querySelector(".front"));
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const wait = (ms) => new Promise((done) => setTimeout(done, ms));
+
+  const cards = files.map(([name, home, drawing, side, out, down, tilt], i) => {
+    const el = document.createElement("div");
+    el.className = "file";
+    el.ariaHidden = "true";
+    el.style.setProperty("--far", 5 + (i * 7) % 11);
+    el.style.setProperty("--slow", `${2.6 + (i % 4) * .5}s`);
+    el.innerHTML = `<div><svg viewBox="0 0 84 100">${drawing.replaceAll("#p)", `#p${i})`).replace('id="p"', `id="p${i}"`)}</svg><span>${name}</span></div>`;
+    hero.append(el);
+    return { el, i, home, side, out, down, tilt, filed: still, dropped: null };
   });
 
-  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
-  let tidy = still;
-
-  const place = (animate) => {
+  // Where a file belongs right now: in its folder, where someone dropped it, or in the mess.
+  const spot = (card) => {
     const box = hero.getBoundingClientRect();
-    const pile = hero.querySelector(".pile").getBoundingClientRect();
-    const wide = innerWidth > 760;
-    const reach = Math.min(480, document.documentElement.clientWidth / 2 - 78);
-    const seen = [0, 0, 0, 0];
-    hero.classList.toggle("tidy", tidy);
-    files.forEach(([, home, , side, out, down, tilt], i) => {
-      const nth = seen[home]++;
-      let x, y, turn = tilt, size = 1;
-      if (tidy) {
-        const folder = folders[home].querySelector(".front").getBoundingClientRect();
-        const count = files.filter((file) => file[1] === home).length;
-        const step = nth - (count - 1) / 2;
-        size = (folder.width * .44) / 84;
-        x = folder.left - box.left + folder.width * (.5 + step * .23);
-        y = folder.top - box.top + folder.height * (.3 - (nth % 2) * .07);
-        turn = step * 7;
-      } else if (wide) {
-        x = box.width / 2 + side * (320 + out * (reach - 320));
-        y = 70 + down * (pile.top - box.top - 40);
-      } else {
-        // On a phone the mess is one heap between the text and the folders.
-        size = .72;
-        x = box.width * (.12 + (i % 5) * .19);
-        y = pile.top - box.top + (i < 5 ? 58 : 146) + (i % 2) * 14;
-      }
-      cards[i].style.transitionDelay = animate ? `${i * 45}ms` : "0ms";
-      cards[i].style.transitionDuration = animate ? "" : "0ms";
-      cards[i].style.transform = `translate(${x}px, ${y}px) rotate(${turn}deg) scale(${size})`;
-    });
-    play.textContent = tidy ? "Undo" : "Tidy up";
+    if (card.filed) {
+      const folder = folders[card.home].getBoundingClientRect();
+      const mates = cards.filter((other) => other.home === card.home);
+      const nth = mates.indexOf(card);
+      const step = nth - (mates.length - 1) / 2;
+      const tall = folder.width * .75;
+      return {
+        x: folder.left - box.left + folder.width * (.5 + step * .23),
+        y: folder.top - box.top + tall * (.3 - (nth % 2) * .07),
+        turn: step * 7,
+        size: (folder.width * .44) / 84,
+      };
+    }
+    if (card.dropped) return card.dropped;
+    const top = pile.getBoundingClientRect().top - box.top;
+    if (innerWidth > 760) {
+      const reach = Math.min(480, document.documentElement.clientWidth / 2 - 78);
+      return { x: box.width / 2 + card.side * (320 + card.out * (reach - 320)), y: 70 + card.down * (top - 40), turn: card.tilt, size: 1 };
+    }
+    // On a phone the mess is one heap between the text and the folders.
+    return { x: box.width * (.12 + (card.i % 5) * .19), y: top + (card.i < 5 ? 58 : 146) + (card.i % 2) * 14, turn: card.tilt, size: .72 };
+  };
+  const css = ({ x, y, turn, size }) => `translate(${x}px, ${y}px) rotate(${turn}deg) scale(${size})`;
+  const now = ({ el }) => {
+    const m = new DOMMatrix(getComputedStyle(el).transform);
+    return { x: m.e, y: m.f, turn: Math.atan2(m.b, m.a) * 180 / Math.PI, size: Math.hypot(m.a, m.b) };
+  };
+  const label = () => { play.textContent = cards.every(({ filed }) => filed) ? "Undo" : "Tidy up"; };
+  const rest = (card) => {
+    card.move?.cancel();
+    card.move = null;
+    card.el.classList.toggle("in", card.filed);
+    card.el.style.transform = css(spot(card));
   };
 
-  const change = (next) => {
-    clearTimeout(start);
-    tidy = next;
-    place(!still);
+  // Files fly in an arc and spin on the way.
+  const fly = (card, { delay = 0, from = now(card), time = 850, spins = 1 } = {}) => {
+    const to = spot(card);
+    card.move?.cancel();
+    card.el.classList.toggle("in", card.filed);
+    card.el.style.transform = css(to);
+    if (still) return;
+    const way = to.x > from.x ? 1 : -1;
+    const lift = card.filed ? 90 : 40;
+    const steps = Array.from({ length: 25 }, (_, n) => {
+      const t = n / 24;
+      const e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+      return { transform: css({
+        x: from.x + (to.x - from.x) * e,
+        y: from.y + (to.y - from.y) * e - Math.sin(Math.PI * e) * lift,
+        turn: from.turn + (to.turn - from.turn + way * 360 * spins) * e,
+        size: from.size + (to.size - from.size) * e,
+      }) };
+    });
+    const move = card.el.animate(steps, { duration: time, delay, fill: "backwards" });
+    card.move = move;
+    if (card.filed) move.onfinish = () => {
+      // The folder gives a little under the weight.
+      fronts[card.home].animate([{ scale: "1 1" }, { scale: "1.03 .92" }, { scale: "1 1.02" }, { scale: "1 1" }], { duration: 320, easing: "ease-out" });
+    };
   };
-  for (const [i, card] of cards.entries()) {
-    card.addEventListener("transitionend", ({ target, propertyName }) => {
-      if (!tidy || target !== card || propertyName !== "transform") return;
-      const folder = folders[files[i][1]];
-      folder.classList.remove("land");
-      void folder.offsetWidth;
-      folder.classList.add("land");
+  const send = (some, filed) => {
+    stop();
+    some.forEach((card, n) => {
+      if (card.filed === filed) return;
+      card.filed = filed;
+      card.dropped = null;
+      fly(card, { delay: n * 60 });
+    });
+    label();
+  };
+
+  let touched = false;
+  const stop = () => { touched = true; };
+  play.addEventListener("click", () => send(cards, !cards.every(({ filed }) => filed)));
+  folders.forEach((folder, home) => folder.addEventListener("click", () => {
+    const mine = cards.filter((card) => card.home === home);
+    send(mine, !mine.every(({ filed }) => filed));
+  }));
+
+  // Drag a file with a mouse, or click or tap it to send it to its folder.
+  for (const card of cards) {
+    const { el } = card;
+    el.addEventListener("pointerdown", (event) => {
+      if (event.button || card.filed || event.pointerType === "touch") return;
+      event.preventDefault();
+      stop();
+      const start = now(card);
+      card.move?.cancel();
+      el.style.transform = css(start);
+      el.setPointerCapture(event.pointerId);
+      let at = start, moved = false, over = -1;
+      const drag = (e) => {
+        const dx = e.clientX - event.clientX, dy = e.clientY - event.clientY;
+        if (!moved && Math.hypot(dx, dy) < 5) return;
+        moved = true;
+        el.classList.add("held");
+        const lean = Math.max(-16, Math.min(16, e.movementX * 1.4));
+        at = { ...start, x: start.x + dx, y: start.y + dy, turn: at.turn + (card.tilt + lean - at.turn) * .2 };
+        el.style.transform = css(at);
+        over = folders.findIndex((folder) => {
+          const box = folder.getBoundingClientRect();
+          return e.clientX > box.left && e.clientX < box.right && e.clientY > box.top - 20 && e.clientY < box.bottom;
+        });
+        folders.forEach((folder, n) => folder.classList.toggle("open", n === over));
+      };
+      const drop = () => {
+        el.removeEventListener("pointermove", drag);
+        el.removeEventListener("pointerup", drop);
+        el.removeEventListener("pointercancel", drop);
+        el.classList.remove("held");
+        for (const folder of folders) folder.classList.remove("open");
+        if (moved && over < 0) { card.dropped = at; return; }
+        // Dropped on the wrong folder, it still finds the right one.
+        card.filed = true;
+        card.dropped = null;
+        fly(card, { spins: over === card.home ? 0 : 1, time: over === card.home ? 380 : 850 });
+        label();
+      };
+      el.addEventListener("pointermove", drag);
+      el.addEventListener("pointerup", drop);
+      el.addEventListener("pointercancel", drop);
+    });
+    el.addEventListener("click", (event) => { if (event.pointerType === "touch") send([card], true); });
+  }
+  if (!still && matchMedia("(hover: hover)").matches) hero.addEventListener("pointermove", (event) => {
+    hero.style.setProperty("--x", (event.clientX / innerWidth - .5) * 2);
+    hero.style.setProperty("--y", (event.clientY / innerHeight - .5) * 2);
+  });
+
+  let width = 0;
+  new ResizeObserver(() => {
+    if (width && width !== innerWidth) for (const card of cards) card.dropped = null;
+    if (width !== innerWidth || !cards.some(({ move }) => move?.playState === "running")) cards.forEach(rest);
+    width = innerWidth;
+  }).observe(hero);
+  label();
+
+  // On load the files tumble in, sit for a moment, then spin into their folders.
+  if (!still) {
+    cards.forEach((card, n) => {
+      const to = spot(card);
+      fly(card, { from: { ...to, y: -260 - (n % 3) * 70, turn: to.turn - card.side * 120 }, delay: n * 55, time: 900, spins: 0 });
+    });
+    wait(2700).then(() => { if (!touched) send(cards, true); });
+  }
+
+  // Further down, things arrive as you reach them.
+  const seen = (el, act) => new IntersectionObserver(([entry], watcher) => {
+    if (!entry.isIntersecting) return;
+    watcher.disconnect();
+    act();
+  }, { threshold: .25 }).observe(el);
+  if (!still) {
+    document.querySelectorAll(".card").forEach((card, n) => {
+      card.classList.add("wait");
+      seen(card, () => {
+        card.classList.remove("wait");
+        card.animate([{ opacity: 0, transform: "translateY(28px)" }, { opacity: 1, transform: "none" }], { duration: 600, delay: (n % 2) * 90, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+      });
+    });
+    const terminal = document.querySelector(".terminal");
+    const parts = [...terminal.querySelectorAll("pre > b, pre > span")];
+    const words = parts.map((part) => part.textContent);
+    for (const part of parts) part.classList.add("later");
+    seen(terminal, async () => {
+      terminal.animate([{ translate: "0 150px" }, { translate: "0 0" }], { duration: 800, easing: "cubic-bezier(.2,.9,.2,1)" });
+      await wait(600);
+      for (const [n, part] of parts.entries()) {
+        part.classList.remove("later");
+        if (part.tagName !== "B") { await wait(700); continue; }
+        // Untyped letters keep their space, so nothing moves.
+        const rest = document.createElement("span");
+        rest.className = "later";
+        for (let at = 1; at <= words[n].length; at++) {
+          rest.textContent = words[n].slice(at);
+          part.replaceChildren(words[n].slice(0, at), rest);
+          await wait(34);
+        }
+        part.textContent = words[n];
+        await wait(260);
+      }
     });
   }
-  let start = still ? 0 : setTimeout(() => change(true), 2200);
-  play.addEventListener("click", () => change(!tidy));
-  new ResizeObserver(() => place(false)).observe(hero);
-  place(false);
+
+  const watch = document.getElementById("watch");
+  watch.addEventListener("click", () => {
+    const on = watch.ariaChecked !== "true";
+    watch.ariaChecked = String(on);
+    watch.closest(".art").classList.toggle("off", !on);
+  });
+
+  const cases = [["kebab", "meeting-notes-final.docx"], ["snake", "meeting_notes_final.docx"], ["title", "Meeting Notes Final.docx"], ["camel", "meetingNotesFinal.docx"]];
+  const button = document.getElementById("case");
+  let turn = 0;
+  button.addEventListener("click", () => {
+    const [kind, name] = cases[++turn % cases.length];
+    button.textContent = kind;
+    document.getElementById("named").textContent = name;
+  });
 
   const commands = {
     unix: "curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh",
