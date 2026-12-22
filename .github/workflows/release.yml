@@ -1,6 +1,8 @@
 name: Release
 
 on:
+  # "Run workflow" releases main with the version in Cargo.toml, and makes the tag.
+  workflow_dispatch:
   push:
     tags: ["v*"]
 
@@ -10,21 +12,37 @@ permissions:
 jobs:
   version:
     runs-on: ubuntu-latest
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v6
-      - name: The tag must match Cargo.toml and have notes in CHANGELOG.md
+      - name: Check the version, its notes and the tag
+        id: version
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
-          grep -qx "## ${GITHUB_REF_NAME#v}" CHANGELOG.md
+          version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
+          grep -qx "## $version" CHANGELOG.md
+          if [ "$GITHUB_REF_TYPE" = tag ]; then
+            [ "$GITHUB_REF_NAME" = "v$version" ]
+          else
+            [ "$GITHUB_REF_NAME" = main ]
+          fi
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "::error::v$version is already released"
+            exit 1
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
 
   package:
     needs: version
     uses: ./.github/workflows/package.yml
 
   release:
-    needs: package
+    needs: [version, package]
     runs-on: ubuntu-latest
     env:
+      VERSION: ${{ needs.version.outputs.version }}
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
@@ -35,9 +53,9 @@ jobs:
           merge-multiple: true
       - name: Publish
         run: |
-          sed "1,/^## ${GITHUB_REF_NAME#v}\$/d; /^## /,\$d" CHANGELOG.md > notes.md
+          sed "1,/^## $VERSION\$/d; /^## /,\$d" CHANGELOG.md > notes.md
           cd dist
-          sums="sorta_${GITHUB_REF_NAME#v}_checksums.txt"
+          sums="sorta_${VERSION}_checksums.txt"
           sha256sum -- * > "../$sums"
           mv "../$sums" .
-          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file ../notes.md -- *
+          gh release create "v$VERSION" --target "$GITHUB_SHA" --title "v$VERSION" --notes-file ../notes.md -- *
