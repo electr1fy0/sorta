@@ -11,6 +11,11 @@ use sorta_core::{Error, Result};
 use crate::output::Output;
 
 const LATEST: &str = "https://api.github.com/repos/electr1fy0/sorta/releases/latest";
+const UPDATE_APP: &str = if cfg!(windows) {
+    "this command came with the Sorta app. To update both, run in PowerShell: irm https://raw.githubusercontent.com/electr1fy0/sorta/main/install.ps1 | iex"
+} else {
+    "this command came with the Sorta app. To update both, run: curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh"
+};
 const MAX_DOWNLOAD: u64 = 200 << 20;
 
 fn failed(e: impl std::fmt::Display) -> Error {
@@ -65,7 +70,7 @@ fn managed_by(program: &Path) -> Option<&'static str> {
     let app = if cfg!(windows) { "sorta-app.exe" } else { "sorta-app" };
     let with_app = dir.join(app).is_file() || dir.join("..").join(app).is_file();
     if text.contains(".app/Contents/") || text.contains("/share/sorta-app/") || with_app {
-        Some("this command came with the Sorta app. Update the app instead")
+        Some(UPDATE_APP)
     } else if text.starts_with("/usr/bin/") || text.starts_with("/nix/") {
         Some("your package manager installed this command. Update it there instead")
     } else {
