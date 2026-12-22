@@ -10,7 +10,6 @@ case $(uname) in
     hdiutil attach -nobrowse -readonly -mountpoint "$mount" ./*.dmg
     codesign --verify --deep --strict "$mount/Sorta.app"
     "$mount/Sorta.app/Contents/Resources/bin/sorta" version
-    hdiutil detach "$mount"
     ;;
   Linux)
     sudo apt-get install -y -q ./*.deb
