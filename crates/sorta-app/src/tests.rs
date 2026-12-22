@@ -176,6 +176,40 @@ fn a_folder_is_tidied_and_put_back() {
     assert!(ui.app().folder.error.is_none());
 }
 
+#[test]
+fn a_result_says_what_stayed_and_what_was_unticked_stays_unticked() {
+    let mut ui = Ui::new();
+    let home = ui.downloads.parent().unwrap().to_path_buf();
+    ui.rt.update(|app, _| scenes::ALL.iter().find(|scene| scene.0 == "some-stayed").unwrap().1(app));
+    std::fs::remove_dir_all(home).unwrap();
+    ui.downloads = ui.app().folder.path.clone();
+    ui.wait();
+    let said = ui.app().folder.finished.as_ref().unwrap().sentence(3);
+    assert!(said.starts_with("Moved 14 files to Images, Documents, Archives and 3 more"), "{said}");
+    assert!(said.ends_with(". Budget 2026.xlsx stayed: it changed after the preview."), "{said}");
+    assert!(ui.sees("done") && ui.sees("stayed") && ui.has("beach.jpg"));
+    // What stayed for no reason of the user's is ticked, to try again.
+    let app = ui.app();
+    let ticked = |op: &&sorta_core::Operation| !app.folder.unchecked.contains(&op.id);
+    let ticked = app.folder.plan.iter().flat_map(|plan| &plan.operations).filter(ticked);
+    assert_eq!(ticked.map(|op| op.source.as_str()).collect::<Vec<_>>(), ["Budget 2026.xlsx"]);
+    ui.click("apply");
+    assert!(ui.has("Documents/Budget 2026.xlsx") && ui.has("beach.jpg"));
+    assert!(ui.sees("undo") && !ui.sees("apply"), "nothing ticked is left");
+}
+
+#[test]
+fn news_does_not_take_away_a_fresh_undo() {
+    let mut ui = Ui::open();
+    ui.click("apply");
+    let mine = ui.app().folder.finished.as_ref().unwrap().undo.clone();
+    let mut record = ui.app().sorta.records(None).unwrap().remove(0);
+    record.id = "news".into();
+    ui.rt.update(|app, _| app.arrived(record));
+    ui.wait();
+    assert_eq!(ui.app().folder.finished.as_ref().unwrap().undo, mine);
+}
+
 #[cfg(unix)]
 #[test]
 fn a_folder_opened_through_a_link_can_be_undone() {

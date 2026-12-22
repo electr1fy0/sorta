@@ -118,6 +118,16 @@ say `arrivals`. On a Mac the window is Liquid Glass, or the older see-through ma
 26. It is solid on Windows and Linux. Linux doesn't tell an app where its icon is, so there it is a
 normal window, and the icon also has a short menu.
 
+## Messages
+
+`crates/sorta-app/src/view/messages.rs` has everything the app says, in one place: a line at the bottom of the
+page, above the buttons, without a box. `finished.rs` puts what just happened into words.
+
+- A result stays until the next change, or until another tab or folder is opened, so **Undo** never runs away.
+  For a minute, news from watching doesn't replace it either.
+- Its folders catch their files once, when it appears. With reduced motion they don't move.
+- Problems have an icon and what helps. If there is nothing else to show, they are in the middle of the page.
+
 ## The keyboard
 
 `crates/sorta-app/src/shortcuts.rs` has every shortcut in one place. The menus and the list in Settings

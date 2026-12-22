@@ -1,10 +1,10 @@
 //! The first launch: what Sorta does, a skill for the user's AI agents, and a first folder.
 
 use rune::{Align, El, Icon, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Callout, Kit, Spinner, glyphs};
+use rune_kit::{Button, ButtonVariant, Kit, Spinner, glyphs};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, divider, heading, label, muted, small};
+use super::{ChildIf, divider, heading, label, muted, rename, small};
 use crate::rows::file_name;
 use crate::state::{App, Step};
 
@@ -126,10 +126,7 @@ fn agents(app: &App, k: &Kit) -> El {
         let done = col().w_full().items_center().gap(6.0).child(added).child_if(note);
         return page.child(done).child(buttons().child(next(k, "Continue", on)));
     }
-    let error = app
-        .settings_note
-        .as_ref()
-        .map(|note| Callout::danger().title(note.clone()).build(k).key("skill-error").w_full());
+    let error = app.settings_note.as_ref().map(|note| rename::mistake(k, note).align(Align::Center).key("skill-error"));
     if app.changing_skill {
         return page.child(Spinner::new().build(k));
     }

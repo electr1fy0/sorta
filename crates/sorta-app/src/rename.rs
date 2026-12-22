@@ -1,6 +1,6 @@
 //! The Rename tab: one way to rename at a time, with what it needs.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::BTreeMap;
 
 use rune::{TextEdit, Tx};
 use sorta_core::Result;
@@ -95,8 +95,6 @@ pub struct Rename {
     /// Names that someone typed, by path.
     pub names: BTreeMap<String, String>,
     pub typing: Option<TypedName>,
-    /// Files that were unticked, by path.
-    pub left_out: HashSet<String>,
     /// What is wrong with the pattern or the text to find.
     pub error: Option<String>,
 }
@@ -117,7 +115,6 @@ impl Default for Rename {
             case: Case::Lower,
             names: BTreeMap::new(),
             typing: None,
-            left_out: HashSet::new(),
             error: None,
         }
     }
@@ -158,7 +155,6 @@ impl Rename {
     /// Forgets what was about the files on screen.
     pub fn forget_files(&mut self) {
         self.names.clear();
-        self.left_out.clear();
         self.typing = None;
         self.error = None;
     }
@@ -222,7 +218,7 @@ impl App {
         }
         if name == file_name(&typed.path) {
             self.folder.unchecked.insert(op.id.clone());
-            self.rename.left_out.insert(typed.path);
+            self.folder.left_out.insert(typed.path);
             return;
         }
         if stem.is_empty() {

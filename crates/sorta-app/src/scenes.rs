@@ -130,6 +130,47 @@ fn moved(app: &mut App) {
     app.settle();
 }
 
+/// One file was unticked, and another changed while the list was on screen.
+fn some_stayed(app: &mut App) {
+    open(app);
+    let untick = app.folder.plan.iter().flat_map(|plan| &plan.operations).position(|op| op.source == "beach.jpg");
+    app.check(&untick.into_iter().collect::<Vec<_>>());
+    fs::write(app.folder.path.join("Budget 2026.xlsx"), "a newer one").expect("a temporary file");
+    app.apply();
+    app.settle();
+}
+
+/// A new file in a watched folder.
+fn arrived(app: &mut App) {
+    open(app);
+    let request = Request { root: app.folder.path.clone(), ..Request::default() };
+    let mut plan = app.sorta.plan_sort(&request, &Job::default()).expect("a plan");
+    plan.operations.retain(|op| op.source == "Invoice April.pdf");
+    let record = app.sorta.apply_arrivals(&plan, &Job::default()).expect("a sorted file");
+    app.arrived(record);
+    app.settle();
+}
+
+fn missing(app: &mut App) {
+    open(app);
+    let gone = app.folder.path.with_file_name("Old laptop");
+    app.open_folder(gone);
+    app.settle();
+}
+
+/// Everything that can be wrong at once, on a page without other buttons.
+fn trouble(app: &mut App) {
+    open(app);
+    app.interrupted = vec![{
+        app.apply();
+        app.settle();
+        app.sorta.records(None).expect("records").remove(0)
+    }];
+    app.notice = Some("Sorta is still moving files. Restart it when that is done.".into());
+    app.open_rules(None);
+    app.rules.error = Some("Keep at least one rule.".into());
+}
+
 fn duplicates(app: &mut App) {
     open(app);
     app.set_tab(Tab::Duplicates);
@@ -325,6 +366,10 @@ pub const ALL: &[Scene] = &[
     ("welcome", welcome),
     ("tidy", tidy),
     ("moved", moved),
+    ("some-stayed", some_stayed),
+    ("arrived", arrived),
+    ("missing", missing),
+    ("trouble", trouble),
     ("project", project),
     ("duplicates", duplicates),
     ("set-aside", set_aside),

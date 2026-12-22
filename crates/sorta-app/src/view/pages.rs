@@ -1,7 +1,7 @@
 use jiff::Zoned;
 use jiff::tz::TimeZone;
 use rune::{El, ScrollSpec, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Callout, Checkbox, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
+use rune_kit::{Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
 use sorta_core::{Record, Status};
 
 use super::sidebar::pick_folder;
@@ -97,12 +97,8 @@ pub fn rules(app: &App, k: &Kit) -> El {
         .build(k)
         .key("ignore")
         .w_full();
-    let error = page.error.as_ref().map(|error| {
-        let callout = Callout::danger().title(error.clone());
-        callout.on_close(|app: &mut App| app.rules.error = None).build(k).key("rules-error").w_full()
-    });
     scrolling(
-        sheet("rules-page").child(muted(k, about).wrap()).child_if(error).child(list).child(row().child(add)).child(
+        sheet("rules-page").child(muted(k, about).wrap()).child(list).child(row().child(add)).child(
             col()
                 .w_full()
                 .gap(6.0)
@@ -170,11 +166,7 @@ pub fn history(app: &App, k: &Kit) -> El {
             .child(side);
         list = list.child_if((i > 0).then(|| divider(k))).child(line);
     }
-    let note = app.history_note.as_ref().map(|note| {
-        let callout = Callout::neutral().title(note.clone());
-        callout.on_close(|app: &mut App| app.history_note = None).build(k).key("history-note").w_full()
-    });
-    scrolling(sheet("history-page").child_if(note).child(list))
+    scrolling(sheet("history-page").child(list))
 }
 
 fn setting(k: &Kit, title: &str, detail: &str, control: El) -> El {
@@ -239,13 +231,8 @@ pub fn settings(app: &App, k: &Kit) -> El {
         Button::new("Check now").disabled(app.updates.is_busy()).on_press(|app: &mut App| app.check_for_updates())
     };
     let about_skill = format!("Teaches {} to tidy with Sorta when you ask.", app.agents.list());
-    let note = app.settings_note.as_ref().map(|note| {
-        let callout = Callout::neutral().title(note.clone());
-        callout.on_close(|app: &mut App| app.settings_note = None).build(k).key("settings-note").w_full()
-    });
     scrolling(
         sheet("settings-page")
-            .child_if(note)
             .child(setting(k, "Open at login", WATCHING, login))
             .child(divider(k))
             .child(setting(k, "The sorta command", "Do the same things from a terminal or a script.", install))

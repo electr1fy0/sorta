@@ -103,7 +103,7 @@ impl Command {
 
     /// The change that the Undo button on screen is about.
     fn undoes(self, app: &App) -> Option<String> {
-        let shown = app.page == Page::Folder && app.folder.work.is_none() && app.folder.error.is_none();
+        let shown = app.page == Page::Folder && app.folder.work.is_none();
         app.folder.finished.as_ref().filter(|_| shown)?.undo.clone()
     }
 

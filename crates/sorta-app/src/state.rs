@@ -20,6 +20,7 @@ use sorta_core::{
 
 use sorta_core::names::{Block, Pattern, Recipe};
 
+use crate::finished::Finished;
 use crate::rename::{Rename, insert_block};
 use crate::rows::{Row, file_name, files, rows, size};
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
@@ -95,14 +96,6 @@ impl Work {
     }
 }
 
-/// What just happened, with a way back if there is one.
-pub struct Finished {
-    pub text: String,
-    pub undo: Option<String>,
-    /// Extra copies that can be deleted for good.
-    pub set_aside: Option<Record>,
-}
-
 /// A file that was sorted when it arrived in a watched folder.
 pub struct Arrival<'a> {
     pub record: &'a Record,
@@ -138,6 +131,8 @@ pub struct Folder {
     /// Changes whenever the list has to be drawn again.
     pub version: u64,
     pub unchecked: HashSet<String>,
+    /// The files of these, by path. They stay unticked when the folder is read again.
+    pub left_out: HashSet<String>,
     pub toggled: HashSet<String>,
     pub keepers: BTreeMap<String, String>,
     pub work: Option<Work>,
@@ -147,6 +142,14 @@ pub struct Folder {
     pub finished: Option<Finished>,
     /// Results of an older request are ignored.
     request: u64,
+}
+
+impl Folder {
+    /// Why there is no list to show.
+    pub fn unreadable(&self) -> Option<&str> {
+        let nothing = self.plan.is_none() && self.work.is_none() && self.closed.is_none();
+        self.error.as_deref().filter(|_| nothing)
+    }
 }
 
 pub struct RulesPage {
@@ -502,6 +505,7 @@ impl App {
         }
         self.folder.tab = tab;
         self.folder.finished = None;
+        self.folder.left_out.clear();
         self.rename.forget_files();
         self.show(None);
         self.preview();
@@ -599,7 +603,10 @@ impl App {
                     }
                     Err(e) => {
                         app.show(None);
-                        app.folder.error = Some(sentence(&e));
+                        app.folder.error = Some(match app.folder.path.try_exists() {
+                            Ok(false) => "It was moved, renamed or deleted, or its disk isn't connected.".into(),
+                            _ => sentence(&e),
+                        });
                     }
                 }
             });
@@ -608,10 +615,10 @@ impl App {
 
     fn show(&mut self, plan: Option<Plan>) {
         let folder = &mut self.folder;
-        // Someone who unticks a file and then goes on typing a pattern still doesn't want it renamed.
-        let renames = plan.iter().filter(|plan| plan.mode == Mode::Rename).flat_map(|plan| &plan.operations);
-        let left_out = renames.filter(|op| self.rename.left_out.contains(&op.source));
-        folder.unchecked = left_out.map(|op| op.id.clone()).collect();
+        // Someone who unticks a file and then moves the others, or goes on typing a pattern, still wants it left out.
+        let left_out = plan.iter().flat_map(|plan| &plan.operations).filter(|op| folder.left_out.contains(&op.source));
+        let unchecked = left_out.map(|op| op.id.clone()).collect();
+        folder.unchecked = unchecked;
         folder.plan = plan;
         self.redraw_rows();
     }
@@ -640,11 +647,11 @@ impl App {
         if chosen.iter().any(|op| folder.unchecked.contains(&op.id)) {
             for op in chosen {
                 folder.unchecked.remove(&op.id);
-                self.rename.left_out.remove(&op.source);
+                folder.left_out.remove(&op.source);
             }
         } else {
             folder.unchecked.extend(chosen.iter().map(|op| op.id.clone()));
-            self.rename.left_out.extend(chosen.iter().map(|op| op.source.clone()));
+            folder.left_out.extend(chosen.iter().map(|op| op.source.clone()));
         }
         folder.version += 1;
     }
@@ -751,29 +758,19 @@ impl App {
     fn changed(&mut self, result: Result<Record>) {
         self.folder.work = None;
         self.folder.request = 0;
-        let note = match &result {
-            Ok(record) => done_text(record),
-            Err(e) if e.code == "cancelled" => "Stopped. Every file is back where it was.".to_owned(),
-            Err(e) => sentence(e),
-        };
-        self.history_note = result.is_err().then(|| note.clone());
+        self.history_note = result.as_ref().err().map(|e| match e.code == "cancelled" {
+            true => "Stopped. Every file is back where it was.".to_owned(),
+            false => sentence(e),
+        });
         if result.is_ok() {
             self.rename.forget_files();
         }
         self.preview();
         match result {
             Ok(record) if !self.shows(&record) => {}
-            Ok(record) => {
-                self.folder.finished = Some(Finished {
-                    text: note,
-                    undo: record.can_undo().then(|| record.id.clone()),
-                    set_aside: is_set_aside(&record).then_some(record),
-                });
-            }
-            Err(e) if e.code == "cancelled" => {
-                self.folder.finished = Some(Finished { text: note, undo: None, set_aside: None });
-            }
-            Err(_) => self.folder.error = Some(note),
+            Ok(record) => self.folder.finished = Some(Finished::change(record)),
+            Err(e) if e.code == "cancelled" => self.folder.finished = self.history_note.clone().map(Finished::new),
+            Err(_) => self.folder.error = self.history_note.clone(),
         }
         self.load_history();
     }
@@ -783,11 +780,10 @@ impl App {
         self.load_history();
         if self.shows(&record) && self.folder.work.is_none() && self.selected_is_untouched() {
             self.preview();
-            self.folder.finished = Some(Finished {
-                text: format!("New here: {}", lower_first(&done_text(&record))),
-                undo: Some(record.id),
-                set_aside: None,
-            });
+            // News must not take away the way back from what the user just did.
+            if !self.folder.finished.as_ref().is_some_and(Finished::is_fresh) {
+                self.folder.finished = Some(Finished::arrival(&record));
+            }
         }
     }
 
@@ -814,7 +810,7 @@ impl App {
 
     /// Whether reading the folder again would throw nothing away.
     fn selected_is_untouched(&self) -> bool {
-        self.folder.unchecked.is_empty() && self.rename.names.is_empty() && self.rename.typing.is_none()
+        self.rename.names.is_empty() && self.rename.typing.is_none()
     }
 
     pub fn delete_for_good(&mut self) {
@@ -828,7 +824,7 @@ impl App {
                 Ok(freed) => {
                     let text = format!("Deleted for good. {} freed.", size(freed));
                     app.history_note = Some(text.clone());
-                    app.folder.finished = Some(Finished { text, undo: None, set_aside: None });
+                    app.folder.finished = Some(Finished::new(text));
                 }
                 Err(e) => app.folder.error = Some(sentence(&e)),
             });
@@ -1185,34 +1181,6 @@ fn reporter(link: Link, request: u64) -> impl Fn(Progress) + Sync {
 }
 
 /// Whether there are copies in the holding folder to delete.
-fn is_set_aside(record: &Record) -> bool {
-    record.mode == Mode::Duplicates && record.operations.iter().any(|op| op.kind == Kind::Dedupe)
-}
-
-fn done_text(record: &Record) -> String {
-    // Such as on a network drive, which has no Trash.
-    if let ([], [first, ..]) = (record.operations.as_slice(), record.skipped.as_slice()) {
-        return format!("Nothing changed. {}: {}", file_name(&first.path), first.reason);
-    }
-    let mut text = record.summary();
-    if record.mode == Mode::Custom && record.operations.iter().all(|op| op.kind == Kind::Move) {
-        text = format!("Moved {}", files(record.operations.len()));
-    }
-    if is_set_aside(record) {
-        let bytes = record.operations.iter().filter(|op| op.kind == Kind::Dedupe).map(|op| op.size).sum();
-        text += &format!(". They take up {} until you delete them", size(bytes));
-    }
-    if !record.skipped.is_empty() {
-        text += &format!(", left {} alone", files(record.skipped.len()));
-    }
-    text
-}
-
-fn lower_first(text: &str) -> String {
-    let mut chars = text.chars();
-    chars.next().map(|first| first.to_lowercase().chain(chars).collect()).unwrap_or_default()
-}
-
 /// An error as something to read.
 pub fn sentence(error: &Error) -> String {
     let text = error.to_string();

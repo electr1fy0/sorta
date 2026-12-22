@@ -1,5 +1,13 @@
 # Changes
 
+## Next
+
+- Messages have no coloured boxes any more. What just happened is a line at the bottom, next to the buttons: how many files moved, the folders they dropped into, and **Undo**. The list no longer jumps down for it.
+- If a file stays, Sorta says which one and why.
+- Files you unticked stay unticked after the others have moved.
+- A folder that can't be opened says so in the middle of the page, in plain words.
+- When a new file is sorted right after you moved files, the **Undo** for your own files stays.
+
 ## 0.9.1
 
 - **Duplicates** can move the extra copies to the Trash, or set them aside as before. Both can be undone, and one copy always stays. `sorta duplicates --trash` does the same.

@@ -3,6 +3,7 @@
 pub mod arrivals;
 mod dialogs;
 mod folder;
+mod messages;
 mod pages;
 mod rename;
 mod setup;
@@ -14,7 +15,7 @@ use std::path::Path;
 
 use rune::{Color, Cx, El, Icon, Shadow, TextStyle, col, icon, row, text};
 use rune_kit::shell::{SplitView, Toolbar};
-use rune_kit::{Button, ButtonVariant, Callout, CheckboxColors, Kit};
+use rune_kit::{CheckboxColors, Kit};
 
 use crate::rows::file_name;
 use crate::state::{App, Page};
@@ -30,13 +31,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Page::History => ("History".to_owned(), pages::history(app, &k)),
         Page::Settings => ("Settings".to_owned(), pages::settings(app, &k)),
     };
+    let messages = messages::all(app, &k);
+    let controls = (app.page == Page::Folder).then(|| folder::controls(app, &k)).flatten();
     let main = col()
         .key("main")
         .w_full()
         .h_full()
-        .child_if(recovery(app, &k))
-        .child_if(notice(app, &k))
-        .child(page.grow(1.0).min_h(0.0));
+        .child(page.grow(1.0).min_h(0.0))
+        .child_if((messages.is_some() || controls.is_some()).then(|| divider(&k)))
+        // The controls below have room above them already.
+        .child_if(messages.map(|messages| if controls.is_some() { messages.pb(0.0) } else { messages }))
+        .child_if(controls);
     let mut toolbar = Toolbar::new().title(title);
     if app.page == Page::Folder {
         toolbar = toolbar.trailing(folder::reveal_button(app, &k));
@@ -55,40 +60,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             app.open_folder(path.clone());
         }
     })
-}
-
-/// Shown on every page until the user decides.
-fn recovery(app: &App, k: &Kit) -> Option<El> {
-    let record = app.interrupted.first()?;
-    let name = file_name(&record.root).to_owned();
-    let (put_back, leave) = (record.id.clone(), record.id.clone());
-    let buttons = row()
-        .gap(8.0)
-        .child(
-            Button::new("Put files back")
-                .variant(ButtonVariant::Contrast)
-                .on_press(move |app: &mut App| app.recover(&put_back, true))
-                .build(k)
-                .key("recover"),
-        )
-        .child(
-            Button::new("Leave them")
-                .variant(ButtonVariant::Ghost)
-                .on_press(move |app: &mut App| app.recover(&leave, false))
-                .build(k)
-                .key("dismiss"),
-        );
-    let callout = Callout::warning()
-        .title(format!("Sorta was interrupted while changing {name}"))
-        .description("Some files may have moved and others not.")
-        .action(buttons)
-        .build(k);
-    Some(row().w_full().px(24.0).pt(12.0).child(callout.grow(1.0)))
-}
-
-fn notice(app: &App, k: &Kit) -> Option<El> {
-    let callout = Callout::danger().title(app.notice.clone()?).on_close(|app: &mut App| app.notice = None);
-    Some(row().w_full().px(24.0).pt(12.0).child(callout.build(k).key("notice").grow(1.0)))
 }
 
 /// Rune's plain look, with boxes and fields that stand out and small text that is easier to read.
