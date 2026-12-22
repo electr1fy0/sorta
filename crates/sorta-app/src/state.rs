@@ -142,6 +142,8 @@ pub struct Folder {
     pub keepers: BTreeMap<String, String>,
     pub work: Option<Work>,
     pub error: Option<String>,
+    /// Why Sorta won't move anything here, and whether the user may insist.
+    pub closed: Option<(String, bool)>,
     pub finished: Option<Finished>,
     /// Results of an older request are ignored.
     request: u64,
@@ -425,12 +427,23 @@ impl App {
     pub fn remove_folder(&mut self, path: &Path) {
         self.settings.folders.retain(|folder| folder.path != path);
         self.save_settings();
+        if let Err(e) = self.sorta.allow(path, false) {
+            self.notice = Some(sentence(&e));
+        }
         if self.folder.path == path && !self.is_applying() {
             self.stop();
             self.folder = Folder { request: self.folder.request, ..Default::default() };
             if self.page == Page::Folder {
                 self.page = Page::Welcome;
             }
+        }
+    }
+
+    /// Tidies a project or an app after all, until the folder is removed from the list.
+    pub fn tidy_anyway(&mut self) {
+        match self.sorta.allow(&self.folder.path, true) {
+            Ok(()) => self.preview(),
+            Err(e) => self.folder.error = Some(sentence(&e)),
         }
     }
 
@@ -516,6 +529,7 @@ impl App {
         self.folder.work =
             Some(Work { label, completed: 0, total: 0, started: Instant::now(), cancel: cancel.clone() });
         self.folder.error = None;
+        self.folder.closed = None;
         cancel
     }
 
@@ -552,6 +566,7 @@ impl App {
             max_depth: if self.saved().subfolders { usize::MAX } else { 0 },
             keepers: self.folder.keepers.clone(),
             names: self.rename.names.clone(),
+            ..Request::default()
         };
         let cancel = self.start(label);
         self.run(move |sorta, link| {
@@ -571,6 +586,10 @@ impl App {
                     Ok(plan) => app.show(Some(plan)),
                     Err(e) if e.code == "cancelled" => {}
                     Err(e) if e.code == "invalid_regex" => app.rename_mistake(&e),
+                    Err(e) if e.code == "protected_folder" || e.code == "system_folder" => {
+                        app.show(None);
+                        app.folder.closed = Some((sentence(&e), e.code == "protected_folder"));
+                    }
                     Err(e) => {
                         app.show(None);
                         app.folder.error = Some(sentence(&e));

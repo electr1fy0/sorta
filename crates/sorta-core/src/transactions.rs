@@ -746,6 +746,8 @@ fn describe(e: &io::Error) -> String {
     match e.kind() {
         io::ErrorKind::NotFound => "it is no longer there".into(),
         io::ErrorKind::PermissionDenied => "you don't have permission to move it".into(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => "the disk is full".into(),
+        io::ErrorKind::ReadOnlyFilesystem => "this disk can only be read".into(),
         _ if cfg!(windows) && e.raw_os_error() == Some(SHARING_VIOLATION) => "it is open in another app".into(),
         _ => e.to_string(),
     }
@@ -1274,6 +1276,136 @@ mod tests {
         assert_eq!(token, crate::review_token(&bench.sort()));
         std::fs::write(bench.root.join("b.txt"), "2").unwrap();
         assert_ne!(token, crate::review_token(&bench.sort()));
+    }
+
+    #[test]
+    fn projects_and_other_whole_folders_are_never_opened() {
+        let bench = Bench::new(&[
+            ("a.txt", "same"),
+            ("vendor invoices/b.txt", "b"),
+            ("vendor/c.txt", "c"),
+            ("site/.git/HEAD", "x"),
+            ("site/README.txt", "same"),
+            ("site/docs/logo.png", "x"),
+            ("tool/package.json", "x"),
+            ("tool/notes.txt", "same"),
+            ("page.html", "x"),
+            ("page_files/pic.png", "x"),
+            ("$RECYCLE.BIN/old.txt", "same"),
+            ("~$letter.txt", "x"),
+            ("empty.txt", ""),
+            ("empty2.txt", ""),
+        ]);
+        let sources = |plan: &Plan| plan.operations.iter().map(|op| op.source.clone()).collect::<Vec<_>>();
+        let plan = bench.sort();
+        assert_eq!(sources(&plan), ["a.txt", "empty.txt", "empty2.txt", "vendor invoices/b.txt", "vendor/c.txt"]);
+        let skipped: Vec<_> = plan.skipped.iter().map(|s| format!("{}: {}", s.path, s.reason)).collect();
+        for expected in ["site: a project", "tool: a project", "page_files: part of the saved page page.html"] {
+            assert!(skipped.iter().any(|line| line == expected), "{skipped:?}");
+        }
+        assert!(sources(&bench.sorta.plan_duplicates(&bench.request(), &Job::default()).unwrap()).is_empty());
+        let rename = Recipe { case: Some(Case::Upper), ..Recipe::default() };
+        let renamed = sources(&bench.sorta.plan_rename(&bench.request(), &rename, &Job::default()).unwrap());
+        assert!(!renamed.iter().any(|rel| rel.starts_with("site") || rel.starts_with("tool")), "{renamed:?}");
+        let moves = [("site/README.txt".to_owned(), "README.txt".to_owned())].into();
+        let moved = bench.sorta.plan_moves(&bench.request(), &moves, &Job::default()).unwrap();
+        assert!(
+            moved.operations.is_empty() && moved.skipped[0].reason == "inside site, a project",
+            "{:?}",
+            moved.skipped
+        );
+        let why = bench.sorta.explain_ignore(&bench.root, "site/docs/logo.png", &Rules::Automatic).unwrap().unwrap();
+        assert_eq!((why.pattern.as_str(), why.source.as_str()), ("site", "a project"));
+        // A list changes nothing, so it shows everything.
+        let largest = bench.sorta.largest(&bench.request(), 99, &Job::default()).unwrap();
+        assert!(largest.iter().any(|(rel, _)| rel == "site/README.txt"));
+    }
+
+    #[test]
+    fn a_project_is_only_tidied_on_purpose() {
+        let bench = Bench::new(&[(".git/HEAD", "x"), ("a.txt", "a"), ("docs/b.txt", "b"), ("target/c.txt", "c")]);
+        let plan = |root: &Path, anyway| {
+            let request = Request { root: root.to_owned(), anyway, ..bench.request() };
+            bench.sorta.plan_sort(&request, &Job::default()).map(|plan| plan.operations.len()).map_err(|e| e.code)
+        };
+        let docs = bench.root.join("docs");
+        assert_eq!(plan(&bench.root, false).unwrap_err(), "protected_folder");
+        assert_eq!(plan(&docs, false).unwrap_err(), "protected_folder");
+        assert!(bench.sorta.watch(&bench.root).is_err());
+        assert_eq!(plan(&bench.root, true), Ok(2));
+
+        bench.sorta.allow(&bench.root, true).unwrap();
+        assert_eq!(plan(&bench.root, false), Ok(2));
+        assert!(bench.sorta.watch(&bench.root).is_ok());
+        assert!(plan(&docs, false).is_err(), "only the folder itself was allowed");
+        bench.sorta.allow(&bench.root, false).unwrap();
+        assert!(plan(&bench.root, false).is_err());
+    }
+
+    #[test]
+    fn a_folder_with_other_letter_case_is_the_same_folder() {
+        let bench = Bench::new(&[("docs/TEXT/a.txt", "a"), ("pics/b.png", "b")]);
+        assert!(bench.sort().operations.is_empty());
+    }
+
+    /// Disks for cameras and sticks know no letter case and have no exclusive rename.
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn an_exfat_disk_works_like_any_other() {
+        let mut bench = Bench::new(&[]);
+        let image = bench._temp.path().join("disk.dmg");
+        let disk = bench._temp.path().join("disk");
+        std::fs::create_dir(&disk).unwrap();
+        let hdiutil = |args: &[&str]| {
+            assert!(std::process::Command::new("hdiutil").args(args).status().unwrap().success(), "{args:?}");
+        };
+        let (image, mount) = (image.to_str().unwrap(), disk.to_str().unwrap());
+        hdiutil(&["create", "-quiet", "-size", "20m", "-fs", "ExFAT", "-volname", "SORTA", image]);
+        hdiutil(&["attach", "-quiet", "-nobrowse", "-mountpoint", mount, image]);
+        let work = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+            bench.root = dunce::canonicalize(&disk).unwrap().join("root");
+            std::fs::create_dir_all(bench.root.join("pics")).unwrap();
+            for name in ["a.txt", "B.TXT", "pics/c.png"] {
+                std::fs::write(bench.root.join(name), name).unwrap();
+            }
+            let before = bench.files();
+            let sorted = bench.apply(&bench.sort()).unwrap();
+            assert_eq!((sorted.operations.len(), sorted.skipped.len()), (2, 0), "{:?}", sorted.skipped);
+            let upper = Recipe { case: Some(Case::Upper), ..Recipe::default() };
+            let plan = bench.sorta.plan_rename(&bench.request(), &upper, &Job::default()).unwrap();
+            let renamed = bench.apply(&plan).unwrap();
+            assert!(renamed.skipped.is_empty() && bench.files().iter().any(|rel| rel.ends_with("/A.txt")));
+            for record in [renamed, sorted] {
+                bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+            }
+            assert_eq!(bench.files(), before);
+        }));
+        hdiutil(&["detach", "-quiet", "-force", mount]);
+        work.unwrap();
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn open_files_long_paths_and_odd_names_do_not_stop_the_rest() {
+        use std::os::windows::fs::OpenOptionsExt;
+
+        let long = format!("{}/{}/long.txt", "d".repeat(120), "e".repeat(120));
+        let bench = Bench::new(&[("open.txt", "same"), ("copy.txt", "same"), ("free.txt", "free"), (&long, "long")]);
+        let odd = format!(r"\\?\{}\dot.txt.", bench.root.display());
+        std::fs::write(&odd, "odd").unwrap();
+        let open = File::options().read(true).share_mode(0).open(bench.root.join("open.txt")).unwrap();
+
+        let copies = bench.sorta.plan_duplicates(&bench.request(), &Job::default()).unwrap();
+        assert!(copies.skipped.iter().any(|s| s.path == "open.txt" && s.reason == "it can't be opened"));
+        let plan = bench.sort();
+        assert!(plan.skipped.iter().any(|s| s.path == "dot.txt." && s.reason == "unsupported name"));
+        let record = bench.apply(&plan).unwrap();
+        assert_eq!(record.operations.len(), 3, "{:?}", record.skipped);
+        assert_eq!(record.skipped[0].reason, "it is open in another app");
+        drop(open);
+        bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+        assert!(bench.root.join(&long).exists() && bench.root.join("free.txt").exists());
+        std::fs::remove_file(&odd).unwrap();
     }
 
     #[test]

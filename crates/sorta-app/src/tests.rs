@@ -468,6 +468,23 @@ fn an_unreadable_folder_says_so() {
 }
 
 #[test]
+fn a_project_opens_only_on_purpose() {
+    let mut ui = Ui::new();
+    ui.rt.update(|app, _| scenes::project(app));
+    ui.wait();
+    assert!(ui.sees("closed") && !ui.sees("apply") && !ui.sees("automatic"));
+    ui.click("anyway");
+    assert!(!ui.sees("closed") && ui.sees("apply"));
+    let site = ui.app().folder.path.clone();
+    ui.rt.update(move |app, _| {
+        app.remove_folder(&site);
+        app.open_folder(site);
+    });
+    ui.wait();
+    assert!(ui.sees("closed"), "removing the folder forgets the choice");
+}
+
+#[test]
 fn every_control_has_a_name_for_screen_readers() {
     use rune::a11y::Role;
     let windows = scenes::ALL.iter().flat_map(|scene| [(scene, view as fn(&_, &mut _) -> _), (scene, arrivals::view)]);

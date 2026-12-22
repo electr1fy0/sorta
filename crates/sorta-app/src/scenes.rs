@@ -235,6 +235,18 @@ fn rule_names(app: &mut App) {
     }
 }
 
+/// A code project, opened like any folder.
+pub fn project(app: &mut App) {
+    *app = demo();
+    let site = app.settings.folders[0].path.with_file_name("site");
+    for (name, text) in [(".git/HEAD", "x"), ("package.json", "{}"), ("README.md", "x"), ("logo.png", "x")] {
+        let path = site.join(name);
+        fs::create_dir_all(path.parent().unwrap_or(&site)).expect("a temporary folder");
+        fs::write(path, text).expect("a temporary file");
+    }
+    app.open_folder(site);
+}
+
 fn history(app: &mut App) {
     moved(app);
     app.page = Page::History;
@@ -294,6 +306,7 @@ pub const ALL: &[Scene] = &[
     ("welcome", welcome),
     ("tidy", tidy),
     ("moved", moved),
+    ("project", project),
     ("duplicates", duplicates),
     ("set-aside", set_aside),
     ("copies-in-trash", copies_in_trash),

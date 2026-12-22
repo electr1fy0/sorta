@@ -6,6 +6,14 @@
 - When none of the files could be moved, such as to the Trash on a network drive, Sorta says why.
 - <kbd>⌘</kbd><kbd>Q</kbd> closes the window, and Sorta stays in the menu bar and keeps watching. To really quit, click the icon and choose **Quit**. On Windows and Linux, Ctrl+Q does the same.
 - On Windows, files in subfolders can go to the Recycle Bin too, also by a rule.
+- Sorta leaves code projects alone. It never takes files out of one, also with subfolders on, when renaming and when looking for duplicates. Open a project itself, and Sorta says why it stays as it is, with **Tidy it anyway** if you mean it. The command has `--anyway`.
+- The same goes for apps and photo libraries, Python environments, games, virtual machines, and the folder that a browser saves next to a web page. System folders are always refused.
+- With subfolders on, Sorta stays out of the Recycle Bin on external drives and the hidden Library folder on a Mac.
+- Your own folders called "vendor invoices" or "target" are no longer skipped. A name in the list of what to leave alone only fits that exact name, and not every folder that starts with it.
+- One file that can't be opened no longer stops the search for duplicates. Empty files don't count as duplicates.
+- Files that are in iCloud and also on your Mac are no longer taken for files that are only in the cloud.
+- Files in `images` stay there when a rule says `Images`.
+- Long paths on network drives work on Windows, and a file with a name that Windows doesn't allow no longer stops everything else.
 
 ## 0.9.0
 

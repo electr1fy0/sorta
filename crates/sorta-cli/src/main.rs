@@ -40,6 +40,9 @@ pub struct Global {
     /// Only show what would change
     #[arg(long, global = true, conflicts_with = "yes")]
     dry_run: bool,
+    /// Go ahead in a project or an app, which Sorta otherwise leaves alone
+    #[arg(long, global = true)]
+    anyway: bool,
     /// Use this rules file
     #[arg(long, global = true, value_name = "FILE")]
     config_path: Option<PathBuf>,

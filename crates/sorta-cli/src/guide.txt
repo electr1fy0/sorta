@@ -29,6 +29,12 @@ Commands
   large DIR           The largest files.
   check-ignore PATH   Why a file is left alone.
 
+Projects
+Sorta never looks inside a code project (.git, package.json with code and so on), an app, a virtual
+machine or a saved web page's folder, also with --recursive. Asked to change one itself, it fails with
+the code "protected_folder". --anyway goes ahead in that folder, though not in projects inside it.
+Moving files there can break it, so ask the person first. System folders are always refused.
+
 Rules
 A rule is a folder and words from file names. When two rules fit, the later one wins. "config add" takes
 conditions too, and a file must meet them all:

@@ -6,12 +6,16 @@ use std::path::Path;
 
 use crate::{Error, Result};
 
-const BUILT_IN: [&str; 5] = ["node_modules", "vendor", "__pycache__", "bower_components", "target"];
+const BUILT_IN: [&str; 3] = ["node_modules", "__pycache__", "bower_components"];
+
+/// Outside a project, these can be anyone's folders.
+const IN_PROJECTS: [&str; 2] = ["vendor", "target"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IgnoreRule {
     pub pattern: String,
-    /// The file it came from, `config` or `builtin`.
+    /// The file it came from, `config` or `builtin`. For a folder that is one thing, what it is, such as
+    /// `a project`.
     pub source: String,
 }
 
@@ -22,12 +26,13 @@ pub struct Ignore {
 
 impl Ignore {
     /// `extra` holds the patterns from the rules file. `data_dir` is where global settings live.
-    pub fn load(root: &Path, extra: &[String], data_dir: &Path) -> Result<Self> {
+    pub fn load(root: &Path, extra: &[String], data_dir: &Path, in_project: bool) -> Result<Self> {
         let rule = |pattern: &str, source: &str| IgnoreRule {
             pattern: pattern.trim().strip_suffix('/').unwrap_or(pattern.trim()).to_owned(),
             source: source.to_owned(),
         };
-        let mut rules: Vec<_> = BUILT_IN.iter().map(|pattern| rule(pattern, "builtin")).collect();
+        let more: &[&str] = if in_project { &IN_PROJECTS } else { &[] };
+        let mut rules: Vec<_> = BUILT_IN.iter().chain(more).map(|pattern| rule(pattern, "builtin")).collect();
         rules.extend(extra.iter().map(|pattern| rule(pattern, "config")));
         let files = [
             root.join(".gitignore"),
@@ -61,9 +66,7 @@ fn matches(pattern: &str, rel: &str, is_dir: bool) -> bool {
         return glob(path, rel)
             || is_dir && rel.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
     }
-    let name = crate::paths::name(rel);
-    // Folder names only need to start with the pattern, as in the Go version.
-    glob(path, name) || is_dir && name.starts_with(path)
+    glob(path, crate::paths::name(rel))
 }
 
 /// Matches `*`, `?` and `[a-z]` within one path segment. `\` escapes the next character. A
@@ -170,7 +173,7 @@ mod tests {
         assert!(matches("a/build", "a/build", true));
         assert!(matches("build", "a/build", true));
         assert!(!matches("build", "a/build.txt", false));
-        assert!(matches("build", "a/build-old", true), "folders match by prefix");
+        assert!(!matches("build", "build plans", true));
     }
 
     #[test]
@@ -179,7 +182,7 @@ mod tests {
         let data = tempfile::tempdir().unwrap();
         std::fs::write(root.path().join(".sortaignore"), "# note\n\nsecret/\r\n*.log\n").unwrap();
         std::fs::write(data.path().join("ignore"), "*.iso\n").unwrap();
-        let ignore = Ignore::load(root.path(), &["*.log".into(), " ".into()], data.path()).unwrap();
+        let ignore = Ignore::load(root.path(), &["*.log".into(), " ".into()], data.path(), false).unwrap();
         let source = |rel, is_dir| ignore.explain(rel, is_dir).map(|rule| rule.source.clone());
         assert_eq!(source("a.log", false).unwrap(), "config");
         assert_eq!(source("node_modules", true).unwrap(), "builtin");

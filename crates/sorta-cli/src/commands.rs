@@ -18,6 +18,7 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
         root: dir,
         rules: rules(global),
         max_depth: global.recurse_level.unwrap_or(if global.recursive || look_deep { usize::MAX } else { 0 }),
+        anyway: global.anyway,
         ..Request::default()
     };
     match command {
@@ -232,6 +233,9 @@ fn check_ignore(sorta: &Sorta, given: &[PathBuf], rules: &Rules, output: &Output
         "pattern": rule.as_ref().map(|rule| &rule.pattern), "source": rule.as_ref().map(|rule| &rule.source),
     });
     output.result(value, || match &rule {
+        Some(rule) if rule.source.starts_with("a ") || rule.source.starts_with("an ") => {
+            format!("{rel} is left alone: {} is {}", rule.pattern, rule.source)
+        }
         Some(rule) => format!("{rel} is ignored by {:?} from {}", rule.pattern, rule.source),
         None => format!("{rel} is not ignored"),
     });

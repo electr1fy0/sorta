@@ -77,8 +77,8 @@ pub fn page(app: &App, k: &Kit) -> El {
                 .child_if(notice(app, k)),
         )
         .child(panel)
-        .child(divider(k))
-        .child(footer(app, k))
+        .child_if(folder.closed.is_none().then(|| divider(k)))
+        .child_if(folder.closed.is_none().then(|| footer(app, k)))
 }
 
 /// The one thing to know about before looking at the list.
@@ -110,6 +110,12 @@ fn notice(app: &App, k: &Kit) -> Option<El> {
 
 fn content(app: &App, k: &Kit) -> El {
     let folder = &app.folder;
+    if let Some((reason, can_insist)) = &folder.closed {
+        let insist = Button::new("Tidy it anyway").on_press(|app: &mut App| app.tidy_anyway()).build(k).key("anyway");
+        return centered(k, &super::LOCK, "Sorta leaves this folder alone", reason.clone())
+            .child_if(can_insist.then(|| row().mt(12.0).child(insist)))
+            .key("closed");
+    }
     let Some(plan) = &folder.plan else {
         return match &folder.work {
             Some(work) if work.is_slow() || folder.tab != Tab::Rename => col()

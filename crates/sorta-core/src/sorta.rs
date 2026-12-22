@@ -17,7 +17,9 @@ use crate::names::details::Cache;
 use crate::names::{self, Recipe, Wish, name_files};
 use crate::platform::stat;
 use crate::scan::{FoundFile, Scan, scan, scan_folder};
-use crate::{DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, duplicates, paths, trash};
+use crate::{
+    DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, duplicates, guard, paths, trash,
+};
 
 const MAX_CONFIG_BYTES: u64 = 1 << 20;
 
@@ -93,6 +95,8 @@ pub struct Request {
     pub max_depth: usize,
     /// Which member of a duplicate group to keep, by group id.
     pub keepers: BTreeMap<String, String>,
+    /// Go ahead in a project or an app. See [`Sorta::allow`].
+    pub anyway: bool,
     /// File names that someone typed instead of the proposed ones, by path.
     pub names: BTreeMap<String, String>,
 }
@@ -231,10 +235,36 @@ impl Sorta {
     /// Why Sorta leaves a path alone, if a rule says so.
     pub fn explain_ignore(&self, root: &Path, rel: &str, rules: &Rules) -> Result<Option<IgnoreRule>> {
         let root = Root::open(root)?;
-        let ignore = self.ignore(&root, &self.config(Some(&root.path), rules)?.config)?;
+        let ignore =
+            self.ignore(&root, &self.config(Some(&root.path), rules)?.config, guard::check(&root.path).is_err())?;
         let is_dir = stat(&paths::on_disk(&root.path, rel)).is_ok_and(|stat| stat.is_dir());
         // A file is also ignored when a folder above it is.
-        Ok(paths::ancestors(rel).find_map(|path| ignore.explain(path, is_dir || path != rel).cloned()))
+        let ignored = paths::ancestors(rel).find_map(|path| ignore.explain(path, is_dir || path != rel).cloned());
+        let closed = || {
+            let (folder, kind) = guard::closed_above(&root.path, rel, false)?;
+            Some(IgnoreRule { pattern: folder.to_owned(), source: kind.to_owned() })
+        };
+        Ok(ignored.or_else(closed))
+    }
+
+    fn allowed_path(&self) -> PathBuf {
+        self.data_dir.join("allowed.json")
+    }
+
+    fn allowed(&self) -> BTreeSet<String> {
+        std::fs::read(self.allowed_path()).ok().and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default()
+    }
+
+    /// Remembers that the user wants to tidy this project or app, or forgets it again.
+    pub fn allow(&self, root: &Path, yes: bool) -> Result<()> {
+        let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_owned()).to_string_lossy().into_owned();
+        let mut allowed = self.allowed();
+        if yes && allowed.insert(root.clone()) || !yes && allowed.remove(&root) {
+            let path = self.allowed_path();
+            let data = serde_json::to_vec(&allowed).map_err(|e| Error::new("save_failed", e.to_string()))?;
+            write_atomic(&path, &data).map_err(|e| Error::io(&path, &e))?;
+        }
+        Ok(())
     }
 
     /// Proposes moving files into folders by rule.
@@ -319,7 +349,10 @@ impl Sorta {
             }
             let Some(file) = files.get(from.as_str()) else {
                 if !draft.skipped.iter().any(|skipped| skipped.path == *from) {
-                    let reason = "not a file here, or your rules say to leave it alone".into();
+                    let reason = match guard::closed_above(&draft.root.path, from, false) {
+                        Some((folder, kind)) => format!("inside {folder}, {kind}"),
+                        None => "not a file here, or your rules say to leave it alone".into(),
+                    };
                     draft.skipped.push(Skipped { path: from.clone(), reason });
                 }
                 continue;
@@ -344,6 +377,7 @@ impl Sorta {
         let cache = self.data_dir.join("cache");
         let found = duplicates::find(&draft.root.path, &draft.scan.files, &request.keepers, &cache, job)?;
         draft.warnings.extend(found.warnings);
+        draft.skipped.extend(found.skipped);
         draft.groups = found.groups;
         draft.add(found.candidates, job)?;
         draft.finish()
@@ -351,15 +385,17 @@ impl Sorta {
 
     /// The largest files in a folder, biggest first.
     pub fn largest(&self, request: &Request, count: usize, job: &Job) -> Result<Vec<(String, u64)>> {
-        let draft = Draft::new(self, request, Mode::Sort, job)?;
-        let mut files: Vec<_> = draft.scan.files.into_iter().map(|file| (file.rel, file.fingerprint.size)).collect();
+        let root = Root::open(&request.root)?;
+        let ignore = self.ignore(&root, &self.config(Some(&root.path), &request.rules)?.config, false)?;
+        let found = scan(&root.path, request.max_depth, true, &ignore, job)?;
+        let mut files: Vec<_> = found.files.into_iter().map(|file| (file.rel, file.fingerprint.size)).collect();
         files.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
         files.truncate(count);
         Ok(files)
     }
 
-    fn ignore(&self, root: &Root, config: &Config) -> Result<Ignore> {
-        Ignore::load(&root.path, &config.ignore, &self.data_dir)
+    fn ignore(&self, root: &Root, config: &Config, in_project: bool) -> Result<Ignore> {
+        Ignore::load(&root.path, &config.ignore, &self.data_dir, in_project)
     }
 }
 
@@ -390,9 +426,15 @@ pub(crate) struct Draft {
 impl Draft {
     pub fn new(sorta: &Sorta, request: &Request, mode: Mode, job: &Job) -> Result<Self> {
         let root = Root::open(&request.root)?;
+        let guarded = guard::check(&root.path);
+        if let Err(error) = &guarded
+            && (error.code == "system_folder" || !request.anyway && !sorta.allowed().contains(&root.text))
+        {
+            return Err(error.clone());
+        }
         let document = sorta.config(Some(&root.path), &request.rules)?;
-        let ignore = sorta.ignore(&root, &document.config)?;
-        let mut scan = scan(&root.path, request.max_depth, &ignore, job)?;
+        let ignore = sorta.ignore(&root, &document.config, guarded.is_err())?;
+        let mut scan = scan(&root.path, request.max_depth, false, &ignore, job)?;
         Ok(Draft {
             id: Uuid::new_v4().to_string(),
             mode,
@@ -495,7 +537,9 @@ impl Draft {
                 let folder = rule_folder(&folder)?;
                 (format!("{folder}/{name}"), Kind::Move, format!("Matches your {folder} rule"))
             };
-            if kind == Kind::Trash || destination != file.rel {
+            // On most disks `images` and `Images` are the same folder, and on others one of them is enough.
+            let there = paths::collision_key(&destination) == paths::collision_key(&file.rel);
+            if kind == Kind::Trash || !there {
                 candidates.push(Candidate {
                     file,
                     destination,

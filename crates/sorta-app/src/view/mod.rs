@@ -105,6 +105,12 @@ fn theme(dark: bool) -> Kit {
     k
 }
 
+static LOCK: rune::Icon = rune::Icon {
+    name: "sorta-lock",
+    view: 16.0,
+    body: r#"<path d="M3.5 7H12.5V13.5H3.5V7ZM5.5 7V4.75C5.5 3.4 6.6 2.5 8 2.5S10.5 3.4 10.5 4.75V7" stroke="currentColor" stroke-linejoin="round"/>"#,
+};
+
 /// Drawn like the glyphs of the kit, which has none for this.
 static TRASH: rune::Icon = rune::Icon {
     name: "sorta-trash",

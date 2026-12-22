@@ -22,6 +22,9 @@ impl Output {
             print_line(&json!({"ok": false, "error": error}).to_string());
         } else {
             eprintln!("Error: {error}");
+            if error.code == "protected_folder" {
+                eprintln!("If you are sure, add --anyway.");
+            }
         }
     }
 

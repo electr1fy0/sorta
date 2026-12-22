@@ -1,6 +1,7 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 
+use crate::guard::{Names, is_housekeeping, is_package, is_system, whole};
 use crate::ignore::Ignore;
 use crate::platform::{FileKind, Stat, stat, unsupported};
 use crate::sorta::Job;
@@ -21,40 +22,16 @@ pub(crate) struct Scan {
     pub closed_folders: usize,
 }
 
-/// Folders that a Mac shows as a single file.
-pub(crate) fn is_package(name: &str) -> bool {
-    const PACKAGES: [&str; 17] = [
-        ".app",
-        ".photoslibrary",
-        ".photolibrary",
-        ".framework",
-        ".bundle",
-        ".pkg",
-        ".xcodeproj",
-        ".xcworkspace",
-        ".xcassets",
-        ".playground",
-        ".rtfd",
-        ".logicx",
-        ".pages",
-        ".numbers",
-        ".key",
-        ".sparsebundle",
-        ".download",
-    ];
-    PACKAGES.contains(&paths::split_extension(name).1.to_lowercase().as_str())
-}
-
 fn is_placeholder(name: &str) -> bool {
     let name = name.to_lowercase();
     name.ends_with(".icloud") || name.ends_with(".download")
 }
 
-/// Finds the files that may be organized, in path order. `max_depth` 0 stays in the top folder.
-pub(crate) fn scan(root: &Path, max_depth: usize, ignore: &Ignore, job: &Job) -> Result<Scan> {
+/// Finds the files that may be organized, in path order. `max_depth` 0 stays in the top folder. With `open`, it
+/// also looks into projects and other folders that are one thing, for lists that change nothing.
+pub(crate) fn scan(root: &Path, max_depth: usize, open: bool, ignore: &Ignore, job: &Job) -> Result<Scan> {
     let top = stat(root).map_err(|e| Error::io(root, &e))?;
-    let mut scanner =
-        Scanner { device: top.device, max_depth, ignore, job, seen: HashSet::new(), found: Scan::default() };
+    let mut scanner = Scanner::new(&top, max_depth, open, ignore, job);
     scanner.folder(root, None, &top, 0)?;
     let mut found = scanner.found;
     found.files.sort_by(|a, b| a.rel.cmp(&b.rel));
@@ -74,9 +51,12 @@ pub(crate) fn scan_folder(root: &Path, rel: &str, ignore: &Ignore, job: &Job) ->
             return Ok(Vec::new());
         }
     }
+    // Rules fill this folder with all kinds of files, so a hint of a project isn't enough.
+    if crate::guard::closed_above(root, rel, true).is_some() {
+        return Ok(Vec::new());
+    }
     let path = paths::on_disk(root, rel);
-    let mut scanner =
-        Scanner { device: top.device, max_depth: 0, ignore, job, seen: HashSet::new(), found: Scan::default() };
+    let mut scanner = Scanner::new(&top, 0, true, ignore, job);
     match stat(&path) {
         Ok(found) => scanner.folder(&path, Some(rel), &found, 0)?,
         Err(_) => return Ok(Vec::new()),
@@ -89,6 +69,8 @@ pub(crate) fn scan_folder(root: &Path, rel: &str, ignore: &Ignore, job: &Job) ->
 struct Scanner<'a> {
     device: u64,
     max_depth: usize,
+    open: bool,
+    home: Option<PathBuf>,
     ignore: &'a Ignore,
     job: &'a Job<'a>,
     /// Folders already visited, so a loop ends.
@@ -96,7 +78,13 @@ struct Scanner<'a> {
     found: Scan,
 }
 
-impl Scanner<'_> {
+impl<'a> Scanner<'a> {
+    fn new(top: &Stat, max_depth: usize, open: bool, ignore: &'a Ignore, job: &'a Job<'a>) -> Self {
+        let home = std::env::home_dir().and_then(|home| dunce::canonicalize(home).ok());
+        let device = top.device;
+        Scanner { device, max_depth, open, home, ignore, job, seen: HashSet::new(), found: Scan::default() }
+    }
+
     fn folder(&mut self, path: &Path, rel: Option<&str>, stat: &Stat, depth: usize) -> Result<()> {
         if stat.device != self.device {
             self.skip("on another disk", rel);
@@ -114,22 +102,50 @@ impl Scanner<'_> {
             }
             Err(e) => return Err(Error::io(path, &e)),
         };
+        let mut names = Names::default();
+        let mut found = Vec::new();
         for entry in entries {
             self.job.check()?;
-            let entry = entry.map_err(|e| Error::io(path, &e))?;
-            self.entry(&entry.path(), &entry.file_name(), rel, depth)?;
+            match entry {
+                Ok(entry) => {
+                    names.add(&entry.file_name().to_string_lossy());
+                    found.push(entry);
+                }
+                Err(e) => {
+                    self.skip(&format!("cannot read all of this folder: {e}"), rel);
+                    break;
+                }
+            }
+        }
+        if !self.open
+            && rel.is_some()
+            && let Some(kind) = whole(path, &names, false)
+        {
+            self.skip(kind, rel);
+            return Ok(());
+        }
+        for entry in found {
+            self.job.check()?;
+            self.entry(&entry.path(), &entry.file_name(), &names, rel, depth)?;
         }
         Ok(())
     }
 
-    fn entry(&mut self, path: &Path, name: &std::ffi::OsStr, parent: Option<&str>, depth: usize) -> Result<()> {
+    fn entry(
+        &mut self,
+        path: &Path,
+        name: &std::ffi::OsStr,
+        siblings: &Names,
+        parent: Option<&str>,
+        depth: usize,
+    ) -> Result<()> {
         let lossy = name.to_string_lossy();
-        if lossy.starts_with('.') {
+        if lossy.starts_with('.') || is_housekeeping(&lossy) {
             return Ok(());
         }
         let rel = paths::join(parent, &lossy);
         // Plans store paths as text, so a name that can't round-trip can't be moved safely.
-        if name.to_str().is_none() || lossy.contains('\\') {
+        if name.to_str().is_none() || paths::validate(&rel).is_err() {
             self.skip("unsupported name", Some(&rel));
             return Ok(());
         }
@@ -153,9 +169,27 @@ impl Scanner<'_> {
             self.skip("app, package or cloud placeholder", Some(&rel));
             return Ok(());
         }
-        if let Some(reason) = unsupported(path).map_err(|e| Error::io(path, &e))? {
-            self.skip(reason, Some(&rel));
-            return Ok(());
+        if stat.is_dir() && self.max_depth > 0 {
+            if is_system(path, self.home.as_deref()) {
+                self.skip("belongs to the system", Some(&rel));
+                return Ok(());
+            }
+            if let Some(page) = siblings.page_of(&lossy).filter(|_| !self.open) {
+                self.skip(&format!("part of the saved page {page}"), Some(&rel));
+                return Ok(());
+            }
+        }
+        match unsupported(path) {
+            Ok(None) => {}
+            Ok(Some(reason)) => {
+                self.skip(reason, Some(&rel));
+                return Ok(());
+            }
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
+            Err(e) => {
+                self.skip(&format!("cannot read: {e}"), Some(&rel));
+                return Ok(());
+            }
         }
         match stat.kind {
             FileKind::Dir if depth < self.max_depth => self.folder(path, Some(&rel), &stat, depth + 1)?,

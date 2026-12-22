@@ -9,6 +9,7 @@ pub mod conditions;
 pub mod config;
 mod duplicates;
 mod error;
+mod guard;
 mod hash;
 pub mod ignore;
 mod legacy;

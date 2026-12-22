@@ -100,6 +100,22 @@ fn nothing_changes_without_a_yes() {
 }
 
 #[test]
+fn a_project_needs_a_deliberate_yes() {
+    let bench = Bench::new(&[(".git/HEAD", "x"), ("a.txt", "a"), ("inner/go.mod", "x"), ("inner/b.txt", "b")]);
+    let sort = ["sort", ".", "-r", "--inline", RULES];
+    assert_eq!(bench.error(&sort), (1, "protected_folder".into()));
+    let out = bench.command(&sort).output().unwrap();
+    assert!(String::from_utf8_lossy(&out.stderr).contains("--anyway"));
+    let preview = bench.ok(&[&sort[..], &["--anyway"]].concat());
+    assert_eq!(preview["changes"].as_array().unwrap().len(), 1);
+    assert_eq!(preview["skipped"][0]["path"], "inner");
+    bench.ok(&["apply", preview["token"].as_str().unwrap()]);
+    bench.ok(&["undo", ".", "--yes"]);
+    assert!(bench.has("a.txt"));
+    assert_eq!(bench.text(&["check-ignore", "inner/b.txt"]).trim(), "inner/b.txt is left alone: inner is a project");
+}
+
+#[test]
 fn a_recursive_sort_looks_into_subfolders() {
     let bench = Bench::new(&[("one/a.txt", "a"), ("one/two/b.txt", "b")]);
     let count = |args: &[&str]| {

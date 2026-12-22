@@ -109,6 +109,8 @@ Others = *
 
 `*` matches everything else. `!` leaves files alone, with the same patterns as `.gitignore`.
 
+Sorta never takes files out of a code project, an app or a photo library.
+
 A rule can also name the files it moves, so an invoice arrives in Invoices as `2026-12 Acme.pdf`. Set
 it in the app, or add it on the command line:
 

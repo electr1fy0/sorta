@@ -62,6 +62,20 @@ opened when a rule with a condition could win.
 - Files go to the system's Trash last. That step isn't rolled back after a crash, and the files are safe
   there. Undo takes them out again where the system allows it.
 
+## Folders that are one thing
+
+`sorta-core/src/guard.rs` knows folders whose files belong together: code projects, apps and libraries, virtual
+machines, games and saved web pages. The scan doesn't go into them, so nothing in them is moved, renamed or
+compared.
+
+- In a subfolder, one `package.json` is enough, because leaving it alone does no harm. The folder that someone
+  opened needs clearer signs, such as `.git`, or a `package.json` with code next to it.
+- Downloads, Desktop and the like are only a project with `.git`, whatever else is in them. A home folder never is.
+- Folders inside a project count too. The app offers **Tidy it anyway** and remembers it in `allowed.json` until
+  the folder is removed from the list. `--anyway` holds for one command. Projects further inside stay closed.
+- A watched folder that becomes a project is no longer sorted.
+- System folders are always refused. Undo works everywhere.
+
 ## Watching
 
 The app looks at watched folders every three seconds. Files that were there when watching started
