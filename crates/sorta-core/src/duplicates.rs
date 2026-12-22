@@ -8,7 +8,7 @@ use crate::hash::{HashCache, hash_unchanged};
 use crate::platform::stat;
 use crate::scan::FoundFile;
 use crate::sorta::Job;
-use crate::{DuplicateGroup, Error, Kind, Progress, Result, Skipped, paths};
+use crate::{DuplicateGroup, Error, Kind, Progress, Result, Skipped, names, paths};
 
 /// Files whose first bytes differ can't be identical, so most are never read in full.
 const PROBE_BYTES: u64 = 8 * 1024;
@@ -21,8 +21,7 @@ pub(crate) struct Found {
     pub skipped: Vec<Skipped>,
 }
 
-/// `keepers` maps a group's id to the member to keep. Other groups keep the
-/// shortest name, because programs add " copy" or " (1)" to the others.
+/// `keepers` maps a group's id to the member to keep. Other groups keep their [`original`].
 pub(crate) fn find(
     root: &Path,
     files: &[FoundFile],
@@ -42,10 +41,7 @@ pub(crate) fn find(
                 return Err(Error::new("invalid_keeper", message));
             }
             Some(keeper) => keeper.clone(),
-            None => {
-                let shortest = members.iter().min_by_key(|file| (paths::name(&file.rel).chars().count(), &file.rel));
-                shortest.map(|file| file.rel.clone()).unwrap_or_default()
-            }
+            None => original(&members).map(|file| file.rel.clone()).unwrap_or_default(),
         };
         let mut inodes = HashSet::new();
         if members.iter().any(|file| !inodes.insert(file.fingerprint.inode)) {
@@ -74,6 +70,25 @@ pub(crate) fn find(
     }
     found.groups.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.keeper.cmp(&b.keeper)));
     Ok(found)
+}
+
+/// The file that the others were most likely copied from: the one with the fewest marks of a copy in
+/// its name and its folders' names, and then the oldest.
+fn original(members: &[FoundFile]) -> Option<&FoundFile> {
+    // Some disks don't note when a file was created. Then only the changes can be compared.
+    let all_say_created = members.iter().all(|file| file.fingerprint.created > 0);
+    members.iter().min_by_key(|file| {
+        let created = if all_say_created { file.fingerprint.created } else { 0 };
+        // A copy can keep both dates. The shorter name is the better guess then.
+        let length = paths::name(&file.rel).chars().count();
+        (copy_marks(&file.rel), created, file.fingerprint.mod_time, length, &file.rel)
+    })
+}
+
+fn copy_marks(rel: &str) -> usize {
+    let folders = paths::parent(rel).into_iter().flat_map(|parent| parent.split('/'));
+    let (stem, _) = paths::split_extension(paths::name(rel));
+    folders.chain([stem]).map(names::copy_marks).sum()
 }
 
 /// Where a duplicate waits until someone deletes it: its own path inside the holding folder.
@@ -171,6 +186,39 @@ fn group_by_content(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::Fingerprint;
+
+    #[test]
+    fn the_original_is_kept() {
+        // Path, created, changed. The first of each is the one to keep.
+        for files in [
+            // A copy loses, even if its date says that it is older.
+            &[("beach day.jpg", 9, 9), ("beach day copy.jpg", 1, 1), ("beach day (1).jpg", 2, 2)][..],
+            &[("dist/x.jpg", 9, 9), ("dist copy/x.jpg", 1, 1)],
+            &[("dist/a/x.jpg", 9, 9), ("dist (1)/a/x.jpg", 1, 1)],
+            &[("Hard copy.pdf", 9, 9), ("Hard copy (1).pdf", 1, 1)],
+            // Then the oldest wins, whatever its name.
+            &[("a long name.jpg", 1, 9), ("b.jpg", 2, 1)],
+            &[("x copy 2.jpg", 1, 1), ("x copy.jpg", 2, 2)],
+            // Unless one of them doesn't say when it was created.
+            &[("a long name.jpg", 5, 1), ("b.jpg", 0, 2)],
+            // Then the shortest name.
+            &[("z.jpg", 1, 1), ("a long name.jpg", 1, 1)],
+            &[("a.jpg", 1, 1), ("b.jpg", 1, 1)],
+        ] {
+            let mut members: Vec<_> = files
+                .iter()
+                .map(|&(rel, created, mod_time)| FoundFile {
+                    rel: rel.into(),
+                    path: rel.into(),
+                    fingerprint: Fingerprint { created, mod_time, ..Fingerprint::default() },
+                })
+                .collect();
+            assert_eq!(original(&members).unwrap().rel, files[0].0);
+            members.reverse();
+            assert_eq!(original(&members).unwrap().rel, files[0].0);
+        }
+    }
 
     #[test]
     fn one_unreadable_file_does_not_stop_the_search() {

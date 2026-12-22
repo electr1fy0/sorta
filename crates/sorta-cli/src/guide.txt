@@ -14,8 +14,9 @@ never overwritten.
 Commands
   sort DIR            Move files into folders by rule. --recursive also looks into subfolders.
                       --inline "Images = .jpg, .png; Docs = .pdf" uses these rules instead.
-  duplicates DIR      Set aside extra copies in DIR/.sorta/duplicates. --keep GROUP=PATH picks the
-                      copy to keep. --trash moves the extras to the system's Trash instead,
+  duplicates DIR      Set aside extra copies in DIR/.sorta/duplicates. Keeps the oldest file whose name
+                      and folders don't say "copy" or "(1)". --keep GROUP=PATH picks another.
+                      --trash moves the extras to the system's Trash instead,
                       and --nuke deletes them for good.
   rename DIR          Give files new names. See below.
   move DIR [FILE]     Move and rename the files you choose. See below.

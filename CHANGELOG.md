@@ -8,6 +8,7 @@
 - **Sort again** hands a file that you moved or put back to your rules once more. It is in the menu bar window and in **History**.
 - The menu bar window is smaller. It keeps one switch for watching, and the switches for each folder are in **Settings**.
 - `sorta undo` skips changes whose files are all gone, and undoes the last one that it can.
+- **Duplicates** keeps the original. A file loses if its name or its folder's name says it is a copy, such as `beach copy.jpg`, `beach (1).jpg` or `dist copy/beach.jpg`. Of the rest, the oldest stays. Before, it was the one with the shortest name.
 
 ## 0.9.1
 
