@@ -1,0 +1,1000 @@
+//! Making the changes in a plan, and putting everything back.
+//!
+//! A record of every intended move is saved before the first one. Files are recognised by identity,
+//! so after a crash the disk itself shows how far the work got and nothing else has to be logged.
+
+use std::collections::{BTreeSet, HashMap, HashSet};
+use std::fs::{File, TryLockError};
+use std::io;
+use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+use uuid::Uuid;
+
+use crate::compile::{blocked_parent, operation_id};
+use crate::hash::{hash_unchanged, write_atomic};
+use crate::platform::{rename_new, stat};
+use crate::sorta::{Job, Root, Sorta, summary};
+use crate::{Error, Fingerprint, Kind, Mode, Operation, Plan, Progress, Result, Skipped, paths};
+
+const LOCK_WAIT: Duration = Duration::from_secs(10);
+const STAGING: &str = ".sorta/staging";
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Status {
+    /// Still running, or interrupted.
+    Applying,
+    Done,
+    /// It failed or was interrupted, and every file is back where it was.
+    RolledBack,
+    /// Some files could not be put back. `warnings` lists them.
+    NeedsAttention,
+}
+
+/// What happened to one folder.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Record {
+    pub id: String,
+    pub root: String,
+    pub root_fingerprint: Fingerprint,
+    pub mode: Mode,
+    pub status: Status,
+    pub created_at: Timestamp,
+    pub operations: Vec<Operation>,
+    /// Folders that didn't exist before, parents first.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub created_folders: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<Skipped>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+    /// The transaction this one reversed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo_of: Option<String>,
+    /// The transaction that reversed this one.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
+    pub undone_by: Option<String>,
+}
+
+impl Record {
+    pub fn can_undo(&self) -> bool {
+        self.status == Status::Done && self.undo_of.is_none() && self.undone_by.is_none() && !self.operations.is_empty()
+    }
+
+    pub fn is_pending(&self) -> bool {
+        matches!(self.status, Status::Applying | Status::NeedsAttention)
+    }
+
+    pub fn summary(&self) -> String {
+        let count = self.operations.len();
+        let files = if count == 1 { "1 file".to_owned() } else { format!("{count} files") };
+        match self.mode {
+            Mode::Sort => format!("Moved {files}"),
+            Mode::Rename => format!("Renamed {files}"),
+            Mode::Duplicates => format!("Set aside {files}"),
+            Mode::Goal => format!("Changed {files}"),
+            Mode::Undo => format!("Put back {files}"),
+        }
+    }
+}
+
+/// Only one copy of Sorta changes files at a time.
+struct Lock(#[allow(dead_code)] File);
+
+impl Sorta {
+    fn lock(&self, job: &Job) -> Result<Lock> {
+        let path = self.data_dir.join(".lock");
+        let failed = |e: io::Error| Error::io(&path, &e);
+        std::fs::create_dir_all(&self.data_dir).map_err(failed)?;
+        let file = File::options().create(true).truncate(false).write(true).open(&path).map_err(failed)?;
+        let start = Instant::now();
+        loop {
+            match file.try_lock() {
+                Ok(()) => return Ok(Lock(file)),
+                Err(TryLockError::Error(e)) => return Err(failed(e)),
+                Err(TryLockError::WouldBlock) if start.elapsed() > LOCK_WAIT => {
+                    return Err(Error::new("busy", "Sorta is already changing files").recovery("try_again"));
+                }
+                Err(TryLockError::WouldBlock) => {
+                    job.check()?;
+                    std::thread::sleep(Duration::from_millis(50));
+                }
+            }
+        }
+    }
+
+    fn records_dir(&self) -> PathBuf {
+        self.data_dir.join("transactions")
+    }
+
+    fn save(&self, record: &Record) -> Result<()> {
+        let path = self.records_dir().join(format!("{}.json", record.id));
+        let data = serde_json::to_vec(record).map_err(|e| Error::new("journal_failed", e.to_string()))?;
+        write_atomic(&path, &data).map_err(|e| Error::new("journal_failed", format!("{}: {e}", path.display())))
+    }
+
+    /// Makes the chosen changes, or all of them if `selected` is `None`.
+    ///
+    /// A file that can't be moved is skipped and reported. Cancelling puts everything back.
+    pub fn apply(&self, plan: &Plan, selected: Option<&HashSet<String>>, job: &Job) -> Result<Record> {
+        self.apply_with(plan, selected, job, &|_| Ok(()))
+    }
+
+    /// `step` runs around every change to the disk. Tests use it to stop at each one.
+    fn apply_with(
+        &self,
+        plan: &Plan,
+        selected: Option<&HashSet<String>>,
+        job: &Job,
+        step: &dyn Fn(&str) -> Result<()>,
+    ) -> Result<Record> {
+        let _lock = self.lock(job)?;
+        let root = Root::open(Path::new(&plan.root))?;
+        if root.text != plan.root || !root.fingerprint.same_object(&plan.root_fingerprint) {
+            return Err(Error::new("stale_plan", "the folder was replaced after the preview").recovery("preview_again"));
+        }
+        if let Some(record) = self.records(None)?.into_iter().find(|r| r.is_pending() && r.root == plan.root) {
+            let message = format!("an earlier change to this folder was interrupted ({})", record.id);
+            return Err(Error::new("recovery_required", message).recovery("recover"));
+        }
+        if let Some(id) = &plan.undo_of
+            && !self.find(id)?.can_undo()
+        {
+            return Err(Error::new("already_undone", "this change was already undone"));
+        }
+        let known: HashSet<&String> = plan.operations.iter().map(|op| &op.id).collect();
+        if let Some(id) = selected.into_iter().flatten().find(|id| !known.contains(id)) {
+            return Err(Error::new("invalid_selection", format!("{id} is not in this preview")));
+        }
+        let operations: Vec<_> =
+            plan.operations.iter().filter(|op| selected.is_none_or(|ids| ids.contains(&op.id))).cloned().collect();
+        if operations.is_empty() {
+            return Err(Error::new("empty_selection", "nothing to change"));
+        }
+        for op in &operations {
+            paths::validate(&op.source)?;
+            paths::validate(&op.destination)?;
+        }
+
+        let mut skipped = Vec::new();
+        let operations = keep_verified_duplicates(plan, &root.path, operations, &mut skipped, job)?;
+        let mut record = Record {
+            id: Uuid::new_v4().to_string(),
+            root: root.text,
+            root_fingerprint: root.fingerprint,
+            mode: plan.mode,
+            status: Status::Applying,
+            created_at: Timestamp::now(),
+            created_folders: missing_folders(&root.path, &operations),
+            operations,
+            skipped,
+            warnings: Vec::new(),
+            undo_of: plan.undo_of.clone(),
+            undone_by: None,
+        };
+        self.save(&record)?;
+        step("saved intent")?;
+
+        let mut mover = Mover::new(&record, step);
+        match mover.run(job) {
+            Ok(()) => {
+                let (moved, mut missed) = mover.outcome();
+                step("before commit")?;
+                record.operations = moved;
+                record.skipped.append(&mut missed);
+                record.status = Status::Done;
+                remove_staging(&root.path, &record.id);
+                if let Some(id) = &record.undo_of {
+                    remove_empty(&root.path, &self.find(id)?.created_folders);
+                }
+                remove_empty(&root.path, &record.created_folders);
+                record.created_folders.retain(|rel| stat(&paths::on_disk(&root.path, rel)).is_ok());
+                self.save(&record)?;
+                Ok(record)
+            }
+            // A simulated crash stops here, as a real one would.
+            Err(error) if error.code == "crash" => Err(error),
+            Err(error) => {
+                job.report(Progress { stage: "putting_back", completed: 0, total: record.operations.len() });
+                self.put_back(&mut record)?;
+                if record.status == Status::NeedsAttention {
+                    return Err(Error::new("recovery_required", record.warnings.join("; ")).recovery("recover"));
+                }
+                Err(error)
+            }
+        }
+    }
+
+    /// Returns every file of an unfinished transaction to where it started.
+    fn put_back(&self, record: &mut Record) -> Result<()> {
+        let root = PathBuf::from(&record.root);
+        let same_root = stat(&root).is_ok_and(|stat| record.root_fingerprint.same_object(&(&stat).into()));
+        if !same_root {
+            return Err(Error::new("root_missing", format!("{} is not available", record.root)).recovery("reconnect"));
+        }
+        record.warnings.clear();
+        let mut staged = Vec::new();
+        for (n, op) in record.operations.iter().enumerate() {
+            let stage = stage_path(&record.id, n);
+            let only_case = paths::collision_key(&op.source) == paths::collision_key(&op.destination);
+            match locate(&root, op, &stage) {
+                // Both names may find the file, so give it the old one whichever it has.
+                Place::Source if only_case => match move_file(&root, &op.source, &stage) {
+                    Ok(()) => staged.push((op, stage)),
+                    Err(e) => record.warnings.push(format!("{}: {e}", op.source)),
+                },
+                Place::Source => {}
+                Place::Stage => staged.push((op, stage)),
+                Place::Destination => match move_file(&root, &op.destination, &stage) {
+                    Ok(()) => staged.push((op, stage)),
+                    Err(e) => record.warnings.push(format!("{} is still at {}: {e}", op.source, op.destination)),
+                },
+                Place::Lost => record.warnings.push(format!("{} could not be found", op.source)),
+            }
+        }
+        for (op, stage) in staged {
+            if let Err(e) = move_file(&root, &stage, &op.source) {
+                // Leave it somewhere visible instead of a hidden folder.
+                let place = if move_file(&root, &stage, &op.destination).is_ok() { &op.destination } else { &stage };
+                record.warnings.push(format!("{} is still at {place}: {e}", op.source));
+            }
+        }
+        remove_staging(&root, &record.id);
+        remove_empty(&root, &record.created_folders);
+        record.status = if record.warnings.is_empty() { Status::RolledBack } else { Status::NeedsAttention };
+        self.save(record)
+    }
+
+    /// Finishes interrupted transactions by putting their files back.
+    pub fn recover(&self, id: &str, job: &Job) -> Result<Record> {
+        let _lock = self.lock(job)?;
+        let mut record = self.find(id)?;
+        if record.is_pending() {
+            self.put_back(&mut record)?;
+        }
+        Ok(record)
+    }
+
+    /// Accepts files where they are, for a transaction that can't be put back completely.
+    pub fn dismiss(&self, id: &str, job: &Job) -> Result<Record> {
+        let _lock = self.lock(job)?;
+        let mut record = self.find(id)?;
+        if record.is_pending() {
+            record.status = Status::RolledBack;
+            self.save(&record)?;
+        }
+        Ok(record)
+    }
+
+    /// Transactions that were interrupted. A running one isn't listed.
+    pub fn interrupted(&self) -> Result<Vec<Record>> {
+        let pending: Vec<_> = self.records(None)?.into_iter().filter(Record::is_pending).collect();
+        if pending.is_empty() {
+            return Ok(pending);
+        }
+        let path = self.data_dir.join(".lock");
+        let running =
+            File::open(&path).is_ok_and(|file| matches!(file.try_lock_shared(), Err(TryLockError::WouldBlock)));
+        Ok(if running { Vec::new() } else { pending })
+    }
+
+    /// Past changes, newest first, for one folder or all of them.
+    pub fn records(&self, root: Option<&Path>) -> Result<Vec<Record>> {
+        let root = root.map(Root::open).transpose()?;
+        let dir = self.records_dir();
+        let mut records = crate::legacy::history(&self.data_dir);
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => Some(entries),
+            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
+            Err(e) => return Err(Error::io(&dir, &e)),
+        };
+        for entry in entries.into_iter().flatten().flatten() {
+            let path = entry.path();
+            if path.extension().is_none_or(|extension| extension != "json") {
+                continue;
+            }
+            let data = std::fs::read(&path).map_err(|e| Error::io(&path, &e))?;
+            let record: Record = serde_json::from_slice(&data)
+                .map_err(|e| Error::new("damaged_history", format!("{}: {e}", path.display())))?;
+            records.push(record);
+        }
+        let undone: HashMap<String, String> = records
+            .iter()
+            .filter(|record| record.status == Status::Done)
+            .filter_map(|record| Some((record.undo_of.clone()?, record.id.clone())))
+            .collect();
+        for record in &mut records {
+            if let Some(by) = undone.get(&record.id) {
+                record.undone_by = Some(by.clone());
+            }
+        }
+        if let Some(root) = root {
+            records.retain(|record| record.root == root.text);
+        }
+        records.sort_by_key(|record| std::cmp::Reverse(record.created_at));
+        Ok(records)
+    }
+
+    pub fn find(&self, id: &str) -> Result<Record> {
+        self.records(None)?
+            .into_iter()
+            .find(|record| record.id == id)
+            .ok_or_else(|| Error::new("not_found", format!("there is no change with the id {id}")))
+    }
+
+    /// Proposes moving files back. Files that were moved or deleted since are left out.
+    pub fn undo_plan(&self, id: &str) -> Result<Plan> {
+        let record = self.find(id)?;
+        if !record.can_undo() {
+            let reason = if record.undone_by.is_some() { "it was already undone" } else { "it changed nothing" };
+            return Err(Error::new("not_undoable", format!("cannot undo {id}: {reason}")));
+        }
+        let root = Root::open(Path::new(&record.root))?;
+        let plan_id = Uuid::new_v4().to_string();
+        let mut operations = Vec::new();
+        let mut skipped = Vec::new();
+        let leaving: HashSet<_> = record.operations.iter().map(|op| paths::collision_key(&op.destination)).collect();
+        for op in &record.operations {
+            let found = stat(&paths::on_disk(&root.path, &op.destination)).ok().filter(|stat| stat.is_file());
+            let taken = !leaving.contains(&paths::collision_key(&op.source))
+                && stat(&paths::on_disk(&root.path, &op.source)).is_ok();
+            let mut skip =
+                |reason: &str| skipped.push(Skipped { path: op.destination.clone(), reason: reason.to_owned() });
+            match found {
+                None => skip("it is no longer there"),
+                Some(_) if taken => skip("another file now has its old name"),
+                // Editing a file after it moved is normal, so its new state is what goes back.
+                Some(stat) => operations.push(Operation {
+                    id: operation_id(&plan_id, op.kind, &op.destination, &op.source),
+                    kind: if op.kind == Kind::Rename { Kind::Rename } else { Kind::Move },
+                    source: op.destination.clone(),
+                    destination: op.source.clone(),
+                    size: stat.size,
+                    fingerprint: (&stat).into(),
+                    reason: "Back to where it was".into(),
+                    group_id: String::new(),
+                }),
+            }
+        }
+        operations.sort_by(|a, b| a.source.cmp(&b.source));
+        Ok(Plan {
+            id: plan_id,
+            root: root.text,
+            mode: Mode::Undo,
+            root_fingerprint: root.fingerprint,
+            created_at: Timestamp::now(),
+            summary: summary(Mode::Undo, operations.len()),
+            operations,
+            skipped,
+            warnings: Vec::new(),
+            duplicate_groups: Vec::new(),
+            undo_of: Some(id.to_owned()),
+        })
+    }
+
+    /// Deletes files that were set aside. This can't be undone.
+    pub fn delete_set_aside(&self, record: &Record, job: &Job) -> Result<u64> {
+        let _lock = self.lock(job)?;
+        let root = Root::open(Path::new(&record.root))?;
+        let mut freed = 0;
+        for op in record.operations.iter().filter(|op| op.kind == Kind::Dedupe) {
+            let path = paths::on_disk(&root.path, &op.destination);
+            let same = |stat: &crate::platform::Stat| op.fingerprint.same_metadata(&stat.into());
+            let ours = op.destination.starts_with(paths::HOLDING) && stat(&path).is_ok_and(|stat| same(&stat));
+            if ours {
+                std::fs::remove_file(&path).map_err(|e| Error::io(&path, &e))?;
+                freed += op.size;
+            }
+        }
+        remove_empty(&root.path, &record.created_folders);
+        Ok(freed)
+    }
+}
+
+/// Reads duplicates again in full, so none is set aside unless its keeper still has the same content.
+fn keep_verified_duplicates(
+    plan: &Plan,
+    root: &Path,
+    operations: Vec<Operation>,
+    skipped: &mut Vec<Skipped>,
+    job: &Job,
+) -> Result<Vec<Operation>> {
+    let total = operations.iter().filter(|op| op.kind == Kind::Dedupe).count();
+    if total == 0 {
+        return Ok(operations);
+    }
+    let leaving: HashSet<String> = operations.iter().map(|op| op.source.clone()).collect();
+    let intact = |rel: &str, expected: &Fingerprint| -> Result<bool> {
+        match hash_unchanged(&paths::on_disk(root, rel), rel, expected, u64::MAX, job) {
+            Ok(hash) => Ok(!hash.is_empty() && hash == expected.sha256),
+            Err(e) if e.code == "cancelled" => Err(e),
+            Err(_) => Ok(false),
+        }
+    };
+    let mut keepers: HashMap<&str, bool> = HashMap::new();
+    let mut kept = Vec::with_capacity(operations.len());
+    let mut done = 0;
+    for op in operations {
+        if op.kind != Kind::Dedupe {
+            kept.push(op);
+            continue;
+        }
+        let group = plan.duplicate_groups.iter().find(|group| group.id == op.group_id);
+        let keeper_ok = match group {
+            None => false,
+            Some(group) => match keepers.get(group.id.as_str()) {
+                Some(ok) => *ok,
+                None => {
+                    let expected = group.fingerprints.get(&group.keeper);
+                    let ok = !leaving.contains(&group.keeper)
+                        && expected.is_some_and(|fp| fp.sha256 == op.fingerprint.sha256)
+                        && expected.map_or(Ok(false), |fp| intact(&group.keeper, fp))?;
+                    keepers.insert(&group.id, ok);
+                    ok
+                }
+            },
+        };
+        if keeper_ok && intact(&op.source, &op.fingerprint)? {
+            kept.push(op);
+        } else {
+            let reason = "it or the copy to keep changed after the preview".to_owned();
+            skipped.push(Skipped { path: op.source, reason });
+        }
+        done += 1;
+        job.report(Progress { stage: "checking", completed: done, total });
+    }
+    if kept.is_empty() {
+        return Err(Error::new("stale_plan", "the files changed after the preview").recovery("preview_again"));
+    }
+    Ok(kept)
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Place {
+    Source,
+    Stage,
+    Destination,
+    Lost,
+}
+
+/// Finds a file that was being moved.
+fn locate(root: &Path, op: &Operation, stage: &str) -> Place {
+    let look = |rel: &str| stat(&paths::on_disk(root, rel)).ok().filter(|s| s.is_file()).map(|s| Fingerprint::from(&s));
+    let places =
+        [(Place::Stage, look(stage)), (Place::Source, look(&op.source)), (Place::Destination, look(&op.destination))];
+    let find = |same: &dyn Fn(&Fingerprint) -> bool| {
+        places.iter().find(|(_, found)| found.as_ref().is_some_and(same)).map(|(place, _)| *place)
+    };
+    find(&|found| op.fingerprint.same_object(found))
+        // Some disks give a file a new identity when it moves.
+        .or_else(|| find(&|found| op.fingerprint.size == found.size && op.fingerprint.mod_time == found.mod_time))
+        .unwrap_or(Place::Lost)
+}
+
+fn stage_path(id: &str, n: usize) -> String {
+    format!("{STAGING}/{id}/{n}")
+}
+
+fn move_file(root: &Path, from: &str, to: &str) -> io::Result<()> {
+    if let Some(parent) = paths::parent(to) {
+        std::fs::create_dir_all(paths::on_disk(root, parent))?;
+    }
+    rename_new(&paths::on_disk(root, from), &paths::on_disk(root, to))
+}
+
+fn missing_folders(root: &Path, operations: &[Operation]) -> Vec<String> {
+    let mut missing = BTreeSet::new();
+    for op in operations {
+        for folder in paths::parent(&op.destination).into_iter().flat_map(paths::ancestors) {
+            if !missing.contains(folder) && stat(&paths::on_disk(root, folder)).is_err() {
+                missing.insert(folder.to_owned());
+            }
+        }
+    }
+    missing.into_iter().collect()
+}
+
+/// Removes the folders that are empty, deepest first.
+fn remove_empty(root: &Path, folders: &[String]) {
+    for rel in folders.iter().rev() {
+        // This fails for a folder with something in it, which is what we want.
+        let _ = std::fs::remove_dir(paths::on_disk(root, rel));
+    }
+}
+
+fn remove_staging(root: &Path, id: &str) {
+    for rel in [format!("{STAGING}/{id}"), STAGING.to_owned(), paths::RESERVED.to_owned()] {
+        let _ = std::fs::remove_dir(paths::on_disk(root, &rel));
+    }
+}
+
+struct Mover<'a> {
+    root: PathBuf,
+    record: &'a Record,
+    step: &'a dyn Fn(&str) -> Result<()>,
+    parents: HashMap<String, bool>,
+    /// By operation. `None` means it moved.
+    failures: Vec<Option<String>>,
+    done: usize,
+}
+
+impl<'a> Mover<'a> {
+    fn new(record: &'a Record, step: &'a dyn Fn(&str) -> Result<()>) -> Self {
+        Mover {
+            root: PathBuf::from(&record.root),
+            record,
+            step,
+            parents: HashMap::new(),
+            failures: vec![None; record.operations.len()],
+            done: 0,
+        }
+    }
+
+    fn run(&mut self, job: &Job) -> Result<()> {
+        let operations = &self.record.operations;
+        // A file steps aside first if its name is where another file is going. That covers swaps,
+        // and changing only the case of a name on a disk that ignores case.
+        let wanted: HashSet<_> = operations.iter().map(|op| paths::collision_key(&op.destination)).collect();
+        let (aside, direct): (Vec<_>, Vec<_>) =
+            (0..operations.len()).partition(|n| wanted.contains(&paths::collision_key(&operations[*n].source)));
+
+        for &n in &aside {
+            job.check()?;
+            self.check(n)
+                .and_then(|()| self.relocate(&operations[n].source, &stage_path(&self.record.id, n)))
+                .or_else(|e| match e {
+                    Failure::File(reason) => {
+                        self.failures[n] = Some(reason);
+                        Ok(())
+                    }
+                    Failure::Stop(e) => Err(e),
+                })?;
+        }
+        for n in direct {
+            job.check()?;
+            match self.check(n).and_then(|()| self.place(n, &operations[n].source)) {
+                Ok(()) => {}
+                Err(Failure::File(reason)) => self.failures[n] = Some(reason),
+                Err(Failure::Stop(e)) => return Err(e),
+            }
+            self.report(job);
+        }
+        for n in aside {
+            job.check()?;
+            if self.failures[n].is_none() {
+                self.place(n, &stage_path(&self.record.id, n)).map_err(|e| match e {
+                    // Its old name may be taken by now, so only putting everything back is safe.
+                    Failure::File(reason) => Error::new("move_failed", format!("{}: {reason}", operations[n].source))
+                        .recovery("preview_again"),
+                    Failure::Stop(e) => e,
+                })?;
+            }
+            self.report(job);
+        }
+        Ok(())
+    }
+
+    fn report(&mut self, job: &Job) {
+        self.done += 1;
+        job.report(Progress { stage: "moving", completed: self.done, total: self.record.operations.len() });
+    }
+
+    /// Makes sure the file is still the one in the preview.
+    fn check(&self, n: usize) -> std::result::Result<(), Failure> {
+        let op = &self.record.operations[n];
+        match stat(&paths::on_disk(&self.root, &op.source)) {
+            Ok(found) if found.is_file() && op.fingerprint.same_metadata(&(&found).into()) => {}
+            Ok(_) => return Err(Failure::File("it changed after the preview".into())),
+            Err(e) => return Err(Failure::File(describe(&e))),
+        }
+        match blocked_parent(&self.root, &op.source, &mut HashMap::new()) {
+            Some(folder) => Err(Failure::File(format!("{folder} is no longer a normal folder"))),
+            None => Ok(()),
+        }
+    }
+
+    fn place(&mut self, n: usize, from: &str) -> std::result::Result<(), Failure> {
+        let to = &self.record.operations[n].destination;
+        if let Some(folder) = blocked_parent(&self.root, to, &mut self.parents) {
+            return Err(Failure::File(format!("{folder} is not a normal folder")));
+        }
+        self.relocate(from, to)
+    }
+
+    fn relocate(&self, from: &str, to: &str) -> std::result::Result<(), Failure> {
+        (self.step)("before move").map_err(Failure::Stop)?;
+        match move_file(&self.root, from, to) {
+            Ok(()) => (self.step)("after move").map_err(Failure::Stop),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(Failure::File(format!("{to} already exists"))),
+            Err(e) => Err(Failure::File(describe(&e))),
+        }
+    }
+
+    fn outcome(self) -> (Vec<Operation>, Vec<Skipped>) {
+        let mut moved = Vec::new();
+        let mut skipped = Vec::new();
+        for (op, failure) in self.record.operations.iter().zip(self.failures) {
+            match failure {
+                None => moved.push(op.clone()),
+                Some(reason) => skipped.push(Skipped { path: op.source.clone(), reason }),
+            }
+        }
+        (moved, skipped)
+    }
+}
+
+enum Failure {
+    /// Only this file is affected.
+    File(String),
+    Stop(Error),
+}
+
+fn describe(e: &io::Error) -> String {
+    const SHARING_VIOLATION: i32 = 32;
+    match e.kind() {
+        io::ErrorKind::NotFound => "it is no longer there".into(),
+        io::ErrorKind::PermissionDenied => "you don't have permission to move it".into(),
+        _ if cfg!(windows) && e.raw_os_error() == Some(SHARING_VIOLATION) => "it is open in another app".into(),
+        _ => e.to_string(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+    use std::collections::BTreeMap;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    use super::*;
+    use crate::case::Case;
+    use crate::{Request, Rules};
+
+    struct Bench {
+        _temp: tempfile::TempDir,
+        root: PathBuf,
+        sorta: Sorta,
+    }
+
+    const RULES: &str = "rules:\n  - {folder: Docs/Text, keywords: [.txt]}\n  - {folder: Pics, keywords: [.png]}";
+
+    impl Bench {
+        fn new(files: &[(&str, &str)]) -> Self {
+            let temp = tempfile::tempdir().unwrap();
+            let root = dunce::canonicalize(temp.path()).unwrap().join("root");
+            for (rel, text) in files {
+                let path = root.join(rel);
+                std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+                std::fs::write(path, text).unwrap();
+            }
+            let sorta = Sorta::new(temp.path().join("data"));
+            Bench { _temp: temp, root, sorta }
+        }
+
+        fn request(&self) -> Request {
+            Request { root: self.root.clone(), rules: Rules::Text(RULES.into()), max_depth: 9, ..Request::default() }
+        }
+
+        fn sort(&self) -> Plan {
+            self.sorta.plan_sort(&self.request(), &Job::default()).unwrap()
+        }
+
+        fn apply(&self, plan: &Plan) -> Result<Record> {
+            self.sorta.apply(plan, None, &Job::default())
+        }
+
+        /// Every file and folder, with file contents.
+        fn tree(&self) -> BTreeMap<String, Option<String>> {
+            fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Option<String>>) {
+                for entry in std::fs::read_dir(dir).unwrap() {
+                    let path = entry.unwrap().path();
+                    let rel = path.strip_prefix(root).unwrap().to_str().unwrap().replace('\\', "/");
+                    if path.is_dir() {
+                        out.insert(rel, None);
+                        walk(root, &path, out);
+                    } else {
+                        out.insert(rel, Some(std::fs::read_to_string(&path).unwrap()));
+                    }
+                }
+            }
+            let mut out = BTreeMap::new();
+            walk(&self.root, &self.root, &mut out);
+            out
+        }
+
+        fn files(&self) -> Vec<String> {
+            self.tree().into_iter().filter(|(_, text)| text.is_some()).map(|(rel, _)| rel).collect()
+        }
+    }
+
+    fn swap(bench: &Bench, pairs: &[(&str, &str)]) -> Plan {
+        let mut plan = bench.sort();
+        plan.operations = pairs
+            .iter()
+            .map(|(from, to)| Operation {
+                id: format!("{from}>{to}"),
+                kind: Kind::Rename,
+                source: (*from).into(),
+                destination: (*to).into(),
+                size: 0,
+                fingerprint: (&stat(&bench.root.join(from)).unwrap()).into(),
+                reason: String::new(),
+                group_id: String::new(),
+            })
+            .collect();
+        plan
+    }
+
+    #[test]
+    fn sorting_and_undoing_leaves_no_trace() {
+        let bench = Bench::new(&[("a.txt", "a"), ("b.png", "b"), ("c.zip", "c"), ("Docs/Text/old.txt", "old")]);
+        let before = bench.tree();
+        let plan = bench.sort();
+        assert_eq!(bench.tree(), before, "a preview changes nothing");
+        let record = bench.apply(&plan).unwrap();
+        assert_eq!(bench.files(), ["Docs/Text/a.txt", "Docs/Text/old.txt", "Pics/b.png", "c.zip"]);
+        assert_eq!(record.created_folders, ["Pics"]);
+        assert_eq!(record.summary(), "Moved 2 files");
+
+        let undo = bench.sorta.undo_plan(&record.id).unwrap();
+        let undone = bench.apply(&undo).unwrap();
+        assert_eq!(bench.tree(), before);
+        let history = bench.sorta.records(Some(&bench.root)).unwrap();
+        assert_eq!(history.len(), 2);
+        assert_eq!(history[1].undone_by, Some(undone.id));
+        assert_eq!(bench.sorta.undo_plan(&record.id).unwrap_err().code, "not_undoable");
+        assert_eq!(bench.apply(&undo).unwrap_err().code, "already_undone");
+    }
+
+    #[test]
+    fn a_conflict_skips_one_file() {
+        let bench = Bench::new(&[("a.txt", "new"), ("b.txt", "b"), ("Docs/Text/a.txt", "old"), ("x/b.txt", "other b")]);
+        let plan = bench.sort();
+        let skipped: Vec<_> = plan.skipped.iter().map(|s| s.path.as_str()).collect();
+        assert_eq!(skipped, ["a.txt", "x/b.txt"]);
+        bench.apply(&plan).unwrap();
+        let tree = bench.tree();
+        assert_eq!(tree["Docs/Text/a.txt"].as_deref(), Some("old"));
+        assert_eq!(tree["a.txt"].as_deref(), Some("new"));
+        assert_eq!(tree["Docs/Text/b.txt"].as_deref(), Some("b"));
+    }
+
+    #[test]
+    fn files_that_change_after_the_preview_stay() {
+        let bench = Bench::new(&[("a.txt", "a"), ("b.txt", "b"), ("c.txt", "c"), ("d.txt", "d")]);
+        let plan = bench.sort();
+        std::fs::write(bench.root.join("a.txt"), "longer").unwrap();
+        std::fs::remove_file(bench.root.join("b.txt")).unwrap();
+        std::fs::create_dir_all(bench.root.join("Docs/Text")).unwrap();
+        std::fs::write(bench.root.join("Docs/Text/c.txt"), "someone else's").unwrap();
+        let record = bench.apply(&plan).unwrap();
+        assert_eq!(record.operations.len(), 1);
+        assert_eq!(record.skipped.len(), 3);
+        assert_eq!(bench.tree()["Docs/Text/c.txt"].as_deref(), Some("someone else's"));
+        assert_eq!(bench.files(), ["Docs/Text/c.txt", "Docs/Text/d.txt", "a.txt", "c.txt"]);
+    }
+
+    #[test]
+    fn only_chosen_files_move() {
+        let bench = Bench::new(&[("a.txt", "a"), ("b.txt", "b")]);
+        let plan = bench.sort();
+        let chosen = HashSet::from([plan.operations[1].id.clone()]);
+        bench.sorta.apply(&plan, Some(&chosen), &Job::default()).unwrap();
+        assert_eq!(bench.files(), ["Docs/Text/b.txt", "a.txt"]);
+        let unknown = HashSet::from(["op_x".to_owned()]);
+        assert_eq!(bench.sorta.apply(&plan, Some(&unknown), &Job::default()).unwrap_err().code, "invalid_selection");
+        assert_eq!(
+            bench.sorta.apply(&plan, Some(&HashSet::new()), &Job::default()).unwrap_err().code,
+            "empty_selection"
+        );
+    }
+
+    #[test]
+    fn undo_puts_back_what_it_can() {
+        let bench = Bench::new(&[("a.txt", "a"), ("b.txt", "b"), ("c.txt", "c")]);
+        let record = bench.apply(&bench.sort()).unwrap();
+        std::fs::write(bench.root.join("Docs/Text/a.txt"), "edited").unwrap();
+        std::fs::remove_file(bench.root.join("Docs/Text/b.txt")).unwrap();
+        std::fs::write(bench.root.join("c.txt"), "new c").unwrap();
+        let undo = bench.sorta.undo_plan(&record.id).unwrap();
+        assert_eq!(undo.skipped.len(), 2);
+        bench.apply(&undo).unwrap();
+        let tree = bench.tree();
+        assert_eq!(tree["a.txt"].as_deref(), Some("edited"));
+        assert_eq!(tree["c.txt"].as_deref(), Some("new c"));
+        assert_eq!(tree["Docs/Text/c.txt"].as_deref(), Some("c"));
+    }
+
+    #[test]
+    fn swaps_chains_and_case_changes_work() {
+        let bench = Bench::new(&[("a", "1"), ("b", "2"), ("c", "3"), ("d", "4"), ("e", "5")]);
+        let before = bench.tree();
+        let plan = swap(&bench, &[("a", "b"), ("b", "a"), ("c", "d"), ("d", "x"), ("e", "E")]);
+        let record = bench.apply(&plan).unwrap();
+        let tree = bench.tree();
+        let text = |name: &str| tree[name].as_deref().unwrap();
+        assert_eq!([text("a"), text("b"), text("d"), text("x"), text("E")], ["2", "1", "3", "4", "5"]);
+        assert_eq!(tree.len(), 5, "{tree:?}");
+        bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+        assert_eq!(bench.tree(), before);
+    }
+
+    #[test]
+    fn renaming_to_a_case() {
+        let bench =
+            Bench::new(&[("My File.txt", "1"), ("my_file.txt", "2"), ("sub/ParseHTTP.go", "3"), ("ok.md", "4")]);
+        let plan = bench.sorta.plan_case(&bench.request(), Case::Snake, &Job::default()).unwrap();
+        assert_eq!(plan.skipped.len(), 1);
+        bench.apply(&plan).unwrap();
+        assert_eq!(bench.files(), ["My File.txt", "my_file.txt", "ok.md", "sub/parse_http.go"]);
+    }
+
+    #[test]
+    fn duplicates_are_set_aside_and_checked_again() {
+        let bench = Bench::new(&[("a.txt", "same"), ("b.txt", "same"), ("s/c.txt", "same"), ("d.txt", "diff")]);
+        let before = bench.tree();
+        let plan = bench.sorta.plan_duplicates(&bench.request(), &Job::default()).unwrap();
+        assert_eq!(plan.duplicate_groups[0].keeper, "a.txt");
+        let record = bench.apply(&plan).unwrap();
+        assert_eq!(bench.files(), [".sorta/duplicates/b.txt", ".sorta/duplicates/s/c.txt", "a.txt", "d.txt"]);
+        bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+        assert_eq!(bench.tree(), before);
+
+        // Changing the keeper to different content of the same size must save the copies.
+        let plan = bench.sorta.plan_duplicates(&bench.request(), &Job::default()).unwrap();
+        std::fs::write(bench.root.join("a.txt"), "SAME").unwrap();
+        assert_eq!(bench.apply(&plan).unwrap_err().code, "stale_plan");
+
+        let mut request = bench.request();
+        let plan = bench.sorta.plan_duplicates(&request, &Job::default()).unwrap();
+        request.keepers = BTreeMap::from([(plan.duplicate_groups[0].id.clone(), "s/c.txt".into())]);
+        let plan = bench.sorta.plan_duplicates(&request, &Job::default()).unwrap();
+        let record = bench.apply(&plan).unwrap();
+        assert_eq!(bench.sorta.delete_set_aside(&record, &Job::default()).unwrap(), 4);
+        assert_eq!(bench.files(), ["a.txt", "d.txt", "s/c.txt"]);
+        assert!(!bench.root.join(".sorta").exists());
+    }
+
+    /// Stops the work at every step in turn, as if the power went out.
+    #[test]
+    fn a_crash_at_any_step_can_be_recovered() {
+        for scenario in 0..3 {
+            for crash_at in 0.. {
+                let bench = Bench::new(&[("a.txt", "1"), ("b.txt", "2"), ("c.png", "3"), ("Docs/Text/z.txt", "4")]);
+                let before = bench.tree();
+                let plan = match scenario {
+                    0 => bench.sort(),
+                    1 => swap(&bench, &[("a.txt", "b.txt"), ("b.txt", "a.txt"), ("c.png", "new/C.png")]),
+                    _ => swap(&bench, &[("a.txt", "A.txt"), ("b.txt", "c.png"), ("c.png", "q/w/e.png")]),
+                };
+                let count = Cell::new(0);
+                let step = |_: &str| {
+                    count.set(count.get() + 1);
+                    if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
+                };
+                if bench.sorta.apply_with(&plan, None, &Job::default(), &step).is_ok() {
+                    assert!(crash_at > 6, "{crash_at}");
+                    break;
+                }
+                let pending = bench.sorta.interrupted().unwrap();
+                assert_eq!(pending.len(), 1, "scenario {scenario} step {crash_at}");
+                assert_eq!(bench.apply(&plan).unwrap_err().code, "recovery_required");
+                let record = bench.sorta.recover(&pending[0].id, &Job::default()).unwrap();
+                assert_eq!(record.status, Status::RolledBack, "{:?}", record.warnings);
+                assert_eq!(bench.tree(), before, "scenario {scenario} step {crash_at}");
+                assert!(bench.sorta.interrupted().unwrap().is_empty());
+            }
+        }
+    }
+
+    #[test]
+    fn recovery_never_overwrites_and_can_be_dismissed() {
+        let bench = Bench::new(&[("a.txt", "1"), ("b.txt", "2")]);
+        let count = Cell::new(0);
+        let step = |_: &str| {
+            count.set(count.get() + 1);
+            if count.get() > 3 { Err(Error::new("crash", "")) } else { Ok(()) }
+        };
+        bench.sorta.apply_with(&bench.sort(), None, &Job::default(), &step).unwrap_err();
+        std::fs::write(bench.root.join("a.txt"), "newer").unwrap();
+        let id = bench.sorta.interrupted().unwrap()[0].id.clone();
+        let record = bench.sorta.recover(&id, &Job::default()).unwrap();
+        assert_eq!(record.status, Status::NeedsAttention);
+        let tree = bench.tree();
+        assert_eq!(tree["a.txt"].as_deref(), Some("newer"));
+        assert_eq!(tree["Docs/Text/a.txt"].as_deref(), Some("1"));
+        assert_eq!(tree["b.txt"].as_deref(), Some("2"));
+        bench.sorta.dismiss(&id, &Job::default()).unwrap();
+        assert!(bench.sorta.interrupted().unwrap().is_empty());
+    }
+
+    #[test]
+    fn cancelling_puts_everything_back() {
+        let bench = Bench::new(&[("a.txt", "1"), ("b.txt", "2"), ("c.txt", "3")]);
+        let before = bench.tree();
+        let plan = bench.sort();
+        let cancelled = AtomicBool::new(false);
+        let progress = |p: Progress| {
+            if p.stage == "moving" && p.completed == 2 {
+                cancelled.store(true, Ordering::Relaxed);
+            }
+        };
+        let job = Job { cancelled: Some(&cancelled), progress: Some(&progress) };
+        assert_eq!(bench.sorta.apply(&plan, None, &job).unwrap_err().code, "cancelled");
+        assert_eq!(bench.tree(), before);
+        assert!(bench.sorta.interrupted().unwrap().is_empty());
+    }
+
+    #[test]
+    fn another_copy_of_sorta_blocks_changes() {
+        let bench = Bench::new(&[("a.txt", "1")]);
+        let plan = bench.sort();
+        let lock = bench.sorta.lock(&Job::default()).unwrap();
+        let cancelled = AtomicBool::new(true);
+        let job = Job { cancelled: Some(&cancelled), progress: None };
+        assert_eq!(bench.sorta.apply(&plan, None, &job).unwrap_err().code, "cancelled");
+        drop(lock);
+        bench.apply(&plan).unwrap();
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn links_are_never_followed() {
+        let bench = Bench::new(&[("a.txt", "1"), ("b.png", "2"), ("other/x", "3")]);
+        std::os::unix::fs::symlink(bench.root.join("other"), bench.root.join("Pics")).unwrap();
+        std::os::unix::fs::symlink(bench.root.join("a.txt"), bench.root.join("link.txt")).unwrap();
+        let plan = bench.sort();
+        assert_eq!(plan.operations.len(), 1);
+        assert_eq!(plan.skipped.len(), 3, "{:?}", plan.skipped);
+        // The same link made after the preview.
+        std::fs::create_dir(bench.root.join("Docs")).unwrap();
+        std::os::unix::fs::symlink(bench.root.join("other"), bench.root.join("Docs/Text")).unwrap();
+        let record = bench.apply(&plan).unwrap();
+        assert_eq!(record.operations.len(), 0);
+        assert!(bench.root.join("a.txt").exists());
+    }
+
+    #[test]
+    fn v0_7_0_changes_can_be_undone() {
+        let bench = Bench::new(&[("Docs/a.txt", "1")]);
+        let root = bench.root.to_str().unwrap();
+        let path = |rel: &str| bench.root.join(rel).to_str().unwrap().to_owned();
+        let line = serde_json::json!({
+            "ID": "2026-01-02T10:00:00.123456789Z", "TType": 0, "Irreversible": false,
+            "Operations": [{
+                "OpType": 0, "Size": 1, "StagedPath": "", "DestPath": path("Docs/a.txt"),
+                "File": {"RootDir": root, "SourcePath": path("a.txt"), "Size": 1},
+            }],
+        });
+        std::fs::create_dir_all(bench.sorta.data_dir()).unwrap();
+        std::fs::write(bench.sorta.data_dir().join("history"), format!("{line}\nnot json\n")).unwrap();
+        let records = bench.sorta.records(Some(&bench.root)).unwrap();
+        assert!(records[0].can_undo());
+        assert_eq!(records[0].created_at.to_string(), "2026-01-02T10:00:00.123456789Z");
+        bench.apply(&bench.sorta.undo_plan(&records[0].id).unwrap()).unwrap();
+        assert_eq!(bench.files(), ["a.txt"]);
+        assert!(!bench.sorta.records(None).unwrap()[1].can_undo());
+    }
+
+    #[test]
+    fn review_tokens_follow_the_changes() {
+        let bench = Bench::new(&[("a.txt", "1")]);
+        let token = crate::review_token(&bench.sort());
+        assert_eq!(token, crate::review_token(&bench.sort()));
+        std::fs::write(bench.root.join("b.txt"), "2").unwrap();
+        assert_ne!(token, crate::review_token(&bench.sort()));
+    }
+
+    #[test]
+    fn a_rule_cannot_leave_the_folder() {
+        let bench = Bench::new(&[("a.txt", "1")]);
+        for folder in ["../x", "/etc", ".sorta/x", "."] {
+            let rules = Rules::Text(format!("rules: [{{folder: '{folder}', keywords: [.txt]}}]"));
+            let request = Request { rules, ..bench.request() };
+            let error = bench.sorta.plan_sort(&request, &Job::default()).unwrap_err();
+            assert_eq!(error.code, "invalid_rule_folder", "{folder}");
+        }
+    }
+}

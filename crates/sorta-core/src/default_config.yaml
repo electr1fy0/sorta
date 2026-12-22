@@ -1,0 +1,18 @@
+rules:
+  - folder: Finance
+    keywords: [invoice, bill, .pdf]
+
+  - folder: Music
+    keywords: [track, song, .mp3]
+
+  - folder: Images
+    keywords: [.jpg, .png, .gif]
+
+  - folder: Archive
+    keywords: [.zip, .tar.gz]
+
+  - folder: Others
+    catch_all: true
+
+ignore:
+  - "*.tmp"

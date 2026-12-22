@@ -1,0 +1,26 @@
+//! Everything Sorta does without a user interface: rules, scanning, hashing and planning.
+//!
+//! Start with [`Sorta::plan`]. It reads a folder and proposes changes without making any.
+//! [`Sorta::apply`] makes them, and [`Sorta::undo_plan`] proposes the way back.
+
+pub mod case;
+mod compile;
+pub mod config;
+mod duplicates;
+mod error;
+mod hash;
+pub mod ignore;
+mod legacy;
+pub mod paths;
+mod plan;
+mod platform;
+mod review;
+mod scan;
+mod sorta;
+mod transactions;
+
+pub use error::{Error, Result};
+pub use plan::{DuplicateGroup, Fingerprint, Kind, Mode, Operation, Plan, Progress, Skipped};
+pub use review::review_token;
+pub use sorta::{ConfigDocument, Job, Request, Rules, Sorta};
+pub use transactions::{Record, Status};

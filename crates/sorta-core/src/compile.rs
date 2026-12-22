@@ -1,0 +1,106 @@
+//! Turning wishes ("this file should be there") into operations that can all succeed.
+
+use std::collections::{HashMap, HashSet};
+use std::path::Path;
+
+use crate::hash::sha256;
+use crate::platform::stat;
+use crate::scan::FoundFile;
+use crate::sorta::Job;
+use crate::{Error, Kind, Operation, Result, Skipped, paths};
+
+pub(crate) struct Candidate {
+    pub file: FoundFile,
+    pub destination: String,
+    pub kind: Kind,
+    pub reason: String,
+    pub group_id: String,
+}
+
+/// Leaves out files that have nowhere to go and says why, so one conflict never blocks the rest.
+pub(crate) fn compile(
+    root: &Path,
+    plan_id: &str,
+    mut candidates: Vec<Candidate>,
+    job: &Job,
+) -> Result<(Vec<Operation>, Vec<Skipped>)> {
+    for item in &candidates {
+        job.check()?;
+        paths::validate(&item.file.rel)?;
+        paths::validate(&item.destination)?;
+        if paths::is_reserved(&item.destination) && item.kind != Kind::Dedupe {
+            return Err(Error::new("reserved_path", format!("{:?} is Sorta's own folder", item.destination)));
+        }
+    }
+    candidates.sort_by(|a, b| a.file.rel.cmp(&b.file.rel));
+
+    let mut skipped = Vec::new();
+    let mut parents = HashMap::new();
+    // Skipping a file means its name stays taken, which can block another file in the next round.
+    loop {
+        let sources: HashSet<String> = candidates.iter().map(|item| paths::collision_key(&item.file.rel)).collect();
+        let mut destinations = HashSet::new();
+        let before = candidates.len();
+        let mut kept = Vec::with_capacity(before);
+        for item in candidates {
+            job.check()?;
+            let key = paths::collision_key(&item.destination);
+            let taken = || !sources.contains(&key) && stat(&paths::on_disk(root, &item.destination)).is_ok();
+            let reason = if destinations.contains(&key) {
+                Some(format!("another file is also going to {}", item.destination))
+            } else if let Some(blocked) = blocked_parent(root, &item.destination, &mut parents) {
+                Some(format!("{blocked} is not a normal folder"))
+            } else if taken() {
+                Some(format!("{} already exists", item.destination))
+            } else {
+                None
+            };
+            match reason {
+                Some(reason) => skipped.push(Skipped { path: item.file.rel, reason }),
+                None => {
+                    destinations.insert(key);
+                    kept.push(item);
+                }
+            }
+        }
+        candidates = kept;
+        if candidates.len() == before {
+            break;
+        }
+    }
+
+    let operations = candidates.into_iter().map(|item| Operation {
+        id: operation_id(plan_id, item.kind, &item.file.rel, &item.destination),
+        kind: item.kind,
+        source: item.file.rel,
+        destination: item.destination,
+        size: item.file.fingerprint.size,
+        fingerprint: item.file.fingerprint,
+        reason: item.reason,
+        group_id: item.group_id,
+    });
+    Ok((operations.collect(), skipped))
+}
+
+pub(crate) fn operation_id(plan_id: &str, kind: Kind, source: &str, destination: &str) -> String {
+    let id = sha256([plan_id, kind.as_str(), source, destination].join("\0"));
+    format!("op_{}", &id[..16])
+}
+
+/// The first parent of `rel` that exists but isn't a real folder on the same disk.
+pub(crate) fn blocked_parent(root: &Path, rel: &str, known: &mut HashMap<String, bool>) -> Option<String> {
+    let parent = paths::parent(rel)?;
+    let device = stat(root).ok()?.device;
+    for ancestor in paths::ancestors(parent) {
+        let good = *known.entry(ancestor.to_owned()).or_insert_with(|| {
+            stat(&paths::on_disk(root, ancestor)).map_or_else(
+                |e| e.kind() == std::io::ErrorKind::NotFound,
+                |stat| stat.is_dir() && stat.device == device,
+            )
+        });
+        if !good {
+            return Some(ancestor.to_owned());
+        }
+    }
+    None
+}

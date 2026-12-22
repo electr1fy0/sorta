@@ -1,0 +1,142 @@
+use std::collections::BTreeMap;
+
+use jiff::Timestamp;
+use serde::{Deserialize, Serialize};
+
+use crate::platform::Stat;
+
+/// Identifies a file or folder, and its content when `sha256` is set.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Fingerprint {
+    pub device: u64,
+    pub inode: u64,
+    pub size: u64,
+    /// Nanoseconds since the Unix epoch.
+    pub mod_time: i64,
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub sha256: String,
+}
+
+impl Fingerprint {
+    /// The same object with the same size and modification time. Ignores content hashes.
+    pub(crate) fn same_metadata(&self, other: &Fingerprint) -> bool {
+        self.same_object(other) && self.size == other.size && self.mod_time == other.mod_time
+    }
+
+    pub(crate) fn same_object(&self, other: &Fingerprint) -> bool {
+        self.device == other.device && self.inode == other.inode
+    }
+}
+
+impl From<&Stat> for Fingerprint {
+    fn from(stat: &Stat) -> Self {
+        Fingerprint {
+            device: stat.device,
+            inode: stat.inode,
+            size: stat.size,
+            mod_time: stat.mod_time,
+            sha256: String::new(),
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Kind {
+    Move,
+    Rename,
+    Dedupe,
+}
+
+impl Kind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Kind::Move => "move",
+            Kind::Rename => "rename",
+            Kind::Dedupe => "dedupe",
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Mode {
+    Sort,
+    Rename,
+    Duplicates,
+    Goal,
+    Undo,
+}
+
+impl Mode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Mode::Sort => "sort",
+            Mode::Rename => "rename",
+            Mode::Duplicates => "duplicates",
+            Mode::Goal => "goal",
+            Mode::Undo => "undo",
+        }
+    }
+}
+
+/// One proposed change. Paths are relative to the plan's root and use `/` on every system.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Operation {
+    pub id: String,
+    pub kind: Kind,
+    pub source: String,
+    pub destination: String,
+    pub size: u64,
+    pub fingerprint: Fingerprint,
+    pub reason: String,
+    /// The [`DuplicateGroup`] this file belongs to.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub group_id: String,
+}
+
+/// A file that stays where it is, and why.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Skipped {
+    pub path: String,
+    pub reason: String,
+}
+
+/// Identical files and the one to keep.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct DuplicateGroup {
+    pub id: String,
+    pub keeper: String,
+    pub members: Vec<String>,
+    pub fingerprints: BTreeMap<String, Fingerprint>,
+    pub size: u64,
+}
+
+/// Proposed changes to one folder, as it was when the plan was made.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Plan {
+    pub id: String,
+    pub root: String,
+    pub mode: Mode,
+    pub root_fingerprint: Fingerprint,
+    pub created_at: Timestamp,
+    pub operations: Vec<Operation>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub skipped: Vec<Skipped>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub warnings: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub duplicate_groups: Vec<DuplicateGroup>,
+    pub summary: String,
+    /// The transaction this plan reverses.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub undo_of: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Progress {
+    pub stage: &'static str,
+    pub completed: usize,
+    /// Zero while the total is unknown.
+    pub total: usize,
+}

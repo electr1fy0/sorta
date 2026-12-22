@@ -1,0 +1,190 @@
+//! Which files to leave alone, from `.gitignore`, `.sortaignore`, the rules file and built-in
+//! names such as `node_modules`.
+
+use std::io;
+use std::path::Path;
+
+use crate::{Error, Result};
+
+const BUILT_IN: [&str; 5] = ["node_modules", "vendor", "__pycache__", "bower_components", "target"];
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct IgnoreRule {
+    pub pattern: String,
+    /// The file it came from, `config` or `builtin`.
+    pub source: String,
+}
+
+#[derive(Debug, Clone)]
+pub struct Ignore {
+    rules: Vec<IgnoreRule>,
+}
+
+impl Ignore {
+    /// `extra` holds the patterns from the rules file. `data_dir` is where global settings live.
+    pub fn load(root: &Path, extra: &[String], data_dir: &Path) -> Result<Self> {
+        let rule = |pattern: &str, source: &str| IgnoreRule {
+            pattern: pattern.trim().strip_suffix('/').unwrap_or(pattern.trim()).to_owned(),
+            source: source.to_owned(),
+        };
+        let mut rules: Vec<_> = BUILT_IN.iter().map(|pattern| rule(pattern, "builtin")).collect();
+        rules.extend(extra.iter().map(|pattern| rule(pattern, "config")));
+        let files = [
+            root.join(".gitignore"),
+            root.join(".sortaignore"),
+            root.join(".sorta").join("ignore"),
+            data_dir.join("ignore"),
+        ];
+        for path in files {
+            let text = match std::fs::read(&path) {
+                Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
+                Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                Err(e) => return Err(Error::io(&path, &e)),
+            };
+            let source = path.display().to_string();
+            let lines = text.lines().map(str::trim).filter(|line| !line.starts_with('#') && !line.starts_with("//"));
+            rules.extend(lines.map(|line| rule(line, &source)));
+        }
+        rules.retain(|rule| !rule.pattern.is_empty());
+        Ok(Ignore { rules })
+    }
+
+    /// The first rule that ignores `rel`, a path inside the folder.
+    pub fn explain(&self, rel: &str, is_dir: bool) -> Option<&IgnoreRule> {
+        self.rules.iter().find(|rule| matches(&rule.pattern, rel, is_dir))
+    }
+}
+
+fn matches(pattern: &str, rel: &str, is_dir: bool) -> bool {
+    let path = pattern.strip_prefix('/').unwrap_or(pattern);
+    if path.contains('/') || pattern.starts_with('/') {
+        return glob(path, rel)
+            || is_dir && rel.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+    }
+    let name = crate::paths::name(rel);
+    // Folder names only need to start with the pattern, as in the Go version.
+    glob(path, name) || is_dir && name.starts_with(path)
+}
+
+/// Matches `*`, `?` and `[a-z]` within one path segment. `\` escapes the next character. A
+/// malformed pattern matches nothing.
+fn glob(pattern: &str, text: &str) -> bool {
+    let pattern: Vec<char> = pattern.chars().collect();
+    let text: Vec<char> = text.chars().collect();
+    let (mut p, mut t) = (0, 0);
+    // Where to resume if the text after the last `*` stops matching.
+    let mut star: Option<(usize, usize)> = None;
+    loop {
+        if p < pattern.len() && pattern[p] == '*' {
+            star = Some((p + 1, t));
+            p += 1;
+            continue;
+        }
+        if t == text.len() {
+            return p == pattern.len();
+        }
+        if let Some(next) = step(&pattern, p, text[t]) {
+            (p, t) = (next, t + 1);
+            continue;
+        }
+        match star {
+            Some((after, from)) if text[from] != '/' => {
+                star = Some((after, from + 1));
+                (p, t) = (after, from + 1);
+            }
+            _ => return false,
+        }
+    }
+}
+
+/// Matches one character and returns where the pattern continues.
+fn step(pattern: &[char], p: usize, c: char) -> Option<usize> {
+    match *pattern.get(p)? {
+        '?' => (c != '/').then_some(p + 1),
+        '\\' => (*pattern.get(p + 1)? == c).then_some(p + 2),
+        '[' => {
+            let mut p = p + 1;
+            let negate = pattern.get(p) == Some(&'^');
+            p += usize::from(negate);
+            let first = p;
+            let mut hit = false;
+            while p == first || *pattern.get(p)? != ']' {
+                let (low, next) = class_char(pattern, p)?;
+                let (high, next) = match pattern.get(next) {
+                    Some('-') => class_char(pattern, next + 1)?,
+                    _ => (low, next),
+                };
+                hit |= (low..=high).contains(&c);
+                p = next;
+            }
+            (hit != negate && c != '/').then_some(p + 1)
+        }
+        literal => (literal == c).then_some(p + 1),
+    }
+}
+
+fn class_char(pattern: &[char], p: usize) -> Option<(char, usize)> {
+    match *pattern.get(p)? {
+        '-' | ']' => None,
+        '\\' => Some((*pattern.get(p + 1)?, p + 2)),
+        c => Some((c, p + 1)),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn globs() {
+        for (pattern, text) in [
+            ("*.tmp", "a.tmp"),
+            ("a*b*c", "aXbYbZc"),
+            ("*", ""),
+            ("?at", "cat"),
+            ("[a-c]x", "bx"),
+            ("[^a]x", "bx"),
+            ("\\*", "*"),
+            ("docs/*", "docs/a"),
+        ] {
+            assert!(glob(pattern, text), "{pattern} should match {text}");
+        }
+        for (pattern, text) in [
+            ("*.tmp", "a.tmp.txt"),
+            ("docs/*", "docs/a/b"),
+            ("?", "/"),
+            ("[a-c]x", "dx"),
+            ("[a", "a"),
+            ("[]a]", "]"),
+            ("", "a"),
+            ("a\\", "a"),
+        ] {
+            assert!(!glob(pattern, text), "{pattern} should not match {text}");
+        }
+    }
+
+    #[test]
+    fn patterns_with_a_slash_start_at_the_root() {
+        assert!(matches("/build", "build", true));
+        assert!(!matches("/build", "a/build", true));
+        assert!(matches("a/build", "a/build", true));
+        assert!(matches("build", "a/build", true));
+        assert!(!matches("build", "a/build.txt", false));
+        assert!(matches("build", "a/build-old", true), "folders match by prefix");
+    }
+
+    #[test]
+    fn the_first_rule_explains_the_match() {
+        let root = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        std::fs::write(root.path().join(".sortaignore"), "# note\n\nsecret/\r\n*.log\n").unwrap();
+        std::fs::write(data.path().join("ignore"), "*.iso\n").unwrap();
+        let ignore = Ignore::load(root.path(), &["*.log".into(), " ".into()], data.path()).unwrap();
+        let source = |rel, is_dir| ignore.explain(rel, is_dir).map(|rule| rule.source.clone());
+        assert_eq!(source("a.log", false).unwrap(), "config");
+        assert_eq!(source("node_modules", true).unwrap(), "builtin");
+        assert!(source("secret", true).unwrap().ends_with(".sortaignore"));
+        assert!(source("a.iso", false).unwrap().ends_with("ignore"));
+        assert_eq!(source("a.txt", false), None);
+    }
+}

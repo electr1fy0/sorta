@@ -1,0 +1,363 @@
+//! Sorting rules, read from YAML or from the one-line-per-folder format v0.7.0 used.
+
+use regex::Regex;
+use serde::Deserialize;
+
+use crate::{Error, Result};
+
+/// The rules used until someone writes their own.
+pub const DEFAULT: &str = include_str!("default_config.yaml");
+
+#[derive(Debug, Clone)]
+pub enum Pattern {
+    /// Matches every file.
+    CatchAll,
+    /// Found anywhere in the name, ignoring case.
+    Keyword(String),
+    /// Found at the end of the name, ignoring case.
+    Extension(String),
+    /// Found in the name as written.
+    Regex(Regex),
+}
+
+#[derive(Debug, Clone)]
+pub struct Matcher {
+    pub pattern: Pattern,
+    pub negate: bool,
+}
+
+#[derive(Debug, Clone)]
+pub struct Rule {
+    pub folder: String,
+    pub priority: i64,
+    pub match_all: bool,
+    pub matchers: Vec<Matcher>,
+}
+
+#[derive(Debug, Clone, Default)]
+pub struct Config {
+    pub rules: Vec<Rule>,
+    pub ignore: Vec<String>,
+    pub warnings: Vec<String>,
+}
+
+impl Matcher {
+    fn new(pattern: Pattern) -> Self {
+        Matcher { pattern, negate: false }
+    }
+
+    fn parse(text: &str) -> std::result::Result<Self, String> {
+        let text = text.trim();
+        let (negate, text) = match text.strip_prefix('!') {
+            Some(rest) => (true, rest.trim()),
+            None => (false, text),
+        };
+        let pattern = if let Some(rest) = text.strip_prefix("regex(") {
+            let source = rest.strip_suffix(')').ok_or_else(|| format!("malformed regex matcher {text:?}"))?;
+            Pattern::Regex(compile(source)?)
+        } else if text == "*" {
+            Pattern::CatchAll
+        } else if text.starts_with('.') {
+            Pattern::Extension(text.to_owned())
+        } else {
+            Pattern::Keyword(text.to_owned())
+        };
+        Ok(Matcher { pattern, negate })
+    }
+
+    fn matches(&self, filename: &str, lower: &str) -> bool {
+        let hit = match &self.pattern {
+            Pattern::CatchAll => true,
+            Pattern::Keyword(word) => lower.contains(&word.to_lowercase()),
+            Pattern::Extension(extension) => lower.ends_with(&extension.to_lowercase()),
+            Pattern::Regex(regex) => regex.is_match(filename),
+        };
+        hit != self.negate
+    }
+}
+
+fn compile(source: &str) -> std::result::Result<Regex, String> {
+    Regex::new(source).map_err(|e| format!("invalid regex {source:?}: {e}"))
+}
+
+impl Rule {
+    fn matches(&self, filename: &str, lower: &str) -> bool {
+        let mut matchers = self.matchers.iter();
+        if self.match_all {
+            matchers.all(|m| m.matches(filename, lower))
+        } else {
+            matchers.any(|m| m.matches(filename, lower))
+        }
+    }
+
+    /// Only catches what no other rule wants.
+    fn is_fallback(&self) -> bool {
+        matches!(self.matchers.as_slice(), [Matcher { pattern: Pattern::CatchAll, negate: false }])
+    }
+}
+
+impl Config {
+    pub fn parse(text: &str) -> Result<Self> {
+        let config = if is_shorthand(text) { parse_shorthand(text) } else { parse_yaml(text)? };
+        if config.rules.is_empty() {
+            return Err(Error::new("invalid_config", "config must contain at least one rule"));
+        }
+        Ok(config)
+    }
+
+    /// The folder for a file, or `None` if no rule wants it.
+    ///
+    /// The highest priority wins. Between equals a specific rule beats a catch-all, and then the
+    /// later rule wins.
+    pub fn categorize(&self, filename: &str) -> Option<&str> {
+        let lower = filename.to_lowercase();
+        self.rules
+            .iter()
+            // The Go version ignores rules with a negative priority, so existing files may rely on it.
+            .filter(|rule| rule.priority >= 0 && rule.matches(filename, &lower))
+            .max_by_key(|rule| (rule.priority, !rule.is_fallback()))
+            .map(|rule| rule.folder.as_str())
+            .filter(|folder| !folder.is_empty())
+    }
+}
+
+#[derive(Deserialize)]
+struct YamlConfig {
+    #[serde(default)]
+    rules: Option<Vec<YamlRule>>,
+    #[serde(default)]
+    ignore: Option<Vec<Option<String>>>,
+}
+
+#[derive(Deserialize)]
+struct YamlRule {
+    #[serde(default)]
+    folder: Option<String>,
+    #[serde(default)]
+    keywords: Option<Vec<Option<String>>>,
+    #[serde(default)]
+    regex: Option<Vec<Option<String>>>,
+    #[serde(default)]
+    priority: Option<i64>,
+    #[serde(default, rename = "match")]
+    match_mode: Option<String>,
+    #[serde(default)]
+    catch_all: Option<bool>,
+}
+
+const RULE_FIELDS: [&str; 6] = ["folder", "keywords", "regex", "priority", "match", "catch_all"];
+
+fn parse_yaml(text: &str) -> Result<Config> {
+    let failed = |e: serde_saphyr::Error| Error::new("invalid_config", format!("failed to parse config: {e}"));
+    let yaml: Option<YamlConfig> = serde_saphyr::from_str(text).map_err(failed)?;
+    let yaml = yaml.unwrap_or(YamlConfig { rules: None, ignore: None });
+    let mut config = Config::default();
+    if has_unknown_fields(text) {
+        config.warnings.push("Config has fields Sorta doesn't know. They are ignored and kept in the file".into());
+    }
+
+    for (n, rule) in yaml.rules.unwrap_or_default().into_iter().enumerate() {
+        let n = n + 1;
+        let folder = rule.folder.unwrap_or_default();
+        let match_all = match rule.match_mode.unwrap_or_default().to_lowercase().as_str() {
+            "all" => true,
+            "any" | "" => false,
+            other => {
+                config.warnings.push(format!("rule {n}: unknown match {other:?}, using 'any'"));
+                false
+            }
+        };
+        let mut matchers = Vec::new();
+        if rule.catch_all.unwrap_or_default() {
+            matchers.push(Matcher::new(Pattern::CatchAll));
+        }
+        let keywords = texts(rule.keywords).map(|text| Matcher::parse(&text));
+        let regexes = texts(rule.regex).map(|text| {
+            let (negate, source) = match text.strip_prefix('!') {
+                Some(rest) => (true, rest.trim()),
+                None => (false, text.as_str()),
+            };
+            Ok(Matcher { pattern: Pattern::Regex(compile(source)?), negate })
+        });
+        for matcher in keywords.chain(regexes) {
+            match matcher {
+                Ok(matcher) => matchers.push(matcher),
+                Err(e) => config.warnings.push(format!("rule {n}: {e}")),
+            }
+        }
+        if matchers.is_empty() {
+            config.warnings.push(format!("rule {n} ({folder:?}): no valid matchers, skipping"));
+            continue;
+        }
+        config.rules.push(Rule { folder, priority: rule.priority.unwrap_or_default(), match_all, matchers });
+    }
+    config.ignore = texts(yaml.ignore).collect();
+    Ok(config)
+}
+
+fn texts(list: Option<Vec<Option<String>>>) -> impl Iterator<Item = String> {
+    list.unwrap_or_default().into_iter().flatten().map(|s| s.trim().to_owned()).filter(|s| !s.is_empty())
+}
+
+fn has_unknown_fields(text: &str) -> bool {
+    let Ok(serde_json::Value::Object(top)) = serde_saphyr::from_str(text) else {
+        return false;
+    };
+    let unknown_rule = |rule: &serde_json::Value| {
+        rule.as_object().is_some_and(|rule| rule.keys().any(|key| !RULE_FIELDS.contains(&key.as_str())))
+    };
+    top.keys().any(|key| key != "rules" && key != "ignore")
+        || top.get("rules").and_then(|rules| rules.as_array()).is_some_and(|rules| rules.iter().any(unknown_rule))
+}
+
+fn is_comment(line: &str) -> bool {
+    line.trim().is_empty() || line.starts_with('#') || line.starts_with("//")
+}
+
+fn is_shorthand(text: &str) -> bool {
+    let is_yaml = |line: &str| line.starts_with("rules:") || line.starts_with("ignore:");
+    !text.lines().any(is_yaml) && text.lines().any(|line| !is_comment(line) && line.contains('='))
+}
+
+/// Reads `Documents = .pdf, invoice` and `!ignored`, with the meaning they had in v0.7.0:
+/// the first matching line wins, `*` catches the rest, and every other word is a keyword.
+fn parse_shorthand(text: &str) -> Config {
+    let mut config = Config::default();
+    for (n, line) in text.lines().enumerate().filter(|(_, line)| !is_comment(line)) {
+        let n = n + 1;
+        if let Some(pattern) = line.strip_prefix('!') {
+            config.ignore.push(pattern.trim().to_owned());
+            continue;
+        }
+        let Some((folder, words)) = line.split_once('=') else {
+            config.warnings.push(format!("line {n} ignored: missing '='"));
+            continue;
+        };
+        let folder = folder.trim();
+        if folder.is_empty() {
+            config.warnings.push(format!("line {n} ignored: empty folder name"));
+            continue;
+        }
+        let rule = |matchers| Rule { folder: folder.to_owned(), priority: 0, match_all: false, matchers };
+        let mut matchers = Vec::new();
+        for word in words.split(',').map(str::trim) {
+            if word.is_empty() {
+                config.warnings.push(format!("line {n}: empty matcher in folder {folder:?}"));
+            } else if word == "*" {
+                config.rules.push(rule(vec![Matcher::new(Pattern::CatchAll)]));
+            } else if word.starts_with("regex(") {
+                match Matcher::parse(word) {
+                    Ok(matcher) => matchers.push(matcher),
+                    Err(e) => config.warnings.push(format!("line {n}: {e}")),
+                }
+            } else {
+                matchers.push(Matcher::new(Pattern::Keyword(word.to_owned())));
+            }
+        }
+        if !matchers.is_empty() {
+            config.rules.push(rule(matchers));
+        }
+    }
+    // `categorize` lets the later rule win, so give specific rules the opposite order. The last
+    // catch-all won in v0.7.0 too.
+    let (fallbacks, mut specific): (Vec<_>, Vec<_>) = config.rules.drain(..).partition(Rule::is_fallback);
+    specific.reverse();
+    config.rules = specific.into_iter().chain(fallbacks).collect();
+    config
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn folder<'a>(config: &'a Config, name: &str) -> &'a str {
+        config.categorize(name).unwrap_or("-")
+    }
+
+    #[test]
+    fn the_default_rules_work() {
+        let config = Config::parse(DEFAULT).unwrap();
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(folder(&config, "Invoice.TXT"), "Finance");
+        assert_eq!(folder(&config, "a.tar.gz"), "Archive");
+        assert_eq!(folder(&config, "unknown.xyz"), "Others");
+        assert_eq!(config.ignore, ["*.tmp"]);
+    }
+
+    #[test]
+    fn priority_then_specific_then_later_wins() {
+        let config = Config::parse(
+            "rules:
+  - {folder: Low, keywords: [.pdf]}
+  - {folder: High, keywords: [tax], priority: 5}
+  - {folder: Later, keywords: [.pdf]}
+  - {folder: Rest, catch_all: true}
+  - {folder: Never, keywords: [.pdf], priority: -1}",
+        )
+        .unwrap();
+        assert_eq!(folder(&config, "tax.pdf"), "High");
+        assert_eq!(folder(&config, "a.pdf"), "Later");
+        assert_eq!(folder(&config, "a.txt"), "Rest");
+    }
+
+    #[test]
+    fn match_all_negation_and_regex() {
+        let config = Config::parse(
+            "rules:
+  - {folder: Tax, keywords: [tax, 2025, .pdf, '!draft'], match: all}
+  - {folder: Go, regex: ['\\.go$']}
+  - {folder: Img, keywords: ['regex(^IMG_\\d+)']}",
+        )
+        .unwrap();
+        assert_eq!(folder(&config, "Tax-2025.pdf"), "Tax");
+        assert_eq!(folder(&config, "tax-2025-draft.pdf"), "-");
+        assert_eq!(folder(&config, "main.go"), "Go");
+        assert_eq!(folder(&config, "main.GO"), "-");
+        assert_eq!(folder(&config, "IMG_12.x"), "Img");
+    }
+
+    #[test]
+    fn a_broken_rule_is_a_warning_and_a_broken_file_is_an_error() {
+        let config = Config::parse(
+            "color: red
+rules:
+  - {folder: A, keywords: ['regex(']}
+  - {folder: B, keywords: [b], match: some}",
+        )
+        .unwrap();
+        assert_eq!(config.rules.len(), 1);
+        assert_eq!(config.warnings.len(), 4, "{:?}", config.warnings);
+
+        for bad in ["", "rules: []", "rules: [", "rules: 3", "rules:\n  - folder: A"] {
+            assert_eq!(Config::parse(bad).unwrap_err().code, "invalid_config", "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn empty_yaml_values_are_treated_as_missing() {
+        let config = Config::parse("rules:\n  - folder: A\n    keywords: [a, ~]\n    regex:\nignore:\n").unwrap();
+        assert_eq!(folder(&config, "a"), "A");
+    }
+
+    #[test]
+    fn v0_7_0_files_keep_their_meaning() {
+        let config = Config::parse(
+            "# comment
+// comment
+Documents=.pdf, invoice
+Pictures = .png, regex(^IMG_)
+Late = .pdf
+Others = *
+!node_modules
+nonsense
+",
+        )
+        .unwrap();
+        assert_eq!(folder(&config, "a.PDF"), "Documents", "the first line wins");
+        assert_eq!(folder(&config, "a.pdf.bak"), "Documents", "words match anywhere");
+        assert_eq!(folder(&config, "IMG_1"), "Pictures");
+        assert_eq!(folder(&config, "zzz"), "Others");
+        assert_eq!(config.ignore, ["node_modules"]);
+        assert_eq!(config.warnings.len(), 1);
+    }
+}
