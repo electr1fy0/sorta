@@ -141,6 +141,12 @@ fn set_aside(app: &mut App) {
     app.settle();
 }
 
+fn copies_in_trash(app: &mut App) {
+    duplicates(app);
+    app.trash_copies();
+    app.settle();
+}
+
 fn delete(app: &mut App) {
     set_aside(app);
     app.deleting = app.folder.finished.as_ref().and_then(|done| done.set_aside.clone());
@@ -290,6 +296,7 @@ pub const ALL: &[Scene] = &[
     ("moved", moved),
     ("duplicates", duplicates),
     ("set-aside", set_aside),
+    ("copies-in-trash", copies_in_trash),
     ("delete", delete),
     ("rename", rename),
     ("rename-photos", rename_photos),

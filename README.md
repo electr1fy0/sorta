@@ -47,7 +47,7 @@ cargo install --git https://github.com/electr1fy0/sorta sorta-cli
 Pick a folder. Sorta shows where each file would go. Untick what should stay, then move the rest.
 
 - **Tidy** puts files into folders by your rules.
-- **Duplicates** finds identical files and sets the extra copies aside. It never deletes them.
+- **Duplicates** finds identical files and sets the extra copies aside, or moves them to the Trash.
 - **Rename** cleans up names, or builds new ones from what is inside a file: the date and place of a
   photo, the artist and title of a song, the title of a PDF. It can also find and replace text.
 - **Watch for new files** sorts files as they arrive. Sorta stays in the menu bar or system tray
@@ -62,7 +62,7 @@ tabs and <kbd>⌘</kbd><kbd>↩</kbd> to move the files. Settings lists them all
 
 ```bash
 sorta sort ~/Downloads                          # preview, then ask
-sorta duplicates ~/Photos
+sorta duplicates ~/Photos                       # --trash moves the copies to the Trash
 sorta rename ~/Downloads --clean                # no more "(1)", "copy" and "final_v3"
 sorta rename ~/Photos --pattern "{date} {place|name}"
 sorta undo ~/Downloads

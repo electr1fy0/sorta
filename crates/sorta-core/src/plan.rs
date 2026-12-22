@@ -1,9 +1,10 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::platform::Stat;
+use crate::{sorta, trash};
 
 /// Identifies a file or folder, and its content when `sha256` is set.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -103,6 +104,13 @@ pub struct Operation {
     pub trashed: String,
 }
 
+impl Operation {
+    /// Whether an identical file stays, so this one may only go if that one is still there.
+    pub fn is_extra_copy(&self) -> bool {
+        self.kind == Kind::Dedupe || !self.group_id.is_empty()
+    }
+}
+
 /// A file that stays where it is, and why.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Skipped {
@@ -142,6 +150,20 @@ pub struct Plan {
     /// The transaction this plan reverses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo_of: Option<String>,
+}
+
+impl Plan {
+    /// The same plan, with extra copies going to the system's Trash instead of being set aside.
+    /// Operations keep their ids, so a selection made before still fits.
+    pub fn with_copies_in_trash(mut self) -> Self {
+        let mut taken = BTreeSet::new();
+        for op in self.operations.iter_mut().filter(|op| op.kind == Kind::Dedupe) {
+            op.kind = Kind::Trash;
+            op.destination = trash::plan_path(&op.source, &mut taken);
+        }
+        self.summary = sorta::summary(self.mode, &self.operations);
+        self
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

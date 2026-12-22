@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use serde_json::{Value, json};
-use sorta_core::{Error, Job, Kind, Mode, Operation, Plan, Record, Result, Skipped, Sorta};
+use sorta_core::{Error, Job, Mode, Operation, Plan, Record, Result, Skipped, Sorta};
 
 use crate::Global;
 use crate::output::{Output, print_line, size};
@@ -125,16 +125,16 @@ fn describe(plan: &Plan) -> String {
     let mut folders: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for op in &plan.operations {
         let (folder, name) = op.destination.rsplit_once('/').unwrap_or((".", &op.destination));
-        let renamed = op.kind != Kind::Dedupe && op.source.rsplit('/').next() != Some(name);
+        let renamed = !op.is_extra_copy() && op.source.rsplit('/').next() != Some(name);
         let line = if renamed { format!("{} → {name}", op.source) } else { op.source.clone() };
-        let heading = if op.kind == Kind::Dedupe { "Extra copies" } else { folder };
+        let heading = if op.is_extra_copy() { "Extra copies" } else { folder };
         folders.entry(heading).or_default().push(line);
     }
     for (folder, files) in folders {
         text += &format!("{folder} ({})\n", files.len());
         text += &list(&files);
     }
-    let bytes: u64 = plan.operations.iter().filter(|op| op.kind == Kind::Dedupe).map(|op| op.size).sum();
+    let bytes: u64 = plan.operations.iter().filter(|op| op.is_extra_copy()).map(|op| op.size).sum();
     if bytes > 0 {
         text += &format!("The extra copies take up {}.\n", size(bytes));
     }

@@ -215,6 +215,22 @@ fn a_rule_can_ask_for_more_than_a_name_and_use_the_trash() {
     bench.ok(&["config", "remove", "Trash"]);
 }
 
+/// So does this one.
+#[test]
+fn extra_copies_can_go_to_the_trash() {
+    let bench = Bench::new(&[("sorta-a.txt", "same"), ("b/sorta-copy.txt", "same")]);
+    assert_eq!(bench.json(&["duplicates", ".", "--trash", "--nuke"]).0, 2);
+    let preview = bench.ok(&["duplicates", ".", "--trash"]);
+    assert_eq!(
+        (&preview["changes"][0]["kind"], &preview["changes"][0]["from"]),
+        (&"trash".into(), &"b/sorta-copy.txt".into())
+    );
+    bench.ok(&["apply", preview["token"].as_str().unwrap()]);
+    assert!(bench.has("sorta-a.txt") && !bench.has("b/sorta-copy.txt") && !bench.has(".sorta"));
+    bench.ok(&["undo", ".", "--yes"]);
+    assert!(bench.has("b/sorta-copy.txt"));
+}
+
 #[test]
 fn an_agent_can_choose_every_move() {
     let files = [("IMG_1.jpg", "1"), ("scan.pdf", "2"), ("a", "3"), ("b", "4"), ("old/deep.txt", "5"), ("taken", "6")];

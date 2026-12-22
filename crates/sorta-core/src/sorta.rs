@@ -17,7 +17,7 @@ use crate::names::details::Cache;
 use crate::names::{self, Recipe, Wish, name_files};
 use crate::platform::stat;
 use crate::scan::{FoundFile, Scan, scan, scan_folder};
-use crate::{DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, duplicates, paths};
+use crate::{DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, duplicates, paths, trash};
 
 const MAX_CONFIG_BYTES: u64 = 1 << 20;
 
@@ -484,12 +484,7 @@ impl Draft {
             let rule = &rules[index];
             let name = paths::name(&file.rel);
             let (destination, kind, reason) = if rule.trash {
-                // A plan has no two files with the same new path.
-                let (stem, ending) = names::split(name);
-                let others = (2..).map(|n| format!("{TRASH}/{stem} {n}{ending}"));
-                let mut paths = std::iter::once(format!("{TRASH}/{name}")).chain(others);
-                let path = paths.find(|path| trashed.insert(path.clone())).unwrap_or_default();
-                (path, Kind::Trash, format!("Matches your {TRASH} rule"))
+                (trash::plan_path(&file.rel, &mut trashed), Kind::Trash, format!("Matches your {TRASH} rule"))
             } else {
                 rule_folder(&rule.folder)?;
                 let folder = if rule.has_dates() {
@@ -549,7 +544,7 @@ impl Draft {
         self.warnings.dedup();
         if Root::open(&self.root.path)?.fingerprint.same_object(&self.root.fingerprint) {
             Ok(Plan {
-                summary: summary(self.mode, self.operations.len()),
+                summary: summary(self.mode, &self.operations),
                 id: self.id,
                 root: self.root.text,
                 mode: self.mode,
@@ -568,9 +563,11 @@ impl Draft {
     }
 }
 
-pub(crate) fn summary(mode: Mode, count: usize) -> String {
+pub(crate) fn summary(mode: Mode, operations: &[Operation]) -> String {
+    let count = operations.len();
     let files = if count == 1 { "1 file".to_owned() } else { format!("{count} files") };
     match mode {
+        Mode::Duplicates if operations.iter().any(|op| op.kind == Kind::Trash) => format!("Move {files} to the Trash"),
         Mode::Sort => format!("Move {files}"),
         Mode::Rename => format!("Rename {files}"),
         Mode::Duplicates => format!("Set aside {files}"),

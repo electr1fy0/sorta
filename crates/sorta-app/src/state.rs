@@ -652,6 +652,15 @@ impl App {
 
     /// Makes the checked changes.
     pub fn apply(&mut self) {
+        self.apply_with(|plan| plan);
+    }
+
+    /// Moves the checked copies to the Trash instead of setting them aside.
+    pub fn trash_copies(&mut self) {
+        self.apply_with(Plan::with_copies_in_trash);
+    }
+
+    fn apply_with(&mut self, prepare: fn(Plan) -> Plan) {
         if !self.is_ready() {
             return;
         }
@@ -659,6 +668,7 @@ impl App {
         let ids = plan.operations.iter().map(|op| op.id.clone()).filter(|id| !self.folder.unchecked.contains(id));
         let ids: HashSet<String> = ids.collect();
         let label = if plan.mode == Mode::Rename { "Renaming…" } else { "Moving…" };
+        let plan = prepare(plan);
         self.change(label, move |sorta, job| sorta.apply(&plan, Some(&ids), job));
     }
 
@@ -725,7 +735,7 @@ impl App {
                 self.folder.finished = Some(Finished {
                     text: note,
                     undo: record.can_undo().then(|| record.id.clone()),
-                    set_aside: (record.mode == Mode::Duplicates).then_some(record),
+                    set_aside: is_set_aside(&record).then_some(record),
                 });
             }
             Err(e) if e.code == "cancelled" => {
@@ -1128,12 +1138,21 @@ fn reporter(link: Link, request: u64) -> impl Fn(Progress) + Sync {
     }
 }
 
+/// Whether there are copies in the holding folder to delete.
+fn is_set_aside(record: &Record) -> bool {
+    record.mode == Mode::Duplicates && record.operations.iter().any(|op| op.kind == Kind::Dedupe)
+}
+
 fn done_text(record: &Record) -> String {
+    // Such as on a network drive, which has no Trash.
+    if let ([], [first, ..]) = (record.operations.as_slice(), record.skipped.as_slice()) {
+        return format!("Nothing changed. {}: {}", file_name(&first.path), first.reason);
+    }
     let mut text = record.summary();
     if record.mode == Mode::Custom && record.operations.iter().all(|op| op.kind == Kind::Move) {
         text = format!("Moved {}", files(record.operations.len()));
     }
-    if record.mode == Mode::Duplicates {
+    if is_set_aside(record) {
         let bytes = record.operations.iter().filter(|op| op.kind == Kind::Dedupe).map(|op| op.size).sum();
         text += &format!(". They take up {} until you delete them", size(bytes));
     }

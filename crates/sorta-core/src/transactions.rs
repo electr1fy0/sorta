@@ -83,6 +83,9 @@ impl Record {
         match self.mode {
             Mode::Sort => format!("Moved {files}"),
             Mode::Rename => format!("Renamed {files}"),
+            Mode::Duplicates if self.operations.iter().any(|op| op.kind == Kind::Trash) => {
+                format!("Moved {files} to the Trash")
+            }
             Mode::Duplicates => format!("Set aside {files}"),
             Mode::Custom => format!("Changed {files}"),
             Mode::Undo => format!("Put back {files}"),
@@ -414,7 +417,7 @@ impl Sorta {
             mode: Mode::Undo,
             root_fingerprint: root.fingerprint,
             created_at: Timestamp::now(),
-            summary: summary(Mode::Undo, operations.len()),
+            summary: summary(Mode::Undo, &operations),
             operations,
             skipped,
             unmatched: Vec::new(),
@@ -443,7 +446,7 @@ impl Sorta {
     }
 }
 
-/// Reads duplicates again in full, so none is set aside unless its keeper still has the same content.
+/// Reads duplicates again in full, so none goes unless its keeper still has the same content.
 fn keep_verified_duplicates(
     plan: &Plan,
     root: &Path,
@@ -451,13 +454,13 @@ fn keep_verified_duplicates(
     skipped: &mut Vec<Skipped>,
     job: &Job,
 ) -> Result<Vec<Operation>> {
-    let total = operations.iter().filter(|op| op.kind == Kind::Dedupe).count();
+    let total = operations.iter().filter(|op| op.is_extra_copy()).count();
     if total == 0 {
         return Ok(operations);
     }
     // The keeper itself may move: that happens later and doesn't change what is in it.
     let leaving: HashSet<String> =
-        operations.iter().filter(|op| op.kind == Kind::Dedupe).map(|op| op.source.clone()).collect();
+        operations.iter().filter(|op| op.is_extra_copy()).map(|op| op.source.clone()).collect();
     let intact = |rel: &str, expected: &Fingerprint| -> Result<bool> {
         match hash_unchanged(&paths::on_disk(root, rel), rel, expected, u64::MAX, job) {
             Ok(hash) => Ok(!hash.is_empty() && hash == expected.sha256),
@@ -469,7 +472,7 @@ fn keep_verified_duplicates(
     let mut kept = Vec::with_capacity(operations.len());
     let mut done = 0;
     for op in operations {
-        if op.kind != Kind::Dedupe {
+        if !op.is_extra_copy() {
             kept.push(op);
             continue;
         }
@@ -1115,6 +1118,32 @@ mod tests {
         assert_eq!(bench.sorta.delete_set_aside(&record, &Job::default()).unwrap(), 4);
         assert_eq!(bench.files(), ["a.txt", "d.txt", "s/c.txt"]);
         assert!(!bench.root.join(".sorta").exists());
+    }
+
+    #[test]
+    fn extra_copies_can_go_to_the_trash() {
+        let files = [("a.txt", "same"), ("s/b.txt", "same"), ("t/b.txt", "same"), ("d.txt", "diff")];
+        let bench = Bench::new(&files);
+        let before = bench.tree();
+        let plan = || bench.sorta.plan_duplicates(&bench.request(), &Job::default()).unwrap().with_copies_in_trash();
+        let first = plan();
+        assert_eq!(first.summary, "Move 2 files to the Trash");
+        let to: Vec<_> = first.operations.iter().map(|op| op.destination.as_str()).collect();
+        assert_eq!(to, ["Trash/b.txt", "Trash/b 2.txt"]);
+        let record = bench.apply(&first).unwrap();
+        assert_eq!(record.summary(), "Moved 2 files to the Trash");
+        assert_eq!(bench.files(), ["a.txt", "d.txt"]);
+        bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+        assert_eq!(bench.tree(), before);
+
+        // The copies stay if the one to keep changed or is gone.
+        let second = plan();
+        std::fs::write(bench.root.join("a.txt"), "SAME").unwrap();
+        assert_eq!(bench.apply(&second).unwrap_err().code, "stale_plan");
+        let third = plan();
+        std::fs::remove_file(bench.root.join("s/b.txt")).unwrap();
+        assert_eq!(bench.apply(&third).unwrap_err().code, "stale_plan");
+        assert_eq!(bench.files(), ["a.txt", "d.txt", "t/b.txt"]);
     }
 
     /// Stops the work at every step in turn, as if the power went out.

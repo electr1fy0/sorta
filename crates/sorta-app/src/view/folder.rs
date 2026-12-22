@@ -320,5 +320,13 @@ fn footer(app: &App, k: &Kit) -> El {
             .build(k)
             .key("apply")
     });
-    bar.child(subfolders).child_if(automatic).child(row().grow(1.0)).child_if(go)
+    let trash = (ready && folder.tab == Tab::Duplicates).then(|| {
+        Button::new("Move to Trash")
+            .disabled(!app.is_ready())
+            .on_press(|app: &mut App| app.trash_copies())
+            .build(k)
+            .key("trash-copies")
+    });
+    let buttons = row().gap(8.0).center_y().child_if(trash).child_if(go);
+    bar.child(subfolders).child_if(automatic).child(row().grow(1.0)).child(buttons)
 }

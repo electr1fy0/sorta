@@ -274,6 +274,19 @@ fn copies_are_set_aside_put_back_and_deleted() {
     assert!(!ui.sees("undo"));
 }
 
+/// This uses the system's real Trash, and takes the files back out.
+#[test]
+fn copies_can_go_to_the_trash() {
+    let mut ui = Ui::open();
+    assert!(!ui.sees("trash-copies"));
+    ui.click("tab:duplicates");
+    ui.click("trash-copies");
+    assert!(ui.has("beach.jpg") && !ui.has("beach copy.jpg") && !ui.has(".sorta/duplicates"));
+    assert!(!ui.sees("delete"), "there is nothing left to delete");
+    ui.click("undo");
+    assert!(ui.has("beach copy.jpg"));
+}
+
 #[test]
 fn names_are_cleaned_up_or_get_a_letter_case() {
     let mut ui = Ui::open();

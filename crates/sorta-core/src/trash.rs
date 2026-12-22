@@ -3,8 +3,21 @@
 //! A file is only ever moved there. Where the system can't do that, such as on most network drives,
 //! the file stays and the error says why.
 
+use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
+
+use crate::config::TRASH;
+use crate::{names, paths};
+
+/// What a plan calls a file's place in the Trash. A plan has no two files with the same new path.
+pub(crate) fn plan_path(rel: &str, taken: &mut BTreeSet<String>) -> String {
+    let name = paths::name(rel);
+    let (stem, ending) = names::split(name);
+    let others = (2..).map(|n| format!("{TRASH}/{stem} {n}{ending}"));
+    let mut paths = std::iter::once(format!("{TRASH}/{name}")).chain(others);
+    paths.find(|path| taken.insert(path.clone())).unwrap_or_default()
+}
 
 /// Moves a file to the Trash and says where it is now, if the system tells.
 #[cfg(not(test))]

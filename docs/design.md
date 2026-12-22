@@ -24,6 +24,9 @@ deletes.
    still be undone.
 6. One lock per user covers the app and the command.
 
+Extra copies are set aside or go to the system's Trash, whichever the user picks. Either way, both the copy and
+the one that stays are read again in full first.
+
 ## Where things are
 
 | | |

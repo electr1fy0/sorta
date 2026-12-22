@@ -1,5 +1,10 @@
 # Changes
 
+## 0.9.1
+
+- **Duplicates** can move the extra copies to the Trash, or set them aside as before. Both can be undone, and one copy always stays. `sorta duplicates --trash` does the same.
+- When none of the files could be moved, such as to the Trash on a network drive, Sorta says why.
+
 ## 0.9.0
 
 - The first launch shows how Sorta works, and helps you pick a folder.

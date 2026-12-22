@@ -31,7 +31,7 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
             }
             review(&sorta, &sorta.plan_sort(&request, &job)?, global, output)?;
         }
-        Command::Duplicates { dir, keep, nuke } => {
+        Command::Duplicates { dir, keep, trash, nuke } => {
             let mut request = request(dir, true);
             for choice in keep {
                 let (group, path) = choice
@@ -40,6 +40,7 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
                 request.keepers.insert(group.to_owned(), path.to_owned());
             }
             let plan = sorta.plan_duplicates(&request, &job)?;
+            let plan = if trash { plan.with_copies_in_trash() } else { plan };
             if nuke && !global.yes && !global.dry_run && !output.can_ask() {
                 return Err(Error::new(
                     "confirmation_required",

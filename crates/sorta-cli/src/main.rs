@@ -101,15 +101,18 @@ enum Command {
         #[arg(long, value_name = "RULES")]
         inline: Option<String>,
     },
-    /// Set aside extra copies of identical files
+    /// Set aside extra copies of identical files, or move them to the Trash
     #[command(visible_aliases = ["dd", "dedupe", "dupl"])]
     Duplicates {
         dir: PathBuf,
         /// Which copy to keep, by group id
         #[arg(long, value_name = "GROUP=PATH")]
         keep: Vec<String>,
-        /// Delete the extra copies for good
+        /// Move the extra copies to the Trash instead of setting them aside
         #[arg(long)]
+        trash: bool,
+        /// Delete the extra copies for good
+        #[arg(long, conflicts_with = "trash")]
         nuke: bool,
     },
     /// Rename files by pattern, by their details, or by cleaning up their names
