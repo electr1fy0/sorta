@@ -4,10 +4,12 @@ use std::fs;
 use std::path::PathBuf;
 
 use rune::TextEdit;
-use sorta_core::Sorta;
+use sorta_core::{Job, Request, Sorta};
 
 use crate::rename::Way;
 use crate::state::{App, Ask, Page, Step, Tab};
+use crate::tray;
+use crate::view::arrivals;
 
 const FILES: [(&str, usize); 20] = [
     ("Invoice March.pdf", 48_000),
@@ -232,6 +234,37 @@ fn history(app: &mut App) {
     app.history = app.sorta.records(None).ok();
 }
 
+/// A day of watching Downloads, with one file put back.
+pub fn watched() -> App {
+    let mut app = demo();
+    let downloads = app.settings.folders[0].path.clone();
+    app.set_automatic(&downloads, true);
+    let rules = "rules:\n  - {folder: Images, keywords: [.png, .heic]}\n  \
+                 - {folder: Documents/Bills, keywords: [invoice], rename: '{name} paid'}\n  \
+                 - {folder: Music, keywords: [.mp3]}";
+    app.sorta.save_config(&app.sorta.global_config_path(), rules).expect("rules");
+    let request = Request { root: downloads, ..Request::default() };
+    let plan = app.sorta.plan_sort(&request, &Job::default()).expect("a plan");
+    let record = app.sorta.apply_arrivals(&plan, &Job::default()).expect("sorted files");
+    app.undo_file(&record.id, "Music/Rain sounds.mp3");
+    app.settle();
+    app.history = app.sorta.records(None).ok();
+    app
+}
+
+/// Draw these with `--window today`.
+fn today(app: &mut App) {
+    *app = watched();
+    rune::scene_window(tray::today((arrivals::WIDTH, arrivals::height(app.arrivals().len())), None));
+}
+
+fn nothing_today(app: &mut App) {
+    *app = demo();
+    let downloads = app.settings.folders[0].path.clone();
+    app.set_automatic(&downloads, true);
+    rune::scene_window(tray::today((arrivals::WIDTH, arrivals::height(0)), None));
+}
+
 fn settings(app: &mut App) {
     *app = demo();
     app.page = Page::Settings;
@@ -261,5 +294,7 @@ pub const ALL: &[Scene] = &[
     ("new-rule", new_rule),
     ("rule-names", rule_names),
     ("history", history),
+    ("today", today),
+    ("nothing-today", nothing_today),
     ("settings", settings),
 ];

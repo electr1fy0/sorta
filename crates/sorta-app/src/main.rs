@@ -91,7 +91,7 @@ fn main() {
         .keep_running()
         .on_close(closed)
         .on_reopen(|_, _, _| {
-            HANDLE.get().inspect(|handle| tray::show(handle));
+            tray::show();
             true
         })
         .on_open_files(|app: &mut App, paths, _| {

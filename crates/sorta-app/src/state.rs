@@ -8,11 +8,15 @@ use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use jiff::Zoned;
+use jiff::tz::TimeZone;
 use rune::TextEdit;
 use rune_kit::shell::PaneState;
 use sorta_core::conditions::Conditions;
 use sorta_core::config::{Config, Matcher, Rule};
-use sorta_core::{ConfigDocument, Error, Job, Kind, Mode, Plan, Progress, Record, Request, Result, Rules, Sorta};
+use sorta_core::{
+    ConfigDocument, Error, Job, Kind, Mode, Operation, Plan, Progress, Record, Request, Result, Rules, Sorta, Status,
+};
 
 use sorta_core::names::{Block, Pattern, Recipe};
 
@@ -96,6 +100,31 @@ pub struct Finished {
     pub undo: Option<String>,
     /// Extra copies that can be deleted for good.
     pub set_aside: Option<Record>,
+}
+
+/// A file that was sorted when it arrived in a watched folder.
+pub struct Arrival<'a> {
+    pub record: &'a Record,
+    pub operation: &'a Operation,
+}
+
+impl Arrival<'_> {
+    pub fn is_put_back(&self) -> bool {
+        self.record.undone_by.is_some() || self.record.put_back.contains(&self.operation.destination)
+    }
+
+    pub fn can_undo(&self) -> bool {
+        self.record.can_undo() && !self.is_put_back()
+    }
+
+    /// Where the file is now, unless somebody moved it since.
+    pub fn path(&self) -> PathBuf {
+        if self.operation.kind == Kind::Trash && !self.is_put_back() {
+            return PathBuf::from(&self.operation.trashed);
+        }
+        let rel = if self.is_put_back() { &self.operation.source } else { &self.operation.destination };
+        Path::new(&self.record.root).join(rel)
+    }
 }
 
 /// The folder on screen.
@@ -631,22 +660,33 @@ impl App {
     }
 
     pub fn undo(&mut self, id: &str) {
+        self.put_back(id, None);
+    }
+
+    /// Puts one file of a change back. The others stay where they are.
+    pub fn undo_file(&mut self, id: &str, file: &str) {
+        self.put_back(id, Some(file.to_owned()));
+    }
+
+    fn put_back(&mut self, id: &str, file: Option<String>) {
         if self.is_applying() {
             return;
         }
         let id = id.to_owned();
         self.change("Putting files back…", move |sorta, job| {
             let plan = sorta.undo_plan(&id)?;
-            if let [skipped] = plan.skipped.as_slice()
-                && plan.operations.is_empty()
-            {
-                let message = format!("{} can't be put back: {}", file_name(&skipped.path), skipped.reason);
+            let wanted = |rel: &str| file.as_ref().is_none_or(|file| file == rel);
+            let chosen = plan.operations.iter().filter(|op| wanted(&op.source));
+            let chosen: HashSet<String> = chosen.map(|op| op.id.clone()).collect();
+            if chosen.is_empty() {
+                let skipped: Vec<_> = plan.skipped.iter().filter(|skipped| wanted(&skipped.path)).collect();
+                let message = match skipped.as_slice() {
+                    [one] => format!("{} can't be put back: {}", file_name(&one.path), one.reason),
+                    _ => "None of these files are where Sorta left them".into(),
+                };
                 return Err(Error::new("nothing_to_undo", message));
             }
-            if plan.operations.is_empty() {
-                return Err(Error::new("nothing_to_undo", "None of these files are where Sorta left them"));
-            }
-            sorta.apply(&plan, None, job)
+            sorta.apply(&plan, Some(&chosen), job)
         });
     }
 
@@ -750,6 +790,18 @@ impl App {
                 }
             });
         });
+    }
+
+    /// The files that watching sorted today, newest first.
+    pub fn arrivals(&self) -> Vec<Arrival<'_>> {
+        let zone = TimeZone::system();
+        let today = Zoned::now().date();
+        let records = self.history.iter().flatten().filter(|record| {
+            record.arrivals && record.status == Status::Done && record.created_at.to_zoned(zone.clone()).date() == today
+        });
+        records
+            .flat_map(|record| record.operations.iter().map(move |operation| Arrival { record, operation }))
+            .collect()
     }
 
     pub fn recover(&mut self, id: &str, put_back: bool) {

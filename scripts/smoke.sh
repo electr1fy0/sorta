@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Opens the real app with a throwaway home and checks that it sorts a file that arrives.
-# On a Mac it also checks that the folder picker opens.
+# On a Mac and on Windows it also puts that file back from the menu bar or system tray, with a real
+# click, and on a Mac it checks that the folder picker opens.
 # Leaves a picture of the screen in dist/ where the system can take one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -11,6 +12,21 @@ app=target/debug/sorta-app
 mkdir -p "$home/Downloads" "$home/data" dist
 echo "{\"folders\":[{\"path\":\"$home/Downloads\",\"automatic\":true}]}" >"$home/data/app.json"
 
+# On a Mac, asks about the app's windows, and clicks at a place in one of them.
+ask() { osascript -e "tell application \"System Events\" to tell process \"sorta-app\" to $1"; }
+click() {
+  osascript -l JavaScript -e 'function run([place, size, right, down]) {
+    ObjC.import("CoreGraphics")
+    const [x, y] = place.split(", ").map(Number), [width, height] = size.split(", ").map(Number)
+    const at = { x: x + width * right, y: y + height * down }
+    for (const type of [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp]) {
+      $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), type, at, $.kCGMouseButtonLeft))
+      delay(0.1)
+    }
+  }' "$(ask "get position of $1")" "$(ask "get size of $1")" "$2" "$3"
+  sleep 3
+}
+
 SORTA_DIR=$home/data "$app" &
 pid=$!
 trap 'kill $pid 2>/dev/null || true' EXIT
@@ -20,9 +36,17 @@ for _ in $(seq 30); do
   [ -e "$home/Downloads/Documents/Bill.pdf" ] && break
   sleep 1
 done
+[ -e "$home/Downloads/Documents/Bill.pdf" ] || { echo "the new file wasn't sorted" >&2; exit 1; }
 
 case $(uname) in
   Darwin)
+    icon='menu bar item 1 of menu bar 2' list='window "Today in Sorta"'
+    click "$icon" 0.5 0.5
+    screencapture -x dist/today.png
+    click "$list" 0.88 0.29
+    [ -e "$home/Downloads/Bill.pdf" ] || { echo "the menu bar didn't put the file back" >&2; exit 1; }
+    click "$icon" 0.5 0.5
+    [ "$(ask "exists $list")" = false ] || { echo "the list didn't close" >&2; exit 1; }
     osascript -e 'tell application "System Events"
       set frontmost of process "sorta-app" to true
       delay 1
@@ -33,15 +57,8 @@ case $(uname) in
     pickers=$(osascript -e 'tell application "System Events" to count sheets of window 1 of process "sorta-app"')
     [ "$pickers" = 1 ] || { echo "the folder picker didn't open" >&2; exit 1; }
     ;;
-  MINGW* | MSYS*)
-    powershell -NoProfile -Command '
-      Add-Type -AssemblyName System.Windows.Forms, System.Drawing
-      $area = [Windows.Forms.SystemInformation]::VirtualScreen
-      $image = New-Object Drawing.Bitmap $area.Width, $area.Height
-      [Drawing.Graphics]::FromImage($image).CopyFromScreen($area.Location, [Drawing.Point]::Empty, $area.Size)
-      $image.Save("dist/screen.png")' || true ;;
+  MINGW* | MSYS*) powershell -NoProfile -ExecutionPolicy Bypass -File scripts/smoke.ps1 "$home/Downloads" ;;
 esac
 
 kill -0 $pid || { echo "the app closed by itself" >&2; exit 1; }
-[ -e "$home/Downloads/Documents/Bill.pdf" ] || { echo "the new file wasn't sorted" >&2; exit 1; }
 echo "The app is running and sorted the new file."

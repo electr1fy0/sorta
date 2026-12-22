@@ -50,7 +50,8 @@ Pick a folder. Sorta shows where each file would go. Untick what should stay, th
 - **Rename** cleans up names, or builds new ones from what is inside a file: the date and place of a
   photo, the artist and title of a song, the title of a PDF. It can also find and replace text.
 - **Watch for new files** sorts files as they arrive. Sorta stays in the menu bar or system tray
-  after you close its window, and you can turn watching on and off there.
+  after you close its window. Click it there to see what arrived today and where it went, and to put
+  a file back.
 - **History** undoes any change.
 
 ## The command

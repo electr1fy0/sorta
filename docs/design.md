@@ -19,7 +19,8 @@ deletes.
 2. Each file is checked again just before it moves. If it changed, it is skipped, with a reason.
 3. A move never overwrites a file. The system's own exclusive rename guarantees this.
 4. A record is written before the first move. After a crash, `recover` uses it to put files back.
-5. Undo is a new plan, with the same checks.
+5. Undo is a new plan, with the same checks. One file can be put back alone, and then the rest can
+   still be undone.
 6. One lock per user covers the app and the command.
 
 ## Where things are
@@ -66,6 +67,10 @@ files are left alone too.
 
 Every ten minutes it also looks for files that became old enough for a rule. In the folders that rules
 fill, it only touches files that Sorta put there.
+
+A click on the menu bar icon lists today's arrivals, each with its own undo. They come from the
+history: records of watched files say `arrivals`. Linux doesn't tell an app where its icon is, so
+there the list is a normal window.
 
 ## The skill for agents
 

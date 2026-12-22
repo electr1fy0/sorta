@@ -61,6 +61,11 @@ impl Settings {
         self.folders.iter_mut().find(|folder| folder.path == path)
     }
 
+    /// Whether there is a folder to watch, now or after a pause.
+    pub fn can_watch(&self) -> bool {
+        self.folders.iter().any(|folder| folder.automatic)
+    }
+
     /// The folders to watch now.
     pub fn watched(&self) -> Vec<PathBuf> {
         if self.paused {

@@ -49,7 +49,7 @@ jobs:
         if: always() && runner.os != 'Linux'
         with:
           name: screen-${{ matrix.os }}
-          path: dist/screen.png
+          path: dist/*.png
           if-no-files-found: ignore
 
   package:

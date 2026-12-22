@@ -6,7 +6,7 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 
 use crate::scenes;
 use crate::state::{App, Page, Step, Tab};
-use crate::view::view;
+use crate::view::{arrivals, view};
 
 const FRAME: f64 = 1.0 / 60.0;
 
@@ -21,6 +21,10 @@ impl Ui {
     }
 
     fn with(app: App) -> Self {
+        Ui::showing(app, view)
+    }
+
+    fn showing(app: App, view: fn(&App, &mut rune::Cx<App>) -> rune::El) -> Self {
         let downloads = app.settings.folders[0].path.clone();
         let mut rt = Runtime::new(app, view, (940.0, 1000.0), Env { system_dark: false, scale: 1.0 });
         rt.frame(0.0);
@@ -186,6 +190,36 @@ fn history_undoes_an_older_change() {
     let id = ui.app().history.as_ref().unwrap()[0].id.clone();
     ui.click(&format!("undo:{id}"));
     assert!(ui.has("beach.jpg"));
+}
+
+#[test]
+fn todays_files_are_put_back_one_by_one() {
+    let mut ui = Ui::showing(scenes::watched(), arrivals::view);
+    let id = ui.app().arrivals()[0].record.id.clone();
+    let undo = |file: &str| format!("undo:{id}:{file}");
+    let bill = undo("Documents/Bills/Invoice March paid.pdf");
+    assert!(ui.has("Rain sounds.mp3") && !ui.sees(&undo("Music/Rain sounds.mp3")), "it was put back before");
+    ui.click(&bill);
+    ui.rt.update(|app, _| app.history = app.sorta.records(None).ok());
+    ui.wait();
+    assert!(ui.has("Invoice March.pdf") && ui.has("Documents/Bills/Invoice April paid.pdf"));
+    assert!(!ui.sees(&bill) && ui.sees(&undo("Documents/Bills/Invoice April paid.pdf")));
+
+    std::fs::remove_file(ui.downloads.join("Documents/Bills/Invoice April paid.pdf")).unwrap();
+    ui.click(&undo("Documents/Bills/Invoice April paid.pdf"));
+    assert!(ui.sees("arrivals-note"), "it says that the file is gone");
+
+    ui.click("watch");
+    assert!(ui.app().settings.paused);
+}
+
+#[test]
+fn files_the_user_sorted_did_not_arrive() {
+    let mut ui = Ui::open();
+    ui.click("apply");
+    ui.rt.update(|app, _| app.history = app.sorta.records(None).ok());
+    assert!(ui.app().history.as_ref().is_some_and(|records| !records.is_empty()));
+    assert!(ui.app().arrivals().is_empty());
 }
 
 #[test]
@@ -391,8 +425,9 @@ fn an_unreadable_folder_says_so() {
 #[test]
 fn every_control_has_a_name_for_screen_readers() {
     use rune::a11y::Role;
-    for (scene, prepare) in scenes::ALL {
-        let mut ui = Ui::new();
+    let windows = scenes::ALL.iter().flat_map(|scene| [(scene, view as fn(&_, &mut _) -> _), (scene, arrivals::view)]);
+    for ((scene, prepare), view) in windows {
+        let mut ui = Ui::showing(scenes::demo(), view);
         ui.rt.update(|app, _| prepare(app));
         ui.wait();
         ui.downloads = ui.app().settings.folders[0].path.clone();

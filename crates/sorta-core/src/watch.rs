@@ -157,7 +157,7 @@ impl Sorta {
         if plan.operations.is_empty() {
             return Ok(None);
         }
-        self.apply(&plan, None, job).map(Some)
+        self.apply_arrivals(&plan, job).map(Some)
     }
 }
 
@@ -290,6 +290,7 @@ mod tests {
         fs::write(t.root.join("b.pdf"), "b").unwrap();
         assert_eq!(t.look() + t.look(), 2);
         let record = t.sorta.records(None).unwrap().remove(0);
+        assert!(record.arrivals);
         fs::rename(t.root.join("Documents/b.pdf"), t.root.join("b.pdf")).unwrap();
         let undo = t.sorta.undo_plan(&record.id).unwrap();
         t.sorta.apply(&undo, None, &Job::default()).unwrap();

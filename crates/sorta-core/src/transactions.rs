@@ -57,6 +57,15 @@ pub struct Record {
     /// The transaction that reversed this one.
     #[serde(default, skip_deserializing, skip_serializing_if = "Option::is_none")]
     pub undone_by: Option<String>,
+    /// It moved files as they arrived in a watched folder.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub arrivals: bool,
+    /// It reversed only some of what `undo_of` did, so the rest can still be undone.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub partial: bool,
+    /// Where files were that partial undos have already put back.
+    #[serde(default, skip_deserializing, skip_serializing_if = "Vec::is_empty")]
+    pub put_back: Vec<String>,
 }
 
 impl Record {
@@ -120,7 +129,12 @@ impl Sorta {
     ///
     /// A file that can't be moved is skipped and reported. Cancelling puts everything back.
     pub fn apply(&self, plan: &Plan, selected: Option<&HashSet<String>>, job: &Job) -> Result<Record> {
-        self.apply_with(plan, selected, job, &|_| Ok(()))
+        self.apply_with(plan, selected, false, job, &|_| Ok(()))
+    }
+
+    /// The same for files that arrived in a watched folder.
+    pub fn apply_arrivals(&self, plan: &Plan, job: &Job) -> Result<Record> {
+        self.apply_with(plan, None, true, job, &|_| Ok(()))
     }
 
     /// `step` runs around every change to the disk. Tests use it to stop at each one.
@@ -128,6 +142,7 @@ impl Sorta {
         &self,
         plan: &Plan,
         selected: Option<&HashSet<String>>,
+        arrivals: bool,
         job: &Job,
         step: &dyn Fn(&str) -> Result<()>,
     ) -> Result<Record> {
@@ -159,6 +174,7 @@ impl Sorta {
             paths::validate(&op.destination)?;
         }
 
+        let partial = plan.undo_of.is_some() && operations.len() < plan.operations.len();
         let mut skipped = Vec::new();
         let operations = keep_verified_duplicates(plan, &root.path, operations, &mut skipped, job)?;
         let mut record = Record {
@@ -174,6 +190,9 @@ impl Sorta {
             warnings: Vec::new(),
             undo_of: plan.undo_of.clone(),
             undone_by: None,
+            arrivals,
+            partial,
+            put_back: Vec::new(),
         };
         self.save(&record)?;
         step("saved intent")?;
@@ -312,15 +331,21 @@ impl Sorta {
                 .map_err(|e| Error::new("damaged_history", format!("{}: {e}", path.display())))?;
             records.push(record);
         }
-        let undone: HashMap<String, String> = records
-            .iter()
-            .filter(|record| record.status == Status::Done)
-            .filter_map(|record| Some((record.undo_of.clone()?, record.id.clone())))
-            .collect();
+        let mut undone: HashMap<String, String> = HashMap::new();
+        let mut put_back: HashMap<String, Vec<String>> = HashMap::new();
+        for undo in records.iter().filter(|record| record.status == Status::Done && !record.operations.is_empty()) {
+            let Some(id) = undo.undo_of.clone() else { continue };
+            if undo.partial {
+                put_back.entry(id).or_default().extend(undo.operations.iter().map(|op| op.source.clone()));
+            } else {
+                undone.insert(id, undo.id.clone());
+            }
+        }
         for record in &mut records {
             if let Some(by) = undone.get(&record.id) {
                 record.undone_by = Some(by.clone());
             }
+            record.put_back = put_back.remove(&record.id).unwrap_or_default();
         }
         if let Some(root) = root {
             records.retain(|record| record.root == root.text);
@@ -347,9 +372,10 @@ impl Sorta {
         let plan_id = Uuid::new_v4().to_string();
         let mut operations = Vec::new();
         let mut skipped = Vec::new();
-        let moved = record.operations.iter().filter(|op| op.kind != Kind::Trash);
+        let left: Vec<_> = record.operations.iter().filter(|op| !record.put_back.contains(&op.destination)).collect();
+        let moved = left.iter().filter(|op| op.kind != Kind::Trash);
         let leaving: HashSet<_> = moved.map(|op| paths::collision_key(&op.destination)).collect();
-        for op in &record.operations {
+        for op in left {
             let trashed = op.kind == Kind::Trash;
             let now_at = if trashed { PathBuf::from(&op.trashed) } else { paths::on_disk(&root.path, &op.destination) };
             let found = stat(&now_at);
@@ -866,7 +892,10 @@ mod tests {
         std::fs::write(bench.root.join("c.dmg"), "c").unwrap();
         let undo = bench.sorta.undo_plan(&record.id).unwrap();
         assert!(undo.skipped.is_empty(), "{:?}", undo.skipped);
-        bench.apply(&undo).unwrap();
+        let one = undo.operations.iter().filter(|op| op.destination == "a.dmg").map(|op| op.id.clone()).collect();
+        bench.sorta.apply(&undo, Some(&one), &Job::default()).unwrap();
+        assert!(bench.root.join("a.dmg").exists() && !bench.root.join("sub/a.dmg").exists());
+        bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
         assert_eq!(bench.tree(), before);
         assert!(!bench.sorta.find(&record.id).unwrap().can_undo());
 
@@ -896,7 +925,7 @@ mod tests {
                 count.set(count.get() + 1);
                 if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
             };
-            if bench.sorta.apply_with(&plan, None, &Job::default(), &step).is_ok() {
+            if bench.sorta.apply_with(&plan, None, false, &Job::default(), &step).is_ok() {
                 assert!(crash_at > 6);
                 break;
             }
@@ -993,6 +1022,35 @@ mod tests {
     }
 
     #[test]
+    fn files_are_put_back_one_at_a_time() {
+        let bench = Bench::new(&[("a.txt", "a"), ("b.txt", "b"), ("c.txt", "c")]);
+        let before = bench.tree();
+        let id = bench.apply(&bench.sort()).unwrap().id;
+        let put_back = |name: &str| {
+            let plan = bench.sorta.undo_plan(&id).unwrap();
+            let one = plan.operations.iter().filter(|op| op.destination == name).map(|op| op.id.clone()).collect();
+            bench.sorta.apply(&plan, Some(&one), &Job::default()).unwrap();
+            bench.sorta.find(&id).unwrap()
+        };
+        let record = put_back("b.txt");
+        assert!(record.can_undo());
+        assert_eq!(record.put_back, ["Docs/Text/b.txt"]);
+        assert_eq!(bench.files(), ["Docs/Text/a.txt", "Docs/Text/c.txt", "b.txt"]);
+
+        // Another file that takes the empty place has nothing to do with this change.
+        std::fs::remove_file(bench.root.join("b.txt")).unwrap();
+        std::fs::write(bench.root.join("Docs/Text/b.txt"), "b").unwrap();
+        let sources: Vec<_> =
+            bench.sorta.undo_plan(&id).unwrap().operations.into_iter().map(|op| op.destination).collect();
+        assert_eq!(sources, ["a.txt", "c.txt"]);
+        std::fs::rename(bench.root.join("Docs/Text/b.txt"), bench.root.join("b.txt")).unwrap();
+
+        assert!(put_back("a.txt").can_undo());
+        assert!(!put_back("c.txt").can_undo(), "that was the last one");
+        assert_eq!(bench.tree(), before);
+    }
+
+    #[test]
     fn undo_puts_back_what_it_can() {
         let bench = Bench::new(&[("a.txt", "a"), ("b.txt", "b"), ("c.txt", "c")]);
         let record = bench.apply(&bench.sort()).unwrap();
@@ -1076,7 +1134,7 @@ mod tests {
                     count.set(count.get() + 1);
                     if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
                 };
-                if bench.sorta.apply_with(&plan, None, &Job::default(), &step).is_ok() {
+                if bench.sorta.apply_with(&plan, None, false, &Job::default(), &step).is_ok() {
                     assert!(crash_at > 6, "{crash_at}");
                     break;
                 }
@@ -1099,7 +1157,7 @@ mod tests {
             count.set(count.get() + 1);
             if count.get() > 3 { Err(Error::new("crash", "")) } else { Ok(()) }
         };
-        bench.sorta.apply_with(&bench.sort(), None, &Job::default(), &step).unwrap_err();
+        bench.sorta.apply_with(&bench.sort(), None, false, &Job::default(), &step).unwrap_err();
         std::fs::write(bench.root.join("a.txt"), "newer").unwrap();
         let id = bench.sorta.interrupted().unwrap()[0].id.clone();
         let record = bench.sorta.recover(&id, &Job::default()).unwrap();

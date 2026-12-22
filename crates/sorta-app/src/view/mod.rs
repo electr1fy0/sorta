@@ -1,5 +1,6 @@
 //! Drawing. Nothing here changes state except through a method on [`App`].
 
+pub mod arrivals;
 mod dialogs;
 mod folder;
 mod pages;
