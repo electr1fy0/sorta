@@ -16,9 +16,8 @@ Commands
                       --inline "Images = .jpg, .png; Docs = .pdf" uses these rules instead.
   duplicates DIR      Set aside extra copies in DIR/.sorta/duplicates. --keep GROUP=PATH picks the
                       copy to keep. --nuke deletes the extras for good.
-  rename DIR          --case snake|kebab|camel|pascal|upper|lower|title, or let AI choose names.
-  agent DIR "GOAL"    AI plans the changes. If the result has "questions", run it again with
-                      --hint "ANSWER". Sends file names, never contents. Needs GROQ_API_KEY.
+  rename DIR          --case snake|kebab|camel|pascal|upper|lower|title.
+  move DIR [FILE]     Move and rename the files you choose. See below.
   apply TOKEN         Apply a preview.
   undo [DIR]          Undo the last change to DIR, or --id ID.
   history [DIR]       Past changes, newest first.
@@ -27,12 +26,24 @@ Commands
   large DIR           The largest files.
   check-ignore PATH   Why a file is left alone.
 
+When you decide where files go
+Sorta has no AI of its own: you are it. For "put my trip photos together" or "give these clearer
+names", look at the files, decide, and send the whole list as JSON, from old path to new:
+
+  sorta move DIR --json <<'EOF'
+  {"IMG_2041.jpg": "Lisbon/Tram.jpg", "scan3.pdf": "Taxes/", "a.txt": "Shopping list.txt"}
+  EOF
+
+A new path that ends with "/" is a folder, and the file keeps its name. Folders are made for you.
+Nothing is overwritten: a file whose place is taken is skipped. This works in subfolders too.
+Prefer it to mv, because it can be previewed and undone.
+
 Output with --json is one line on stdout:
   {"ok":true,"result":{...}}
   {"ok":false,"error":{"code":"...","message":"...","recovery_action":"..."}}
 
   Preview  status "preview", token, summary, changes [{id, kind, from, to, size, reason}],
-           skipped [{path, reason}], unmatched [path], warnings, questions, duplicate_groups
+           skipped [{path, reason}], unmatched [path], warnings, duplicate_groups
   Applied  status "applied", id, summary, changes, skipped
 
 Paths in results are relative to "root" and use "/". The exit code is 0 for success, 1 for an error

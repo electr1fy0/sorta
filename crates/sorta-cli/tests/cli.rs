@@ -25,7 +25,6 @@ impl Bench {
     fn command(&self, args: &[&str]) -> Command {
         let mut command = Command::new(env!("CARGO_BIN_EXE_sorta"));
         command.args(args).current_dir(&self.dir).env("SORTA_DIR", self.temp.path().join("data"));
-        command.env_remove("GROQ_API_KEY");
         command
     }
 
@@ -150,9 +149,53 @@ fn renaming_and_looking() {
     let preview = bench.ok(&["rename", ".", "--case", "kebab"]);
     assert_eq!(preview["changes"][0]["to"], "my-file.TXT");
     assert_eq!(bench.ok(&["large", ".", "-n", "1"]), serde_json::json!([{"path": "My File.TXT", "size": 5}]));
-    assert_eq!(bench.error(&["rename", "."]), (1, "missing_api_key".into()));
+    assert_eq!(bench.error(&["rename", "."]), (2, "usage".into()));
     assert_eq!(bench.ok(&["recover"]), serde_json::json!([]));
     assert!(bench.text(&["guide"]).contains("sorta apply TOKEN"));
+}
+
+#[test]
+fn an_agent_can_choose_every_move() {
+    let files = [("IMG_1.jpg", "1"), ("scan.pdf", "2"), ("a", "3"), ("b", "4"), ("old/deep.txt", "5"), ("taken", "6")];
+    let bench = Bench::new(&files);
+    let list = bench.temp.path().join("list.json");
+    let list = list.to_str().unwrap();
+    let write = |text: &str| std::fs::write(list, text).unwrap();
+    write(
+        r#"{"IMG_1.jpg": "Lisbon/Tram.jpg", "scan.pdf": "Taxes/", "a": "Shopping list", "b": "taken",
+            "old/deep.txt": "new/deep.txt", "missing": "x", "taken": "taken"}"#,
+    );
+    let preview = bench.ok(&["move", ".", list]);
+    let kinds: Vec<_> = preview["changes"].as_array().unwrap().iter().map(|c| (&c["to"], &c["kind"])).collect();
+    assert_eq!(kinds.len(), 4, "{preview}");
+    assert!(kinds.contains(&(&"Shopping list".into(), &"rename".into())), "{preview}");
+    assert_eq!(preview["skipped"].as_array().unwrap().len(), 2, "{preview}");
+    bench.ok(&["apply", preview["token"].as_str().unwrap()]);
+    for rel in ["Lisbon/Tram.jpg", "Taxes/scan.pdf", "Shopping list", "b", "new/deep.txt", "taken"] {
+        assert!(bench.has(rel), "{rel}");
+    }
+    bench.ok(&["undo", ".", "--yes"]);
+    assert!(files.iter().all(|(rel, _)| bench.has(rel)));
+
+    for outside in ["../x", "/x", ".sorta/x", "x/../../y"] {
+        write(&format!(r#"{{"a": "{outside}"}}"#));
+        let (code, value) = bench.json(&["move", ".", list, "--yes"]);
+        let changed = value["result"]["changes"].as_array().is_some_and(|changes| !changes.is_empty());
+        assert!(!changed && bench.has("a"), "{outside}: {code} {value}");
+    }
+    write("[]");
+    assert_eq!(bench.error(&["move", ".", list]), (1, "invalid_list".into()));
+}
+
+#[test]
+fn a_list_can_come_from_standard_input() {
+    use std::io::Write;
+    let bench = Bench::new(&[("a", "1")]);
+    let mut command = bench.command(&["mv", ".", "--yes"]);
+    let mut child = command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn().unwrap();
+    child.stdin.take().unwrap().write_all(br#"{"a": "b/c"}"#).unwrap();
+    assert!(child.wait().unwrap().success());
+    assert!(bench.has("b/c"));
 }
 
 #[test]

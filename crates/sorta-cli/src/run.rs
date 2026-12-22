@@ -29,7 +29,6 @@ pub fn review(sorta: &Sorta, plan: &Plan, global: &Global, output: &Output) -> R
         "skipped": plan.skipped,
         "unmatched": plan.unmatched,
         "warnings": plan.warnings,
-        "questions": plan.questions,
         "duplicate_groups": plan.duplicate_groups.iter().map(|group| {
             json!({"id": group.id, "keep": group.keeper, "members": group.members, "size": group.size})
         }).collect::<Vec<_>>(),
@@ -115,12 +114,7 @@ pub fn changes(operations: &[Operation]) -> Vec<Value> {
 
 fn describe(plan: &Plan) -> String {
     let mut text = String::new();
-    for question in &plan.questions {
-        text += &format!("? {question}\n");
-    }
-    if !plan.questions.is_empty() {
-        text += "Run it again with --hint and your answer.\n";
-    } else if plan.operations.is_empty() {
+    if plan.operations.is_empty() {
         text += match plan.mode {
             Mode::Duplicates => "No duplicates found.\n",
             Mode::Undo => "None of the files can be put back.\n",

@@ -2,12 +2,10 @@
 
 use std::fs;
 use std::path::PathBuf;
-use std::sync::Arc;
 
 use rune::TextEdit;
-use sorta_core::ai::Model;
+use sorta_core::Sorta;
 use sorta_core::case::Case;
-use sorta_core::{Result, Sorta};
 
 use crate::state::{App, Page, Tab};
 
@@ -113,43 +111,6 @@ fn rename_start(app: &mut App) {
     app.set_tab(Tab::Rename);
 }
 
-/// Always gives the same answers, in order.
-pub struct Script(pub std::sync::Mutex<Vec<&'static str>>);
-
-impl Model for Script {
-    fn ask(&self, _: &str, _: &str) -> Result<String> {
-        let mut answers = self.0.lock().expect("no test panicked here");
-        Ok(if answers.len() > 1 { answers.remove(0) } else { answers[0] }.to_owned())
-    }
-}
-
-fn question(app: &mut App) {
-    open(app);
-    let answer = r#"{"summary":"","questions":["Which folder should invoices go to?"],"actions":[]}"#;
-    app.model = Some(Arc::new(Script(vec![answer].into())));
-    app.folder.ask = TextEdit::new("file my invoices");
-    app.ask();
-    app.settle();
-}
-
-fn asked(app: &mut App) {
-    open(app);
-    let answer = r#"{"summary":"Puts screenshots and invoices in their own folders.","questions":[],"actions":[
-        {"kind":"sort","folder":"Screenshots","keywords":["screenshot"]},
-        {"kind":"sort","folder":"Taxes","keywords":["invoice"]}]}"#;
-    app.model = Some(Arc::new(Script(vec![answer].into())));
-    app.folder.ask = TextEdit::new("put screenshots together and invoices in Taxes");
-    app.ask();
-    app.settle();
-}
-
-fn no_key(app: &mut App) {
-    open(app);
-    app.folder.ask = TextEdit::new("put screenshots together");
-    app.ask();
-    app.settle();
-}
-
 fn rules(app: &mut App) {
     open(app);
     app.open_rules(None);
@@ -184,9 +145,6 @@ pub const ALL: &[Scene] = &[
     ("delete", delete),
     ("rename", rename),
     ("rename-start", rename_start),
-    ("question", question),
-    ("asked", asked),
-    ("no-key", no_key),
     ("rules", rules),
     ("new-rule", new_rule),
     ("history", history),

@@ -3,7 +3,7 @@ use std::borrow::Cow;
 use rune::{El, GrowthSpec, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Callout, Checkbox, IconButton, IconButtonVariant, Kit, Progress, SegmentedControl, Spinner,
-    TextInput, glyphs,
+    glyphs,
 };
 use sorta_core::Mode;
 use sorta_core::case::Case;
@@ -61,7 +61,6 @@ pub fn page(app: &App, k: &Kit) -> El {
                 .gap(12.0)
                 .child(row().w_full().child(tabs))
                 .child_if((folder.tab == Tab::Rename).then(|| case_picker(folder, k)))
-                .child_if((folder.tab != Tab::Duplicates).then(|| ask_box(app, k)))
                 .child_if(notice(app, k)),
         )
         .child(content(app, k).grow(1.0).min_h(0.0))
@@ -72,7 +71,7 @@ pub fn page(app: &App, k: &Kit) -> El {
 fn case_picker(folder: &Folder, k: &Kit) -> El {
     let mut choices = row().w_full().gap(6.0).flex_wrap();
     for (case, example) in CASES {
-        let chosen = folder.case == Some(case) && folder.asked.is_none();
+        let chosen = folder.case == Some(case);
         let button = Button::new(example)
             .variant(if chosen { ButtonVariant::Contrast } else { ButtonVariant::Outline })
             .pressed(chosen)
@@ -80,37 +79,6 @@ fn case_picker(folder: &Folder, k: &Kit) -> El {
         choices = choices.child(button.build(k).key(format!("case:{}", case.as_str())));
     }
     choices
-}
-
-fn ask_box(app: &App, k: &Kit) -> El {
-    let folder = &app.folder;
-    let hint = match folder.tab {
-        Tab::Rename => "Or describe the names you want, like “start with the date”",
-        _ => "Or say what you want, like “put screenshots together and invoices in Taxes”",
-    };
-    let input = TextInput::new(&folder.ask)
-        .label("Say what you want")
-        .placeholder(hint)
-        .on_edit(|app: &mut App| &mut app.folder.ask)
-        .on_submit(|app: &mut App, _| app.ask())
-        .build(k)
-        .key("ask")
-        .grow(1.0);
-    let ask = Button::new("Ask")
-        .icon(&glyphs::SPARKLE)
-        .disabled(folder.ask.text.trim().is_empty() || app.is_applying())
-        .on_press(|app: &mut App| app.ask())
-        .build(k)
-        .key("ask-button");
-    let back = folder.asked.is_some().then(|| {
-        Button::new(if folder.tab == Tab::Rename { "Clear" } else { "Back to my rules" })
-            .variant(ButtonVariant::Ghost)
-            .disabled(app.is_applying())
-            .on_press(|app: &mut App| app.stop_asking())
-            .build(k)
-            .key("stop-asking")
-    });
-    row().w_full().gap(8.0).center_y().child(input).child(ask).child_if(back)
 }
 
 /// The one thing to know about before looking at the list.
@@ -135,37 +103,7 @@ fn notice(app: &App, k: &Kit) -> Option<El> {
         let callout = Callout::success().title(done.text.clone()).trailing(buttons);
         return Some(callout.on_close(|app: &mut App| app.folder.finished = None).build(k).key("done").w_full());
     }
-    if folder.asked.is_some() && !app.has_ai() {
-        let add = Button::new("Add a key").variant(ButtonVariant::Contrast);
-        return Some(
-            Callout::info()
-                .title("Asking needs a Groq API key")
-                .description("Only file names are sent, never what is inside. A key is free at console.groq.com.")
-                .action(add.on_press(|app: &mut App| app.open_settings()).build(k).key("add-key"))
-                .build(k)
-                .key("needs-key")
-                .w_full(),
-        );
-    }
     let plan = folder.plan.as_ref()?;
-    if !plan.questions.is_empty() {
-        let mut questions = col().w_full().gap(10.0);
-        for (i, (question, answer)) in plan.questions.iter().zip(&folder.answers).enumerate() {
-            let input = TextInput::new(answer)
-                .label(question.clone())
-                .on_edit(move |app: &mut App| &mut app.folder.answers[i])
-                .on_submit(|app: &mut App, _| app.answer())
-                .build(k)
-                .key(format!("answer:{i}"))
-                .w_full();
-            questions = questions.child(col().w_full().gap(4.0).child(label(k, question.clone()).wrap()).child(input));
-        }
-        let send = Button::new("Continue").variant(ButtonVariant::Contrast).on_press(|app: &mut App| app.answer());
-        return Some(questions.child(row().child(send.build(k).key("answer"))));
-    }
-    if plan.mode == Mode::Goal && !plan.summary.is_empty() {
-        return Some(muted(k, plan.summary.clone()).key("summary").wrap());
-    }
     (!plan.warnings.is_empty())
         .then(|| Callout::warning().title(plan.warnings.join("\n")).build(k).key("warnings").w_full())
 }
@@ -182,20 +120,16 @@ fn content(app: &App, k: &Kit) -> El {
                 .gap(12.0)
                 .child(Spinner::new().build(k))
                 .child(muted(k, work.label.clone()).key("working").role("status")),
-            None if folder.tab == Tab::Rename && folder.asked.is_none() => {
+            None if folder.tab == Tab::Rename => {
                 centered(k, &glyphs::CURSOR_TEXT, "How should names look?", "Pick a style to see every new name first.")
             }
             None => col(),
         };
     };
-    if !plan.questions.is_empty() {
-        return col();
-    }
     if folder.rows.is_empty() {
         let (title, detail) = match plan.mode {
             Mode::Duplicates => ("No duplicates", "Every file here is different."),
             Mode::Rename => ("Nothing to rename", "Every name already looks like that."),
-            Mode::Goal => ("Nothing to change", "Try saying it another way."),
             _ => ("All tidy", "Every file here is where your rules want it."),
         };
         return centered(k, &glyphs::CIRCLE_CHECK, title, detail).key("empty");
@@ -346,7 +280,7 @@ fn footer(app: &App, k: &Kit) -> El {
         .on_toggle(|app: &mut App| app.set_subfolders(!app.saved().subfolders))
         .build(k)
         .key("subfolders");
-    let automatic = (folder.tab == Tab::Tidy && folder.asked.is_none()).then(|| {
+    let automatic = (folder.tab == Tab::Tidy).then(|| {
         Checkbox::new(app.is_watched())
             .label("Watch for new files")
             .on_toggle(|app: &mut App| {

@@ -64,7 +64,9 @@ pub enum Mode {
     Sort,
     Rename,
     Duplicates,
-    Goal,
+    /// Moves and renames that the caller chose.
+    #[serde(alias = "goal")]
+    Custom,
     Undo,
 }
 
@@ -74,7 +76,7 @@ impl Mode {
             Mode::Sort => "sort",
             Mode::Rename => "rename",
             Mode::Duplicates => "duplicates",
-            Mode::Goal => "goal",
+            Mode::Custom => "custom",
             Mode::Undo => "undo",
         }
     }
@@ -131,9 +133,6 @@ pub struct Plan {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub duplicate_groups: Vec<DuplicateGroup>,
     pub summary: String,
-    /// What the AI needs to know before it can propose anything.
-    #[serde(default, skip_serializing_if = "Vec::is_empty")]
-    pub questions: Vec<String>,
     /// The transaction this plan reverses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo_of: Option<String>,

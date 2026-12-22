@@ -11,8 +11,6 @@ pub struct Settings {
     pub folders: Vec<SavedFolder>,
     /// Watching is switched off for every folder, without forgetting which ones were watched.
     pub paused: bool,
-    /// Whether an API key is in the system's credential store. Asking the store itself can show a prompt.
-    pub has_key: bool,
     /// Where the `sorta` command was installed from this app, and which version.
     pub command: Option<InstalledCommand>,
 }

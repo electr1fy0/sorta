@@ -2130,7 +2130,6 @@ dependencies = [
  "sha2",
  "tempfile",
  "unicode-normalization",
- "ureq",
  "uuid",
  "windows-sys 0.61.2",
 ]

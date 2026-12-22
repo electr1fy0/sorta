@@ -1,4 +1,4 @@
-//! The parts of the system the app touches besides files: the credential store, opening at login,
+//! The parts of the system the app touches besides files: opening at login,
 //! the `sorta` command and the thread that looks after folders.
 
 use std::collections::HashMap;
@@ -6,9 +6,7 @@ use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use rune::credentials::Credentials;
 use rune::login_item::{self, LoginItemOptions};
-use sorta_core::ai::{Model, Server};
 use sorta_core::{Job, Sorta, Watch};
 
 use crate::settings::InstalledCommand;
@@ -17,28 +15,7 @@ use crate::state::Link;
 /// Starts without a window. A Mac can't pass this at login, so there the window opens.
 pub const BACKGROUND: &str = "--background";
 pub const APP_ID: &str = "io.github.electr1fy0.sorta";
-const KEY_SERVICE: &str = "io.github.electr1fy0.sorta.ai";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
-
-/// The AI server with the saved key, or the one from the environment. This can wait for a prompt.
-pub fn ai_server() -> sorta_core::Result<Arc<dyn Model>> {
-    let saved = Credentials::system().read(KEY_SERVICE).ok().flatten();
-    let key = saved.and_then(|saved| String::from_utf8(saved.secret().to_vec()).ok());
-    let server = match key {
-        Some(key) => Server::new(&key, std::env::var("GROQ_BASE_URL").ok().as_deref(), None),
-        None => Server::from_env(None),
-    };
-    server.map(|server| Arc::new(server) as Arc<dyn Model>)
-}
-
-pub fn save_key(key: Option<&str>) -> Result<(), String> {
-    let store = Credentials::system();
-    let result = match key {
-        Some(key) => store.write(KEY_SERVICE, "groq", key.as_bytes()),
-        None => store.delete(KEY_SERVICE).map(|_| ()),
-    };
-    result.map_err(|e| format!("Your system's password store said: {e}"))
-}
 
 fn login_options() -> LoginItemOptions {
     LoginItemOptions::new().app_id(APP_ID).display_name("Sorta").arg(BACKGROUND)

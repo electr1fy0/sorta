@@ -45,9 +45,9 @@ cargo install --git https://github.com/electr1fy0/sorta sorta-cli
 
 Pick a folder. Sorta shows where each file would go. Untick what should stay, then move the rest.
 
-- **Tidy** follows your rules, or a request in plain words such as "put screenshots together".
+- **Tidy** puts files into folders by your rules.
 - **Duplicates** finds identical files and sets the extra copies aside. It never deletes them.
-- **Rename** gives files one letter case, or lets AI choose clearer names.
+- **Rename** gives files one letter case.
 - **Watch for new files** sorts files as they arrive. Sorta stays in the menu bar or system tray
   after you close its window, and you can turn watching on and off there.
 - **History** undoes any change.
@@ -58,7 +58,6 @@ Pick a folder. Sorta shows where each file would go. Untick what should stay, th
 sorta sort ~/Downloads                          # preview, then ask
 sorta duplicates ~/Photos
 sorta rename ~/Screenshots --case kebab
-sorta agent ~/Projects "group these by client"
 sorta undo ~/Downloads
 ```
 
@@ -67,13 +66,21 @@ everything.
 
 ### For scripts and agents
 
-Tell your agent to run `sorta guide`. It explains the whole tool on one page. With `--json`, each
-command prints one line and never asks anything:
+Sorta has no AI of its own, and needs no account or key. To tidy by asking in plain words, use the
+agent you already have, and tell it to run `sorta guide`. That explains the whole tool on one page.
+With `--json`, each command prints one line and never asks anything:
 
 ```bash
 sorta sort ~/Downloads --json       # a preview with a token
 sorta apply TOKEN --json            # do exactly that
 sorta undo ~/Downloads --yes --json
+```
+
+For anything rules can't do, such as clearer names, the agent sends its own list of changes. It gets
+the same preview and undo:
+
+```bash
+echo '{"IMG_2041.jpg": "Lisbon/Tram.jpg", "scan3.pdf": "Taxes/"}' | sorta move ~/Downloads --json
 ```
 
 ## Rules
@@ -90,11 +97,6 @@ Others = *
 ```
 
 `*` matches everything else. `!` leaves files alone, with the same patterns as `.gitignore`.
-
-## AI
-
-Requests in plain words and AI names use [Groq](https://console.groq.com). Add a key in the app's
-settings, or set `GROQ_API_KEY` for the command. Sorta sends file names, never what is inside.
 
 ## Development
 

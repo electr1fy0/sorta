@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -227,6 +227,42 @@ impl Sorta {
         draft.finish()
     }
 
+    /// Proposes the moves and renames in `moves`, from old path to new. A new path that ends with `/`
+    /// is a folder, and the file keeps its name.
+    pub fn plan_moves(&self, request: &Request, moves: &BTreeMap<String, String>, job: &Job) -> Result<Plan> {
+        // The paths say which files they mean, however deep.
+        let request = Request { max_depth: usize::MAX, ..request.clone() };
+        let mut draft = Draft::new(self, &request, Mode::Custom, job)?;
+        draft.skipped.retain(|skipped| moves.contains_key(&skipped.path));
+        let files: HashMap<&str, _> = draft.scan.files.iter().map(|file| (file.rel.as_str(), file)).collect();
+        let mut candidates = Vec::new();
+        for (from, to) in moves {
+            paths::validate(from)?;
+            let destination = if to.ends_with('/') { format!("{to}{}", paths::name(from)) } else { to.clone() };
+            paths::validate(&destination)?;
+            if destination == *from {
+                continue;
+            }
+            let Some(file) = files.get(from.as_str()) else {
+                if !draft.skipped.iter().any(|skipped| skipped.path == *from) {
+                    let reason = "not a file here, or your rules say to leave it alone".into();
+                    draft.skipped.push(Skipped { path: from.clone(), reason });
+                }
+                continue;
+            };
+            let stays = paths::parent(from) == paths::parent(&destination);
+            candidates.push(Candidate {
+                file: (*file).clone(),
+                destination,
+                kind: if stays { Kind::Rename } else { Kind::Move },
+                reason: String::new(),
+                group_id: String::new(),
+            });
+        }
+        draft.add(candidates, job)?;
+        draft.finish()
+    }
+
     /// Proposes setting aside all but one of each set of identical files.
     pub fn plan_duplicates(&self, request: &Request, job: &Job) -> Result<Plan> {
         let mut draft = Draft::new(self, request, Mode::Duplicates, job)?;
@@ -273,8 +309,6 @@ pub(crate) struct Draft {
     pub skipped: Vec<Skipped>,
     pub unmatched: Vec<String>,
     pub warnings: Vec<String>,
-    pub summary: Option<String>,
-    pub questions: Vec<String>,
 }
 
 impl Draft {
@@ -293,8 +327,6 @@ impl Draft {
             skipped: std::mem::take(&mut scan.skipped),
             unmatched: Vec::new(),
             warnings: document.warnings,
-            summary: None,
-            questions: Vec::new(),
             scan,
         })
     }
@@ -335,7 +367,7 @@ impl Draft {
         self.warnings.dedup();
         if Root::open(&self.root.path)?.fingerprint.same_object(&self.root.fingerprint) {
             Ok(Plan {
-                summary: self.summary.unwrap_or_else(|| summary(self.mode, self.operations.len())),
+                summary: summary(self.mode, self.operations.len()),
                 id: self.id,
                 root: self.root.text,
                 mode: self.mode,
@@ -346,7 +378,6 @@ impl Draft {
                 unmatched: self.unmatched,
                 warnings: self.warnings,
                 duplicate_groups: self.groups,
-                questions: self.questions,
                 undo_of: None,
             })
         } else {
@@ -361,7 +392,7 @@ pub(crate) fn summary(mode: Mode, count: usize) -> String {
         Mode::Sort => format!("Move {files}"),
         Mode::Rename => format!("Rename {files}"),
         Mode::Duplicates => format!("Set aside {files}"),
-        Mode::Goal => format!("Change {files}"),
+        Mode::Custom => format!("Change {files}"),
         Mode::Undo => format!("Put back {files}"),
     }
 }

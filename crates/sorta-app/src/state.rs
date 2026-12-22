@@ -1,5 +1,5 @@
 //! What the window shows and what every button does. Slow work runs on other threads and comes
-//! back as messages, so nothing here waits for a disk or a server.
+//! back as messages, so nothing here waits for a disk.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -10,7 +10,6 @@ use std::time::{Duration, Instant};
 
 use rune::TextEdit;
 use rune_kit::shell::PaneState;
-use sorta_core::ai::{Model, Server};
 use sorta_core::case::Case;
 use sorta_core::config::{Config, Rule};
 use sorta_core::{ConfigDocument, Error, Job, Kind, Mode, Plan, Progress, Record, Request, Result, Rules, Sorta};
@@ -88,11 +87,6 @@ pub struct Folder {
     pub work: Option<Work>,
     pub error: Option<String>,
     pub finished: Option<Finished>,
-    pub ask: TextEdit,
-    /// What the AI was asked, if the list shows its answer.
-    pub asked: Option<String>,
-    pub answers: Vec<TextEdit>,
-    hints: Vec<String>,
     pub case: Option<Case>,
     /// Results of an older request are ignored.
     request: u64,
@@ -130,14 +124,11 @@ pub struct App {
     pub history_note: Option<String>,
     pub interrupted: Vec<Record>,
     pub deleting: Option<Record>,
-    pub key: TextEdit,
     pub settings_note: Option<String>,
     pub open_at_login: Option<bool>,
     /// Folders the watcher looks after. It reads this from its own thread.
     pub watched: Arc<Mutex<Vec<PathBuf>>>,
     pub menu_bar: MenuBar,
-    /// Stands in for the AI server in tests.
-    pub model: Option<Arc<dyn Model>>,
     pub link: Link,
     inbox: Receiver<Message>,
 }
@@ -157,12 +148,10 @@ impl App {
             history_note: None,
             interrupted: Vec::new(),
             deleting: None,
-            key: TextEdit::new(""),
             settings_note: None,
             open_at_login: None,
             watched: Arc::new(Mutex::new(settings.watched())),
             menu_bar: MenuBar::default(),
-            model: None,
             link: Link { messages, waker: Arc::default() },
             inbox,
             settings,
@@ -294,55 +283,18 @@ impl App {
             return;
         }
         self.folder.tab = tab;
-        self.folder.ask = TextEdit::new("");
-        self.folder.asked = None;
-        self.folder.hints.clear();
         self.folder.finished = None;
         self.preview();
     }
 
     pub fn set_case(&mut self, case: Case) {
         self.folder.case = Some(case);
-        self.folder.asked = None;
         self.preview();
     }
 
     pub fn keep_copy(&mut self, group: &str, member: &str) {
         self.folder.keepers.insert(group.to_owned(), member.to_owned());
         self.preview();
-    }
-
-    /// Shows the answer to whatever is in the box.
-    pub fn ask(&mut self) {
-        let text = self.folder.ask.text.trim().to_owned();
-        if text.is_empty() {
-            return;
-        }
-        self.folder.asked = Some(text);
-        self.folder.hints.clear();
-        self.preview();
-    }
-
-    pub fn answer(&mut self) {
-        let Some(plan) = &self.folder.plan else { return };
-        let answered =
-            plan.questions.iter().zip(&self.folder.answers).filter(|(_, answer)| !answer.text.trim().is_empty());
-        let hints: Vec<_> = answered.map(|(question, answer)| format!("{question} {}", answer.text.trim())).collect();
-        if !hints.is_empty() {
-            self.folder.hints.extend(hints);
-            self.preview();
-        }
-    }
-
-    pub fn stop_asking(&mut self) {
-        self.folder.asked = None;
-        self.folder.ask = TextEdit::new("");
-        self.folder.hints.clear();
-        self.preview();
-    }
-
-    pub fn has_ai(&self) -> bool {
-        self.settings.has_key || self.model.is_some() || Server::from_env(None).is_ok()
     }
 
     /// Whether files are being moved, which must not be stopped by a click elsewhere.
@@ -379,22 +331,16 @@ impl App {
         let request_number = next_request();
         let folder = &mut self.folder;
         folder.request = request_number;
-        let (tab, case, asked) = (folder.tab, folder.case, folder.asked.clone());
-        if tab == Tab::Rename && case.is_none() && asked.is_none() {
-            self.stop();
-            self.show(None);
-            return;
-        }
-        if asked.is_some() && !self.has_ai() {
+        let (tab, case) = (folder.tab, folder.case);
+        if tab == Tab::Rename && case.is_none() {
             self.stop();
             self.show(None);
             return;
         }
         let name = file_name(&self.folder.path.to_string_lossy()).to_owned();
-        let label = match (&asked, tab) {
-            (Some(_), _) => "Asking…".to_owned(),
-            (None, Tab::Duplicates) => format!("Comparing files in {name}…"),
-            (None, _) => format!("Looking through {name}…"),
+        let label = match tab {
+            Tab::Duplicates => format!("Comparing files in {name}…"),
+            _ => format!("Looking through {name}…"),
         };
         let request = Request {
             root: self.folder.path.clone(),
@@ -402,24 +348,15 @@ impl App {
             max_depth: if self.saved().subfolders { usize::MAX } else { 0 },
             keepers: self.folder.keepers.clone(),
         };
-        let hints = self.folder.hints.clone();
-        let model = self.model.clone();
         let cancel = self.start(label);
         self.run(move |sorta, link| {
             let progress = reporter(link.clone(), request_number);
             let job = Job { cancelled: Some(&cancel), progress: Some(&progress) };
-            let result = (|| match (asked, tab) {
-                (Some(text), tab) => {
-                    let model = model.map_or_else(system::ai_server, Ok)?;
-                    match tab {
-                        Tab::Rename => sorta.plan_ai_rename(&request, &text, &hints, &*model, &job),
-                        _ => sorta.plan_goal(&request, &text, &hints, &*model, &job),
-                    }
-                }
-                (None, Tab::Tidy) => sorta.plan_sort(&request, &job),
-                (None, Tab::Duplicates) => sorta.plan_duplicates(&request, &job),
-                (None, Tab::Rename) => sorta.plan_case(&request, case.unwrap_or(Case::Lower), &job),
-            })();
+            let result = match tab {
+                Tab::Tidy => sorta.plan_sort(&request, &job),
+                Tab::Duplicates => sorta.plan_duplicates(&request, &job),
+                Tab::Rename => sorta.plan_case(&request, case.unwrap_or(Case::Lower), &job),
+            };
             link.send(move |app| {
                 if app.folder.request != request_number {
                     return;
@@ -440,7 +377,6 @@ impl App {
     fn show(&mut self, plan: Option<Plan>) {
         let folder = &mut self.folder;
         folder.unchecked.clear();
-        folder.answers = plan.iter().flat_map(|plan| &plan.questions).map(|_| TextEdit::new("")).collect();
         folder.plan = plan;
         self.redraw_rows();
     }
@@ -490,7 +426,9 @@ impl App {
                 let copies = if count == 1 { "1 extra copy".into() } else { format!("{count} extra copies") };
                 format!("Set aside {copies} ({})", size(bytes))
             }
-            Mode::Goal if plan.operations.iter().any(|op| op.kind != Kind::Move) => format!("Change {}", files(count)),
+            Mode::Custom if plan.operations.iter().any(|op| op.kind != Kind::Move) => {
+                format!("Change {}", files(count))
+            }
             _ => format!("Move {}", files(count)),
         }
     }
@@ -583,7 +521,7 @@ impl App {
 
     /// Whether reading the folder again would throw nothing away.
     fn selected_is_untouched(&self) -> bool {
-        self.folder.unchecked.is_empty() && self.folder.asked.is_none() && self.folder.ask.text.is_empty()
+        self.folder.unchecked.is_empty()
     }
 
     pub fn delete_for_good(&mut self) {
@@ -666,7 +604,7 @@ impl App {
         change(&mut config);
         self.sorta.save_rules(document, &config)?;
         self.load_rules(self.rules.root.clone());
-        if self.folder.tab == Tab::Tidy && self.folder.asked.is_none() {
+        if self.folder.tab == Tab::Tidy {
             self.preview();
         }
         Ok(())
@@ -762,40 +700,6 @@ impl App {
         }
     }
 
-    pub fn save_key(&mut self) {
-        let key = self.key.text.trim().to_owned();
-        if key.is_empty() {
-            return;
-        }
-        self.key = TextEdit::new("");
-        self.run(move |_, link| {
-            let result = system::save_key(Some(&key));
-            link.send(move |app| match result {
-                Ok(()) => app.key_changed(true),
-                Err(e) => app.settings_note = Some(e),
-            });
-        });
-    }
-
-    pub fn remove_key(&mut self) {
-        self.run(|_, link| {
-            let result = system::save_key(None);
-            link.send(move |app| match result {
-                Ok(()) => app.key_changed(false),
-                Err(e) => app.settings_note = Some(e),
-            });
-        });
-    }
-
-    fn key_changed(&mut self, has_key: bool) {
-        self.settings.has_key = has_key;
-        self.save_settings();
-        // The question that needed the key is still in the box.
-        if has_key && self.folder.asked.is_some() && self.folder.plan.is_none() {
-            self.preview();
-        }
-    }
-
     pub fn set_open_at_login(&mut self, on: bool) {
         self.run(move |_, link| {
             let result = system::set_open_at_login(on);
@@ -847,7 +751,7 @@ fn reporter(link: Link, request: u64) -> impl Fn(Progress) + Sync {
 
 fn done_text(record: &Record) -> String {
     let mut text = record.summary();
-    if record.mode == Mode::Goal && record.operations.iter().all(|op| op.kind == Kind::Move) {
+    if record.mode == Mode::Custom && record.operations.iter().all(|op| op.kind == Kind::Move) {
         text = format!("Moved {}", files(record.operations.len()));
     }
     if record.mode == Mode::Duplicates {

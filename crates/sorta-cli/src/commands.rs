@@ -1,13 +1,14 @@
+use std::collections::BTreeMap;
+use std::io::{self, IsTerminal};
 use std::path::{Path, PathBuf};
 
 use jiff::tz::TimeZone;
 use serde_json::json;
-use sorta_core::ai::Server;
 use sorta_core::{Error, Job, Record, Request, Result, Rules, Sorta, Status};
 
 use crate::output::{Output, print_line, size};
 use crate::run::{apply, review};
-use crate::{Ai, Command, Global, config, update};
+use crate::{Command, Global, config, update};
 
 pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
     let sorta = Sorta::from_env()?;
@@ -55,21 +56,12 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
                 delete(&sorta, &record, output)?;
             }
         }
-        Command::Rename { dir, instructions, case, ai } => {
-            let request = request(dir, false);
-            let plan = match case {
-                Some(case) => sorta.plan_case(&request, case, &job)?,
-                None => {
-                    let server = Server::from_env(ai.model.as_deref())?;
-                    sorta.plan_ai_rename(&request, &instructions.unwrap_or_default(), &hints(ai)?, &server, &job)?
-                }
-            };
-            review(&sorta, &plan, global, output)?;
+        Command::Rename { dir, case } => {
+            review(&sorta, &sorta.plan_case(&request(dir, false), case, &job)?, global, output)?;
         }
-        Command::Agent { dir, goal, ai, max_steps: _ } => {
-            let server = Server::from_env(ai.model.as_deref())?;
-            let plan = sorta.plan_goal(&request(dir, false), &goal, &hints(ai)?, &server, &job)?;
-            review(&sorta, &plan, global, output)?;
+        Command::Move { dir, list } => {
+            let moves = read_moves(list.as_deref())?;
+            review(&sorta, &sorta.plan_moves(&request(dir, true), &moves, &job)?, global, output)?;
         }
         Command::Apply { token, only } => {
             let plan = sorta.load_preview(&token)?;
@@ -110,13 +102,17 @@ fn rules(global: &Global) -> Rules {
     global.config_path.clone().map_or(Rules::Automatic, Rules::File)
 }
 
-fn hints(ai: Ai) -> Result<Vec<String>> {
-    let mut hints = ai.hints;
-    if let Some(path) = ai.hints_file {
-        let text = std::fs::read_to_string(&path).map_err(|e| Error::io(&path, &e))?;
-        hints.extend(text.lines().map(str::trim).filter(|line| !line.is_empty()).map(str::to_owned));
-    }
-    Ok(hints)
+fn read_moves(list: Option<&Path>) -> Result<BTreeMap<String, String>> {
+    let text = match list {
+        Some(path) => std::fs::read_to_string(path).map_err(|e| Error::io(path, &e))?,
+        None if io::stdin().is_terminal() => {
+            return Err(Error::new("usage", "say which file has the list, or send it to standard input"));
+        }
+        None => io::read_to_string(io::stdin()).map_err(|e| Error::io(Path::new("standard input"), &e))?,
+    };
+    serde_json::from_str(&text).map_err(|e| {
+        Error::new("invalid_list", format!("the list must be JSON like {{\"old path\": \"new path\"}}: {e}"))
+    })
 }
 
 fn delete(sorta: &Sorta, record: &Record, output: &Output) -> Result<()> {

@@ -1,11 +1,10 @@
 //! Uses the app the way a person would: by finding things on screen and pressing them.
 
 use std::path::{Path, PathBuf};
-use std::sync::Arc;
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
-use crate::scenes::{self, Script};
+use crate::scenes;
 use crate::state::{App, Page, Tab};
 use crate::view::view;
 
@@ -176,29 +175,6 @@ fn a_file_without_a_rule_gets_one() {
     ui.click("rules");
     ui.click("delete-rule:6");
     assert_eq!(ui.app().rules.document.as_ref().unwrap().config.rules.len(), 6);
-}
-
-#[test]
-fn asking_shows_a_preview_and_can_ask_back() {
-    let mut ui = Ui::open();
-    ui.type_in("ask", "file my invoices");
-    if !ui.app().has_ai() {
-        ui.click("ask-button");
-        assert!(ui.sees("needs-key"));
-    }
-    let answers = vec![
-        r#"{"summary":"","questions":["Which folder?"],"actions":[]}"#,
-        r#"{"summary":"Files invoices.","questions":[],"actions":[{"kind":"sort","folder":"Taxes","keywords":["invoice"]}]}"#,
-    ];
-    ui.rt.update(|app, _| app.model = Some(Arc::new(Script(answers.into()))));
-    ui.click("ask-button");
-    assert!(!ui.sees("apply"));
-    ui.type_in("answer:0", "Taxes");
-    ui.click("answer");
-    ui.click("apply");
-    assert!(ui.has("Taxes/Invoice March.pdf") && ui.has("beach.jpg"));
-    ui.click("stop-asking");
-    assert!(ui.sees("open:to:Images"));
 }
 
 #[test]

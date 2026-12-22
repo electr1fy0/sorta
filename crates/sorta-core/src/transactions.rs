@@ -75,7 +75,7 @@ impl Record {
             Mode::Sort => format!("Moved {files}"),
             Mode::Rename => format!("Renamed {files}"),
             Mode::Duplicates => format!("Set aside {files}"),
-            Mode::Goal => format!("Changed {files}"),
+            Mode::Custom => format!("Changed {files}"),
             Mode::Undo => format!("Put back {files}"),
         }
     }
@@ -372,7 +372,6 @@ impl Sorta {
             unmatched: Vec::new(),
             warnings: Vec::new(),
             duplicate_groups: Vec::new(),
-            questions: Vec::new(),
             undo_of: Some(id.to_owned()),
         })
     }

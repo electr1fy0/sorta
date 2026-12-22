@@ -49,19 +49,6 @@ pub struct Global {
     recurse_level: Option<usize>,
 }
 
-#[derive(Args)]
-pub struct Ai {
-    /// AI model to use
-    #[arg(long)]
-    model: Option<String>,
-    /// More for the AI to know, such as an answer to its question
-    #[arg(long = "hint", alias = "names", value_name = "TEXT")]
-    hints: Vec<String>,
-    /// A file with one hint per line
-    #[arg(long = "hints-file", alias = "names-file", value_name = "FILE")]
-    hints_file: Option<PathBuf>,
-}
-
 #[derive(Subcommand)]
 enum Command {
     /// Move files into folders by rule
@@ -83,27 +70,20 @@ enum Command {
         #[arg(long)]
         nuke: bool,
     },
-    /// Rename files to one letter case, or with AI
+    /// Rename files to one letter case
     #[command(visible_alias = "rn")]
     Rename {
         dir: PathBuf,
-        /// What to tell the AI about the names you want
-        instructions: Option<String>,
-        /// snake, kebab, camel, pascal, upper, lower or title. Doesn't use AI
-        #[arg(long, conflicts_with = "instructions")]
-        case: Option<sorta_core::case::Case>,
-        #[command(flatten)]
-        ai: Ai,
+        /// snake, kebab, camel, pascal, upper, lower or title
+        #[arg(long)]
+        case: sorta_core::case::Case,
     },
-    /// Describe what you want and let AI plan it
-    #[command(visible_alias = "goal")]
-    Agent {
+    /// Move and rename the files you list, as JSON: {"old path": "new path"}
+    #[command(visible_alias = "mv")]
+    Move {
         dir: PathBuf,
-        goal: String,
-        #[command(flatten)]
-        ai: Ai,
-        #[arg(long, hide = true)]
-        max_steps: Option<u32>,
+        /// The file with the list. Without it, the list is read from standard input
+        list: Option<PathBuf>,
     },
     /// Apply a preview
     Apply {

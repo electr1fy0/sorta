@@ -4,9 +4,12 @@
 
 - **Add folder…** and **Choose a folder…** open the folder picker.
 - On a Mac, the window's buttons line up with the rest of the toolbar.
+- The built-in AI is gone, and with it the Groq key, `sorta agent` and AI names. Let your own agent use the `sorta` command instead: `sorta guide` tells it how.
+- `sorta move` takes a list of moves and new names, with the same preview and undo as everything else.
 - History leaves out old changes that can't be undone, instead of saying "0 files".
 - Problems with the folder picker show on every page, not only in History.
 - There is a new icon.
+- If you saved a Groq key in 0.8.0, it is still in your system's password store as `io.github.electr1fy0.sorta.ai`. Sorta no longer reads it, so you can delete it there.
 - `sorta update` says how to update the app when the command came with it.
 
 ## 0.8.0

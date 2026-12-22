@@ -187,27 +187,6 @@ const WATCHING: &str = if cfg!(target_os = "macos") {
 };
 
 pub fn settings(app: &App, k: &Kit) -> El {
-    let key = if app.settings.has_key {
-        let remove = Button::new("Remove key").on_press(|app: &mut App| app.remove_key()).build(k).key("remove-key");
-        setting(k, "Asking in plain words", "Your Groq key is saved in this computer's password store.", remove)
-    } else {
-        let input = TextInput::new(&app.key)
-            .label("Groq API key")
-            .placeholder("gsk_…")
-            .secure()
-            .on_edit(|app: &mut App| &mut app.key)
-            .on_submit(|app: &mut App, _| app.save_key())
-            .build(k)
-            .key("key")
-            .w(220.0);
-        let save = Button::new("Save")
-            .disabled(app.key.text.trim().is_empty())
-            .on_press(|app: &mut App| app.save_key())
-            .build(k)
-            .key("save-key");
-        let detail = "Needs a Groq API key, free at console.groq.com. Only file names are sent, never what is inside.";
-        setting(k, "Asking in plain words", detail, row().gap(8.0).child(input).child(save))
-    };
     let on = app.open_at_login == Some(true);
     let login = Checkbox::new(on)
         .label("Open at login")
@@ -226,14 +205,12 @@ pub fn settings(app: &App, k: &Kit) -> El {
     scrolling(
         sheet("settings-page")
             .child_if(note)
-            .child(key)
-            .child(divider(k))
             .child(setting(k, "Open at login", WATCHING, login))
             .child(divider(k))
             .child(setting(
                 k,
                 "The sorta command",
-                "Do the same things from a terminal, or let a coding agent do them.",
+                "Do the same things from a terminal, or let your AI agent tidy for you.",
                 install,
             ))
             .child(divider(k))

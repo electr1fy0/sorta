@@ -2,7 +2,7 @@
 
 | Crate | What it holds |
 |---|---|
-| `sorta-core` | Rules, scanning, plans, moves, undo, crash recovery, watching and AI. No interface. |
+| `sorta-core` | Rules, scanning, plans, moves, undo, crash recovery and watching. No interface. |
 | `sorta-cli` | The `sorta` command |
 | `sorta-app` | The desktop app, built with [Rune](https://github.com/anomalyco/rune) |
 
@@ -11,8 +11,8 @@ results to its window.
 
 ## Plans
 
-Sorting, setting duplicates aside, renaming, AI requests and undo all make the same thing: a plan,
-which is a list of file moves. Nothing else changes files, except `sorta duplicates --nuke`, which
+Sorting, setting duplicates aside, renaming, a list of moves from an agent and undo all make the same
+thing: a plan, which is a list of file moves. Nothing else changes files, except `sorta duplicates --nuke`, which
 deletes.
 
 1. A plan is shown before it is applied, except for folders the user chose to watch.
@@ -29,7 +29,6 @@ deletes.
 | `~/.sorta`, or `SORTA_DIR` | Rules, history, previews and the app's settings |
 | `FOLDER/.sorta/config` | Rules for one folder |
 | `FOLDER/.sorta/duplicates` | Copies that were set aside |
-| The system's password store | The API key, when added in the app |
 
 History from v0.7.0 can still be read and undone.
 
