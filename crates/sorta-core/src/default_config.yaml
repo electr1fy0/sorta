@@ -1,18 +1,23 @@
 rules:
-  - folder: Finance
-    keywords: [invoice, bill, .pdf]
-
-  - folder: Music
-    keywords: [track, song, .mp3]
+  - folder: Documents
+    keywords: [.pdf, .doc, .docx, .odt, .rtf, .txt, .md, .epub, .xls, .xlsx, .ods, .csv, .ppt, .pptx, .odp]
 
   - folder: Images
-    keywords: [.jpg, .png, .gif]
+    keywords: [.jpg, .jpeg, .png, .gif, .webp, .heic, .svg, .tif, .tiff, .bmp]
 
-  - folder: Archive
-    keywords: [.zip, .tar.gz]
+  - folder: Videos
+    keywords: [.mp4, .mov, .mkv, .avi, .webm, .m4v]
 
-  - folder: Others
-    catch_all: true
+  - folder: Music
+    keywords: [.mp3, .m4a, .wav, .flac, .aac, .ogg]
+
+  - folder: Archives
+    keywords: [.zip, .rar, .7z, .tar, .gz, .tgz, .bz2, .xz]
+
+  - folder: Installers
+    keywords: [.dmg, .exe, .msi, .deb, .rpm, .appimage, .iso]
 
 ignore:
   - "*.tmp"
+  - "*.part"
+  - "*.crdownload"

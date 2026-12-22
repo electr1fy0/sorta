@@ -348,10 +348,10 @@ mod tests {
     fn the_default_rules_work() {
         let config = Config::parse(DEFAULT).unwrap();
         assert!(config.warnings.is_empty(), "{:?}", config.warnings);
-        assert_eq!(folder(&config, "Invoice.TXT"), "Finance");
-        assert_eq!(folder(&config, "a.tar.gz"), "Archive");
-        assert_eq!(folder(&config, "unknown.xyz"), "Others");
-        assert_eq!(config.ignore, ["*.tmp"]);
+        assert_eq!(folder(&config, "Invoice.TXT"), "Documents");
+        assert_eq!(folder(&config, "a.tar.gz"), "Archives");
+        assert_eq!(folder(&config, "unknown.xyz"), "-");
+        assert_eq!(config.to_yaml().lines().count(), DEFAULT.lines().count(), "written the way Sorta writes it");
     }
 
     #[test]
