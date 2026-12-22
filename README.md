@@ -57,6 +57,7 @@ Pick a folder. Sorta shows where each file would go. Untick what should stay, th
 
 The main actions have keyboard shortcuts, such as <kbd>⌘</kbd><kbd>1</kbd> to <kbd>⌘</kbd><kbd>3</kbd> for the three
 tabs and <kbd>⌘</kbd><kbd>↩</kbd> to move the files. Settings lists them all. On Windows and Linux, use Ctrl.
+<kbd>⌘</kbd><kbd>Q</kbd> closes the window and leaves Sorta in the menu bar. **Quit** is there.
 
 ## The command
 

@@ -85,6 +85,10 @@ are made from it. Shortcuts do nothing while a dialog is open, and undo is left 
 has the focus. Holding the keys down counts once, because after a move the files that were left out
 are checked again.
 
+⌘Q belongs to **Close to Menu Bar**, because quitting would also stop the watching. On a Mac that leaves
+the system's **Quit Sorta** without keys, but it still quits, as do logging out, the Dock and the **Quit**
+at the menu bar icon. If there is no icon to come back from, ⌘Q quits too.
+
 ## The skill for agents
 
 `crates/sorta-app/src/skill.txt` is what the app adds to agents. Claude Code reads it from

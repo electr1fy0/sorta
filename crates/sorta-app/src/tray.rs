@@ -95,6 +95,15 @@ pub fn show() {
     }
 }
 
+/// Leaves only the icon. Without one there would be no way back, so then Sorta quits.
+pub fn close_windows(app: &mut App, tx: &mut Tx) {
+    let Some(handle) = HANDLE.get().filter(|_| app.menu_bar.is_shown()) else { return tx.quit() };
+    if let Some(window) = app.menu_bar.today.take() {
+        window.close();
+    }
+    handle.close();
+}
+
 /// Opens the list of today's files, or closes it.
 fn toggle_today(app: &mut App) {
     let Some(handle) = HANDLE.get() else { return };

@@ -14,6 +14,14 @@ echo "{\"folders\":[{\"path\":\"$home/Downloads\",\"automatic\":true}]}" >"$home
 
 # On a Mac, asks about the app's windows, and clicks at a place in one of them.
 ask() { osascript -e "tell application \"System Events\" to tell process \"sorta-app\" to $1"; }
+keys() {
+  osascript -e "tell application \"System Events\"
+    set frontmost of process \"sorta-app\" to true
+    delay 1
+    keystroke \"$1\" using command down
+  end tell"
+  sleep 4
+}
 click() {
   osascript -l JavaScript -e 'function run([place, size, right, down, button]) {
     ObjC.import("CoreGraphics")
@@ -36,6 +44,11 @@ SORTA_DIR=$home/data "$app" &
 pid=$!
 trap 'kill $pid 2>/dev/null || true' EXIT
 sleep 10
+# Closing it with the keys that usually quit must not stop the watching.
+if [ "$(uname)" = Darwin ]; then
+  keys q
+  [ "$(ask "count windows")" = 0 ] || { echo "Command-Q didn't close the window" >&2; exit 1; }
+fi
 echo bill >"$home/Downloads/Bill.pdf"
 for _ in $(seq 30); do
   [ -e "$home/Downloads/Documents/Bill.pdf" ] && break
@@ -55,12 +68,8 @@ case $(uname) in
     click "$icon" 0.5 0.5 right
     click "$list" 0.91 0.79
     not_watching || { echo "the menu bar didn't turn watching off" >&2; exit 1; }
-    osascript -e 'tell application "System Events"
-      set frontmost of process "sorta-app" to true
-      delay 1
-      keystroke "o" using command down
-    end tell'
-    sleep 4
+    click "$list" 0.82 0.93
+    keys o
     screencapture -x dist/screen.png
     pickers=$(osascript -e 'tell application "System Events" to count sheets of window 1 of process "sorta-app"')
     [ "$pickers" = 1 ] || { echo "the folder picker didn't open" >&2; exit 1; }
@@ -73,3 +82,11 @@ esac
 
 kill -0 $pid || { echo "the app closed by itself" >&2; exit 1; }
 echo "The app is running and sorted the new file."
+
+if [ "$(uname)" = Darwin ]; then
+  osascript -e 'tell application "System Events" to key code 53'
+  sleep 2
+  ask 'click last menu item of menu 1 of menu bar item 2 of menu bar 1' >/dev/null
+  sleep 3
+  ! kill -0 $pid 2>/dev/null || { echo "Quit in the menu didn't quit" >&2; exit 1; }
+fi

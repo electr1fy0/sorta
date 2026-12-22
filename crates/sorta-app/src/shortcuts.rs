@@ -3,6 +3,7 @@
 use rune::{KeyEvent, MenuItem, Shortcut, Tx};
 
 use crate::state::{App, Page, Tab};
+use crate::tray;
 use crate::view::pick_folder;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,11 +17,12 @@ pub enum Command {
     NewRule,
     Settings,
     Sidebar,
+    Close,
 }
 
 impl Command {
     /// In the order Settings lists them.
-    pub const ALL: [Command; 11] = [
+    pub const ALL: [Command; 12] = [
         Command::Open,
         Command::Apply,
         Command::Undo,
@@ -32,6 +34,7 @@ impl Command {
         Command::NewRule,
         Command::Settings,
         Command::Sidebar,
+        Command::Close,
     ];
 
     /// `mod` is Command on a Mac and Ctrl elsewhere.
@@ -49,6 +52,8 @@ impl Command {
             Command::Settings => "mod+comma",
             // The kit's button for the sidebar says so in its tooltip.
             Command::Sidebar => "mod+shift+b",
+            // Quitting would also stop the watching. The menu bar has a Quit that does.
+            Command::Close => "mod+q",
         }
     }
 
@@ -65,6 +70,7 @@ impl Command {
             Command::NewRule => "Add a rule",
             Command::Settings => "Settings",
             Command::Sidebar => "Show or hide the sidebar",
+            Command::Close => "Close the window and keep running",
         }
     }
 
@@ -77,8 +83,11 @@ impl Command {
         self.shortcut().menu_display()
     }
 
-    /// Whether it would do something now. Nothing reaches past an open dialog.
+    /// Whether it would do something now. Only closing reaches past an open dialog.
     fn is_available(self, app: &App) -> bool {
+        if self == Command::Close {
+            return true;
+        }
         if app.rule.open || app.deleting.is_some() {
             return false;
         }
@@ -124,6 +133,7 @@ impl Command {
             Command::NewRule => app.new_rule(None),
             Command::Settings => app.open_settings(),
             Command::Sidebar => app.sidebar.toggle(),
+            Command::Close => tray::close_windows(app, tx),
         }
         true
     }
@@ -153,11 +163,15 @@ pub fn menu() -> Vec<MenuItem<App>> {
         .keys_first()
     };
     let settings = item(Command::Settings, "Settings…");
+    let close = if cfg!(target_os = "macos") { "Close to Menu Bar" } else { "Close to System Tray" };
+    let close = item(Command::Close, close);
     vec![
         item(Command::Open, "Open Folder…").menu("File"),
         item(Command::NewRule, "New Rule…").menu("File"),
         // A Mac has it in the menu with the app's name.
         if cfg!(target_os = "macos") { settings } else { settings.menu("File") },
+        // There it takes the keys of the system's own Quit, which stays below it and really quits.
+        if cfg!(target_os = "macos") { close } else { close.menu("File") },
         item(Command::Show(Tab::Tidy), "Tidy").menu("View"),
         item(Command::Show(Tab::Duplicates), "Duplicates").menu("View"),
         item(Command::Show(Tab::Rename), "Rename").menu("View"),

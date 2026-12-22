@@ -42,3 +42,9 @@ Picture "screen"
 $switch = Find "Watch Downloads"
 if (-not $switch) { throw "a right click didn't open the list" }
 Click $switch
+
+# The app must still run after this, which smoke.sh checks.
+Click (Find "Open Sorta")
+[Windows.Forms.SendKeys]::SendWait("^q")
+Start-Sleep 3
+if (Find "Add folder*") { throw "Ctrl+Q didn't close the window" }

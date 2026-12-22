@@ -253,7 +253,7 @@ main() {
   add_to_path
 
   if pgrep -x sorta-app >/dev/null 2>&1; then
-    printf '\n  %sSorta %s is ready.%s Quit the one that is open to switch to it.\n\n' "$bold" "$version" "$plain"
+    printf '\n  %sSorta %s is ready.%s To switch to it, click Sorta'\''s icon, then Quit, and open it again.\n\n' "$bold" "$version" "$plain"
   else
     printf '\n  %sSorta is ready.%s\n\n' "$bold" "$plain"
   fi
