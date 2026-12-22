@@ -140,6 +140,13 @@ impl Sorta {
         self.apply_with(plan, None, true, job, &|_| Ok(()))
     }
 
+    /// Forgets a change that moved nothing, so trying again and again leaves no trail.
+    pub(crate) fn forget(&self, record: &Record) {
+        if record.operations.is_empty() {
+            std::fs::remove_file(self.records_dir().join(format!("{}.json", record.id))).ok();
+        }
+    }
+
     /// `step` runs around every change to the disk. Tests use it to stop at each one.
     fn apply_with(
         &self,

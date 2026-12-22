@@ -5,7 +5,7 @@ use jiff::tz::TimeZone;
 use rune::{Cx, El, ScrollSpec, SystemMaterial, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, Switch, glyphs};
 
-use super::{ChildIf, divider, muted, small, theme};
+use super::{ChildIf, divider, muted, small, theme, trouble};
 use crate::rows::{file_name, files};
 use crate::state::{App, Arrival};
 use crate::tray;
@@ -57,6 +57,18 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let note = app.history_note.as_ref().map(|note| {
         row().key("arrivals-note").w_full().px(14.0).py(8.0).child(small(&k, note.clone()).wrap().shrink())
     });
+    let trouble = app.troubles.keys().next().and_then(|path| {
+        let (title, _) = trouble(app, path)?;
+        let path = path.clone();
+        let show = Button::new("Show").on_press(move |app: &mut App, tx: &mut Tx| {
+            app.open_folder(path.clone());
+            tx.close_window();
+            tray::show();
+        });
+        let title = small(&k, title).color(k.c.text_base).wrap().grow(1.0).min_w(0.0);
+        let line = row().key("trouble").w_full().px(14.0).py(8.0).gap(10.0).center_y();
+        Some(line.child(title).child(show.build(&k).key("show-trouble")))
+    });
     // Only a see-through window shows the glass, in place of the fill. That is the one on a Mac.
     col()
         .w_full()
@@ -66,6 +78,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .system_material(SystemMaterial::Glass)
         .child(header)
         .child(divider(&k))
+        .child_if(trouble)
         .child(list.grow(1.0).min_h(0.0))
         .child_if(note)
         .child(divider(&k))

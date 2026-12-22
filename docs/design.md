@@ -78,10 +78,25 @@ compared.
 
 ## Watching
 
-The app looks at watched folders every three seconds. Files that were there when watching started
-are left for the user. New ones are sorted by rule once they have stopped changing for five seconds.
-Unfinished downloads wait, and a file the user puts back stays put. While watching is off, new
-files are left alone too.
+Files that were there when watching started are left for the user. New ones are sorted by rule once
+they are complete. Unfinished downloads wait, and a file the user puts back stays put. While watching
+is off, new files are left alone too.
+
+- The system says when something changes (`notices.rs`): FSEvents on a Mac, inotify on Linux and
+  ReadDirectoryChangesW on Windows. Sorta also checks the folder's own time, every 15 seconds, or
+  every 3 if the system missed a change, as it does on network drives.
+- A file has to stay the same for five seconds. One second is enough if it just got its name by a rename,
+  or on Linux if a program just closed it, because browsers download to another name first. It isn't less,
+  because browsers note where a file came from after the rename, and rules can ask for that. On Windows
+  a file also waits while a program has it open to write.
+- On Windows the system is only asked about folders on the drive with Sorta's data. Listening keeps
+  a folder open, and then an external drive can't be ejected.
+- Files that were there are known by name, not by inode. Many apps save a file as a new one, and some
+  disks number their files again each time they are connected.
+- A file that can't be moved is tried again after 5 seconds, then 10, 20 and so on up to ten minutes. It is
+  tried alone, so it doesn't hold up the rest.
+- Each folder has a thread of its own. If a folder can't be read, the app says so where the switch
+  is and in the menu bar, and carries on by itself when it can.
 
 Every ten minutes it also looks for files that became old enough for a rule. In the folders that rules
 fill, it only touches files that Sorta put there.

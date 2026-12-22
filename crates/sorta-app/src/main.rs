@@ -55,7 +55,7 @@ fn setup(app: &mut App, waker: rune::Waker) {
     app.load_history();
     system::refresh_command(app.settings.command.clone(), app.link.clone());
     update::look_for_updates(app);
-    system::look_after(app.sorta.clone(), app.watched.clone(), app.link.clone());
+    app.watched.start(app.sorta.clone(), app.link.clone());
 }
 
 fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {

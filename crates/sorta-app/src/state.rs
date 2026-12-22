@@ -24,7 +24,7 @@ use crate::rename::{Rename, insert_block};
 use crate::rows::{Row, file_name, files, rows, size};
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::skill::{self, Agents};
-use crate::system;
+use crate::system::{self, Trouble, Watched};
 use crate::tray::MenuBar;
 use crate::update::Updates;
 
@@ -254,8 +254,9 @@ pub struct App {
     pub agents: Agents,
     pub changing_skill: bool,
     home: PathBuf,
-    /// Folders the watcher looks after. It reads this from its own thread.
-    pub watched: Arc<Mutex<Vec<PathBuf>>>,
+    pub watched: Watched,
+    /// Watched folders whose new files aren't sorted now, and why.
+    pub troubles: BTreeMap<PathBuf, Trouble>,
     pub menu_bar: MenuBar,
     pub updates: Updates,
     pub link: Link,
@@ -267,6 +268,8 @@ impl App {
         let (messages, inbox) = channel();
         let settings = Settings::load(sorta.data_dir(), home.clone());
         let home = home.unwrap_or_default();
+        let mut watched = Watched::default();
+        watched.set(settings.watched());
         App {
             sidebar: PaneState::new(220.0).range(180.0, 340.0),
             page: if settings.setup_due { Page::Setup(Step::Hello) } else { Page::Welcome },
@@ -284,7 +287,8 @@ impl App {
             agents: Agents::find(&home),
             changing_skill: false,
             home,
-            watched: Arc::new(Mutex::new(settings.watched())),
+            watched,
+            troubles: BTreeMap::new(),
             menu_bar: MenuBar::default(),
             updates: Updates::default(),
             link: Link { messages, waker: Arc::default() },
@@ -336,9 +340,8 @@ impl App {
 
     pub fn save_settings(&mut self) {
         self.settings_note = self.settings.save(self.sorta.data_dir()).err().map(|e| e.to_string());
-        if let Ok(mut watched) = self.watched.lock() {
-            *watched = self.settings.watched();
-        }
+        self.watched.set(self.settings.watched());
+        self.troubles.retain(|path, _| self.watched.contains(path));
     }
 
     // The first launch
@@ -430,6 +433,7 @@ impl App {
         if let Err(e) = self.sorta.allow(path, false) {
             self.notice = Some(sentence(&e));
         }
+        self.sorta.stop_watching(path);
         if self.folder.path == path && !self.is_applying() {
             self.stop();
             self.folder = Folder { request: self.folder.request, ..Default::default() };
@@ -442,7 +446,10 @@ impl App {
     /// Tidies a project or an app after all, until the folder is removed from the list.
     pub fn tidy_anyway(&mut self) {
         match self.sorta.allow(&self.folder.path, true) {
-            Ok(()) => self.preview(),
+            Ok(()) => {
+                self.watched.look_now(&self.folder.path);
+                self.preview();
+            }
             Err(e) => self.folder.error = Some(sentence(&e)),
         }
     }
@@ -775,6 +782,20 @@ impl App {
                 undo: Some(record.id),
                 set_aside: None,
             });
+        }
+    }
+
+    /// The watcher can't do its work in this folder, or can again.
+    pub fn watching_went(&mut self, path: PathBuf, trouble: Option<Trouble>) {
+        match trouble.filter(|_| self.watched.contains(&path)) {
+            Some(trouble) => {
+                self.troubles.insert(path, trouble);
+                // An interrupted change also keeps new files where they are, and the user decides about it.
+                self.load_history();
+            }
+            None => {
+                self.troubles.remove(&path);
+            }
         }
     }
 

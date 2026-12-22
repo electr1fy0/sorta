@@ -49,6 +49,9 @@ fn menu() -> Vec<TrayItem> {
 }
 
 fn tooltip(app: &App) -> String {
+    if let Some(path) = app.troubles.keys().next() {
+        return format!("Sorta can't watch {}", file_name(&path.to_string_lossy()));
+    }
     let watched = app.settings.watched();
     let names: Vec<_> = watched.iter().map(|path| file_name(&path.to_string_lossy()).to_owned()).collect();
     if names.is_empty() { "Sorta".into() } else { format!("Sorta is watching {}", names.join(", ")) }

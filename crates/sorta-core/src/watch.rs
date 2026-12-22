@@ -1,43 +1,145 @@
 //! Keeping a folder tidy as files arrive.
+//!
+//! The system says when something changed, and a slower check of the folder's own time finds what the
+//! system missed, such as on a network drive.
 
 use std::collections::{BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
-use std::time::{Duration, Instant};
+use std::time::{Duration, Instant, SystemTime};
 
 use crate::hash::{sha256, write_atomic};
-use crate::platform::stat;
+use crate::notices::{News, Notices};
+use crate::platform::{Stat, is_in_use, stat};
 use crate::scan::FoundFile;
 use crate::sorta::{Draft, Job, Request, Root, Sorta};
-use crate::{Error, Fingerprint, Kind, Mode, Record, Result};
+use crate::{Error, Kind, Mode, Record, Result, paths};
 
-/// How long a file must stay the same before it is moved, so downloads can finish.
-const SETTLE: Duration = Duration::from_secs(5);
+/// How long things take. Tests are in a hurry.
+#[derive(Debug, Clone)]
+struct Pace {
+    /// How long a file must stay the same before it is moved, so it is complete.
+    settle: Duration,
+    /// The same for a file that just got its final name. Browsers note where a file came from after
+    /// that, and rules can ask for it.
+    settle_whole: Duration,
+    /// How often to look when nothing arrived, for files that became old enough for a rule.
+    look_again: Duration,
+    /// How often to check the folder's own time while the system says what changes, and while it doesn't.
+    check: (Duration, Duration),
+    /// The least time between two looks, however much happens.
+    gap: Duration,
+    /// The same as a multiple of how long a look takes, so slow folders get more rest.
+    gap_times: u32,
+    /// Some disks only note the time of a change to within this long.
+    coarse: Duration,
+    /// Whether to ask the system at all.
+    listen: bool,
+}
 
-/// How often to look when nothing arrived, for files that became old enough for a rule.
-const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
+const PACE: Pace = Pace {
+    settle: Duration::from_secs(5),
+    settle_whole: Duration::from_secs(1),
+    look_again: Duration::from_secs(10 * 60),
+    check: (Duration::from_secs(15), Duration::from_secs(3)),
+    gap: Duration::from_secs(1),
+    gap_times: 20,
+    coarse: Duration::from_secs(3),
+    listen: true,
+};
 
 /// A folder whose new files are sorted. Files that were there first are left for the user.
-#[derive(Debug)]
+///
+/// Call [`Sorta::sort_arrivals`], park the thread for [`Watch::rest`], and repeat. News from the system
+/// unparks the thread that made the first of those calls.
 pub struct Watch {
     root: PathBuf,
     saved: PathBuf,
-    /// Names and inodes of files to leave alone.
-    known: BTreeSet<(String, u64)>,
-    waiting: HashMap<String, (Fingerprint, Instant)>,
+    pace: Pace,
+    /// Names of files to leave alone. Not their identity, because many apps save a file as a new one,
+    /// and some disks give every file a new identity each time they are connected.
+    known: BTreeSet<String>,
+    /// Whether `known` differs from what is saved.
+    unsaved: bool,
+    /// Known files that are missing, and since when. An app that saves a file may take it away for a moment.
+    gone: HashMap<String, Instant>,
+    waiting: HashMap<String, Arrival>,
+    /// Which folder this is, by device and inode.
+    folder: Option<(u64, u64)>,
     folder_time: Option<i64>,
-    looked: Instant,
-    settle: Duration,
-    look_again: Duration,
+    notices: Option<Notices>,
+    /// When it last asked the system to say what changes.
+    asked: Option<Instant>,
+    /// Whether the system says what changes. It may keep quiet about a network drive.
+    hears: bool,
+    checked: Instant,
+    looked: Option<Instant>,
+    /// How long looking took.
+    took: Duration,
+    /// When to look even if nothing changes.
+    due: Instant,
+    /// Why files that wait couldn't be sorted.
+    failed: Option<Error>,
+}
+
+/// A new file that isn't sorted yet.
+#[derive(Debug, Clone)]
+struct Arrival {
+    stat: Stat,
+    /// When it was last seen to change.
+    since: Instant,
+    /// It has just got its final name.
+    whole: bool,
+    unfinished: bool,
+    /// When Sorta last tried to sort it.
+    tried: Option<Instant>,
+    /// How often that failed. After 0 times, no rule wanted it.
+    failures: u32,
+}
+
+impl Arrival {
+    /// When to deal with it.
+    fn next(&self, now: Instant, pace: &Pace) -> Instant {
+        if self.unfinished {
+            // The longer nothing happens, the less likely it still will.
+            return now + (now - self.since).clamp(pace.settle, pace.look_again.max(pace.settle));
+        }
+        match self.tried {
+            None => self.since + if self.whole { pace.settle_whole } else { pace.settle },
+            Some(tried) if self.failures == 0 => tried + pace.look_again,
+            Some(tried) => {
+                let longer = pace.settle.saturating_mul(1 << (self.failures - 1).min(16));
+                tried + longer.min(pace.look_again)
+            }
+        }
+    }
+}
+
+const PARTIAL: [&str; 13] = [
+    ".part",
+    ".partial",
+    ".crdownload",
+    ".opdownload",
+    ".download",
+    ".filepart",
+    ".crswap",
+    ".aria2",
+    ".ytdl",
+    ".!qb",
+    ".!ut",
+    ".tmp",
+    ".icloud",
+];
+
+/// Whether this is what programs call a file that isn't complete.
+pub(crate) fn is_partial(name: &str) -> bool {
+    let lower = name.to_lowercase();
+    lower.starts_with('.') || lower.ends_with('~') || PARTIAL.iter().any(|end| lower.ends_with(end))
 }
 
 /// A file that a browser or another program is still writing.
-fn is_unfinished(rel: &str, size: u64, names: &BTreeSet<&str>) -> bool {
-    const PARTIAL: [&str; 6] = [".part", ".partial", ".crdownload", ".download", ".tmp", ".icloud"];
-    let lower = rel.to_lowercase();
-    size == 0
-        || lower.starts_with('.')
-        || lower.ends_with('~')
-        || PARTIAL.iter().any(|end| lower.ends_with(end) || names.contains(format!("{rel}{end}").as_str()))
+fn is_unfinished(path: &Path, name: &str, size: u64) -> bool {
+    let beside = |end: &&str| path.with_file_name(format!("{name}{end}")).symlink_metadata().is_ok();
+    size == 0 || is_partial(name) || PARTIAL.iter().any(beside)
 }
 
 impl Sorta {
@@ -49,25 +151,40 @@ impl Sorta {
     pub fn watch(&self, root: &Path) -> Result<Watch> {
         let root = Root::open(root)?.path;
         let saved = self.watch_path(&root);
+        let known = std::fs::read(&saved).ok().and_then(|data| read_known(&data));
+        let now = Instant::now();
         let mut watch = Watch {
+            unsaved: known.is_none(),
+            known: match known {
+                Some(known) => known,
+                None => {
+                    // Fails if Sorta shouldn't move files here at all.
+                    Draft::new(
+                        self,
+                        &Request { root: root.clone(), ..Default::default() },
+                        Mode::Sort,
+                        &Job::default(),
+                    )?;
+                    files_here(&root)?
+                }
+            },
             root,
             saved,
-            known: BTreeSet::new(),
+            pace: PACE,
+            gone: HashMap::new(),
             waiting: HashMap::new(),
+            folder: None,
             folder_time: None,
-            looked: Instant::now(),
-            settle: SETTLE,
-            look_again: LOOK_AGAIN,
+            notices: None,
+            asked: None,
+            hears: false,
+            checked: now,
+            looked: None,
+            took: Duration::ZERO,
+            due: now,
+            failed: None,
         };
-        match std::fs::read(&watch.saved).ok().and_then(|data| serde_json::from_slice(&data).ok()) {
-            Some(known) => watch.known = known,
-            None => {
-                let request = Request { root: watch.root.clone(), ..Default::default() };
-                let draft = Draft::new(self, &request, Mode::Sort, &Job::default())?;
-                watch.known = draft.scan.files.into_iter().map(|file| (file.rel, file.fingerprint.inode)).collect();
-                watch.save()?;
-            }
-        }
+        watch.save()?;
         Ok(watch)
     }
 
@@ -78,52 +195,66 @@ impl Sorta {
     }
 
     /// Sorts files that arrived and are complete, and files it sorted before that became old enough for
-    /// another rule. Call it every few seconds.
+    /// another rule. It costs little when nothing changed.
+    ///
+    /// An error means that new files aren't sorted now. Calling it again tries again.
     pub fn sort_arrivals(&self, watch: &mut Watch, job: &Job) -> Result<Option<Record>> {
-        let folder_time = stat(&watch.root).map_err(|e| Error::io(&watch.root, &e))?.mod_time;
-        let quiet = watch.folder_time == Some(folder_time) && watch.waiting.is_empty();
-        if quiet && watch.looked.elapsed() < watch.look_again {
-            return Ok(None);
+        if !watch.should_look(self.data_dir())? {
+            return watch.failed.clone().map_or(Ok(None), Err);
+        }
+        let result = self.look(watch, job);
+        let now = Instant::now();
+        watch.took = watch.looked.map_or(Duration::ZERO, |looked| now - looked);
+        watch.plan_next(now);
+        match result {
+            // Something else is moving files, which ends by itself.
+            Err(e) if e.code == "busy" => {
+                watch.failed = None;
+                Ok(None)
+            }
+            Err(e) => {
+                if e.code != "cancelled" {
+                    watch.failed = Some(e.clone());
+                    watch.due = watch.due.min(now + watch.pace.check.0);
+                }
+                Err(e)
+            }
+            Ok(record) => {
+                if watch.waiting.values().all(|arrival| arrival.failures == 0) {
+                    watch.failed = None;
+                }
+                Ok(record)
+            }
+        }
+    }
+
+    fn look(&self, watch: &mut Watch, job: &Job) -> Result<Option<Record>> {
+        let news = watch.notices.as_ref().map(Notices::take).unwrap_or_default();
+        if news.broken {
+            watch.notices = None;
         }
         let request = Request { root: watch.root.clone(), ..Default::default() };
         let mut draft = Draft::new(self, &request, Mode::Sort, job)?;
-        watch.folder_time = Some(folder_time);
-        watch.looked = Instant::now();
-
         let files = std::mem::take(&mut draft.scan.files);
         let sorted = draft.sorted_files(request.max_depth, job)?;
-        let id = |file: &FoundFile| (file.rel.clone(), file.fingerprint.inode);
-        let present: BTreeSet<_> = files.iter().chain(&sorted).map(id).collect();
-        let before = watch.known.len();
-        watch.known.retain(|file| present.contains(file));
-        let mut changed = watch.known.len() != before;
+        watch.forget_missing(files.iter().chain(&sorted).map(|file| file.rel.as_str()).collect());
 
-        let names: BTreeSet<&str> = present.iter().map(|(rel, _)| rel.as_str()).collect();
-        let now = Instant::now();
-        let mut waiting = HashMap::new();
-        let mut settled = Vec::new();
-        for file in files {
-            // Rules can read a file, so they only decide once it is complete.
-            if watch.known.contains(&id(&file)) || draft.config.fits(&file.rel).next().is_none() {
-                continue;
-            }
-            let unfinished = is_unfinished(&file.rel, file.fingerprint.size, &names);
-            let since = match watch.waiting.get(&file.rel) {
-                Some((seen, since)) if !unfinished && seen.same_metadata(&file.fingerprint) => *since,
-                _ => now,
-            };
-            if !unfinished && now - since >= watch.settle && watch.waiting.contains_key(&file.rel) {
-                settled.push(file);
-            } else {
-                waiting.insert(file.rel.clone(), (file.fingerprint.clone(), since));
-            }
-        }
-        watch.waiting = waiting;
+        let wanted =
+            |file: &FoundFile| !watch.known.contains(&file.rel) && draft.config.fits(&file.rel).next().is_some();
+        let new: Vec<_> = files.into_iter().filter(wanted).collect();
+        let (settled, trying_again) = watch.settled(new, &news);
+        let batch: Vec<String> = settled.iter().map(|file| file.rel.clone()).collect();
 
         // Of the files in the folders that rules fill, only those that Sorta put there are its business.
-        let mut sorted: Vec<_> = sorted.into_iter().filter(|file| !watch.known.contains(&id(file))).collect();
-        let records =
-            if settled.is_empty() && sorted.is_empty() { Vec::new() } else { self.records(Some(&watch.root))? };
+        let mut sorted: Vec<_> = sorted.into_iter().filter(|file| !watch.known.contains(&file.rel)).collect();
+        if trying_again {
+            sorted.clear();
+        }
+        if settled.is_empty() && sorted.is_empty() {
+            watch.save_changes(job)?;
+            return Ok(None);
+        }
+        let records = self.records(Some(&watch.root))?;
         let history = || records.iter().flat_map(|record| &record.operations);
         let placed: BTreeSet<(&str, u64)> = history()
             .filter(|op| op.kind == Kind::Move)
@@ -140,13 +271,19 @@ impl Sorta {
         ready.retain(|item| {
             let returned = moved.contains(&(item.file.rel.as_str(), item.file.fingerprint.inode));
             if returned {
-                watch.known.insert(id(&item.file));
-                changed = true;
+                watch.waiting.remove(&item.file.rel);
+                watch.unsaved |= watch.known.insert(item.file.rel.clone());
             }
             !returned
         });
-        if changed {
-            watch.save()?;
+        watch.save_changes(job)?;
+
+        // Rules looked at these and don't want them.
+        let taken: BTreeSet<&str> = ready.iter().map(|item| item.file.rel.as_str()).collect();
+        for name in batch.iter().filter(|name| !taken.contains(name.as_str())) {
+            if let Some(arrival) = watch.waiting.get_mut(name) {
+                arrival.failures = 0;
+            }
         }
         if ready.is_empty() {
             return Ok(None);
@@ -157,15 +294,199 @@ impl Sorta {
         if plan.operations.is_empty() {
             return Ok(None);
         }
-        self.apply_arrivals(&plan, job).map(Some)
+        let record = self.apply_arrivals(&plan, job)?;
+        for op in &record.operations {
+            watch.waiting.remove(&op.source);
+        }
+        self.forget(&record);
+        Ok((!record.operations.is_empty()).then_some(record))
     }
 }
 
 impl Watch {
-    fn save(&self) -> Result<()> {
-        let data = serde_json::to_vec(&self.known).map_err(|e| Error::new("save_failed", e.to_string()))?;
-        write_atomic(&self.saved, &data).map_err(|e| Error::io(&self.saved, &e))
+    /// How long to wait before calling [`Sorta::sort_arrivals`] again, if the system says nothing.
+    pub fn rest(&self) -> Duration {
+        let now = Instant::now();
+        let every = if self.notices.is_some() && self.hears { self.pace.check.0 } else { self.pace.check.1 };
+        let due = if self.has_news() { now } else { self.due };
+        let due = self.looked.map_or(due, |looked| due.max(looked + self.gap()));
+        due.min(self.checked + every).saturating_duration_since(now)
     }
+
+    /// Makes the next [`Sorta::sort_arrivals`] look, and try again what failed.
+    pub fn look_now(&mut self) {
+        self.due = Instant::now();
+        self.looked = None;
+        self.waiting.values_mut().filter(|arrival| arrival.failures > 0).for_each(|arrival| arrival.tried = None);
+    }
+
+    fn has_news(&self) -> bool {
+        self.notices.as_ref().is_some_and(Notices::has_news)
+    }
+
+    fn gap(&self) -> Duration {
+        self.pace.gap.max(self.took * self.pace.gap_times).min(PACE.check.0)
+    }
+
+    /// Makes sure the folder is there and can be read, and says whether to look at its files.
+    fn should_look(&mut self, data_dir: &Path) -> Result<bool> {
+        let now = Instant::now();
+        self.checked = now;
+        // Reading its time is always allowed, so also open it.
+        let found = std::fs::read_dir(&self.root).and_then(|_| stat(&self.root)).map_err(|e| {
+            (self.notices, self.asked, self.folder) = (None, None, None);
+            Error::io(&self.root, &e)
+        })?;
+        let folder = Some((found.device, found.inode));
+        if self.folder != folder {
+            // It is another folder now, or the first time.
+            (self.notices, self.asked, self.folder, self.due) = (None, None, folder, now);
+        }
+        let ask = self.asked.is_none_or(|asked| now - asked >= self.pace.look_again);
+        if self.pace.listen && self.notices.is_none() && ask {
+            self.asked = Some(now);
+            self.notices = Notices::open(&self.root, data_dir);
+            // Whatever happened before this is only found by looking.
+            self.due = now;
+        }
+        let (news, changed) = (self.has_news(), self.folder_time != Some(found.mod_time));
+        if self.notices.as_ref().is_some_and(Notices::heard) {
+            self.hears = true;
+        } else if changed {
+            self.hears = false;
+        }
+        if !news && !changed && now < self.due {
+            return Ok(false);
+        }
+        if let Some(looked) = self.looked
+            && now < looked + self.gap()
+        {
+            self.due = self.due.min(looked + self.gap());
+            return Ok(false);
+        }
+        self.looked = Some(now);
+        let age = SystemTime::now().duration_since(SystemTime::UNIX_EPOCH).map_or(0, |now| now.as_nanos() as i128);
+        let recent = (0..self.pace.coarse.as_nanos() as i128).contains(&(age - i128::from(found.mod_time)));
+        // Another change so soon might not show.
+        self.folder_time = (self.hears || !recent).then_some(found.mod_time);
+        Ok(true)
+    }
+
+    /// Lets go of known files that were removed, so a new one with that name counts as new.
+    fn forget_missing(&mut self, present: BTreeSet<&str>) {
+        if present.is_empty() {
+            // The disk may not be connected, which can look like an empty folder.
+            return;
+        }
+        let now = Instant::now();
+        let (root, gone, settle) = (&self.root, &mut self.gone, self.pace.settle);
+        let before = self.known.len();
+        self.known.retain(|name| {
+            // The rules may say to ignore it now, or it may be in the cloud.
+            let here = present.contains(name.as_str()) || stat(&paths::on_disk(root, name)).is_ok();
+            let long = gone.get(name).is_some_and(|since| now - *since >= settle);
+            if long || here {
+                gone.remove(name);
+            } else {
+                gone.entry(name.clone()).or_insert(now);
+            }
+            !long
+        });
+        self.unsaved |= self.known.len() != before;
+    }
+
+    /// The files that are complete and due, and whether that is one that failed before. Those are
+    /// tried one at a time, so that one bad file doesn't keep back the rest.
+    fn settled(&mut self, files: Vec<FoundFile>, news: &News) -> (Vec<FoundFile>, bool) {
+        let now = Instant::now();
+        let mut before = std::mem::take(&mut self.waiting);
+        let mut ready = Vec::new();
+        for file in files {
+            let Ok(stat) = stat(&file.path) else { continue };
+            let unfinished = is_unfinished(&file.path, &file.rel, stat.size);
+            let named = news.whole.contains(&file.rel);
+            let old = before.remove(&file.rel);
+            let same = old.as_ref().is_some_and(|old| old.stat == stat && old.unfinished == unfinished);
+            let arrival = match old {
+                Some(old) if same => Arrival { whole: old.whole || named, ..old },
+                old => {
+                    // Notes about a file, such as where it came from, leave its content alone.
+                    let noted = old.is_some_and(|old| {
+                        old.whole
+                            && (old.stat.inode, old.stat.size, old.stat.mod_time)
+                                == (stat.inode, stat.size, stat.mod_time)
+                    });
+                    Arrival { stat, since: now, whole: named || noted, unfinished, tried: None, failures: 0 }
+                }
+            };
+            if same && !unfinished && now >= arrival.next(now, &self.pace) {
+                ready.push((file.clone(), arrival.failures, arrival.tried));
+            }
+            self.waiting.insert(file.rel, arrival);
+        }
+
+        let trying_again = !ready.is_empty() && ready.iter().all(|(_, failures, _)| *failures > 0);
+        if trying_again {
+            ready.sort_by_key(|(.., tried)| *tried);
+            ready.truncate(1);
+        } else {
+            ready.retain(|(_, failures, _)| *failures == 0);
+        }
+        // Counted before trying, so that a crash counts too.
+        for (file, ..) in &ready {
+            if let Some(arrival) = self.waiting.get_mut(&file.rel) {
+                arrival.tried = Some(now);
+                arrival.failures += 1;
+            }
+        }
+        (ready.into_iter().map(|(file, ..)| file).filter(|file| !is_in_use(&file.path)).collect(), trying_again)
+    }
+
+    fn plan_next(&mut self, now: Instant) {
+        let arrivals = self.waiting.values().map(|arrival| arrival.next(now, &self.pace));
+        let gone = self.gone.values().map(|since| *since + self.pace.settle);
+        self.due = arrivals.chain(gone).fold(now + self.pace.look_again, Instant::min);
+    }
+
+    /// Unless watching has just been turned off, which forgets what is saved.
+    fn save_changes(&mut self, job: &Job) -> Result<()> {
+        job.check()?;
+        self.save()
+    }
+
+    fn save(&mut self) -> Result<()> {
+        if self.unsaved {
+            let data = serde_json::to_vec(&self.known).map_err(|e| Error::new("save_failed", e.to_string()))?;
+            write_atomic(&self.saved, &data).map_err(|e| Error::io(&self.saved, &e))?;
+            self.unsaved = false;
+        }
+        Ok(())
+    }
+}
+
+/// Reads the names of known files. Before 0.9.1 each came with a number.
+fn read_known(data: &[u8]) -> Option<BTreeSet<String>> {
+    serde_json::from_slice(data).ok().or_else(|| {
+        let numbered: Vec<(String, u64)> = serde_json::from_slice(data).ok()?;
+        Some(numbered.into_iter().map(|(name, _)| name).collect())
+    })
+}
+
+/// Everything in a folder but unfinished downloads, also what Sorta can't move now, such as a file that
+/// is in the cloud.
+fn files_here(root: &Path) -> Result<BTreeSet<String>> {
+    let failed = |e| Error::io(root, &e);
+    let mut names = BTreeSet::new();
+    for entry in std::fs::read_dir(root).map_err(failed)? {
+        let entry = entry.map_err(failed)?;
+        let Ok(name) = entry.file_name().into_string() else { continue };
+        let unfinished =
+            stat(&entry.path()).is_ok_and(|found| found.is_file() && is_unfinished(&entry.path(), &name, found.size));
+        if !name.starts_with('.') && !unfinished {
+            names.insert(name);
+        }
+    }
+    Ok(names)
 }
 
 #[cfg(test)]
@@ -183,6 +504,17 @@ mod tests {
         watch: Watch,
     }
 
+    /// No waiting, and no surprises from the system.
+    const HURRY: Pace = Pace {
+        settle: Duration::ZERO,
+        settle_whole: Duration::ZERO,
+        gap: Duration::ZERO,
+        gap_times: 0,
+        coarse: Duration::ZERO,
+        listen: false,
+        ..PACE
+    };
+
     fn setup() -> Setup {
         let dir = tempfile::tempdir().unwrap();
         let root = dir.path().join("inbox");
@@ -190,7 +522,7 @@ mod tests {
         fs::write(root.join("old.pdf"), "old").unwrap();
         let sorta = Sorta::new(dir.path().join("data"));
         let mut watch = sorta.watch(&root).unwrap();
-        watch.settle = Duration::ZERO;
+        watch.pace = HURRY;
         Setup { _dir: dir, root, sorta, watch }
     }
 
@@ -208,7 +540,7 @@ mod tests {
         fs::write(t.root.join("new.pdf"), "ne").unwrap();
         assert_eq!(t.look(), 0, "it was only seen once");
         fs::write(t.root.join("new.pdf"), "new, longer").unwrap();
-        t.watch.settle = Duration::from_millis(30);
+        t.watch.pace.settle = Duration::from_millis(30);
         assert_eq!(t.look(), 0, "it changed");
         std::thread::sleep(Duration::from_millis(40));
         assert_eq!(t.look(), 1);
@@ -251,7 +583,8 @@ mod tests {
 
         t.sorta.clock = || Zoned::now().checked_add(40.days()).unwrap();
         assert_eq!(t.look(), 0, "it isn't time to look again");
-        t.watch.look_again = Duration::ZERO;
+        t.watch.pace.look_again = Duration::ZERO;
+        t.watch.due = Instant::now();
         assert_eq!(t.look() + t.look(), 2);
         assert!(!t.root.join("Installers/app.dmg").exists());
         assert!(t.root.join("Installers/mine.dmg").exists());
@@ -306,14 +639,210 @@ mod tests {
         let mut t = setup();
         fs::write(t.root.join("late.pdf"), "late").unwrap();
         t.watch = t.sorta.watch(&t.root).unwrap();
-        t.watch.settle = Duration::ZERO;
+        t.watch.pace = HURRY;
         assert_eq!(t.look() + t.look(), 1);
         assert!(t.root.join("old.pdf").exists());
 
         t.sorta.stop_watching(&t.root);
         fs::write(t.root.join("later.pdf"), "later").unwrap();
         t.watch = t.sorta.watch(&t.root).unwrap();
-        t.watch.settle = Duration::ZERO;
+        t.watch.pace = HURRY;
         assert_eq!(t.look() + t.look(), 0, "watching started again after it arrived");
+    }
+
+    fn sleep(milliseconds: u64) {
+        std::thread::sleep(Duration::from_millis(milliseconds));
+    }
+
+    #[test]
+    fn a_failed_move_is_tried_again() {
+        let mut t = setup();
+        t.watch.pace.settle = Duration::from_millis(30);
+        // Another change to this folder was interrupted, so nothing may move.
+        let request = Request { root: t.root.clone(), ..Default::default() };
+        let plan = t.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let mut record = t.sorta.apply(&plan, None, &Job::default()).unwrap();
+        record.status = crate::Status::NeedsAttention;
+        let path = t.sorta.data_dir().join(format!("transactions/{}.json", record.id));
+        fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+        fs::write(t.root.join("a.pdf"), "a").unwrap();
+        assert_eq!(t.look(), 0);
+        sleep(40);
+        let mut try_it = || t.sorta.sort_arrivals(&mut t.watch, &Job::default());
+        assert_eq!(try_it().unwrap_err().code, "recovery_required");
+        assert_eq!(try_it().unwrap_err().code, "recovery_required", "it says so for as long as it lasts");
+        record.status = crate::Status::Done;
+        fs::write(&path, serde_json::to_vec(&record).unwrap()).unwrap();
+        t.watch.look_now();
+        assert_eq!(t.look(), 1);
+        assert_eq!(t.look(), 0);
+        assert!(t.watch.failed.is_none());
+    }
+
+    #[test]
+    fn one_bad_file_does_not_keep_back_the_rest() {
+        let mut t = setup();
+        fs::write(t.root.join("bad.pdf"), "bad").unwrap();
+        assert_eq!(t.look(), 0);
+        // As if Sorta crashed while it read this one.
+        t.watch.waiting.get_mut("bad.pdf").unwrap().failures = 3;
+        t.watch.waiting.get_mut("bad.pdf").unwrap().tried = Some(Instant::now());
+        t.watch.pace.settle = Duration::from_millis(50);
+        fs::write(t.root.join("good.pdf"), "good").unwrap();
+        assert_eq!(t.look(), 0);
+        sleep(60);
+        assert_eq!(t.look(), 1);
+        assert!(t.root.join("Documents/good.pdf").exists() && t.root.join("bad.pdf").exists());
+        sleep(150);
+        assert_eq!(t.look(), 1);
+        assert!(t.root.join("Documents/bad.pdf").exists());
+    }
+
+    #[test]
+    fn a_name_that_is_taken_leaves_no_trail() {
+        let mut t = setup();
+        fs::create_dir(t.root.join("Documents")).unwrap();
+        fs::write(t.root.join("Documents/a.pdf"), "mine").unwrap();
+        fs::write(t.root.join("a.pdf"), "new").unwrap();
+        assert_eq!(t.look() + t.look() + t.look(), 0);
+        assert!(t.sorta.records(None).unwrap().is_empty());
+        fs::remove_file(t.root.join("Documents/a.pdf")).unwrap();
+        assert_eq!(t.look(), 1);
+    }
+
+    #[test]
+    fn an_abandoned_download_is_looked_at_less_and_less() {
+        let mut t = setup();
+        t.watch.pace.settle = PACE.settle;
+        fs::write(t.root.join("film.mp4.crdownload"), "half").unwrap();
+        fs::write(t.root.join("empty.pdf"), "").unwrap();
+        assert_eq!(t.look(), 0);
+        let now = Instant::now();
+        let hour = now + Duration::from_secs(60 * 60);
+        let arrival = &t.watch.waiting["empty.pdf"];
+        assert!(arrival.unfinished);
+        assert_eq!(arrival.next(hour, &PACE) - hour, PACE.look_again);
+        let looked = t.watch.looked;
+        assert_eq!(t.look(), 0);
+        assert_eq!(t.watch.looked, looked, "nothing changed, so it didn't look");
+    }
+
+    #[test]
+    fn an_old_file_stays_after_an_app_saves_it_again() {
+        let mut t = setup();
+        t.watch.pace.settle = Duration::from_millis(50);
+        t.look();
+        // Many apps write a new file and then swap it in. Some take the old one away first.
+        fs::remove_file(t.root.join("old.pdf")).unwrap();
+        fs::write(t.root.join("no rule wants.this"), "other").unwrap();
+        t.look();
+        fs::write(t.root.join("old.pdf"), "old, but edited").unwrap();
+        for _ in 0..3 {
+            assert_eq!(t.look(), 0);
+            sleep(60);
+        }
+        assert!(t.root.join("old.pdf").exists());
+
+        // Once it is really gone, a file with its name is a new one.
+        fs::remove_file(t.root.join("old.pdf")).unwrap();
+        t.look();
+        sleep(60);
+        t.look();
+        fs::write(t.root.join("old.pdf"), "new").unwrap();
+        t.look();
+        sleep(60);
+        assert_eq!(t.look(), 1);
+    }
+
+    #[test]
+    fn old_files_stay_when_a_disk_comes_back() {
+        let mut t = setup();
+        fs::write(t.root.join("older.pdf"), "older").unwrap();
+        t.sorta.stop_watching(&t.root);
+        t.watch = t.sorta.watch(&t.root).unwrap();
+        t.watch.pace = HURRY;
+        t.look();
+        let away = t.root.with_file_name("away");
+        fs::rename(&t.root, &away).unwrap();
+        assert!(t.sorta.sort_arrivals(&mut t.watch, &Job::default()).is_err(), "it says that the folder is gone");
+        // An empty folder where the disk was.
+        fs::create_dir(&t.root).unwrap();
+        t.look();
+        t.look();
+        fs::remove_dir(&t.root).unwrap();
+        // The files are the same, but some disks give them other numbers.
+        fs::create_dir(&t.root).unwrap();
+        for name in ["old.pdf", "older.pdf"] {
+            fs::copy(away.join(name), t.root.join(name)).unwrap();
+        }
+        assert_eq!(t.look() + t.look() + t.look(), 0);
+        t.watch = t.sorta.watch(&t.root).unwrap();
+        t.watch.pace = HURRY;
+        assert_eq!(t.look() + t.look(), 0);
+    }
+
+    #[test]
+    fn files_from_an_older_version_are_still_known() {
+        assert_eq!(read_known(br#"[["a.pdf",12],["b.pdf",3]]"#), read_known(br#"["a.pdf","b.pdf"]"#));
+        assert_eq!(read_known(b"nonsense"), None);
+    }
+
+    /// Waits for as long as the watch wants, and says how long the first file took.
+    fn wait_for_one(t: &mut Setup, limit: Duration) -> Option<Duration> {
+        let start = Instant::now();
+        while start.elapsed() < limit {
+            if t.look() > 0 {
+                return Some(start.elapsed());
+            }
+            std::thread::park_timeout(t.watch.rest());
+        }
+        None
+    }
+
+    #[test]
+    fn a_download_moves_soon_after_it_is_complete() {
+        let mut t = setup();
+        // Only the system's news can be this quick.
+        t.watch.pace = Pace { check: (PACE.look_again, PACE.look_again), ..PACE };
+        fs::write(t.root.join("film.mp4.crdownload"), "half").unwrap();
+        assert_eq!(t.look(), 0);
+        if t.watch.notices.is_none() {
+            // Windows only tells about the drive with Sorta's data.
+            #[cfg(not(windows))]
+            panic!("the system doesn't say what changes");
+            #[cfg(windows)]
+            return;
+        }
+        let (partial, film) = (t.root.join("film.mp4.crdownload"), t.root.join("film.mp4"));
+        let browser = std::thread::spawn(move || {
+            sleep(1500);
+            fs::write(&partial, "all of it").unwrap();
+            fs::rename(partial, film).unwrap();
+        });
+        let took = wait_for_one(&mut t, Duration::from_secs(30)).expect("it never moved");
+        browser.join().unwrap();
+        assert!(took >= Duration::from_millis(2500), "it needs a moment for notes about the file: {took:?}");
+        assert!(took < Duration::from_millis(5500), "that isn't quick: {took:?}");
+        assert!(t.root.join("Videos/film.mp4").exists());
+    }
+
+    #[test]
+    fn a_file_that_is_still_written_waits() {
+        let mut t = setup();
+        t.watch.pace = Pace { settle: Duration::from_millis(1000), ..PACE };
+        let path = t.root.join("film.mp4");
+        let writer = std::thread::spawn(move || {
+            use std::io::Write;
+            let mut file = fs::File::create(path).unwrap();
+            for _ in 0..10 {
+                file.write_all(b"more").unwrap();
+                file.flush().unwrap();
+                sleep(300);
+            }
+        });
+        wait_for_one(&mut t, Duration::from_secs(30)).expect("it never moved");
+        assert!(writer.is_finished(), "it moved too early");
+        assert_eq!(fs::read(t.root.join("Videos/film.mp4")).unwrap().len(), 40);
+        writer.join().unwrap();
     }
 }

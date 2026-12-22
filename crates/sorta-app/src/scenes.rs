@@ -8,6 +8,7 @@ use sorta_core::{Job, Request, Sorta};
 
 use crate::rename::Way;
 use crate::state::{App, Ask, Page, Step, Tab};
+use crate::system::Trouble;
 use crate::tray;
 use crate::update::Status;
 use crate::view::arrivals;
@@ -285,6 +286,24 @@ fn nothing_today(app: &mut App) {
     rune::scene_window(tray::today((arrivals::WIDTH, arrivals::height(app)), None));
 }
 
+/// Folders that are watched, but one can't be read and the other is gone.
+fn not_watching(app: &mut App) {
+    *app = demo();
+    let folders: Vec<_> = app.settings.folders.iter().map(|folder| folder.path.clone()).collect();
+    for (path, trouble) in folders.iter().zip([Trouble::NotAllowed, Trouble::Missing]) {
+        app.set_automatic(path, true);
+        app.watching_went(path.clone(), Some(trouble));
+    }
+    app.open_folder(folders[0].clone());
+    app.settle();
+}
+
+fn today_not_watching(app: &mut App) {
+    today(app);
+    let downloads = app.settings.folders[0].path.clone();
+    app.watching_went(downloads, Some(Trouble::NotAllowed));
+}
+
 fn settings(app: &mut App) {
     *app = demo();
     app.page = Page::Settings;
@@ -323,6 +342,8 @@ pub const ALL: &[Scene] = &[
     ("history", history),
     ("today", today),
     ("nothing-today", nothing_today),
+    ("not-watching", not_watching),
+    ("today-not-watching", today_not_watching),
     ("settings", settings),
     ("update-ready", update_ready),
 ];

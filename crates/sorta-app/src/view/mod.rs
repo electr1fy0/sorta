@@ -10,12 +10,15 @@ mod sidebar;
 
 pub use sidebar::pick_folder;
 
+use std::path::Path;
+
 use rune::{Color, Cx, El, Icon, Shadow, TextStyle, col, icon, row, text};
 use rune_kit::shell::{SplitView, Toolbar};
 use rune_kit::{Button, ButtonVariant, Callout, CheckboxColors, Kit};
 
 use crate::rows::file_name;
 use crate::state::{App, Page};
+use crate::system::Trouble;
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = theme(cx.system_dark());
@@ -117,6 +120,28 @@ static TRASH: rune::Icon = rune::Icon {
     view: 16.0,
     body: r#"<path d="M2 4.5H14M6 4.5V2.5H10V4.5M3.5 4.5L4.25 13.5H11.75L12.5 4.5M6.5 7V11M9.5 7V11" stroke="currentColor" stroke-linejoin="round"/>"#,
 };
+
+/// What is wrong with a watched folder, in one line, and what helps.
+fn trouble(app: &App, path: &Path) -> Option<(String, String)> {
+    let name = file_name(&path.to_string_lossy()).to_owned();
+    Some(match app.troubles.get(path)? {
+        Trouble::Missing => (
+            format!("{name} isn't there"),
+            "Sorta can't watch it now. It carries on by itself when the folder is back.".into(),
+        ),
+        Trouble::NotAllowed if cfg!(target_os = "macos") => (
+            format!("Your Mac keeps Sorta out of {name}"),
+            "New files stay where they are. Allow Sorta in System Settings, Privacy & Security, Files & Folders. \
+             If it is already on there, turn it off and on again."
+                .into(),
+        ),
+        Trouble::NotAllowed => (
+            format!("Sorta isn't allowed to read {name}"),
+            "New files stay where they are until your account may open this folder.".into(),
+        ),
+        Trouble::Other(why) => (format!("New files in {name} aren't sorted now"), why.clone()),
+    })
+}
 
 trait ChildIf {
     fn child_if(self, child: Option<El>) -> Self;

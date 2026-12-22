@@ -13,6 +13,7 @@ jiff = { version = "0.2", features = ["serde"] }
 lofty = "0.26"
 lopdf = { version = "0.48", default-features = false }
 nom-exif = "3.8"
+notify = "9"
 regex = "1"
 serde = { version = "1", features = ["derive"] }
 serde-saphyr = "3"

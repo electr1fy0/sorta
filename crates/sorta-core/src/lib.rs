@@ -14,6 +14,7 @@ mod hash;
 pub mod ignore;
 mod legacy;
 pub mod names;
+mod notices;
 pub mod paths;
 mod plan;
 mod platform;

@@ -15,6 +15,10 @@
 - Files in `images` stay there when a rule says `Images`.
 - On a Mac, files on exFAT disks, such as most USB sticks and camera cards, can be moved. Before, every one of them was skipped.
 - Long paths on network drives work on Windows, and a file with a name that Windows doesn't allow no longer stops everything else.
+- **Watch for new files** is much quicker: a finished download is sorted after about a second, instead of 5 to 10. Files that programs write directly still wait until nothing has changed for five seconds.
+- Sorta says when it can't watch a folder, for example because your Mac keeps it out, and helps you fix it. Before, the switch stayed on and nothing happened.
+- A new file that can't be moved yet is tried again within seconds, and one bad file no longer stops the rest.
+- Files that were in a watched folder before stay there when you edit them, or when you reconnect their disk.
 
 ## 0.9.0
 

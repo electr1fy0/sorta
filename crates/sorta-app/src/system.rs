@@ -1,16 +1,19 @@
 //! The parts of the system the app touches besides files: opening at login,
-//! the `sorta` command and the thread that looks after folders.
+//! the `sorta` command and the threads that look after folders.
 
-use std::collections::HashMap;
+use std::io::ErrorKind;
+use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::{Arc, OnceLock};
+use std::thread::Thread;
 use std::time::Duration;
 
 use rune::login_item::{self, LoginItemOptions};
-use sorta_core::{Job, Sorta, Watch};
+use sorta_core::{Error, Job, Sorta, Watch};
 
 use crate::settings::InstalledCommand;
-use crate::state::Link;
+use crate::state::{Link, sentence};
 
 /// Starts without a window. A Mac can't pass this at login, so there the window opens.
 pub const BACKGROUND: &str = "--background";
@@ -118,34 +121,149 @@ pub fn refresh_command(installed: Option<InstalledCommand>, link: Link) {
     rune::task::spawn("sorta-command", work).ok();
 }
 
-/// Looks after folders for as long as the app runs, also while its window is closed.
-pub fn look_after(sorta: Sorta, folders: Arc<Mutex<Vec<PathBuf>>>, link: Link) {
-    let work = move || {
-        let mut watches: HashMap<PathBuf, Watch> = HashMap::new();
-        loop {
-            let wanted = folders.lock().map(|folders| folders.clone()).unwrap_or_default();
-            watches.retain(|path, _| {
-                let keep = wanted.contains(path);
-                if !keep {
-                    sorta.stop_watching(path);
-                }
-                keep
-            });
-            for path in wanted {
-                if !watches.contains_key(&path) {
-                    // The folder may be on a disk that comes back later.
-                    let Ok(watch) = sorta.watch(&path) else { continue };
-                    watches.insert(path.clone(), watch);
-                }
-                let Some(watch) = watches.get_mut(&path) else { continue };
-                if let Ok(Some(record)) = sorta.sort_arrivals(watch, &Job::default()) {
-                    link.send(move |app| app.arrived(record));
+/// Why new files in a watched folder aren't sorted now.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Trouble {
+    Missing,
+    NotAllowed,
+    Other(String),
+}
+
+impl Trouble {
+    fn of(path: &Path, error: &Error) -> Self {
+        match std::fs::read_dir(path).map_err(|e| e.kind()) {
+            Err(ErrorKind::NotFound) => Trouble::Missing,
+            Err(ErrorKind::PermissionDenied) => Trouble::NotAllowed,
+            _ => Trouble::Other(sentence(error)),
+        }
+    }
+}
+
+/// Opens the system's page that lets apps read folders.
+pub fn open_privacy_settings() -> Result<(), String> {
+    const PAGE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders";
+    let opened = std::process::Command::new("/usr/bin/open").arg(PAGE).spawn();
+    opened.map(drop).map_err(|e| format!("Couldn't open System Settings: {e}"))
+}
+
+/// One thread for each watched folder, so a folder that is stuck doesn't hold up the others. They run
+/// for as long as the app does, also while its window is closed.
+#[derive(Default)]
+pub struct Watched {
+    folders: Vec<(PathBuf, Arc<Watcher>)>,
+    /// What the threads need. Without it the folders are only remembered.
+    tools: Option<(Sorta, Link)>,
+}
+
+#[derive(Default)]
+struct Watcher {
+    stopped: AtomicBool,
+    /// The user doesn't want to wait for the next try.
+    now: AtomicBool,
+    thread: OnceLock<Thread>,
+}
+
+impl Watcher {
+    fn wake(&self) {
+        if let Some(thread) = self.thread.get() {
+            thread.unpark();
+        }
+    }
+}
+
+impl Watched {
+    pub fn start(&mut self, sorta: Sorta, link: Link) {
+        self.tools = Some((sorta, link));
+        for (path, watcher) in &self.folders {
+            self.spawn(path, watcher);
+        }
+    }
+
+    pub fn set(&mut self, wanted: Vec<PathBuf>) {
+        self.folders.retain(|(path, watcher)| {
+            let keep = wanted.contains(path);
+            if !keep {
+                watcher.stopped.store(true, Ordering::Relaxed);
+                watcher.wake();
+            }
+            keep
+        });
+        for path in wanted {
+            if !self.contains(&path) {
+                let watcher = Arc::default();
+                self.spawn(&path, &watcher);
+                self.folders.push((path, watcher));
+            }
+        }
+    }
+
+    pub fn contains(&self, path: &Path) -> bool {
+        self.folders.iter().any(|(watched, _)| watched == path)
+    }
+
+    /// Looks at a folder now instead of in a while.
+    pub fn look_now(&self, path: &Path) {
+        for (_, watcher) in self.folders.iter().filter(|(watched, _)| watched == path) {
+            watcher.now.store(true, Ordering::Relaxed);
+            watcher.wake();
+        }
+    }
+
+    fn spawn(&self, path: &Path, watcher: &Arc<Watcher>) {
+        let Some((sorta, link)) = self.tools.clone() else { return };
+        let (folder, own) = (path.to_owned(), watcher.clone());
+        let work = move || look_after(&sorta, &folder, &own, &link);
+        match std::thread::Builder::new().name("sorta-watch".into()).spawn(work) {
+            Ok(thread) => {
+                watcher.thread.set(thread.thread().clone()).ok();
+            }
+            Err(e) => {
+                if let Some((_, link)) = &self.tools {
+                    let (path, trouble) = (path.to_owned(), Trouble::Other(format!("Couldn't start watching: {e}")));
+                    link.send(move |app| app.watching_went(path, Some(trouble)));
                 }
             }
-            std::thread::sleep(Duration::from_secs(3));
         }
-    };
-    std::thread::Builder::new().name("sorta-watch".into()).spawn(work).ok();
+    }
+}
+
+fn look_after(sorta: &Sorta, path: &Path, watcher: &Watcher, link: &Link) {
+    const TRY_AGAIN: Duration = Duration::from_secs(3);
+    let mut watch: Option<Watch> = None;
+    let mut told = None;
+    while !watcher.stopped.load(Ordering::Relaxed) {
+        // A file that Sorta can't cope with must not end watching.
+        let result = catch_unwind(AssertUnwindSafe(|| {
+            let watch = match &mut watch {
+                Some(watch) => watch,
+                // The folder may be on a disk that comes back later.
+                none => none.insert(sorta.watch(path)?),
+            };
+            if watcher.now.swap(false, Ordering::Relaxed) {
+                watch.look_now();
+            }
+            sorta.sort_arrivals(watch, &Job { cancelled: Some(&watcher.stopped), progress: None })
+        }));
+        let crashed = result.is_err();
+        let trouble = match result {
+            Ok(Ok(record)) => {
+                if let Some(record) = record {
+                    link.send(move |app| app.arrived(record));
+                }
+                None
+            }
+            Ok(Err(e)) if e.code == "cancelled" => continue,
+            Ok(Err(e)) => Some(Trouble::of(path, &e)),
+            Err(_) => Some(Trouble::Other("Sorta stumbled over a file here. It keeps trying.".into())),
+        };
+        if trouble != told {
+            let (path, trouble) = (path.to_owned(), trouble.clone());
+            link.send(move |app| app.watching_went(path, trouble));
+        }
+        told = trouble;
+        let rest = watch.as_ref().map_or(TRY_AGAIN, Watch::rest);
+        std::thread::park_timeout(if crashed { rest.max(TRY_AGAIN) } else { rest });
+    }
 }
 
 #[cfg(test)]

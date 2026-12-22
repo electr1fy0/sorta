@@ -1,12 +1,14 @@
 //! Uses the app the way a person would: by finding things on screen and pressing them.
 
 use std::path::{Path, PathBuf};
+use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 
 use crate::scenes;
 use crate::shortcuts::{self, Command};
 use crate::state::{App, Page, Step, Tab};
+use crate::system::Trouble;
 use crate::update::Status;
 use crate::view::{arrivals, view};
 
@@ -246,6 +248,64 @@ fn folders_are_watched_from_the_menu_bar() {
 }
 
 #[test]
+fn it_says_when_watching_does_not_work() {
+    let mut ui = Ui::open();
+    let downloads = ui.downloads.clone();
+    ui.click("automatic");
+    assert!(!ui.sees("not-watching"));
+    ui.rt.update(|app, _| app.watching_went(downloads.clone(), Some(Trouble::NotAllowed)));
+    ui.wait();
+    assert!(ui.sees("not-watching") && ui.sees("watch-again"));
+    assert_eq!(ui.sees("privacy-settings"), cfg!(target_os = "macos"));
+    ui.click("watch-again");
+    ui.rt.update(|app, _| app.watching_went(downloads.clone(), None));
+    ui.wait();
+    assert!(!ui.sees("not-watching"));
+
+    // Nothing is wrong with a folder that isn't watched.
+    ui.click("automatic");
+    ui.rt.update(|app, _| app.watching_went(downloads.clone(), Some(Trouble::Missing)));
+    ui.wait();
+    assert!(!ui.sees("not-watching"));
+}
+
+/// With the real threads and the system's own news.
+#[test]
+fn watching_carries_on_when_a_folder_comes_back() {
+    let mut app = scenes::demo();
+    let folder = app.settings.folders[0].path.clone();
+    let away = folder.with_file_name("away");
+    let wait = |app: &mut App, what: &str, done: &dyn Fn(&App) -> bool| {
+        let start = Instant::now();
+        while !done(app) {
+            assert!(start.elapsed().as_secs() < 40, "{what} never happened");
+            std::thread::sleep(Duration::from_millis(20));
+            app.receive();
+        }
+    };
+    app.watched.start(app.sorta.clone(), app.link.clone());
+    app.set_automatic(&folder, true);
+    wait(&mut app, "watching", &|app| {
+        app.sorta.data_dir().join("watched").read_dir().is_ok_and(|dir| dir.count() == 1)
+    });
+
+    std::fs::write(folder.join("new.pdf"), "new").unwrap();
+    wait(&mut app, "sorting", &|_| folder.join("Documents/new.pdf").exists());
+    std::fs::rename(&folder, &away).unwrap();
+    wait(&mut app, "noticing", &|app| app.troubles.get(&folder) == Some(&Trouble::Missing));
+    std::fs::rename(&away, &folder).unwrap();
+    wait(&mut app, "carrying on", &|app| app.troubles.is_empty());
+    std::fs::write(folder.join("newer.pdf"), "newer").unwrap();
+    wait(&mut app, "sorting again", &|_| folder.join("Documents/newer.pdf").exists());
+
+    app.set_automatic(&folder, false);
+    std::fs::write(folder.join("later.pdf"), "later").unwrap();
+    std::thread::sleep(Duration::from_secs(2));
+    assert!(folder.join("later.pdf").exists());
+    std::fs::remove_dir_all(folder.parent().unwrap()).ok();
+}
+
+#[test]
 fn files_the_user_sorted_did_not_arrive() {
     let mut ui = Ui::open();
     ui.click("apply");
@@ -451,11 +511,11 @@ fn a_dropped_folder_opens_and_is_remembered() {
 #[test]
 fn sorting_automatically_is_off_until_switched_on() {
     let mut ui = Ui::open();
-    assert!(ui.app().watched.lock().unwrap().is_empty());
+    assert!(!ui.app().watched.contains(&ui.downloads));
     ui.click("automatic");
-    assert_eq!(*ui.app().watched.lock().unwrap(), [ui.downloads.clone()]);
+    assert!(ui.app().watched.contains(&ui.downloads));
     ui.click("automatic");
-    assert!(ui.app().watched.lock().unwrap().is_empty());
+    assert!(!ui.app().watched.contains(&ui.downloads));
 }
 
 #[test]

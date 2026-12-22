@@ -52,7 +52,7 @@ impl Stat {
     }
 }
 
-pub(crate) use imp::{downloaded_from, stat, stat_open, unsupported};
+pub(crate) use imp::{downloaded_from, is_in_use, stat, stat_open, unsupported};
 
 /// When a file got to where it is, or last changed if that was later, in nanoseconds since the Unix
 /// epoch. A download or a file from an archive can say it last changed years ago.
@@ -112,6 +112,11 @@ mod imp {
 
     #[cfg(not(target_os = "macos"))]
     fn is_hidden(_: &Metadata) -> bool {
+        false
+    }
+
+    /// Only Windows says so. Elsewhere a file can move while a program writes it, and stays whole.
+    pub fn is_in_use(_: &Path) -> bool {
         false
     }
 
@@ -229,8 +234,8 @@ mod imp {
     use windows_sys::Win32::Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_OFFLINE,
         FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS, FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_SYSTEM, FILE_BASIC_INFO,
-        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FileBasicInfo,
-        GetFileInformationByHandle, GetFileInformationByHandleEx, MoveFileExW,
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
+        FILE_SHARE_READ, FileBasicInfo, GetFileInformationByHandle, GetFileInformationByHandleEx, MoveFileExW,
     };
 
     use super::*;
@@ -269,6 +274,13 @@ mod imp {
         let hidden = meta.file_attributes() & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0;
         let index = u64::from(info.nFileIndexHigh) << 32 | u64::from(info.nFileIndexLow);
         Ok(Stat::new(&meta, info.dwVolumeSerialNumber.into(), index, basic.ChangeTime, hidden))
+    }
+
+    /// Whether a program has the file open to write to it, or keeps others out of it.
+    pub fn is_in_use(path: &Path) -> bool {
+        const SHARING_VIOLATION: i32 = 32;
+        let alone = OpenOptions::new().read(true).share_mode(FILE_SHARE_READ | FILE_SHARE_DELETE).open(path);
+        alone.is_err_and(|e| e.raw_os_error() == Some(SHARING_VIOLATION))
     }
 
     pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
