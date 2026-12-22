@@ -220,8 +220,17 @@ pre .later { visibility: hidden; }
 pre b { font-weight: 500; color: var(--ink); }
 pre i { font-style: normal; color: var(--blue); }
 
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 28px; margin-top: clamp(80px, 12vw, 128px); padding-block: 24px 40px; font-size: 14px; color: var(--soft); }
-footer div { display: flex; gap: 28px; }
+/* The name, spelled with little files. They scatter under the pointer and tidy themselves up. */
+footer { margin-top: clamp(80px, 12vw, 128px); font-size: 14px; color: var(--soft); overflow: hidden; }
+footer nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 clamp(14px, 4vw, 28px); font-size: 14px; }
+.name { position: relative; margin-top: 28px; }
+.word { display: block; width: 100%; touch-action: pan-y; }
+.leave { position: absolute; right: var(--right, 20px); top: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; line-height: 24px; color: var(--ink); transition: opacity .6s; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
+.leave span { padding: 0 8px; margin-right: -8px; border-radius: 12px; background: var(--bg); }
+.leave svg { touch-action: none; width: var(--star, 48px); height: var(--star, 48px); margin-right: var(--in, 0); overflow: visible; fill: #ffd34e00; stroke: #8a8b92; stroke-width: .55; stroke-linejoin: round; transition: fill .25s, stroke .25s, rotate .6s cubic-bezier(.3, 1.6, .5, 1), scale .35s cubic-bezier(.3, 1.6, .5, 1), translate .6s cubic-bezier(.3, 1.4, .5, 1); cursor: grab; }
+.leave:hover svg, .leave:focus-visible svg, .leave.held svg { fill: #ffd34e; stroke: #ffd34e; rotate: 72deg; scale: 1.12; }
+.leave.held svg { cursor: grabbing; transition: fill .25s, stroke .25s, rotate .6s, scale .35s; }
+footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
 
 @media (max-width: 1040px) { .file span { display: none; } }
 @media (max-width: 760px) {
@@ -359,9 +368,15 @@ Put back 10 files.</span></pre>
   </section>
 </main>
 
-<footer class="wrap">
-  <a href="https://github.com/electr1fy0/sorta/blob/main/LICENSE">MIT License</a>
-  <div><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
+<footer>
+  <nav class="wrap" aria-label="More">
+    <a href="https://github.com/electr1fy0/sorta/blob/main/LICENSE">MIT License</a>
+    <div><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
+  </nav>
+  <div class="name">
+    <canvas class="word" aria-hidden="true"></canvas>
+    <a class="leave" href="https://github.com/electr1fy0/sorta" target="_blank" rel="noopener" draggable="false"><span>Leave a star on GitHub</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg></a>
+  </div>
 </footer>
 
 <script>
@@ -829,6 +844,255 @@ Put back 10 files.</span></pre>
       getSelection().selectAllChildren(code);
     }
   });
+
+  {
+    // The name at the bottom. Each letter is made of one kind of file.
+    const word = document.querySelector(".word");
+    const leave = document.querySelector(".leave");
+    const ink = word.getContext("2d");
+    const paper = (color, inside) => (c) => {
+      c.fillStyle = color;
+      c.beginPath();
+      c.roundRect(0, 0, 20, 24, 2.5);
+      c.fill();
+      inside(c);
+    };
+    const shape = (c, color, ...points) => {
+      c.fillStyle = color;
+      c.beginPath();
+      points.forEach(([x, y]) => c.lineTo(x, y));
+      c.fill();
+    };
+    const dot = (c, color, x, y, size) => {
+      c.fillStyle = color;
+      c.beginPath();
+      c.arc(x, y, size, 0, 7);
+      c.fill();
+    };
+    const bars = (c, color, ...all) => {
+      c.fillStyle = color;
+      for (const bar of all) c.fillRect(...bar);
+    };
+    const picture = (sky, inside) => paper("#f4f3ef", (c) => { bars(c, sky, [2, 2, 16, 17]); inside(c); });
+    const sheet = (color) => paper("#f4f3ef", (c) => bars(c, color, [4, 4, 8, 3.5]) ?? bars(c, "#a9a8a2", [4, 11, 12, 1.6], [4, 14.5, 12, 1.6], [4, 18, 8, 1.6]));
+    const song = (color, line) => paper(color, (c) => bars(c, line, [3.5, 9, 2, 6], [7.2, 5, 2, 14], [11, 8, 2, 8], [14.7, 6, 2, 12]));
+    const film = (color) => paper("#3b3c44", (c) => {
+      bars(c, color, [4.5, 1.5, 11, 21]);
+      bars(c, "#a5a6b0", ...[2, 7, 12, 17].flatMap((y) => [[1.2, y, 2, 3], [16.8, y, 2, 3]]));
+      shape(c, "#fff", [8, 8.5], [13.5, 12], [8, 15.5]);
+    });
+    const folder = (light, dark) => (c) => {
+      c.fillStyle = dark;
+      c.beginPath();
+      c.roundRect(0, 3, 11, 10, 2);
+      c.roundRect(0, 5.5, 22, 12, 2);
+      c.fill();
+      c.fillStyle = light;
+      c.beginPath();
+      c.roundRect(0, 9, 22, 13, 2.5);
+      c.fill();
+    };
+    const kinds = [
+      [picture("#6fb7e8", (c) => bars(c, "#f0d6a2", [2, 13, 16, 6])), picture("#d9667b", (c) => { dot(c, "#ffe3ad", 13, 9, 2.6); shape(c, "#38306b", [2, 19], [2, 14], [7, 9], [18, 18], [18, 19]); }), picture("#ffd34e", (c) => dot(c, "#1b1b1d", 10, 10.5, 4.6))],
+      [sheet("#e5484d"), sheet("#2b6fd6"), sheet("#2f9e63")],
+      [song("#f0643c", "#fff"), song("#2b6276", "#a5e2f5")],
+      [film("#7a5cff"), film("#5fbf87")],
+      [folder("#4a9bff", "#1d5cb8"), folder("#357fe8", "#174a99")],
+    ];
+
+    let bits = [], room = { w: 0, h: 0 }, unit = 0, tidy = still;
+    const build = () => {
+      const w = word.clientWidth, sharp = Math.min(2, devicePixelRatio || 1);
+      const tall = Math.min(420, (w - 32) / 2.42);
+      // Above the last letter there is room for the star and its label.
+      const star = Math.max(46, tall * .19);
+      const head = Math.max(16, star + 40 - tall * .24);
+      const base = head + tall * .74;
+      room = { w, h: Math.round(base + tall * .03 + 28) };
+      word.style.height = `${room.h}px`;
+      word.width = w * sharp;
+      word.height = room.h * sharp;
+      ink.setTransform(sharp, 0, 0, sharp, 0, 0);
+      unit = tall / 31;
+
+      const drawings = kinds.map((kind) => kind.map((make) => {
+        const tile = document.createElement("canvas");
+        const zoom = unit * 1.5 / 20 * sharp;
+        tile.width = tile.height = Math.ceil(28 * zoom);
+        const c = tile.getContext("2d");
+        c.scale(zoom, zoom);
+        c.translate(3, 2);
+        c.shadowColor = "#0009";
+        c.shadowBlur = 2 * zoom;
+        make(c);
+        return tile;
+      }));
+
+      // Lay the files where the letters have ink.
+      const plan = new OffscreenCanvas(w, room.h).getContext("2d", { willReadFrequently: true });
+      plan.font = `400 ${tall}px Fraunces, Georgia, serif`;
+      plan.lineWidth = tall * .022;
+      const letters = [..."Sorta"];
+      let x = (w - plan.measureText("Sorta").width) / 2;
+      bits = [];
+      letters.forEach((letter, kind) => {
+        plan.clearRect(0, 0, w, room.h);
+        plan.fillText(letter, x, base);
+        plan.strokeText(letter, x, base);
+        x += plan.measureText(letter).width;
+        const { data } = plan.getImageData(0, 0, w, room.h);
+        for (let row = 0, y = unit / 2; y < room.h; y += unit, row++) {
+          for (let at = row % 2 * unit / 2; at < w; at += unit) {
+            if (data[(Math.floor(y) * w + Math.floor(at)) * 4 + 3] < 128) continue;
+            const home = { x: at + (Math.random() - .5) * unit * .3, y: y + (Math.random() - .5) * unit * .3, turn: (Math.random() - .5) * .5 };
+            const start = tidy ? home : { x: Math.random() * w, y: Math.random() * room.h, turn: Math.random() * 6 };
+            bits.push({ ...start, home, vx: 0, vy: 0, spin: 0, free: 0, tile: drawings[kind][Math.floor(Math.random() * drawings[kind].length)] });
+          }
+        }
+      });
+      const last = plan.measureText("a").width;
+      leave.style.setProperty("--star", `${star}px`);
+      leave.style.setProperty("--right", `${w - x}px`);
+      leave.style.setProperty("--in", `${(last - star) / 2}px`);
+      // A mix of drawing order, so no letter always lies on top.
+      bits.sort(() => Math.random() - .5);
+      show();
+    };
+    const show = () => {
+      ink.clearRect(0, 0, room.w, room.h);
+      const size = unit * 1.5 / 20 * 28;
+      for (const bit of bits) {
+        const cos = Math.cos(bit.turn), sin = Math.sin(bit.turn);
+        ink.save();
+        ink.transform(cos, sin, -sin, cos, bit.x, bit.y);
+        ink.drawImage(bit.tile, -size / 2, -size / 2, size, size);
+        ink.restore();
+      }
+    };
+
+    let last = 0;
+    const step = (time) => {
+      const dt = Math.min(.033, (time - last) / 1000 || .016);
+      last = time;
+      let busy = false;
+      for (const bit of bits) {
+        if (!tidy) continue;
+        if (bit.free > 0) {
+          // Sliding over the desk until it comes to rest.
+          bit.free -= dt;
+          const drag = Math.exp(-3.4 * dt);
+          bit.vx *= drag;
+          bit.vy *= drag;
+          bit.spin *= drag;
+        } else {
+          bit.vx += ((bit.home.x - bit.x) * 46 - bit.vx * 10.5) * dt;
+          bit.vy += ((bit.home.y - bit.y) * 46 - bit.vy * 10.5) * dt;
+          bit.spin += ((bit.home.turn - bit.turn) * 46 - bit.spin * 9) * dt;
+        }
+        bit.x += bit.vx * dt;
+        bit.y += bit.vy * dt;
+        bit.turn += bit.spin * dt;
+        if (bit.x < 0 || bit.x > room.w) { bit.vx *= -.5; bit.x = Math.max(0, Math.min(room.w, bit.x)); }
+        if (bit.y < 0 || bit.y > room.h) { bit.vy *= -.5; bit.y = Math.max(0, Math.min(room.h, bit.y)); }
+        if (bit.free > 0 || Math.abs(bit.vx) + Math.abs(bit.vy) + Math.abs(bit.spin) > .4 || Math.hypot(bit.home.x - bit.x, bit.home.y - bit.y) > .3) busy = true;
+      }
+      show();
+      running = busy;
+      if (busy) requestAnimationFrame(step);
+    };
+    let running = false;
+    const wake = () => {
+      if (running) return;
+      running = true;
+      last = performance.now();
+      requestAnimationFrame(step);
+    };
+    // Knock the files around a point: along with the hand, and out of its way.
+    const knock = (x, y, reach, dx, dy, out) => {
+      for (const bit of bits) {
+        const far = Math.hypot(bit.x - x, bit.y - y);
+        if (far > reach) continue;
+        const near = 1 - far / reach, luck = .5 + Math.random();
+        bit.vx += (dx + (bit.x - x) / (far || 1) * out) * near * luck;
+        bit.vy += (dy + (bit.y - y) / (far || 1) * out) * near * luck;
+        const speed = Math.hypot(bit.vx, bit.vy), most = room.h * 4.5;
+        if (speed > most) { bit.vx *= most / speed; bit.vy *= most / speed; }
+        bit.spin += (Math.random() - .5) * 16 * near;
+        bit.free = .5 + Math.random() * .9;
+      }
+      wake();
+    };
+
+    document.fonts.load("400 100px Fraunces", "Sorta").finally(() => {
+      let across = 0;
+      new ResizeObserver(() => {
+        if (across === word.clientWidth) return;
+        across = word.clientWidth;
+        build();
+      }).observe(word);
+      if (still) return;
+      leave.style.opacity = 0;
+      // They lie in a mess until you get there, then sort themselves from left to right.
+      new IntersectionObserver(([entry], watcher) => {
+        if (!entry.isIntersecting) return;
+        watcher.disconnect();
+        tidy = true;
+        wait(1500).then(() => { leave.style.opacity = ""; });
+        for (const bit of bits) bit.free = .25 + bit.home.x / room.w * .9 + Math.random() * .25;
+        wake();
+      }, { threshold: .5 }).observe(word);
+      let hand = null;
+      word.addEventListener("pointermove", ({ offsetX: x, offsetY: y }) => {
+        if (tidy && hand) {
+          const dx = x - hand.x, dy = y - hand.y;
+          knock(x, y, room.h * .24, dx * 7, dy * 7, Math.hypot(dx, dy) * 7);
+        }
+        hand = { x, y };
+      });
+      word.addEventListener("pointerleave", () => { hand = null; });
+      const burst = (x, y, much = 1) => { if (tidy) knock(x, y, room.h * .75 * much, 0, 0, room.h * 3.6 * much); };
+      word.addEventListener("pointerdown", ({ offsetX: x, offsetY: y }) => burst(x, y));
+
+      // The star is a link. It can also be picked up to stir the files, and then goes back to its place.
+      const star = leave.querySelector("svg");
+      const middle = () => {
+        const from = word.getBoundingClientRect(), box = star.getBoundingClientRect();
+        return [box.left + box.width / 2 - from.left, box.top + box.height / 2 - from.top];
+      };
+      let carried = false;
+      leave.addEventListener("pointerdown", (event) => {
+        if (event.button) return;
+        carried = false;
+        let at = event;
+        const carry = (e) => {
+          const dx = e.clientX - event.clientX, dy = e.clientY - event.clientY;
+          if (!carried && Math.hypot(dx, dy) < 6) return;
+          if (!carried) leave.setPointerCapture(event.pointerId);
+          carried = true;
+          leave.classList.add("held");
+          star.style.translate = `${dx}px ${dy}px`;
+          const mx = e.clientX - at.clientX, my = e.clientY - at.clientY;
+          if (tidy) knock(...middle(), room.h * .3, mx * 7, my * 7, Math.hypot(mx, my) * 7);
+          at = e;
+        };
+        const letGo = () => {
+          removeEventListener("pointermove", carry);
+          leave.classList.remove("held");
+          star.style.translate = "";
+        };
+        addEventListener("pointermove", carry);
+        addEventListener("pointerup", letGo, { once: true });
+        addEventListener("pointercancel", letGo, { once: true });
+      });
+      leave.addEventListener("focus", () => { leave.style.opacity = ""; });
+      leave.addEventListener("dragstart", (event) => event.preventDefault());
+      leave.addEventListener("click", (event) => {
+        if (carried && event.detail) event.preventDefault();
+        else burst(...middle(), 1.6);
+        carried = false;
+      });
+    });
+  }
 }
 </script>
 </body>
