@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Sorta: tidy a messy folder</title>
 <meta name="description" content="Sorta puts the files in a folder where they belong. You see every change first, and you can undo it. Free for macOS, Windows and Linux.">
-<meta name="theme-color" content="#121314">
+<meta name="theme-color" content="#070708">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://electr1fy0.github.io/sorta/">
 <meta property="og:type" content="website">
@@ -15,89 +15,181 @@
 <meta property="og:image" content="https://electr1fy0.github.io/sorta/assets/social.png">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="icon" href="assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="assets/gabarito.woff2" as="font" type="font/woff2" crossorigin>
 <link rel="preload" href="assets/inter.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: Inter; src: url(assets/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
-:root { color-scheme: dark; --bg: #121314; --panel: #1c1d20; --line: #2a2b2f; --ink: #f2f2f4; --soft: #a2a3a9; --blue: #4a9bff; }
+@font-face { font-family: Gabarito; src: url(assets/gabarito.woff2) format("woff2"); font-weight: 400 900; font-display: swap; }
+:root { color-scheme: dark; --bg: #070708; --panel: #0e0f10; --raised: #17181a; --line: #1f2023; --ink: #f2f2f4; --soft: #94959c; --blue: #4a9bff; }
 * { box-sizing: border-box; min-width: 0; margin: 0; }
-html { scroll-behavior: smooth; }
-body { background: var(--bg); color: var(--ink); font: 17px/1.6 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
-.wrap { width: min(1080px, 100% - 40px); margin-inline: auto; }
+html { overflow-x: clip; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.6 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+.wrap { width: min(820px, 100% - 40px); margin-inline: auto; }
 a { color: inherit; text-decoration: none; }
 a:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; border-radius: 6px; }
-h1, h2 { font-weight: 600; letter-spacing: -.03em; line-height: 1.08; text-wrap: balance; }
-h2 { font-size: clamp(28px, 4vw, 38px); }
-h3 { font-size: 17px; font-weight: 600; }
+h1, h2, h3, .brand { font-family: Gabarito, Inter, system-ui, sans-serif; }
+h1, h2 { font-weight: 600; letter-spacing: -.02em; line-height: 1.08; text-wrap: balance; }
+h2 { font-size: clamp(24px, 3.4vw, 30px); }
+h3 { font-size: 18px; font-weight: 600; }
 p { color: var(--soft); text-wrap: pretty; }
 
 header { display: flex; align-items: center; justify-content: space-between; padding-block: 20px; }
-.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; padding-block: 8px; }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 21px; padding-block: 8px; }
 .brand img { width: 30px; height: 30px; }
 nav { display: flex; gap: 28px; font-size: 15px; color: var(--soft); }
 nav a, footer a { padding-block: 10px; transition: color .15s; }
 nav a:hover, footer a:hover { color: var(--ink); }
 
-.hero { text-align: center; padding-top: clamp(56px, 9vw, 112px); }
-h1 { font-size: clamp(42px, 7.4vw, 76px); letter-spacing: -.045em; line-height: 1.02; }
-.hero p { font-size: clamp(17px, 2vw, 20px); max-width: 33em; margin: 24px auto 32px; }
-.button { display: inline-block; background: var(--ink); color: #121314; font-weight: 600; font-size: 16px; padding: 12px 22px; border-radius: 10px; transition: background .15s; }
-.button:hover { background: #fff; }
-.hero small { display: block; margin-top: 16px; font-size: 14px; color: var(--soft); }
-.shot { display: block; width: 100%; height: auto; margin-top: clamp(48px, 7vw, 80px); border: 1px solid var(--line); border-radius: clamp(8px, 1.4vw, 16px); }
+.hero { position: relative; text-align: center; padding-top: clamp(40px, 8vw, 92px); }
+h1 { font-size: clamp(46px, 8.4vw, 76px); letter-spacing: -.03em; line-height: .98; }
+.hero p { font-size: clamp(16px, 2vw, 18px); max-width: 29em; margin: 20px auto 28px; }
+.install { max-width: 500px; margin-inline: auto; }
+.install button { font: 500 14px Inter, system-ui, sans-serif; color: var(--soft); background: none; border: 0; min-height: 44px; cursor: pointer; transition: color .15s; }
+.install button:hover, .install [aria-pressed=true] { color: var(--ink); }
+.install button:focus-visible, .command code:focus-visible { outline: 2px solid var(--blue); outline-offset: -2px; border-radius: 10px; }
+.systems { display: flex; justify-content: center; gap: 22px; }
+.systems [aria-pressed=true] { box-shadow: inset 0 -10px 0 -8px var(--blue); }
+.command { display: flex; align-items: center; margin-top: 10px; background: var(--raised); border: 1px solid #ffffff1f; border-radius: 12px; }
+.command code { flex: 1; padding: 15px 28px 15px 18px; font-size: 13px; text-align: left; white-space: nowrap; overflow-x: auto; scrollbar-width: none; mask: linear-gradient(90deg, #000 calc(100% - 28px), transparent); }
+.command button { flex: none; color: var(--ink); width: 76px; border-left: 1px solid #ffffff14; }
+.hero small { display: block; margin-top: 14px; font-size: 13px; color: var(--soft); }
+/* The files lie around the headline, then slide between the back and front of a folder. */
+.pile { height: 84px; }
+.folders { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: clamp(10px, 3vw, 28px); max-width: 660px; margin-inline: auto; }
+.folder { position: relative; }
+.folder svg { display: block; width: 100%; overflow: visible; }
+.folder .front { position: absolute; inset: 0; z-index: 3; transform-origin: 50% 100%; }
+.folder .back { position: relative; z-index: 1; }
+.folder.land .front { animation: land .35s ease-out; }
+.folder span { display: block; margin-top: 10px; font-size: clamp(13px, 2vw, 15px); color: var(--soft); }
+@keyframes land { 40% { transform: scaleY(.93); } }
+.file { position: absolute; left: 0; top: 0; z-index: 2; width: 84px; margin: -50px 0 0 -42px; pointer-events: none; transition: transform .8s cubic-bezier(.5, 0, .15, 1); will-change: transform; }
+.file svg { display: block; width: 84px; height: 100px; filter: drop-shadow(0 8px 14px #0009); }
+.file span { display: block; margin: 7px -24px 0; font-size: 12px; line-height: 1.3; color: var(--soft); transition: opacity .25s; }
+.tidy .file span { opacity: 0; }
+.play { font: 500 14px Inter, system-ui, sans-serif; color: var(--ink); background: var(--raised); border: 1px solid #ffffff1a; border-radius: 99px; min-width: 104px; min-height: 44px; margin-top: 26px; padding: 0 18px; cursor: pointer; transition: background .15s; }
+.play:hover { background: #222327; }
+.play:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
 
-section { padding-top: clamp(88px, 13vw, 160px); }
-.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 40px 64px; }
-.features p { margin-top: 6px; }
+.window { position: relative; margin-top: clamp(80px, 12vw, 128px); }
+.shot { position: relative; display: block; width: 100%; height: auto; border-radius: clamp(8px, 1.6vw, 13px); box-shadow: 0 0 0 1px #ffffff17, 0 40px 80px -20px #000; }
+/* The app leaves this corner free for the window's own buttons. */
+.lights { position: absolute; z-index: 1; left: 2.1%; top: 2.9%; width: 5.4%; display: flex; justify-content: space-between; }
+.lights i { width: 22%; aspect-ratio: 1; border-radius: 50%; background: #3a3b3f; }
 
-.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 64px; align-items: center; }
-.split p { margin-top: 18px; }
+section { padding-top: clamp(80px, 12vw, 128px); }
+.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
+.card > div:last-child { padding: 0 22px 22px; }
+.card p { margin-top: 4px; font-size: 15px; line-height: 1.55; }
+.art { height: 176px; padding: 0 22px; display: flex; flex-direction: column; justify-content: center; gap: 8px; font-size: 13px; color: var(--soft); white-space: nowrap; }
+.art svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+.row { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 12px; background: var(--raised); border: 1px solid #ffffff0f; border-radius: 9px; }
+.row b { font-weight: 500; color: var(--ink); }
+.row em { font-style: normal; margin-left: auto; }
+.tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; background: var(--blue); color: #fff; }
+.tick svg { width: 10px; height: 10px; stroke-width: 2; }
+.copy { margin-inline: 26px -6px; border-style: dashed; border-color: #ffffff1f; background: none; animation: aside 6s ease-in-out infinite; }
+.was { text-decoration: line-through; text-decoration-color: #ffffff40; }
+.down { align-self: center; color: #5b5c63; }
+.switch { flex: none; width: 30px; height: 18px; margin-left: auto; padding: 2px; border-radius: 9px; background: var(--blue); }
+.switch::after { content: ""; display: block; width: 14px; height: 14px; margin-left: 12px; border-radius: 50%; background: #fff; }
+.arrive { animation: arrive 6s ease-out infinite; }
+.arrive + .arrive { animation-delay: .35s; }
+@keyframes aside { 0%, 15% { transform: translate(-26px, -44px); opacity: 0; } 30%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+@keyframes arrive { 0%, 8% { transform: translateY(-10px); opacity: 0; } 18%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+
+.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: center; }
+.split p { margin-top: 14px; }
 code, pre { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
 code { font-size: .88em; color: var(--ink); }
-pre { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 24px 26px; font-size: 14px; line-height: 1.75; color: var(--soft); overflow-x: auto; }
+pre { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; font-size: 13px; line-height: 1.75; color: var(--soft); overflow-x: auto; }
 pre b { font-weight: 500; color: var(--ink); }
 pre i { font-style: normal; color: var(--blue); }
 
-.systems { list-style: none; padding: 0; margin-top: 32px; border-top: 1px solid var(--line); }
-.systems li { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 0 32px; padding-block: 14px; border-bottom: 1px solid var(--line); }
-.systems span { display: flex; gap: 24px; }
-.systems a { color: var(--blue); padding-block: 8px; }
-.systems a:hover { text-decoration: underline; text-underline-offset: 4px; }
-.note { font-size: 15px; margin-top: 20px; }
-.note a { color: var(--ink); text-decoration: underline; text-decoration-color: #5a5b61; text-underline-offset: 4px; }
-
-footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 28px; margin-top: clamp(88px, 13vw, 160px); padding-block: 24px 40px; font-size: 15px; color: var(--soft); }
+footer { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 28px; margin-top: clamp(80px, 12vw, 128px); padding-block: 24px 40px; font-size: 14px; color: var(--soft); }
 footer div { display: flex; gap: 28px; }
 
+@media (max-width: 1040px) { .file span { display: none; } }
 @media (max-width: 760px) {
   .features, .split { grid-template-columns: minmax(0, 1fr); }
-  .features { gap: 32px; }
+  .pile { height: 220px; }
   .split { gap: 32px; }
   nav { gap: 20px; }
   pre { font-size: 13px; padding: 20px; }
 }
-@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
 <header class="wrap">
   <a class="brand" href="./"><img src="assets/icon.svg" alt="">Sorta</a>
-  <nav><a href="#download">Download</a><a href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
+  <nav><a href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
 </header>
 
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5aa9ff"/><stop offset="1" stop-color="#1f6fe5"/></linearGradient>
+  <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#38306b"/><stop offset=".55" stop-color="#d9667b"/><stop offset="1" stop-color="#ffc47d"/></linearGradient>
+  <linearGradient id="day" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6fb7e8"/><stop offset="1" stop-color="#d8eef5"/></linearGradient>
+  <symbol id="folder" viewBox="0 0 16 16"><path d="M1.5 4c0-.6.4-1 1-1h3.4l1.6 1.8h6c.6 0 1 .4 1 1V12c0 .6-.4 1-1 1h-11c-.6 0-1-.4-1-1z"/></symbol>
+  <symbol id="file" viewBox="0 0 16 16"><path d="M9 1.5H4c-.6 0-1 .4-1 1v11c0 .6.4 1 1 1h8c.6 0 1-.4 1-1v-8zM9 1.5v4h4"/></symbol>
+  <symbol id="check" viewBox="0 0 10 10"><path d="M2 5.3 4.2 7.4 8 2.8"/></symbol>
+  <symbol id="down" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></symbol>
+</svg>
+
 <main class="wrap">
-  <div class="hero">
-    <h1>Tidy a messy folder.</h1>
+  <div class="hero" id="hero">
+    <h1>Your downloads,<br>sorted.</h1>
     <p>Sorta puts files where they belong. You see every change before it happens, and you can undo it after.</p>
-    <a class="button" id="get" href="#download">Download</a>
-    <small>Free and open source, for macOS, Windows and Linux</small>
-    <img class="shot" src="assets/app.webp" width="1880" height="1280" alt="Sorta showing which folder each file in Downloads will move to, with a button to move 15 files">
+    <div class="install">
+      <div class="systems" role="group" aria-label="Your system"><button type="button" data-system="unix" aria-pressed="true">macOS and Linux</button><button type="button" data-system="windows" aria-pressed="false">Windows</button></div>
+      <div class="command"><code id="command" tabindex="0">curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
+    </div>
+    <small>Installs the app and the <code>sorta</code> command. Free and open source.</small>
+    <div class="pile"></div>
+    <div class="folders" aria-hidden="true">
+      <div class="folder"><svg class="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></svg><svg class="front" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></svg><span>Images</span></div>
+      <div class="folder"><svg class="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></svg><svg class="front" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></svg><span>Documents</span></div>
+      <div class="folder"><svg class="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></svg><svg class="front" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></svg><span>Music</span></div>
+      <div class="folder"><svg class="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></svg><svg class="front" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></svg><span>Videos</span></div>
+    </div>
+    <button class="play" id="play" type="button">Tidy up</button>
   </div>
 
+    <div class="window"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><img class="shot" src="assets/app.webp" width="1880" height="1280" alt="Sorta showing which folder each file in Downloads will move to, with a button to move 15 files"></div>
+
   <section class="features" aria-label="What Sorta does">
-    <div><h3>Sort by your rules</h3><p>A rule is a folder and what goes in it. Or ask in plain words, like “put screenshots together”, with your own Groq key.</p></div>
-    <div><h3>Set duplicates aside</h3><p>Sorta finds identical files and moves the extra copies out of the way. The app never deletes them.</p></div>
-    <div><h3>Clean up names</h3><p>Give every file the same letter case, or let AI suggest clearer names. It sees file names, never what is inside.</p></div>
-    <div><h3>Keep it tidy</h3><p>Watch a folder and new files are sorted as they arrive. Turn it on or off from the menu bar or system tray.</p></div>
+    <div class="card">
+      <div class="art" aria-hidden="true">
+        <div class="row"><span class="tick"><svg><use href="#check"/></svg></span><svg><use href="#folder"/></svg><b>Invoices</b><em>invoice, receipt</em></div>
+        <div class="row"><span class="tick"><svg><use href="#check"/></svg></span><svg><use href="#folder"/></svg><b>Images</b><em>.jpg, .png, .heic</em></div>
+        <div class="row"><span class="tick"><svg><use href="#check"/></svg></span><svg><use href="#folder"/></svg><b>Others</b><em>*</em></div>
+      </div>
+      <div><h3>Sort by your rules</h3><p>A rule is a folder and what goes in it. Or ask in plain words, like “put screenshots together”, with your own Groq key.</p></div>
+    </div>
+    <div class="card">
+      <div class="art" aria-hidden="true">
+        <div class="row"><svg><use href="#file"/></svg><b>photos-export.zip</b><em>Keep</em></div>
+        <div class="row copy"><svg><use href="#file"/></svg>photos-export (1).zip<em>Set aside</em></div>
+      </div>
+      <div><h3>Set duplicates aside</h3><p>Sorta finds identical files and moves the extra copies out of the way. The app never deletes them.</p></div>
+    </div>
+    <div class="card">
+      <div class="art" aria-hidden="true">
+        <div class="row"><svg><use href="#file"/></svg><span class="was">Meeting Notes FINAL.docx</span></div>
+        <span class="down"><svg><use href="#down"/></svg></span>
+        <div class="row"><svg><use href="#file"/></svg><b>meeting-notes-final.docx</b></div>
+      </div>
+      <div><h3>Clean up names</h3><p>Give every file the same letter case, or let AI suggest clearer names. It sees file names, never what is inside.</p></div>
+    </div>
+    <div class="card">
+      <div class="art" aria-hidden="true">
+        <div class="row"><b>Watch for new files</b><span class="switch"></span></div>
+        <div class="row arrive"><svg><use href="#file"/></svg>Lease agreement.docx<em>Documents</em></div>
+        <div class="row arrive"><svg><use href="#file"/></svg>IMG_2043.HEIC<em>Images</em></div>
+      </div>
+      <div><h3>Keep it tidy</h3><p>Watch a folder and new files are sorted as they arrive. Turn it on or off from the menu bar or system tray.</p></div>
+    </div>
   </section>
 
   <section class="split">
@@ -119,25 +211,6 @@ Moved 4 files.
 <i>$</i> <b>sorta undo ~/Downloads --yes</b>
 Put back 4 files.</pre>
   </section>
-
-  <section id="download">
-    <h2>Download</h2>
-    <!-- The script below points these at the latest release's files. Without it they open the release. -->
-    <ul class="systems">
-      <li><h3>macOS</h3><span>
-        <a data-file="(arm64|aarch64).*\.dmg$" href="https://github.com/electr1fy0/sorta/releases">Apple silicon</a>
-        <a data-file="(x86_64|x64|amd64).*\.dmg$" href="https://github.com/electr1fy0/sorta/releases">Intel</a></span></li>
-      <li><h3>Windows</h3><span>
-        <a data-file="(x86_64|x64|amd64).*\.exe$" href="https://github.com/electr1fy0/sorta/releases">x64</a>
-        <a data-file="(arm64|aarch64).*\.exe$" href="https://github.com/electr1fy0/sorta/releases">ARM</a></span></li>
-      <li><h3>Linux</h3><span>
-        <a data-file="(x86_64|x64|amd64).*\.deb$" href="https://github.com/electr1fy0/sorta/releases">.deb</a>
-        <a data-file="(x86_64|x64|amd64).*\.AppImage$" href="https://github.com/electr1fy0/sorta/releases">AppImage</a>
-        <a data-file="(arm64|aarch64).*\.deb$" href="https://github.com/electr1fy0/sorta/releases">ARM .deb</a></span></li>
-    </ul>
-    <p class="note" id="soon" hidden>The desktop app comes with the next release. Until then, you can <a href="https://github.com/electr1fy0/sorta#development">build it from source</a>.</p>
-    <p class="note">On a Mac, the first open is blocked because the app isn’t signed with Apple yet. Allow it under System Settings &gt; Privacy &amp; Security.</p>
-  </section>
 </main>
 
 <footer class="wrap">
@@ -147,23 +220,117 @@ Put back 4 files.</pre>
 
 <script>
 {
-  const agent = navigator.userAgent;
-  const phone = /Android|iPhone|iPad/.test(agent) || (/Mac/.test(agent) && navigator.maxTouchPoints > 1);
-  const system = phone ? "" : /Mac/.test(agent) ? "macOS" : /Windows/.test(agent) ? "Windows" : /Linux/.test(agent) ? "Linux" : "";
-  // Browsers don't say which chip a Mac has, so the button leads to the list.
-  if (system) document.getElementById("get").textContent = `Download for ${system}`;
+  // The files in the picture: name, folder, drawing (84 by 100), and where each lies in the mess:
+  // side, how far out, how far down, and its tilt.
+  const page = (inside, color = "#f4f3ef") => `<path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="${color}"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/>${inside}`;
+  const photo = (inside) => `<clipPath id="p"><rect x="6" y="14" width="72" height="68" rx="2"/></clipPath><rect y="8" width="84" height="88" rx="4" fill="#f4f3ef"/><g clip-path="url(#p)">${inside}</g>`;
+  const lines = (color, ...widths) => widths.map((w, i) => `<rect x="14" y="${40 + i * 10}" width="${w}" height="3.5" rx="1.7" fill="${color}"/>`).join("");
+  const files = [
+    ["IMG_2041.HEIC", 0, photo('<rect width="84" height="100" fill="url(#dusk)"/><circle cx="54" cy="56" r="10" fill="#ffe3ad"/><path d="M0 70 24 46l18 18 12-9 30 25v20H0z" fill="#2a2048"/>'), -1, .1, .1, -11],
+    ["asdf.png", 0, photo('<rect width="84" height="100" fill="#ffd34e"/><circle cx="42" cy="48" r="22" fill="#1b1b1d"/><circle cx="35" cy="44" r="3.5" fill="#ffd34e"/><circle cx="49" cy="44" r="3.5" fill="#ffd34e"/><path d="M32 54q10 9 20 0" fill="none" stroke="#ffd34e" stroke-width="3" stroke-linecap="round"/>'), 1, .75, .06, 9],
+    ["beach (3).jpg", 0, photo('<rect width="84" height="100" fill="url(#day)"/><path d="M0 50h84v20H0z" fill="#2c86b8"/><path d="M0 66q24-9 46-1t38-3v38H0z" fill="#f0d6a2"/><path d="M52 40l12 22H40z" fill="#fff"/><path d="M36 62h32l-6 6H42z" fill="#d8503f"/>'), 1, .05, .82, -7],
+    ["final_FINAL_v3.pdf", 1, page(`<rect x="14" y="16" width="28" height="13" rx="3" fill="#e5484d"/>${lines("#b9b8b2", 54, 48, 54, 30)}`), -1, .5, .38, 8],
+    ["Untitled 7.docx", 1, page(`<rect x="14" y="22" width="34" height="6" rx="2" fill="#2b6fd6"/>${lines("#b9b8b2", 54, 54, 40)}`), 1, .2, .36, 6],
+    ["taxes??.xlsx", 1, page('<path d="M14 34h54v48H14zM14 46h54M14 58h54M14 70h54M32 34v48M50 34v48" fill="none" stroke="#9fb8a8" stroke-width="1.5"/><path d="M14 34h54v12H14z" fill="#2f9e63"/>'), -1, 0, .84, -5],
+    ["Rain sounds.mp3", 2, '<rect y="8" width="84" height="84" rx="7" fill="#1f3d4d"/><path d="M20 24l-6 14M38 20l-6 14M58 24l-6 14M74 20l-6 14M26 46l-6 14M46 44l-6 14M66 46l-6 14M34 68l-6 14M54 68l-6 14M74 66l-6 14" stroke="#8fd0e6" stroke-width="3" stroke-linecap="round"/>', 1, .95, .56, -9],
+    ["New Recording 12.m4a", 2, `<rect y="8" width="84" height="84" rx="7" fill="#f0643c"/>${[14, 30, 46, 22, 54, 34, 18, 40, 12].map((h, i) => `<rect x="${12 + i * 7}" y="${50 - h / 2}" width="4" height="${h}" rx="2" fill="#fff"/>`).join("")}`, -1, .8, .66, 12],
+    ["Demo day.mov", 3, '<rect y="14" width="84" height="70" rx="6" fill="#26272c"/><path d="M6 20h6v6H6zM6 34h6v6H6zM6 48h6v6H6zM6 62h6v6H6zM6 74h6v5H6zM72 20h6v6h-6zM72 34h6v6h-6zM72 48h6v6h-6zM72 62h6v6h-6zM72 74h6v5h-6z" fill="#55565e"/><rect x="17" y="20" width="50" height="58" fill="#7a5cff"/><path d="M36 38l16 11-16 11z" fill="#fff"/>', -1, .85, .02, 5],
+    ["cat.mp4", 3, '<rect y="14" width="84" height="70" rx="6" fill="#26272c"/><path d="M6 20h6v6H6zM6 34h6v6H6zM6 48h6v6H6zM6 62h6v6H6zM6 74h6v5H6zM72 20h6v6h-6zM72 34h6v6h-6zM72 48h6v6h-6zM72 62h6v6h-6zM72 74h6v5h-6z" fill="#55565e"/><rect x="17" y="20" width="50" height="58" fill="#8ccfa6"/><path d="M27 36l7 8h16l7-8v24a15 13 0 0 1-30 0z" fill="#232326"/><circle cx="36" cy="54" r="2.5" fill="#ffd34e"/><circle cx="48" cy="54" r="2.5" fill="#ffd34e"/>', 1, .8, .88, 10],
+  ];
 
-  fetch("https://api.github.com/repos/electr1fy0/sorta/releases/latest")
-    .then((answer) => (answer.ok ? answer.json() : Promise.reject(answer.status)))
-    .then(({ assets }) => {
-      let found = 0;
-      for (const link of document.querySelectorAll("[data-file]")) {
-        const file = assets.find(({ name }) => new RegExp(link.dataset.file, "i").test(name));
-        if (file) { link.href = file.browser_download_url; found++; }
+  const hero = document.getElementById("hero");
+  const play = document.getElementById("play");
+  const folders = [...hero.querySelectorAll(".folder")];
+  const cards = files.map(([name, , drawing], i) => {
+    const card = document.createElement("div");
+    card.className = "file";
+    card.ariaHidden = "true";
+    card.innerHTML = `<svg viewBox="0 0 84 100">${drawing.replaceAll("#p)", `#p${i})`).replace('id="p"', `id="p${i}"`)}</svg><span>${name}</span>`;
+    hero.append(card);
+    return card;
+  });
+
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let tidy = still;
+
+  const place = (animate) => {
+    const box = hero.getBoundingClientRect();
+    const pile = hero.querySelector(".pile").getBoundingClientRect();
+    const wide = innerWidth > 760;
+    const reach = Math.min(480, document.documentElement.clientWidth / 2 - 78);
+    const seen = [0, 0, 0, 0];
+    hero.classList.toggle("tidy", tidy);
+    files.forEach(([, home, , side, out, down, tilt], i) => {
+      const nth = seen[home]++;
+      let x, y, turn = tilt, size = 1;
+      if (tidy) {
+        const folder = folders[home].querySelector(".front").getBoundingClientRect();
+        const count = files.filter((file) => file[1] === home).length;
+        const step = nth - (count - 1) / 2;
+        size = (folder.width * .44) / 84;
+        x = folder.left - box.left + folder.width * (.5 + step * .23);
+        y = folder.top - box.top + folder.height * (.3 - (nth % 2) * .07);
+        turn = step * 7;
+      } else if (wide) {
+        x = box.width / 2 + side * (320 + out * (reach - 320));
+        y = 70 + down * (pile.top - box.top - 40);
+      } else {
+        // On a phone the mess is one heap between the text and the folders.
+        size = .72;
+        x = box.width * (.12 + (i % 5) * .19);
+        y = pile.top - box.top + (i < 5 ? 58 : 146) + (i % 2) * 14;
       }
-      document.getElementById("soon").hidden = found > 0;
-    })
-    .catch(() => {});
+      cards[i].style.transitionDelay = animate ? `${i * 45}ms` : "0ms";
+      cards[i].style.transitionDuration = animate ? "" : "0ms";
+      cards[i].style.transform = `translate(${x}px, ${y}px) rotate(${turn}deg) scale(${size})`;
+    });
+    play.textContent = tidy ? "Undo" : "Tidy up";
+  };
+
+  const change = (next) => {
+    clearTimeout(start);
+    tidy = next;
+    place(!still);
+  };
+  for (const [i, card] of cards.entries()) {
+    card.addEventListener("transitionend", ({ target, propertyName }) => {
+      if (!tidy || target !== card || propertyName !== "transform") return;
+      const folder = folders[files[i][1]];
+      folder.classList.remove("land");
+      void folder.offsetWidth;
+      folder.classList.add("land");
+    });
+  }
+  let start = still ? 0 : setTimeout(() => change(true), 2200);
+  play.addEventListener("click", () => change(!tidy));
+  new ResizeObserver(() => place(false)).observe(hero);
+  place(false);
+
+  const commands = {
+    unix: "curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh",
+    windows: "irm https://raw.githubusercontent.com/electr1fy0/sorta/main/install.ps1 | iex",
+  };
+  const command = document.getElementById("command");
+  const copy = document.getElementById("copy");
+  const systems = document.querySelectorAll("[data-system]");
+  const choose = (system) => {
+    command.textContent = commands[system];
+    command.scrollLeft = 0;
+    copy.textContent = "Copy";
+    for (const button of systems) button.ariaPressed = String(button.dataset.system === system);
+  };
+  for (const button of systems) button.addEventListener("click", () => choose(button.dataset.system));
+  if (/Windows/.test(navigator.userAgent)) choose("windows");
+
+  copy.addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(command.textContent);
+      copy.textContent = "Copied";
+      setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+    } catch {
+      getSelection().selectAllChildren(command);
+    }
+  });
 }
 </script>
 </body>
