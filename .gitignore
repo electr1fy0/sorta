@@ -12,3 +12,5 @@ macos/.build/
 macos/.swiftpm/
 .DS_Store
 __pycache__/
+
+!docs/rust/**/*.md
