@@ -1,5 +1,14 @@
 # Changes
 
+## 0.8.1
+
+- **Add folder…** and **Choose a folder…** open the folder picker.
+- On a Mac, the window's buttons line up with the rest of the toolbar.
+- History leaves out old changes that can't be undone, instead of saying "0 files".
+- Problems with the folder picker show on every page, not only in History.
+- There is a new icon.
+- `sorta update` says how to update the app when the command came with it.
+
 ## 0.8.0
 
 Sorta is now a desktop app for macOS, Windows and Linux, and the `sorta` command comes with it. Both are new, and written in Rust.

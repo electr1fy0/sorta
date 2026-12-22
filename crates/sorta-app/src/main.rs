@@ -19,7 +19,7 @@ mod view;
 
 use std::sync::Arc;
 
-use rune::{AppSpec, Shortcut, Tx};
+use rune::{AppSpec, Chrome, Shortcut, Tx};
 use sorta_core::Sorta;
 
 use crate::state::App;
@@ -82,7 +82,10 @@ fn main() {
         scenes: scenes::ALL,
         ..AppSpec::new("Sorta", (940.0, 640.0), init, view::view)
     };
+    // On a Mac, the window's buttons are in the middle of the toolbar, which is 48 points tall.
+    let chrome = Chrome { full_size_content: true, traffic_lights: Some((16.0, 17.0)), drag_regions: true };
     let mut app = rune::App::new(spec)
+        .chrome(chrome)
         .keep_running()
         .on_close(closed)
         .on_reopen(|_, _, _| {

@@ -79,6 +79,10 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
             group_id: String::new(),
         });
     }
+    // Deleted files can't be put back, and v0.7.0 didn't always say what it had deleted.
+    if line.irreversible || operations.is_empty() {
+        return None;
+    }
     Some(Record {
         id: line.id.clone(),
         root: root.to_str()?.to_owned(),
@@ -87,7 +91,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
         status: Status::Done,
         // v0.7.0 used the time as the id. Otherwise keep the order.
         created_at: line.id.parse().or_else(|_| Timestamp::from_second(i64::try_from(n).unwrap_or_default())).ok()?,
-        operations: if line.irreversible { Vec::new() } else { operations },
+        operations,
         created_folders: Vec::new(),
         skipped: Vec::new(),
         warnings: Vec::new(),

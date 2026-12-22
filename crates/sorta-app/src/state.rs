@@ -125,6 +125,8 @@ pub struct App {
     pub rules: RulesPage,
     pub rule: RuleEditor,
     pub history: Option<Vec<Record>>,
+    /// Shown on every page.
+    pub notice: Option<String>,
     pub history_note: Option<String>,
     pub interrupted: Vec<Record>,
     pub deleting: Option<Record>,
@@ -151,6 +153,7 @@ impl App {
             rules: RulesPage { root: None, document: None, ignore: TextEdit::new(""), error: None },
             rule: RuleEditor::default(),
             history: None,
+            notice: None,
             history_note: None,
             interrupted: Vec::new(),
             deleting: None,

@@ -16,7 +16,7 @@ pub fn pick_folder(_: &mut App, tx: &mut Tx) {
     tx.open_folder(options, |app: &mut App, answer, _| match answer {
         Ok(Some(path)) => app.open_folder(path),
         Ok(None) => {}
-        Err(e) => app.history_note = Some(format!("Couldn't open the folder picker: {e}")),
+        Err(e) => app.notice = Some(format!("Couldn't open the folder picker: {e}")),
     });
 }
 

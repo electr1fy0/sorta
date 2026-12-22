@@ -21,7 +21,21 @@ for _ in $(seq 30); do
 done
 
 case $(uname) in
-  Darwin) screencapture -x dist/screen.png || true ;;
+  Darwin)
+    windows() { osascript -e 'tell application "System Events" to count windows of process "sorta-app"'; }
+    before=$(windows)
+    osascript -e 'tell application "System Events"
+      set frontmost of process "sorta-app" to true
+      delay 1
+      keystroke "o" using command down
+    end tell'
+    sleep 4
+    screencapture -x dist/screen.png
+    sips -Z 1100 -s format jpeg -s formatOptions 50 dist/screen.png --out dist/screen.jpg >/dev/null
+    echo "SCREEN $(base64 <dist/screen.jpg | tr -d '\n')"
+    after=$(windows)
+    echo "windows: $before, then $after"
+    ;;
   MINGW* | MSYS*)
     powershell -NoProfile -Command '
       Add-Type -AssemblyName System.Windows.Forms, System.Drawing

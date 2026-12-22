@@ -23,7 +23,13 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Page::History => ("History".to_owned(), pages::history(app, &k)),
         Page::Settings => ("Settings".to_owned(), pages::settings(app, &k)),
     };
-    let main = col().key("main").w_full().h_full().child_if(recovery(app, &k)).child(page.grow(1.0).min_h(0.0));
+    let main = col()
+        .key("main")
+        .w_full()
+        .h_full()
+        .child_if(recovery(app, &k))
+        .child_if(notice(app, &k))
+        .child(page.grow(1.0).min_h(0.0));
     let mut toolbar = Toolbar::new().title(title);
     if app.page == Page::Folder {
         toolbar = toolbar.trailing(folder::reveal_button(app, &k));
@@ -71,6 +77,11 @@ fn recovery(app: &App, k: &Kit) -> Option<El> {
         .action(buttons)
         .build(k);
     Some(row().w_full().px(24.0).pt(12.0).child(callout.grow(1.0)))
+}
+
+fn notice(app: &App, k: &Kit) -> Option<El> {
+    let callout = Callout::danger().title(app.notice.clone()?).on_close(|app: &mut App| app.notice = None);
+    Some(row().w_full().px(24.0).pt(12.0).child(callout.build(k).key("notice").grow(1.0)))
 }
 
 /// Rune's plain look, with boxes and fields that stand out and small text that is easier to read.
