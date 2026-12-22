@@ -100,7 +100,19 @@ mod imp {
 
     fn from_metadata(meta: &Metadata) -> Stat {
         let change_time = meta.ctime().saturating_mul(1_000_000_000).saturating_add(meta.ctime_nsec());
-        Stat::new(meta, meta.dev(), meta.ino(), change_time, false)
+        Stat::new(meta, meta.dev(), meta.ino(), change_time, is_hidden(meta))
+    }
+
+    /// Finder hides it, such as the Library folder in every home folder.
+    #[cfg(target_os = "macos")]
+    fn is_hidden(meta: &Metadata) -> bool {
+        const HIDDEN: u32 = 0x8000;
+        std::os::macos::fs::MetadataExt::st_flags(meta) & HIDDEN != 0
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    fn is_hidden(_: &Metadata) -> bool {
+        false
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -189,13 +201,10 @@ mod imp {
         {
             return Ok(Some("Finder alias"));
         }
-        for name in ["com.apple.icloud", "com.apple.fileutil.PlaceholderData", "com.apple.fileprovider.fpfs#P"] {
-            // A buffer with no room asks only for the size.
-            if rustix::fs::lgetxattr(path, name, &mut [0u8; 0]).is_ok() {
-                return Ok(Some("cloud placeholder"));
-            }
-        }
-        Ok(None)
+        // Dropbox did it this way before macOS had a flag for it. Files that are here have other notes from
+        // iCloud, so those say nothing. A buffer with no room asks only for the size.
+        let old = rustix::fs::lgetxattr(path, "com.apple.fileutil.PlaceholderData", &mut [0u8; 0]).is_ok();
+        Ok(old.then_some("cloud placeholder"))
     }
 
     #[cfg(not(target_os = "macos"))]
@@ -286,10 +295,16 @@ mod imp {
     /// The `\\?\` prefix lets paths be longer than 260 characters.
     fn wide(path: &Path) -> Vec<u16> {
         let text = path.as_os_str();
-        let long = text.len() > 240 && path.is_absolute() && !text.to_string_lossy().starts_with(r"\\");
-        let prefix = if long { r"\\?\" } else { "" };
+        let start = text.to_string_lossy();
+        let (prefix, skip) = match start.as_ref() {
+            _ if text.len() <= 240 || !path.is_absolute() => ("", 0),
+            start if start.starts_with(r"\\?\") || start.starts_with(r"\\.\") => ("", 0),
+            // A network drive.
+            start if start.starts_with(r"\\") => (r"\\?\UNC\", 2),
+            _ => (r"\\?\", 0),
+        };
         let slashes = |c| if c == u16::from(b'/') { u16::from(b'\\') } else { c };
-        prefix.encode_utf16().chain(text.encode_wide().map(slashes)).chain([0]).collect()
+        prefix.encode_utf16().chain(text.encode_wide().skip(skip).map(slashes)).chain([0]).collect()
     }
 
     /// Why Sorta leaves this file alone, if it does.
