@@ -1,17 +1,19 @@
 use std::collections::{BTreeMap, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use jiff::Timestamp;
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::case::Case;
 use crate::compile::{Candidate, compile};
 use crate::config::{self, Config};
 use crate::hash::write_atomic;
 use crate::ignore::{Ignore, IgnoreRule};
+use crate::names::details::Cache;
+use crate::names::{self, Recipe, Wish, name_files};
 use crate::platform::stat;
 use crate::scan::{Scan, scan};
 use crate::{DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, duplicates, paths};
@@ -59,6 +61,8 @@ pub struct Request {
     pub max_depth: usize,
     /// Which member of a duplicate group to keep, by group id.
     pub keepers: BTreeMap<String, String>,
+    /// File names that someone typed instead of the proposed ones, by path.
+    pub names: BTreeMap<String, String>,
 }
 
 /// The rules in effect and where they came from.
@@ -76,6 +80,7 @@ pub struct ConfigDocument {
 #[derive(Debug, Clone)]
 pub struct Sorta {
     pub(crate) data_dir: PathBuf,
+    pub(crate) details: Arc<Cache>,
 }
 
 /// A folder that is ready to be read.
@@ -106,7 +111,7 @@ impl Root {
 
 impl Sorta {
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
-        Sorta { data_dir: data_dir.into() }
+        Sorta { data_dir: data_dir.into(), details: Arc::default() }
     }
 
     /// Uses `SORTA_DIR`, or `.sorta` in the home folder.
@@ -201,26 +206,30 @@ impl Sorta {
     /// Proposes moving files into folders by rule.
     pub fn plan_sort(&self, request: &Request, job: &Job) -> Result<Plan> {
         let mut draft = Draft::new(self, request, Mode::Sort, job)?;
-        let candidates = draft.sort_candidates()?;
+        let mut candidates = draft.sort_candidates()?;
+        draft.name_candidates(&mut candidates, &self.details, job)?;
         draft.add(candidates, job)?;
         draft.finish()
     }
 
-    /// Proposes one letter case for every filename.
-    pub fn plan_case(&self, request: &Request, case: Case, job: &Job) -> Result<Plan> {
+    /// Proposes new names for files, which stay in their folders.
+    pub fn plan_rename(&self, request: &Request, recipe: &Recipe, job: &Job) -> Result<Plan> {
         let mut draft = Draft::new(self, request, Mode::Rename, job)?;
+        let files = std::mem::take(&mut draft.scan.files);
+        let wishes: Vec<_> = files.iter().map(|file| Wish { file, folder: paths::parent(&file.rel) }).collect();
+        let names = name_files(&draft.root.path, recipe, &wishes, &request.names, &self.details, job)?;
         let mut candidates = Vec::new();
-        for file in &draft.scan.files {
-            let old = paths::name(&file.rel);
-            let new = case.apply(old);
-            if new != old {
-                candidates.push(Candidate {
+        for (file, name) in files.iter().zip(names) {
+            match name {
+                Some(Ok(name)) if name != paths::name(&file.rel) => candidates.push(Candidate {
                     file: file.clone(),
-                    destination: paths::join(paths::parent(&file.rel), &new),
+                    destination: paths::join(paths::parent(&file.rel), &name),
                     kind: Kind::Rename,
-                    reason: format!("Changed to {} case", case.as_str()),
+                    reason: String::new(),
                     group_id: String::new(),
-                });
+                }),
+                Some(Err(reason)) => draft.skipped.push(Skipped { path: file.rel.clone(), reason }),
+                _ => {}
             }
         }
         draft.add(candidates, job)?;
@@ -334,13 +343,22 @@ impl Draft {
     /// Where the rules want each file. Files that no rule wants go into `unmatched`.
     pub fn sort_candidates(&mut self) -> Result<Vec<Candidate>> {
         let mut candidates = Vec::new();
+        // A file that a rule named may not have the words of that rule in its name any more.
+        let rules = self.config.rules.iter();
+        let at_home: Vec<_> = rules.filter_map(|rule| Some((paths::clean(&rule.folder), rule.names.made()?))).collect();
         for file in &self.scan.files {
             let name = paths::name(&file.rel);
-            let Some(folder) = self.config.categorize(name) else {
+            if at_home
+                .iter()
+                .any(|(folder, made)| paths::parent(&file.rel) == Some(folder) && made.is_match(names::split(name).0))
+            {
+                continue;
+            }
+            let Some(rule) = self.config.rule_for(name) else {
                 self.unmatched.push(file.rel.clone());
                 continue;
             };
-            let folder = rule_folder(folder)?;
+            let folder = rule_folder(&rule.folder)?;
             let destination = format!("{folder}/{name}");
             if destination != file.rel {
                 candidates.push(Candidate {
@@ -353,6 +371,29 @@ impl Draft {
             }
         }
         Ok(candidates)
+    }
+
+    /// Gives files the names that their rules want. A file that can't have one still moves.
+    pub fn name_candidates(&self, candidates: &mut [Candidate], cache: &Cache, job: &Job) -> Result<()> {
+        for rule in self.config.rules.iter().filter(|rule| !rule.names.changes_nothing()) {
+            let wanted = |item: &Candidate| {
+                self.config.rule_for(paths::name(&item.file.rel)).is_some_and(|other| std::ptr::eq(other, rule))
+            };
+            let chosen: Vec<usize> = (0..candidates.len()).filter(|i| wanted(&candidates[*i])).collect();
+            let wishes: Vec<_> = chosen
+                .iter()
+                .map(|i| &candidates[*i])
+                .map(|item| Wish { file: &item.file, folder: paths::parent(&item.destination) })
+                .collect();
+            let names = name_files(&self.root.path, &rule.names, &wishes, &BTreeMap::new(), cache, job)?;
+            for (i, name) in chosen.into_iter().zip(names) {
+                if let Some(Ok(name)) = name {
+                    let destination = paths::join(paths::parent(&candidates[i].destination), &name);
+                    candidates[i].destination = destination;
+                }
+            }
+        }
+        Ok(())
     }
 
     pub fn add(&mut self, candidates: Vec<Candidate>, job: &Job) -> Result<()> {

@@ -124,6 +124,7 @@ impl Sorta {
         if ready.is_empty() {
             return Ok(None);
         }
+        draft.name_candidates(&mut ready, &self.details, job)?;
         draft.add(ready, job)?;
         let plan = draft.finish()?;
         if plan.operations.is_empty() {
@@ -184,6 +185,23 @@ mod tests {
         assert_eq!(t.look(), 1);
         assert!(t.root.join("Documents/new.pdf").exists());
         assert!(t.root.join("old.pdf").exists());
+    }
+
+    #[test]
+    fn a_new_file_gets_the_name_its_rule_wants() {
+        let mut t = setup();
+        let rules = "rules:\n  - {folder: Bills, keywords: [.pdf], clean: true, rename: 'Bill {number}'}";
+        t.sorta.save_config(&t.sorta.global_config_path(), rules).unwrap();
+        for (i, name) in ["acme (1).pdf", "zed.pdf"].iter().enumerate() {
+            fs::write(t.root.join(name), name).unwrap();
+            assert_eq!(t.look() + t.look(), 1);
+            let new = t.root.join(format!("Bills/Bill 00{}.pdf", i + 1));
+            assert_eq!(fs::read_to_string(new).unwrap(), *name);
+        }
+        let record = t.sorta.records(None).unwrap().remove(0);
+        t.sorta.apply(&t.sorta.undo_plan(&record.id).unwrap(), None, &Job::default()).unwrap();
+        assert_eq!(t.look() + t.look(), 0, "it was put back");
+        assert!(t.root.join("zed.pdf").exists());
     }
 
     #[test]

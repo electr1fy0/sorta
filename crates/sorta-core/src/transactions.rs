@@ -653,6 +653,7 @@ mod tests {
 
     use super::*;
     use crate::case::Case;
+    use crate::names::Recipe;
     use crate::{Request, Rules};
 
     struct Bench {
@@ -828,7 +829,8 @@ mod tests {
     fn renaming_to_a_case() {
         let bench =
             Bench::new(&[("My File.txt", "1"), ("my_file.txt", "2"), ("sub/ParseHTTP.go", "3"), ("ok.md", "4")]);
-        let plan = bench.sorta.plan_case(&bench.request(), Case::Snake, &Job::default()).unwrap();
+        let recipe = Recipe { case: Some(Case::Snake), ..Default::default() };
+        let plan = bench.sorta.plan_rename(&bench.request(), &recipe, &Job::default()).unwrap();
         assert_eq!(plan.skipped.len(), 1);
         bench.apply(&plan).unwrap();
         assert_eq!(bench.files(), ["My File.txt", "my_file.txt", "ok.md", "sub/parse_http.go"]);

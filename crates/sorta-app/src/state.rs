@@ -12,6 +12,7 @@ use rune::TextEdit;
 use rune_kit::shell::PaneState;
 use sorta_core::case::Case;
 use sorta_core::config::{Config, Rule};
+use sorta_core::names::Recipe;
 use sorta_core::{ConfigDocument, Error, Job, Kind, Mode, Plan, Progress, Record, Request, Result, Rules, Sorta};
 
 use crate::rows::{Row, file_name, files, rows, size};
@@ -433,6 +434,7 @@ impl App {
             rules: Rules::Automatic,
             max_depth: if self.saved().subfolders { usize::MAX } else { 0 },
             keepers: self.folder.keepers.clone(),
+            ..Default::default()
         };
         let cancel = self.start(label);
         self.run(move |sorta, link| {
@@ -441,7 +443,7 @@ impl App {
             let result = match tab {
                 Tab::Tidy => sorta.plan_sort(&request, &job),
                 Tab::Duplicates => sorta.plan_duplicates(&request, &job),
-                Tab::Rename => sorta.plan_case(&request, case.unwrap_or(Case::Lower), &job),
+                Tab::Rename => sorta.plan_rename(&request, &Recipe { case, ..Default::default() }, &job),
             };
             link.send(move |app| {
                 if app.folder.request != request_number {

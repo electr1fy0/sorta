@@ -3,6 +3,7 @@
 use regex::Regex;
 use serde::Deserialize;
 
+use crate::names::{Pattern as NamePattern, Recipe};
 use crate::{Error, Result};
 
 /// The rules used until someone writes their own.
@@ -32,6 +33,8 @@ pub struct Rule {
     pub priority: i64,
     pub match_all: bool,
     pub matchers: Vec<Matcher>,
+    /// How to name the files it moves. Rules use only `clean` and `pattern`.
+    pub names: Recipe,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -100,7 +103,7 @@ impl Rule {
         if matchers.is_empty() {
             return Err(Error::new("invalid_config", format!("{folder} needs at least one word")));
         }
-        Ok(Rule { folder, priority: 0, match_all: false, matchers })
+        Ok(Rule { folder, priority: 0, match_all: false, matchers, names: Recipe::default() })
     }
 
     fn matches(&self, filename: &str, lower: &str) -> bool {
@@ -141,6 +144,12 @@ impl Config {
             if rule.match_all {
                 out += "    match: all\n";
             }
+            if rule.names.clean {
+                out += "    clean: true\n";
+            }
+            if let Some(pattern) = &rule.names.pattern {
+                out += &format!("    rename: {}\n", scalar(pattern.as_str()));
+            }
             if rule.priority != 0 {
                 out += &format!("    priority: {}\n", rule.priority);
             }
@@ -162,14 +171,18 @@ impl Config {
     /// The highest priority wins. Between equals a specific rule beats a catch-all, and then the
     /// later rule wins.
     pub fn categorize(&self, filename: &str) -> Option<&str> {
+        self.rule_for(filename).map(|rule| rule.folder.as_str())
+    }
+
+    /// The rule that wants a file.
+    pub fn rule_for(&self, filename: &str) -> Option<&Rule> {
         let lower = filename.to_lowercase();
         self.rules
             .iter()
             // The Go version ignores rules with a negative priority, so existing files may rely on it.
             .filter(|rule| rule.priority >= 0 && rule.matches(filename, &lower))
             .max_by_key(|rule| (rule.priority, !rule.is_fallback()))
-            .map(|rule| rule.folder.as_str())
-            .filter(|folder| !folder.is_empty())
+            .filter(|rule| !rule.folder.is_empty())
     }
 }
 
@@ -213,9 +226,13 @@ struct YamlRule {
     match_mode: Option<String>,
     #[serde(default)]
     catch_all: Option<bool>,
+    #[serde(default)]
+    clean: Option<bool>,
+    #[serde(default)]
+    rename: Option<String>,
 }
 
-const RULE_FIELDS: [&str; 6] = ["folder", "keywords", "regex", "priority", "match", "catch_all"];
+const RULE_FIELDS: [&str; 8] = ["folder", "keywords", "regex", "priority", "match", "catch_all", "clean", "rename"];
 
 fn parse_yaml(text: &str) -> Result<Config> {
     let failed = |e: serde_saphyr::Error| Error::new("invalid_config", format!("failed to parse config: {e}"));
@@ -259,7 +276,12 @@ fn parse_yaml(text: &str) -> Result<Config> {
             config.warnings.push(format!("rule {n} ({folder:?}): no valid matchers, skipping"));
             continue;
         }
-        config.rules.push(Rule { folder, priority: rule.priority.unwrap_or_default(), match_all, matchers });
+        let pattern = rule.rename.filter(|text| !text.trim().is_empty()).and_then(|text| {
+            let pattern = NamePattern::parse(&text);
+            pattern.map_err(|e| config.warnings.push(format!("rule {n}: rename {text:?}: {e}"))).ok()
+        });
+        let names = Recipe { clean: rule.clean.unwrap_or_default(), pattern, ..Default::default() };
+        config.rules.push(Rule { folder, priority: rule.priority.unwrap_or_default(), match_all, matchers, names });
     }
     config.ignore = texts(yaml.ignore).collect();
     Ok(config)
@@ -308,7 +330,13 @@ fn parse_shorthand(text: &str) -> Config {
             config.warnings.push(format!("line {n} ignored: empty folder name"));
             continue;
         }
-        let rule = |matchers| Rule { folder: folder.to_owned(), priority: 0, match_all: false, matchers };
+        let rule = |matchers| Rule {
+            folder: folder.to_owned(),
+            priority: 0,
+            match_all: false,
+            matchers,
+            names: Recipe::default(),
+        };
         let mut matchers = Vec::new();
         for word in words.split(',').map(str::trim) {
             if word.is_empty() {
@@ -392,11 +420,11 @@ mod tests {
             "color: red
 rules:
   - {folder: A, keywords: ['regex(']}
-  - {folder: B, keywords: [b], match: some}",
+  - {folder: B, keywords: [b], match: some, rename: '{nam}'}",
         )
         .unwrap();
         assert_eq!(config.rules.len(), 1);
-        assert_eq!(config.warnings.len(), 4, "{:?}", config.warnings);
+        assert_eq!(config.warnings.len(), 5, "{:?}", config.warnings);
 
         for bad in ["", "rules: []", "rules: [", "rules: 3", "rules:\n  - folder: A"] {
             assert_eq!(Config::parse(bad).unwrap_err().code, "invalid_config", "{bad:?}");
@@ -415,6 +443,7 @@ rules:
             "rules:
   - {folder: 'Q: a', keywords: [.pdf, 'yes', '1.5', 'a, b', '!draft', 'regex(^\\d+ \"x\")', .7z, '']}
   - {folder: Ünï, regex: ['a$'], match: all, priority: 3}
+  - {folder: Bills, keywords: [invoice], clean: true, rename: '{year}-{month} {name}'}
   - {folder: Rest, catch_all: true}
 ignore: ['*.tmp', '#x']",
         )

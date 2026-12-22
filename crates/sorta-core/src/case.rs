@@ -3,7 +3,6 @@
 use std::str::FromStr;
 
 use crate::Error;
-use crate::paths::split_extension;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Case {
@@ -29,17 +28,16 @@ impl Case {
         }
     }
 
-    /// Changes the name and keeps the extension.
-    pub fn apply(self, filename: &str) -> String {
-        let (stem, extension) = split_extension(filename);
+    /// Changes a name, which must not have its ending, such as `.pdf`.
+    pub fn apply(self, stem: &str) -> String {
         let words = words(stem);
         if words.is_empty() {
-            return filename.to_owned();
+            return stem.to_owned();
         }
         let lower = |w: &String| w.to_lowercase();
         let upper = |w: &String| w.to_uppercase();
         let join = |each: &dyn Fn(&String) -> String, with: &str| words.iter().map(each).collect::<Vec<_>>().join(with);
-        let stem = match self {
+        match self {
             Case::Snake => join(&lower, "_"),
             Case::Kebab => join(&lower, "-"),
             Case::Lower => join(&lower, " "),
@@ -47,8 +45,21 @@ impl Case {
             Case::Title => join(&capitalize, " "),
             Case::Pascal => join(&capitalize, ""),
             Case::Camel => words[0].to_lowercase() + &words[1..].iter().map(capitalize).collect::<String>(),
-        };
-        stem + extension
+        }
+    }
+
+    /// What goes between two words.
+    pub(crate) fn separator(self) -> &'static str {
+        match self {
+            Case::Snake | Case::Upper => "_",
+            Case::Kebab => "-",
+            Case::Lower | Case::Title => " ",
+            Case::Camel | Case::Pascal => "",
+        }
+    }
+
+    pub(crate) fn joins_words(self) -> bool {
+        self.separator().is_empty()
     }
 }
 
@@ -86,11 +97,20 @@ fn capitalize(word: &String) -> String {
 }
 
 /// Splits at `_`, `-`, spaces and capitals: `parseHTTPRequest` is `parse`, `HTTP`, `Request`.
+/// A date such as `2026-12-22` is one word.
 fn words(stem: &str) -> Vec<String> {
     let chars: Vec<char> = stem.chars().collect();
     let mut words = Vec::new();
     let mut word = String::new();
+    let mut date_end = 0;
     for (i, &c) in chars.iter().enumerate() {
+        if i >= date_end && starts_date(&chars[i..]) && (i == 0 || !chars[i - 1].is_ascii_digit()) {
+            date_end = i + 10;
+        }
+        if i < date_end {
+            word.push(c);
+            continue;
+        }
         let separator = matches!(c, '_' | '-' | ' ');
         let starts_word = c.is_uppercase()
             && i > 0
@@ -108,21 +128,28 @@ fn words(stem: &str) -> Vec<String> {
     words
 }
 
+fn starts_date(chars: &[char]) -> bool {
+    let shape = "dddd-dd-dd".chars();
+    chars.len() >= 10
+        && shape.zip(chars).all(|(want, c)| if want == 'd' { c.is_ascii_digit() } else { *c == want })
+        && !chars.get(10).is_some_and(char::is_ascii_digit)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn each_case_keeps_the_extension() {
-        let name = "My-File nameV2.PDF";
+    fn each_case_joins_words_its_own_way() {
+        let name = "My-File nameV2";
         for (case, want) in [
-            (Case::Snake, "my_file_name_v2.PDF"),
-            (Case::Kebab, "my-file-name-v2.PDF"),
-            (Case::Camel, "myFileNameV2.PDF"),
-            (Case::Pascal, "MyFileNameV2.PDF"),
-            (Case::Upper, "MY_FILE_NAME_V2.PDF"),
-            (Case::Lower, "my file name v2.PDF"),
-            (Case::Title, "My File Name V2.PDF"),
+            (Case::Snake, "my_file_name_v2"),
+            (Case::Kebab, "my-file-name-v2"),
+            (Case::Camel, "myFileNameV2"),
+            (Case::Pascal, "MyFileNameV2"),
+            (Case::Upper, "MY_FILE_NAME_V2"),
+            (Case::Lower, "my file name v2"),
+            (Case::Title, "My File Name V2"),
         ] {
             assert_eq!(case.apply(name), want);
         }
@@ -130,17 +157,24 @@ mod tests {
 
     #[test]
     fn a_run_of_capitals_is_one_word() {
-        assert_eq!(Case::Snake.apply("parseHTTPRequest.go"), "parse_http_request.go");
+        assert_eq!(Case::Snake.apply("parseHTTPRequest"), "parse_http_request");
     }
 
     #[test]
     fn names_without_words_are_left_alone() {
-        assert_eq!(Case::Snake.apply("---.txt"), "---.txt");
+        assert_eq!(Case::Snake.apply("---"), "---");
+    }
+
+    #[test]
+    fn a_date_stays_in_one_piece() {
+        assert_eq!(Case::Title.apply("2026-12-22 my trip"), "2026-12-22 My Trip");
+        assert_eq!(Case::Snake.apply("trip-2026-12-22"), "trip_2026-12-22");
+        assert_eq!(Case::Lower.apply("12026-12-22"), "12026 12 22");
     }
 
     #[test]
     fn letters_outside_ascii_work() {
-        assert_eq!(Case::Snake.apply("ÉcoleNormale.txt"), "école_normale.txt");
-        assert_eq!(Case::Pascal.apply("école normale.txt"), "ÉcoleNormale.txt");
+        assert_eq!(Case::Snake.apply("ÉcoleNormale"), "école_normale");
+        assert_eq!(Case::Pascal.apply("école normale"), "ÉcoleNormale");
     }
 }

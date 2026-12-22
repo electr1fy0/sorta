@@ -155,6 +155,40 @@ fn renaming_and_looking() {
 }
 
 #[test]
+fn names_can_be_built_cleaned_and_replaced() {
+    let bench = Bench::new(&[("Beach 2026-05-04 at 09.14 (1).txt", "1"), ("Lamp_final_v2.png", "2")]);
+    let to = |args: &[&str]| {
+        let preview = bench.ok(&[&["rename", "."], args].concat());
+        let changes = preview["changes"].as_array().unwrap().clone();
+        changes.iter().map(|change| change["to"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
+    };
+    assert_eq!(to(&["--clean"]), ["Beach 2026-05-04 09.14.txt", "Lamp.png"]);
+    assert_eq!(to(&["--clean", "--pattern", "{folder} {number:2}"]), ["my files 01.txt", "my files 02.png"]);
+    assert_eq!(to(&["--find", "LAMP", "--replace", "Light"]), ["Light_final_v2.png"]);
+    assert_eq!(to(&["--find", r"_v(\d)", "--replace", " ${1}", "--regex"]), ["Lamp_final 2.png"]);
+    assert_eq!(to(&["--preset", "documents", "--clean", "--case", "kebab"]), ["2026-05-04-beach-09.14.txt"]);
+    let skipped = bench.ok(&["rename", ".", "--pattern", "{artist}"]);
+    assert_eq!(skipped["skipped"].as_array().unwrap().len(), 2);
+    assert_eq!(bench.error(&["rename", ".", "--find", "(", "--regex"]), (1, "invalid_regex".into()));
+    for bad in [&["--pattern", "{nam}"][..], &["--type", "photos"], &["--regex"], &["--replace", "x"]] {
+        assert_eq!(bench.error(&[&["rename", "."], bad].concat()).1, "usage", "{bad:?}");
+    }
+}
+
+#[test]
+fn a_rule_can_also_name_files() {
+    let bench = Bench::new(&[("Acme invoice 2026-03-01 (1).pdf", "a")]);
+    bench.ok(&["config", "add", "Bills = invoice", "--rename", "{date} {name}", "--clean"]);
+    let rules = bench.ok(&["config", "list"]);
+    assert_eq!(rules["rules"].as_array().unwrap().last().unwrap()["rename"], "{date} {name}");
+    assert!(bench.text(&["sort", "."]).contains("Acme invoice 2026-03-01 (1).pdf → 2026-03-01 Acme invoice.pdf"));
+    bench.ok(&["sort", ".", "--yes"]);
+    assert!(bench.has("Bills/2026-03-01 Acme invoice.pdf"));
+    bench.ok(&["undo", ".", "--yes"]);
+    assert!(bench.has("Acme invoice 2026-03-01 (1).pdf"));
+}
+
+#[test]
 fn an_agent_can_choose_every_move() {
     let files = [("IMG_1.jpg", "1"), ("scan.pdf", "2"), ("a", "3"), ("b", "4"), ("old/deep.txt", "5"), ("taken", "6")];
     let bench = Bench::new(&files);

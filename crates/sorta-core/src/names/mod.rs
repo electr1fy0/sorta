@@ -1,0 +1,521 @@
+//! New names for files: tidied, by pattern, with text replaced, or in one letter case.
+
+mod clean;
+mod dates;
+pub(crate) mod details;
+mod pattern;
+mod places;
+
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
+use std::sync::Arc;
+
+use jiff::Timestamp;
+use jiff::civil::{Date, DateTime, Time};
+use jiff::tz::TimeZone;
+use regex::{NoExpand, Regex};
+
+pub use self::details::FileType;
+pub use self::pattern::{Block, Pattern};
+
+use self::details::{Cache, Details};
+use self::pattern::Part;
+use crate::case::Case;
+use crate::scan::FoundFile;
+use crate::sorta::Job;
+use crate::{Error, Result, paths};
+
+/// Text to look for in names, and what to put there.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Replace {
+    pub find: String,
+    pub with: String,
+    /// `find` is a regular expression, and `with` may use `$1`. Otherwise capitals make no difference.
+    pub regex: bool,
+}
+
+/// How to rename files. The steps happen in the order of the fields, and none of them changes the
+/// ending of a file, such as `.pdf`.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Recipe {
+    /// Only these files.
+    pub files: Option<FileType>,
+    /// Remove leftovers such as `(1)`, `copy` and `final_v3`, and write dates one way.
+    pub clean: bool,
+    pub replace: Option<Replace>,
+    pub pattern: Option<Pattern>,
+    pub case: Option<Case>,
+}
+
+impl Recipe {
+    pub fn changes_nothing(&self) -> bool {
+        !self.clean && self.replace.is_none() && self.pattern.is_none() && self.case.is_none()
+    }
+}
+
+/// Splits a file name into the part that may change and its ending, as in `photos` and `.tar.gz`.
+///
+/// `Screenshot at 09.14` has no ending.
+pub fn split(name: &str) -> (&str, &str) {
+    let Some(dot) = name.rfind('.').filter(|dot| *dot > 0) else { return (name, "") };
+    let ending = &name[dot + 1..];
+    let plain = (1..=12).contains(&ending.len()) && ending.bytes().all(|b| b.is_ascii_alphanumeric());
+    // Parts of a split archive end in `.001`.
+    if !plain || (ending.bytes().all(|b| b.is_ascii_digit()) && ending.len() != 3) {
+        return (name, "");
+    }
+    let start = name[..dot].len() - if name[..dot].to_lowercase().ends_with(".tar") { 4 } else { 0 };
+    if start == 0 { name.split_at(dot) } else { name.split_at(start) }
+}
+
+/// Why a file can't have this name.
+fn problem(name: &str) -> Option<&'static str> {
+    if split(name).0.trim().is_empty() {
+        Some("nothing would be left of its name")
+    } else if name.starts_with('.') {
+        Some("a name that starts with a dot would hide it")
+    } else if name.len() > 255 {
+        Some("its new name would be too long")
+    } else if name.contains('/') || name.contains(char::is_control) || paths::validate(name).is_err() {
+        Some("its new name has something in it that names can't have")
+    } else {
+        None
+    }
+}
+
+/// A file to name, and the folder it will be in.
+pub(crate) struct Wish<'a> {
+    pub file: &'a FoundFile,
+    pub folder: Option<&'a str>,
+}
+
+/// The new name of a file, or why it can't have one.
+pub(crate) type Named = std::result::Result<String, String>;
+
+/// Names files that follow the same recipe. `typed` has names that someone wrote themselves, by path.
+/// Files that the recipe isn't for get `None`.
+pub(crate) fn name_files(
+    root: &Path,
+    recipe: &Recipe,
+    wishes: &[Wish],
+    typed: &BTreeMap<String, String>,
+    cache: &Cache,
+    job: &Job,
+) -> Result<Vec<Option<Named>>> {
+    let mut names: Vec<Option<Named>> = vec![None; wishes.len()];
+    let mut folders: BTreeMap<Option<&str>, Vec<usize>> = BTreeMap::new();
+    for (i, wish) in wishes.iter().enumerate() {
+        let old = paths::name(&wish.file.rel);
+        if let Some(new) = typed.get(&wish.file.rel) {
+            names[i] = Some(problem(new).map_or_else(|| Ok(new.clone()), |why| Err(why.to_owned())));
+        } else if recipe.files.is_none_or(|files| files.includes(old)) {
+            folders.entry(wish.folder).or_default().push(i);
+        }
+    }
+    let maker = Maker::new(recipe)?;
+    for (folder, members) in folders {
+        job.check()?;
+        let group: Vec<&Wish> = members.iter().map(|i| &wishes[*i]).collect();
+        let chosen = wishes.iter().zip(&names).filter(|(wish, _)| wish.folder == folder);
+        let chosen = chosen.filter_map(|(_, name)| Some(paths::collision_key(name.as_ref()?.as_ref().ok()?)));
+        let made = match &recipe.pattern {
+            Some(pattern) => maker.by_pattern(pattern, root, folder, &group, chosen.collect(), cache, job)?,
+            None => group.iter().map(|wish| Ok(maker.without_pattern(paths::name(&wish.file.rel)))).collect(),
+        };
+        for (i, name) in members.into_iter().zip(made) {
+            names[i] = Some(name.and_then(|name| match problem(&name) {
+                Some(why) if name != paths::name(&wishes[i].file.rel) => Err(why.to_owned()),
+                _ => Ok(name),
+            }));
+        }
+    }
+    Ok(names)
+}
+
+/// When a file is from.
+#[derive(Clone, Copy)]
+struct When {
+    date: Date,
+    time: Option<Time>,
+}
+
+impl From<DateTime> for When {
+    fn from(at: DateTime) -> Self {
+        When { date: at.date(), time: Some(at.time()) }
+    }
+}
+
+/// What the camera says, or a date in the name, or when a PDF was made, or when the file last changed.
+fn when(stem: &str, details: &Details, file: &FoundFile) -> When {
+    if let Some(taken) = details.taken {
+        return taken.into();
+    }
+    if let Some(written) = dates::find(stem).into_iter().next() {
+        return When { date: written.date, time: written.time };
+    }
+    if let Some(created) = details.created {
+        return created.into();
+    }
+    let changed = Timestamp::from_nanosecond(i128::from(file.fingerprint.mod_time)).unwrap_or_default();
+    changed.to_zoned(TimeZone::system()).datetime().into()
+}
+
+struct Maker<'a> {
+    recipe: &'a Recipe,
+    find: Option<Regex>,
+}
+
+/// A file while its name is being made.
+struct Item<'a> {
+    stem: &'a str,
+    ending: &'a str,
+    when: When,
+    details: Arc<Details>,
+    folder: String,
+    /// What `{name}` stands for.
+    name: String,
+    /// The number it already has.
+    number: Option<usize>,
+}
+
+impl<'a> Maker<'a> {
+    fn new(recipe: &'a Recipe) -> Result<Self> {
+        let regex = |replace: &Replace| {
+            let source =
+                if replace.regex { replace.find.clone() } else { format!("(?i){}", regex::escape(&replace.find)) };
+            Regex::new(&source).map_err(|e| {
+                let why = e.to_string();
+                let why = why.lines().last().unwrap_or_default().trim_start_matches("error: ");
+                Error::new("invalid_regex", format!("{:?} is not a valid regular expression: {why}", replace.find))
+            })
+        };
+        let find = recipe.replace.as_ref().filter(|replace| !replace.find.is_empty()).map(regex).transpose()?;
+        Ok(Maker { recipe, find })
+    }
+
+    fn tidy(&self, stem: &str) -> String {
+        let mut stem = if self.recipe.clean { clean::clean(stem) } else { stem.to_owned() };
+        if let (Some(find), Some(replace)) = (&self.find, &self.recipe.replace) {
+            stem = match replace.regex {
+                true => find.replace_all(&stem, replace.with.as_str()),
+                false => find.replace_all(&stem, NoExpand(&replace.with)),
+            }
+            .into_owned();
+        }
+        stem
+    }
+
+    fn cased(&self, stem: String) -> String {
+        self.recipe.case.map_or_else(|| stem.clone(), |case| case.apply(&stem))
+    }
+
+    fn without_pattern(&self, old: &str) -> String {
+        let (stem, ending) = split(old);
+        self.cased(self.tidy(stem)) + ending
+    }
+
+    /// `taken` has the names that other files in this folder will have.
+    #[allow(clippy::too_many_arguments)]
+    fn by_pattern(
+        &self,
+        pattern: &Pattern,
+        root: &Path,
+        folder: Option<&str>,
+        group: &[&Wish],
+        mut taken: HashSet<String>,
+        cache: &Cache,
+        job: &Job,
+    ) -> Result<Vec<Named>> {
+        let needs_details = pattern.blocks().any(|block| !matches!(block, Block::Name | Block::Number | Block::Folder));
+        let details = if needs_details {
+            cache.read(&group.iter().map(|wish| wish.file).collect::<Vec<_>>(), job)?
+        } else {
+            vec![Arc::default(); group.len()]
+        };
+        let in_folder = folder.map(|folder| paths::name(folder).to_owned());
+        let in_folder =
+            in_folder.or_else(|| Some(root.file_name()?.to_string_lossy().into_owned())).unwrap_or_default();
+        let shape = Shape { pattern, loose: self.recipe.case.is_some_and(Case::joins_words), files: group.len() };
+        let mut items: Vec<Item> = group
+            .iter()
+            .zip(details)
+            .map(|(wish, details)| {
+                let (stem, ending) = split(paths::name(&wish.file.rel));
+                let when = when(stem, &details, wish.file);
+                Item { stem, ending, when, details, folder: in_folder.clone(), name: String::new(), number: None }
+            })
+            .collect();
+        for item in &mut items {
+            // A name that the pattern already made must not get the same date twice.
+            let fits = shape.strict(item).and_then(|regex| {
+                let found = regex.captures(item.stem)?;
+                let number = found.name("number").and_then(|number| number.as_str().parse().ok());
+                Some((found.name("name").map(|name| name.as_str()), number))
+            });
+            let (name, number) = fits.unwrap_or_default();
+            item.number = number;
+            item.name = without_date(&self.tidy(name.unwrap_or(item.stem)), item.when, pattern);
+        }
+
+        // Names in the folder that will still be there, and the highest number among them.
+        let leaving: HashSet<String> = group
+            .iter()
+            .filter(|wish| paths::parent(&wish.file.rel) == folder)
+            .map(|wish| paths::collision_key(paths::name(&wish.file.rel)))
+            .collect();
+        let mut last = items.iter().filter_map(|item| item.number).max().unwrap_or(0);
+        let others = shape.any();
+        for entry in std::fs::read_dir(folder.map_or(root.to_owned(), |folder| root.join(folder))).into_iter().flatten()
+        {
+            let Ok(entry) = entry else { continue };
+            let name = entry.file_name().to_string_lossy().into_owned();
+            let key = paths::collision_key(&name);
+            if leaving.contains(&key) {
+                continue;
+            }
+            taken.insert(key);
+            let number =
+                others.as_ref().and_then(|regex| regex.captures(split(&name).0)?.name("number")?.as_str().parse().ok());
+            last = last.max(number.unwrap_or(0));
+        }
+
+        let mut names: Vec<Option<Named>> = vec![None; items.len()];
+        let numbered = pattern.has(Block::Number);
+        let suffix = self.recipe.case.map_or(" ", Case::separator);
+        let full = |item: &Item, number: usize| compose(pattern, item, number).map(|stem| self.cased(stem));
+        // Files that already have such a name keep it, whatever arrives next to them.
+        for (i, item) in items.iter().enumerate() {
+            if numbered && item.number.is_none() {
+                continue;
+            }
+            let Ok(stem) = full(item, item.number.unwrap_or(0)) else { continue };
+            let extra = item.stem.strip_prefix(&stem).and_then(|rest| rest.strip_prefix(suffix));
+            let settled = item.stem == stem || extra.is_some_and(|n| n.parse::<u16>().is_ok_and(|n| n > 1));
+            if settled && taken.insert(paths::collision_key(&format!("{}{}", item.stem, item.ending))) {
+                names[i] = Some(Ok(format!("{}{}", item.stem, item.ending)));
+            }
+        }
+
+        let by_date = pattern.blocks().any(Block::is_date);
+        let mut order: Vec<usize> = (0..items.len()).collect();
+        order.sort_by_cached_key(|i| {
+            let at = by_date.then(|| (items[*i].when.date, items[*i].when.time));
+            (at, natural(&group[*i].file.rel))
+        });
+        // The photo and the video of one moment have the same name, and keep having the same one.
+        let mut numbers: HashMap<(Option<&str>, &str), usize> = HashMap::new();
+        for i in order {
+            if names[i].is_some() {
+                continue;
+            }
+            let item = &items[i];
+            let pair = (paths::parent(&group[i].file.rel), item.stem);
+            let mut number = item.number.or_else(|| numbers.get(&pair).copied()).unwrap_or(last + 1);
+            let named = loop {
+                let stem = match full(item, number) {
+                    Ok(stem) => stem,
+                    Err(missing) => break Err(missing),
+                };
+                let mut name = format!("{stem}{}", item.ending);
+                let mut n = 2;
+                while !numbered && !taken.insert(paths::collision_key(&name)) {
+                    name = format!("{stem}{suffix}{n}{}", item.ending);
+                    n += 1;
+                }
+                if !numbered || taken.insert(paths::collision_key(&name)) {
+                    break Ok(name);
+                }
+                number = number.max(last) + 1;
+            };
+            if named.is_ok() && numbered {
+                last = last.max(number);
+                numbers.insert(pair, number);
+            }
+            names[i] = Some(named);
+        }
+        Ok(names.into_iter().flatten().collect())
+    }
+}
+
+/// The text of a block. The error says what the file doesn't have.
+fn value(block: Block, item: &Item) -> std::result::Result<String, &'static str> {
+    let (when, details) = (&item.when, &item.details);
+    let have = |text: &Option<String>, missing| text.clone().ok_or(missing);
+    let place = |part: fn(&places::Place) -> &String| {
+        details
+            .place
+            .as_ref()
+            .map(part)
+            .filter(|text| !text.is_empty())
+            .cloned()
+            .ok_or("it doesn't say where it was taken")
+    };
+    Ok(match block {
+        Block::Name => item.name.clone(),
+        Block::Number => String::new(),
+        Block::Date => when.date.to_string(),
+        Block::Time => when.time.ok_or("it has a date but no time")?.strftime("%H.%M").to_string(),
+        Block::Year => details.year.unwrap_or(when.date.year()).to_string(),
+        Block::Month => format!("{:02}", when.date.month()),
+        Block::Day => format!("{:02}", when.date.day()),
+        Block::Folder => item.folder.clone(),
+        Block::Place => place(|place| &place.town)?,
+        Block::Region => place(|place| &place.region)?,
+        Block::Country => place(|place| &place.country)?,
+        Block::Camera => have(&details.camera, "it doesn't say which camera took it")?,
+        Block::Artist => have(&details.artist, "it doesn't say who the artist is")?,
+        Block::Album => have(&details.album, "it doesn't say which album it is from")?,
+        Block::Title => have(&details.title, "it has no title inside")?,
+        Block::Track => format!("{:02}", details.track.ok_or("it has no track number")?),
+        Block::Author => have(&details.author, "it doesn't say who wrote it")?,
+    })
+}
+
+/// The block that a file uses out of `{place|name}`, with its text.
+fn first_value(blocks: &[Block], item: &Item) -> std::result::Result<(Block, String), &'static str> {
+    let mut missing = "it has no name";
+    for block in blocks {
+        match value(*block, item) {
+            Ok(text) if !text.is_empty() || blocks.len() == 1 => return Ok((*block, text)),
+            Ok(_) => {}
+            Err(why) => missing = why,
+        }
+    }
+    Err(missing)
+}
+
+fn compose(pattern: &Pattern, item: &Item, number: usize) -> Named {
+    let mut stem = String::new();
+    let mut any_empty = false;
+    for part in &pattern.parts {
+        match part {
+            Part::Text(text) => stem += text,
+            Part::Number(digits) => stem += &format!("{number:0digits$}"),
+            Part::Blocks(blocks) => {
+                let (_, text) = first_value(blocks, item)?;
+                any_empty |= text.is_empty();
+                stem += &text;
+            }
+        }
+    }
+    // `{date} - {name}` must not end in a dash when nothing is left of the name.
+    let stem = if any_empty { stem.trim_matches(is_separator).replace("  ", " ") } else { stem };
+    Ok(stem.trim().to_owned())
+}
+
+fn is_separator(c: char) -> bool {
+    matches!(c, ' ' | '-' | '_')
+}
+
+/// Takes the date out of a name when the pattern writes it anyway.
+fn without_date(name: &str, when: When, pattern: &Pattern) -> String {
+    let all = [Block::Year, Block::Month, Block::Day];
+    if !pattern.has(Block::Date) && !all.iter().all(|block| pattern.has(*block)) {
+        return name.to_owned();
+    }
+    let same = |written: &dates::Written| written.date == when.date;
+    let Some(written) = dates::find(name).into_iter().find(same) else { return name.to_owned() };
+    let time = written.time.filter(|time| !(pattern.has(Block::Time) && when.time == Some(*time)));
+    let format = if written.has_seconds { "%H.%M.%S" } else { "%H.%M" };
+    let time = time.map(|time| time.strftime(format).to_string()).unwrap_or_default();
+    let (before, after) = (&name[..written.range.start], &name[written.range.end..]);
+    let after = if time.is_empty() && (before.is_empty() || before.ends_with(is_separator)) {
+        after.trim_start_matches(is_separator)
+    } else {
+        after
+    };
+    let rest = format!("{before}{time}{after}");
+    let rest = if before.is_empty() { rest.trim_start_matches(is_separator) } else { &rest };
+    if after.is_empty() { rest.trim_end_matches(is_separator).to_owned() } else { rest.to_owned() }
+}
+
+/// Recognises names that a pattern already made.
+struct Shape<'a> {
+    pattern: &'a Pattern,
+    /// Whether words run together, as in `myFile`.
+    loose: bool,
+    files: usize,
+}
+
+impl Shape<'_> {
+    fn text(&self, text: &str) -> String {
+        let between = if self.loose { "[-_ ]*" } else { "[-_ ]+" };
+        let mut out = String::new();
+        for c in text.chars() {
+            if !is_separator(c) {
+                out += &regex::escape(&c.to_string());
+            } else if !out.ends_with(between) {
+                out += between;
+            }
+        }
+        out
+    }
+
+    fn regex(&self, mut block: impl FnMut(&[Block]) -> Option<String>) -> Option<Regex> {
+        let mut source = String::from("(?i)^");
+        let mut has_number = false;
+        for part in &self.pattern.parts {
+            source += &match part {
+                Part::Text(text) => self.text(text),
+                Part::Number(_) if has_number => r"\d+".to_owned(),
+                Part::Number(digits) => {
+                    has_number = true;
+                    // `Invoice 2026` has a year and not a number, unless there are that many files.
+                    let most = self.files.to_string().len().max(*digits);
+                    format!(r"(?<number>\d{{{digits},{most}}})")
+                }
+                Part::Blocks(blocks) => block(blocks)?,
+            };
+        }
+        Regex::new(&(source + "$")).ok()
+    }
+
+    /// Matches only this file's own details.
+    fn strict(&self, item: &Item) -> Option<Regex> {
+        let mut has_name = false;
+        self.regex(|blocks| {
+            // The name isn't known yet, and a file always has one.
+            let known = blocks
+                .iter()
+                .take_while(|block| **block != Block::Name)
+                .find_map(|block| value(*block, item).ok().filter(|text| !text.is_empty()));
+            if let Some(text) = known {
+                return Some(self.text(&text));
+            }
+            if !blocks.contains(&Block::Name) {
+                return None;
+            }
+            let first = !std::mem::replace(&mut has_name, true);
+            Some(if first { "(?<name>.+?)" } else { ".+?" }.to_owned())
+        })
+    }
+
+    /// Matches whatever the pattern could make.
+    fn any(&self) -> Option<Regex> {
+        self.regex(|_| Some(".+?".to_owned()))
+    }
+}
+
+impl Recipe {
+    /// Matches every name, without its ending, that the pattern could have made.
+    pub(crate) fn made(&self) -> Option<Regex> {
+        Shape { pattern: self.pattern.as_ref()?, loose: false, files: 1000 }.any()
+    }
+}
+
+/// Sorts `IMG_9` before `IMG_10`.
+fn natural(text: &str) -> Vec<(u128, String)> {
+    let mut parts = Vec::new();
+    let text = text.to_lowercase();
+    let mut rest = text.as_str();
+    while !rest.is_empty() {
+        let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+        let words = rest[digits..].find(|c: char| c.is_ascii_digit()).unwrap_or(rest.len() - digits);
+        parts.push((rest[..digits].parse().unwrap_or(u128::MAX), rest[digits..digits + words].to_owned()));
+        rest = &rest[digits + words..];
+    }
+    parts
+}
+
+#[cfg(test)]
+mod tests;

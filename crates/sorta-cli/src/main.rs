@@ -10,6 +10,8 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand};
 use sorta_core::Error;
+use sorta_core::case::Case;
+use sorta_core::names::{FileType, Pattern};
 
 use crate::output::Output;
 
@@ -49,6 +51,46 @@ pub struct Global {
     recurse_level: Option<usize>,
 }
 
+/// The steps happen in this order: clean, find, pattern, case.
+#[derive(Args)]
+#[group(required = true, multiple = true)]
+struct Names {
+    /// Remove leftovers such as "(1)", "copy" and "final_v3", and write dates as 2026-12-22
+    #[arg(long)]
+    clean: bool,
+    /// Text to look for in names
+    #[arg(long, value_name = "TEXT")]
+    find: Option<String>,
+    /// What to put there. Without it, the text is removed
+    #[arg(long, value_name = "TEXT", requires = "find")]
+    replace: Option<String>,
+    /// Read --find as a regular expression. --replace may use ${1}
+    #[arg(long, requires = "find")]
+    regex: bool,
+    /// Such as "{date} {name}". `sorta guide` lists the blocks
+    #[arg(long, value_name = "PATTERN")]
+    pattern: Option<Pattern>,
+    /// A pattern that suits these files, for these files only
+    #[arg(long, value_enum, conflicts_with = "pattern")]
+    preset: Option<Preset>,
+    /// snake, kebab, camel, pascal, upper, lower or title
+    #[arg(long)]
+    case: Option<Case>,
+    /// Only photos (and videos), music or documents
+    #[arg(long = "type", value_name = "TYPE")]
+    files: Option<FileType>,
+}
+
+#[derive(Clone, Copy, clap::ValueEnum)]
+enum Preset {
+    /// "{date} {place|name}"
+    Photos,
+    /// "{artist} - {title}"
+    Music,
+    /// "{date} {title|name}"
+    Documents,
+}
+
 #[derive(Subcommand)]
 enum Command {
     /// Move files into folders by rule
@@ -70,13 +112,12 @@ enum Command {
         #[arg(long)]
         nuke: bool,
     },
-    /// Rename files to one letter case
+    /// Rename files by pattern, by their details, or by cleaning up their names
     #[command(visible_alias = "rn")]
     Rename {
         dir: PathBuf,
-        /// snake, kebab, camel, pascal, upper, lower or title
-        #[arg(long)]
-        case: sorta_core::case::Case,
+        #[command(flatten)]
+        names: Names,
     },
     /// Move and rename the files you list, as JSON: {"old path": "new path"}
     #[command(visible_alias = "mv")]

@@ -3,6 +3,7 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use serde_json::json;
 use sorta_core::config::Rule;
+use sorta_core::names::{Pattern, Recipe};
 use sorta_core::{ConfigDocument, Error, Result, Rules, Sorta};
 
 use crate::output::Output;
@@ -14,7 +15,15 @@ pub enum Command {
     List,
     /// Add a rule, such as "Images = .jpg, .png", or "!*.tmp" to leave files alone
     #[command(visible_aliases = ["a", "new"])]
-    Add { rule: String },
+    Add {
+        rule: String,
+        /// Name the files it moves, such as "{year}-{month} {name}"
+        #[arg(long, value_name = "PATTERN")]
+        rename: Option<Pattern>,
+        /// Clean up the names of the files it moves
+        #[arg(long)]
+        clean: bool,
+    },
     /// Remove the rules for a folder, or an ignore pattern such as "!*.tmp"
     #[command(visible_aliases = ["rm", "del", "delete"])]
     Remove { folder: String },
@@ -35,16 +44,20 @@ pub fn run(command: Command, sorta: &Sorta, rules: &Rules, output: &Output) -> R
     match command {
         Command::List => show(&current()?, output),
         Command::Check { file } => show(&sorta.config(None, &Rules::File(file))?, output),
-        Command::Add { rule } => {
+        Command::Add { rule, rename, clean } => {
             let document = current()?;
             let mut config = document.config.clone();
             if let Some(pattern) = rule.trim().strip_prefix('!') {
+                if clean || rename.is_some() {
+                    return Err(Error::new("usage", "files that are left alone keep their names"));
+                }
                 config.ignore.push(pattern.trim().to_owned());
             } else {
                 let (folder, words) = rule
                     .split_once('=')
                     .ok_or_else(|| Error::new("usage", "write a rule as \"Folder = word, .ext\""))?;
-                config.rules.push(Rule::new(folder, &words.split(',').collect::<Vec<_>>())?);
+                let names = Recipe { clean, pattern: rename, ..Recipe::default() };
+                config.rules.push(Rule { names, ..Rule::new(folder, &words.split(',').collect::<Vec<_>>())? });
             }
             saved(&sorta.save_rules(&document, &config)?, output);
         }
@@ -112,6 +125,7 @@ fn show(document: &ConfigDocument, output: &Output) {
         json!({
             "folder": rule.folder, "words": words(rule), "priority": rule.priority,
             "match": if rule.match_all { "all" } else { "any" },
+            "clean": rule.names.clean, "rename": rule.names.pattern.as_ref().map(|pattern| pattern.as_str()),
         })
     });
     let value = json!({
@@ -127,7 +141,12 @@ fn show(document: &ConfigDocument, output: &Output) {
         for rule in &document.config.rules {
             let joined = words(rule).join(if rule.match_all { " and " } else { ", " });
             let what = if rule.is_fallback() { "everything else".to_owned() } else { joined };
-            text += &format!("  {:<width$}  {what}\n", rule.folder);
+            let names = match &rule.names {
+                Recipe { pattern: Some(pattern), .. } => format!("  (named {pattern})"),
+                Recipe { clean: true, .. } => "  (names cleaned up)".to_owned(),
+                _ => String::new(),
+            };
+            text += &format!("  {:<width$}  {what}{names}\n", rule.folder);
         }
         if !document.config.ignore.is_empty() {
             text += &format!("Left alone: {}\n", document.config.ignore.join(", "));

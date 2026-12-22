@@ -125,7 +125,8 @@ fn describe(plan: &Plan) -> String {
     let mut folders: BTreeMap<&str, Vec<String>> = BTreeMap::new();
     for op in &plan.operations {
         let (folder, name) = op.destination.rsplit_once('/').unwrap_or((".", &op.destination));
-        let line = if op.kind == Kind::Rename { format!("{} → {name}", op.source) } else { op.source.clone() };
+        let renamed = op.kind != Kind::Dedupe && op.source.rsplit('/').next() != Some(name);
+        let line = if renamed { format!("{} → {name}", op.source) } else { op.source.clone() };
         let heading = if op.kind == Kind::Dedupe { "Extra copies" } else { folder };
         folders.entry(heading).or_default().push(line);
     }

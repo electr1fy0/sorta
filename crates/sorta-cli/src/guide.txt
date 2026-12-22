@@ -16,15 +16,39 @@ Commands
                       --inline "Images = .jpg, .png; Docs = .pdf" uses these rules instead.
   duplicates DIR      Set aside extra copies in DIR/.sorta/duplicates. --keep GROUP=PATH picks the
                       copy to keep. --nuke deletes the extras for good.
-  rename DIR          --case snake|kebab|camel|pascal|upper|lower|title.
+  rename DIR          Give files new names. See below.
   move DIR [FILE]     Move and rename the files you choose. See below.
   apply TOKEN         Apply a preview.
   undo [DIR]          Undo the last change to DIR, or --id ID.
   history [DIR]       Past changes, newest first.
   recover             Finish after a crash by putting files back.
   config              list, add "Folder = word, .ext", remove FOLDER, check FILE, path, init DIR.
+                      add --rename "{year}-{month} {name}" --clean also names the files it moves.
   large DIR           The largest files.
   check-ignore PATH   Why a file is left alone.
+
+Renaming
+Use one or more of these. They happen in this order, and the file's ending never changes:
+
+  --clean                      Remove "(1)", "copy", "final_v3". Write dates as 2026-12-22.
+  --find TEXT --replace TEXT   Ignores case. With --regex, --replace may use ${1}.
+  --pattern "{date} {name}"    Build the name from blocks.
+  --case CASE                  snake, kebab, camel, pascal, upper, lower or title.
+  --type TYPE                  Only photos (with videos), music or documents.
+  --preset TYPE                Only those files, with a pattern that suits them.
+
+Blocks in a pattern
+  name        The name now, after --clean and --find.
+  number      Counts 001, 002. {number:2} counts 01, 02. Goes on from numbers that are there.
+  date time   When a photo or video was taken. Otherwise the date in the name, then the date inside a
+              PDF, then when the file last changed. Also year, month and day.
+  folder      The folder the file is in, or that a rule moves it to.
+  place region country camera          From photos and videos. Places are looked up on this computer.
+  artist album title track             From music. PDFs can have a title and author too.
+
+{place|name} uses the first one a file has. A file that lacks a block is skipped, with the reason.
+When two files would get the same name, the second gets a 2. Doing the same rename again changes
+nothing. For names that only you can think of, use move.
 
 When you decide where files go
 Sorta has no AI of its own: you are it. For "put my trip photos together" or "give these clearer

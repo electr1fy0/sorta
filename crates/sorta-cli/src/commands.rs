@@ -4,11 +4,12 @@ use std::path::{Path, PathBuf};
 
 use jiff::tz::TimeZone;
 use serde_json::json;
+use sorta_core::names::{FileType, Recipe, Replace};
 use sorta_core::{Error, Job, Record, Request, Result, Rules, Sorta, Status};
 
 use crate::output::{Output, print_line, size};
 use crate::run::{apply, review};
-use crate::{Command, Global, config, update};
+use crate::{Command, Global, Names, Preset, config, update};
 
 pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
     let sorta = Sorta::from_env()?;
@@ -56,8 +57,8 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
                 delete(&sorta, &record, output)?;
             }
         }
-        Command::Rename { dir, case } => {
-            review(&sorta, &sorta.plan_case(&request(dir, false), case, &job)?, global, output)?;
+        Command::Rename { dir, names } => {
+            review(&sorta, &sorta.plan_rename(&request(dir, false), &recipe(names)?, &job)?, global, output)?;
         }
         Command::Move { dir, list } => {
             let moves = read_moves(list.as_deref())?;
@@ -96,6 +97,25 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
         }
     }
     Ok(())
+}
+
+fn recipe(names: Names) -> Result<Recipe> {
+    let preset = names.preset.map(|preset| match preset {
+        Preset::Photos => FileType::Photos,
+        Preset::Music => FileType::Music,
+        Preset::Documents => FileType::Documents,
+    });
+    let recipe = Recipe {
+        files: names.files.or(preset),
+        clean: names.clean,
+        replace: names.find.map(|find| Replace { find, with: names.replace.unwrap_or_default(), regex: names.regex }),
+        pattern: names.pattern.or_else(|| preset.map(FileType::pattern)),
+        case: names.case,
+    };
+    if recipe.changes_nothing() {
+        return Err(Error::new("usage", "say how to rename: --clean, --find, --pattern, --preset or --case"));
+    }
+    Ok(recipe)
 }
 
 fn rules(global: &Global) -> Rules {
