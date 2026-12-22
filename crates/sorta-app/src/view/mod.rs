@@ -3,6 +3,7 @@
 pub mod arrivals;
 mod dialogs;
 mod folder;
+mod history;
 mod messages;
 mod pages;
 mod rename;
@@ -28,7 +29,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
         Page::Folder => (file_name(&app.folder.path.to_string_lossy()).to_owned(), folder::page(app, &k)),
         Page::Rules => ("Rules".to_owned(), pages::rules(app, &k)),
-        Page::History => ("History".to_owned(), pages::history(app, &k)),
+        Page::History => ("History".to_owned(), history::page(app, &k)),
         Page::Settings => ("Settings".to_owned(), pages::settings(app, &k)),
     };
     let standing = messages::standing(app, &k);

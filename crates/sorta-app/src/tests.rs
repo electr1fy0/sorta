@@ -237,6 +237,76 @@ fn history_undoes_an_older_change() {
 }
 
 #[test]
+fn history_shows_the_files_of_a_change_and_undoes_one() {
+    let mut ui = Ui::open();
+    ui.click("apply");
+    ui.click("history");
+    ui.rt.update(|app, _| app.read_history());
+    ui.wait();
+    let id = ui.app().history.as_ref().unwrap()[0].record.id.clone();
+    let key = |what: &str, file: &str| format!("{what}:{id}:{file}");
+    let (photo, film) = ("Images/IMG_2041.HEIC", "Images/IMG_2042.HEIC");
+    assert!(!ui.sees(&key("undo", photo)));
+
+    std::fs::remove_file(ui.downloads.join(film)).unwrap();
+    ui.click(&format!("open:{id}"));
+    ui.rt.update(|app, _| app.read_history());
+    ui.wait();
+    assert!(ui.sees(&key("undo", photo)) && ui.sees(&key("show", photo)));
+    assert!(!ui.sees(&key("undo", film)) && !ui.sees(&key("show", film)), "it was deleted");
+
+    ui.click(&key("undo", photo));
+    ui.rt.update(|app, _| app.read_history());
+    ui.wait();
+    assert!(ui.has("IMG_2041.HEIC") && ui.has("Images/beach.jpg"), "only that one goes back");
+    assert!(!ui.sees(&key("undo", photo)) && ui.sees(&key("sort-again", photo)));
+    assert!(ui.sees(&format!("undo:{id}")), "the others can still be undone");
+
+    ui.click(&format!("open:{id}"));
+    assert!(!ui.sees(&key("undo", "Images/beach.jpg")));
+}
+
+#[test]
+fn history_puts_files_back_with_what_belongs_to_them() {
+    let mut ui = Ui::new();
+    std::fs::write(ui.downloads.join("IMG_2041.MOV"), "the film of a live photo").unwrap();
+    ui.click(&format!("folder:{}", ui.downloads.display()));
+    ui.click("apply");
+    ui.click("history");
+    ui.rt.update(|app, _| app.read_history());
+    ui.wait();
+    let id = ui.app().history.as_ref().unwrap()[0].record.id.clone();
+    ui.click(&format!("open:{id}"));
+    ui.rt.update(|app, _| app.read_history());
+    ui.wait();
+    ui.click(&format!("undo:{id}:Images/IMG_2041.MOV"));
+    assert!(ui.has("IMG_2041.MOV") && ui.has("IMG_2041.HEIC") && !ui.has("IMG_2042.HEIC"));
+}
+
+#[test]
+fn a_change_with_thousands_of_files_opens_at_once() {
+    let mut ui = Ui::new();
+    let folder = ui.downloads.with_file_name("Many");
+    std::fs::create_dir(&folder).unwrap();
+    for i in 0..3000 {
+        std::fs::write(folder.join(format!("Scan {i:04}.pdf")), "").unwrap();
+    }
+    ui.rt.update(move |app, _| app.open_folder(folder));
+    ui.wait();
+    ui.click("apply");
+    ui.click("history");
+    ui.rt.update(|app, _| app.read_history());
+    ui.wait();
+    let id = ui.app().history.as_ref().unwrap()[0].record.id.clone();
+    ui.click(&format!("open:{id}"));
+    ui.rt.update(|app, _| app.read_history());
+    ui.wait();
+    assert_eq!(ui.app().history_rows.len(), 3001);
+    assert!(ui.sees(&format!("undo:{id}:Documents/Scan 0000.pdf")));
+    assert!(!ui.sees(&format!("undo:{id}:Documents/Scan 2999.pdf")), "only what is on screen is drawn");
+}
+
+#[test]
 fn todays_files_are_put_back_one_by_one() {
     let mut ui = Ui::showing(scenes::watched(), arrivals::view);
     let id = ui.app().arrivals()[0].record.id.clone();

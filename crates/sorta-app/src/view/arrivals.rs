@@ -1,15 +1,12 @@
 //! The small window at the menu bar icon: what arrived today, where it is now, a way back, and a switch
 //! for watching. It has to stay small, so the folders have their switches in the app.
 
-use std::path::Path;
-
 use jiff::tz::TimeZone;
 use rune::{Cx, El, ScrollSpec, SystemMaterial, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, Switch, glyphs};
-use sorta_core::Place;
 
 use super::{ChildIf, divider, muted, small, theme, trouble};
-use crate::rows::{file_name, files, folders};
+use crate::rows::{file_name, files, folders, whereabouts};
 use crate::state::{App, Arrival};
 use crate::tray;
 
@@ -116,20 +113,11 @@ fn line(arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El {
         None => root.to_owned(),
     };
     let (old, new) = (file_name(&op.source), file_name(&op.destination));
-    let found = file.path.as_ref().and_then(|path| Some((path.file_name()?.to_str()?, path)));
-    let now_in = found.and_then(|(_, path)| {
-        let rel = path.strip_prefix(Path::new(&record.root)).ok()?;
-        Some(folder(&rel.to_string_lossy().replace('\\', "/")))
+    let (name, became) = whereabouts(arrival.past, arrival.index, folder);
+    let place = became.unwrap_or_else(|| match folder(&op.destination) {
+        place if old == new => place,
+        place => format!("{place}, was {old}"),
     });
-    let (name, place) = match file.place {
-        Place::PutBack => (old, format!("Put back in {}", now_in.unwrap_or_else(|| folder(&op.source)))),
-        Place::Moved => match (found, now_in) {
-            (Some((name, _)), Some(folder)) => (name, format!("You moved this to {folder}")),
-            _ => (new, "You moved or deleted this".to_owned()),
-        },
-        _ if old == new => (new, folder(&op.destination)),
-        _ => (new, format!("{}, was {old}", folder(&op.destination))),
-    };
     let side = if file.can_undo() {
         let undo = Button::new("Undo").on_press(move |app: &mut App| app.undo_file(&id, &destination));
         Some((undo, "undo", format!("Undo {name}")))

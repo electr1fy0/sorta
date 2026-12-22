@@ -76,7 +76,9 @@ past changes are, whenever the app shows them.
 - **Sort again** hands a file back to the rules, with the files that belong to it. It is offered only if the file
   is still in the folder or its subfolders, and the rules would move it. In very large folders it only looks at
   the top.
-- A file that Sorta moved again later is listed with the later change only.
+- In the menu bar window, a file that Sorta moved again later is listed with the later change only.
+- **History** only looks for one file of a change that can be undone, so that a long history opens fast. It looks at
+  every file of a change once someone opens it. The files are listed at once, and their buttons follow.
 
 ## Folders that are one thing
 
