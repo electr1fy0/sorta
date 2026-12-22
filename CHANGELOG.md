@@ -6,6 +6,9 @@
 - Press <kbd>Space</kbd> or the small picture to look at a file. On a Mac that is Quick Look.
 - Going to the wrong folder? Drag the file to the right one before you press **Move**. Files that belong together go along, and <kbd>⌘</kbd><kbd>Z</kbd> takes it back. It counts for this one move, and your rules stay as they are.
 - The same without dragging: right-click a file, or select it and press <kbd>⌘</kbd><kbd>⇧</kbd><kbd>M</kbd> (Ctrl+Shift+M on Windows and Linux), to choose from the folders on screen and in your rules.
+- **Rename** has three choices instead of seven: **Clean up**, **Replace text** and **Build a name**. Letter case is a menu in the first and the last.
+- **Build a name** shows the parts of a name as pieces, such as Date and Place, instead of `{date} {place|name}`. Press a part to put it in, and again to take it out. Blocks in braces can still be typed or pasted, and turn into pieces.
+- **Replace text** faintly marks what it found in each old name.
 - Messages have no coloured boxes any more. What just happened is a small note over the list, with **Undo**, and it goes away by itself after a few seconds. The list no longer jumps down for it. <kbd>⌘</kbd><kbd>Z</kbd> (Ctrl+Z on Windows and Linux) still undoes it afterwards, and so does **History**.
 - The **Tidy** tab is now called **Sort**, like the command.
 - If a file stays, Sorta says which one and why, until you close the note.

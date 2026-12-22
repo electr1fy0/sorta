@@ -8,7 +8,7 @@ use rune_kit::{
 use sorta_core::Mode;
 
 use super::{ChildIf, centered, files, label, messages, muted, rename, small, trouble};
-use crate::rename::Way;
+use crate::rename::{Kind, Way};
 use crate::rows::{GroupIcon, Row, describe, file_name, group_target, target};
 use crate::shortcuts::Command;
 use crate::state::{App, Tab, Work};
@@ -114,7 +114,12 @@ fn content(app: &App, k: &Kit) -> El {
                 .child(Spinner::new().build(k))
                 .child(muted(k, work.label.clone()).key("working").role("status")),
             None if folder.tab == Tab::Rename && app.rename.is_waiting() => {
-                centered(k, &glyphs::SEARCH, "What should change?", "Type what to find, and see every new name first.")
+                let detail = match app.rename.way {
+                    Way::CleanUp => "Choose what to do above, and see every new name first.",
+                    Way::Replace => "Type what to find, and see every new name first.",
+                    Way::Build => "Pick the parts of the name above, and see every new name first.",
+                };
+                centered(k, &glyphs::SEARCH, "What should change?", detail)
             }
             _ => col(),
         };
@@ -122,13 +127,17 @@ fn content(app: &App, k: &Kit) -> El {
     if folder.rows.is_empty() {
         let (title, detail) = match plan.mode {
             Mode::Duplicates => ("No duplicates", "Every file here is different."),
-            Mode::Rename => match app.rename.way {
-                Way::Photos => ("No photos to rename", "There are none here, or their names already look like that."),
-                Way::Music => ("No music to rename", "There is none here, or the names already look like that."),
-                Way::Documents => {
+            Mode::Rename => match (app.rename.way, app.rename.kind) {
+                (Way::Build, Kind::Photos) => {
+                    ("No photos to rename", "There are none here, or their names already look like that.")
+                }
+                (Way::Build, Kind::Music) => {
+                    ("No music to rename", "There is none here, or the names already look like that.")
+                }
+                (Way::Build, Kind::Documents) => {
                     ("No documents to rename", "There are none here, or their names already look like that.")
                 }
-                Way::Replace => ("Nothing found", "No name here has that in it."),
+                (Way::Replace, _) => ("Nothing found", "No name here has that in it."),
                 _ => ("Nothing to rename", "Every name already looks like that."),
             },
             _ => ("All sorted", "Every file here is where your rules want it."),

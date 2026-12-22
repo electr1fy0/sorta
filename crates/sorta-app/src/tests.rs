@@ -3,8 +3,9 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
-use rune::{Env, Key, KeyEvent, Mods, Runtime, TextEdit};
+use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
+use crate::rename::NameField;
 use crate::scenes;
 use crate::shortcuts::{self, Command};
 use crate::state::{App, Page, Step, Tab};
@@ -527,34 +528,85 @@ fn names_are_cleaned_up_or_get_a_letter_case() {
     let mut ui = Ui::open();
     ui.click("tab:rename");
     assert!(ui.sees("apply"), "cleaning up needs no choices");
-    ui.click("way:case");
-    ui.click("case:kebab");
+    ui.click("leftovers");
+    assert!(!ui.sees("apply"), "there is nothing to do");
+    ui.click("letter-case-trigger");
+    ui.click("letter-case-option-kebab");
     ui.click("apply");
-    assert!(ui.has("invoice-march.pdf"));
+    assert!(ui.has("invoice-march.pdf") && ui.has("beach-(1).jpg"), "only the letter case changes");
     ui.click("undo");
     assert!(ui.has("Invoice March.pdf"));
 }
 
 #[test]
-fn a_pattern_is_built_from_blocks() {
+fn a_name_is_built_from_pieces() {
     let mut ui = Ui::open();
     ui.click("tab:rename");
-    ui.click("way:photos");
+    ui.click("way:build");
+    ui.click("kind-trigger");
+    ui.click("kind-option-Photos and videos");
     ui.click("check:beach.jpg");
-    let pattern = |ui: &Ui| ui.app().rename.pattern().unwrap().text.clone();
-    ui.rt.update(|app, _| *app.rename.pattern_mut().unwrap() = TextEdit::new("Trip"));
-    ui.click("block:place");
-    assert_eq!(pattern(&ui), "Trip {place}");
+    let written = |ui: &Ui| ui.app().rename.field().pattern();
+    let shown = |ui: &Ui| ui.app().rename.field().edit.text.clone();
+    assert_eq!(shown(&ui), "Date Place or name");
+    // A part is in the name or it isn't, however often its button is pressed.
+    ui.click("part:date");
+    assert_eq!(written(&ui), "{place|name}");
+    ui.click("part:date");
+    ui.click("part:place");
+    assert_eq!(written(&ui), "{date}");
+    ui.click("part:place");
+    assert_eq!(written(&ui), "{date} {place|name}");
     ui.type_keys(" {plaec}");
-    assert_eq!(pattern(&ui), "Trip {place} {plaec}", "the field has the focus");
+    assert_eq!(written(&ui), "{date} {place|name} {plaec}", "the field has the focus");
     assert!(ui.sees("rename-error") && !ui.app().is_ready());
-    ui.rt.update(|app, _| *app.rename.pattern_mut().unwrap() = TextEdit::new("{date} {place|name}"));
+    ui.rt.update(|app, _| *app.rename.field_mut() = NameField::new("{date} {place|name}"));
     ui.click("clean-too");
     assert_eq!(ui.app().folder.unchecked.len(), 1, "beach.jpg is still unticked");
     ui.click("apply");
     assert!(ui.has("2026-12-19 Panjim.HEIC") && ui.has("2026-12-19 Panjim 2.HEIC") && ui.has("beach.jpg"));
     let left: Vec<_> = ui.app().folder.plan.iter().flat_map(|plan| &plan.operations).map(|op| &op.source).collect();
     assert_eq!(left, ["beach.jpg"], "the others have their names");
+}
+
+#[test]
+fn a_typed_block_becomes_a_piece() {
+    let mut ui = Ui::open();
+    ui.click("tab:rename");
+    ui.click("way:build");
+    ui.click("part:name");
+    ui.click("part:date");
+    let field = |ui: &Ui| (ui.app().rename.field().edit.text.clone(), ui.app().rename.field().pattern());
+    assert_eq!(field(&ui), (String::new(), String::new()));
+    assert!(!ui.sees("apply") && !ui.sees("rename-error"), "an empty name is no mistake");
+    ui.type_keys("Trip {number:2}");
+    assert_eq!(field(&ui), ("Trip Number 01".into(), "Trip {number:2}".into()));
+    ui.shortcut(Key::Text("z".into()));
+    assert_eq!(field(&ui), ("Trip {number:2}".into(), "Trip {number:2}".into()), "undo goes on from there");
+    ui.type_keys(" {Title | name}");
+    assert_eq!(field(&ui), ("Trip Number 01 Title or name".into(), "Trip {number:2} {Title | name}".into()));
+    ui.press(Key::Backspace);
+    assert_eq!(field(&ui).1, "Trip {number:2} ", "a piece goes as a whole");
+    ui.click("part:number");
+    ui.click("part:folder");
+    assert_eq!(field(&ui).1.trim_end(), "Trip {folder}");
+}
+
+#[test]
+fn what_was_found_is_marked_in_the_old_names() {
+    let mut ui = Ui::open();
+    ui.click("tab:rename");
+    ui.click("way:replace");
+    ui.type_in("find", "i");
+    let found = |ui: &Ui, name| ui.app().rename.found(name);
+    assert_eq!(found(&ui, "Invoice April.pdf"), [0..1, 4..5, 11..12]);
+    ui.click("regex");
+    ui.type_in("find", "[a-z]+$");
+    assert_eq!(found(&ui, "invoice.pdf"), std::iter::once(0..7).collect::<Vec<_>>(), "the ending is left alone");
+    ui.type_in("find", "(");
+    assert!(ui.sees("rename-error"));
+    ui.click("way:clean");
+    assert!(found(&ui, "invoice.pdf").is_empty());
 }
 
 #[test]

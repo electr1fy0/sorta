@@ -7,6 +7,7 @@ mod pattern;
 mod places;
 
 use std::collections::{BTreeMap, HashMap, HashSet};
+use std::ops::Range;
 use std::path::Path;
 use std::sync::Arc;
 
@@ -33,6 +34,32 @@ pub struct Replace {
     pub with: String,
     /// `find` is a regular expression, and `with` may use `$1`. Otherwise capitals make no difference.
     pub regex: bool,
+}
+
+impl Replace {
+    /// What to look for, or `None` when that is nothing.
+    pub fn finder(&self) -> Result<Option<Finder>> {
+        if self.find.is_empty() {
+            return Ok(None);
+        }
+        let source = if self.regex { self.find.clone() } else { format!("(?i){}", regex::escape(&self.find)) };
+        Regex::new(&source).map(|regex| Some(Finder(regex))).map_err(|e| {
+            let why = e.to_string();
+            let why = why.lines().last().unwrap_or_default().trim_start_matches("error: ");
+            Error::new("invalid_regex", format!("{:?} is not a valid regular expression: {why}", self.find))
+        })
+    }
+}
+
+/// Finds the text of a [`Replace`] in names.
+#[derive(Debug, Clone)]
+pub struct Finder(Regex);
+
+impl Finder {
+    /// Where the text is in a file name. The ending of the name is never searched.
+    pub fn find(&self, name: &str) -> Vec<Range<usize>> {
+        self.0.find_iter(split(name).0).map(|found| found.range()).filter(|range| !range.is_empty()).collect()
+    }
 }
 
 /// How to rename files. The steps happen in the order of the fields, and none of them changes the
@@ -171,7 +198,7 @@ pub(crate) fn dates_of(files: &[&FoundFile], cache: &Cache, job: &Job) -> Result
 
 struct Maker<'a> {
     recipe: &'a Recipe,
-    find: Option<Regex>,
+    find: Option<Finder>,
 }
 
 /// A file while its name is being made.
@@ -189,22 +216,13 @@ struct Item<'a> {
 
 impl<'a> Maker<'a> {
     fn new(recipe: &'a Recipe) -> Result<Self> {
-        let regex = |replace: &Replace| {
-            let source =
-                if replace.regex { replace.find.clone() } else { format!("(?i){}", regex::escape(&replace.find)) };
-            Regex::new(&source).map_err(|e| {
-                let why = e.to_string();
-                let why = why.lines().last().unwrap_or_default().trim_start_matches("error: ");
-                Error::new("invalid_regex", format!("{:?} is not a valid regular expression: {why}", replace.find))
-            })
-        };
-        let find = recipe.replace.as_ref().filter(|replace| !replace.find.is_empty()).map(regex).transpose()?;
+        let find = recipe.replace.as_ref().map(Replace::finder).transpose()?.flatten();
         Ok(Maker { recipe, find })
     }
 
     fn tidy(&self, stem: &str) -> String {
         let mut stem = if self.recipe.clean { clean::clean(stem) } else { stem.to_owned() };
-        if let (Some(find), Some(replace)) = (&self.find, &self.recipe.replace) {
+        if let (Some(Finder(find)), Some(replace)) = (&self.find, &self.recipe.replace) {
             stem = match replace.regex {
                 true => find.replace_all(&stem, replace.with.as_str()),
                 false => find.replace_all(&stem, NoExpand(&replace.with)),

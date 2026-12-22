@@ -1,77 +1,209 @@
 //! The Rename tab: one way to rename at a time, with what it needs.
 
 use std::collections::BTreeMap;
+use std::ops::Range;
 
 use rune::{TextEdit, Tx};
+use rune_kit::SelectState;
 use sorta_core::Result;
 use sorta_core::case::Case;
-use sorta_core::names::{Block, FileType, Pattern, Recipe, Replace, split};
+use sorta_core::names::{Block, FileType, Finder, Pattern, Recipe, Replace, split};
 
 use crate::rows::file_name;
 use crate::state::{App, sentence};
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Way {
     #[default]
     CleanUp,
-    Photos,
-    Music,
-    Documents,
-    Pattern,
     Replace,
-    Case,
+    Build,
 }
 
 impl Way {
-    pub const ALL: [Way; 7] =
-        [Way::CleanUp, Way::Photos, Way::Music, Way::Documents, Way::Pattern, Way::Replace, Way::Case];
+    pub const ALL: [Way; 3] = [Way::CleanUp, Way::Replace, Way::Build];
 
     pub fn label(self) -> &'static str {
         match self {
             Way::CleanUp => "Clean up",
-            Way::Photos => "Photos",
-            Way::Music => "Music",
-            Way::Documents => "Documents",
-            Way::Pattern => "Any files",
-            Way::Replace => "Find and replace",
-            Way::Case => "Letter case",
+            Way::Replace => "Replace text",
+            Way::Build => "Build a name",
         }
     }
 
     pub fn key(self) -> &'static str {
         match self {
             Way::CleanUp => "way:clean",
-            Way::Photos => "way:photos",
-            Way::Music => "way:music",
-            Way::Documents => "way:documents",
-            Way::Pattern => "way:pattern",
             Way::Replace => "way:replace",
-            Way::Case => "way:case",
+            Way::Build => "way:build",
+        }
+    }
+}
+
+/// The files that get a built name. Each kind has its own parts, and keeps its own name.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Kind {
+    #[default]
+    All,
+    Photos,
+    Music,
+    Documents,
+}
+
+impl Kind {
+    pub const ALL: [Kind; 4] = [Kind::All, Kind::Photos, Kind::Music, Kind::Documents];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Kind::All => "All files",
+            Kind::Photos => "Photos and videos",
+            Kind::Music => "Music",
+            Kind::Documents => "Documents",
         }
     }
 
     fn files(self) -> Option<FileType> {
         match self {
-            Way::Photos => Some(FileType::Photos),
-            Way::Music => Some(FileType::Music),
-            Way::Documents => Some(FileType::Documents),
-            _ => None,
+            Kind::All => None,
+            Kind::Photos => Some(FileType::Photos),
+            Kind::Music => Some(FileType::Music),
+            Kind::Documents => Some(FileType::Documents),
         }
     }
 
-    pub fn has_pattern(self) -> bool {
-        self == Way::Pattern || self.files().is_some()
-    }
-
-    /// The blocks to offer. Any other can still be typed.
+    /// The parts to offer. Any other can still be typed, as in `{day}`.
     pub fn blocks(self) -> &'static [Block] {
         use Block::*;
         match self {
-            Way::Photos => &[Date, Time, Place, Region, Country, Camera, Folder, Number, Name],
-            Way::Music => &[Artist, Title, Album, Track, Year, Folder, Number, Name],
-            Way::Documents => &[Date, Year, Month, Title, Author, Folder, Number, Name],
-            _ => &[Date, Time, Year, Month, Day, Folder, Number, Name],
+            Kind::All => &[Date, Time, Year, Month, Day, Folder, Number, Name],
+            Kind::Photos => &[Date, Time, Place, Region, Country, Camera, Folder, Number, Name],
+            Kind::Music => &[Artist, Title, Album, Track, Year, Folder, Number, Name],
+            Kind::Documents => &[Date, Year, Month, Title, Author, Folder, Number, Name],
         }
+    }
+}
+
+/// The word for a part on screen.
+pub fn title(word: &str) -> String {
+    word.get(..1).map(|first| first.to_uppercase() + &word[1..]).unwrap_or_default()
+}
+
+/// The first word of `{title|name}` or `{number:2}`.
+fn first_word(block: &str) -> String {
+    let inside = block.trim_matches(['{', '}']);
+    inside.split(['|', ':']).next().unwrap_or_default().trim().to_lowercase()
+}
+
+/// What a piece says instead of `{title|name}`. Something that isn't a block has none.
+fn piece_label(block: &str) -> Option<String> {
+    Pattern::parse(block).ok()?;
+    let inside = block.trim_matches(['{', '}']).to_lowercase();
+    if let Some((word, digits)) = inside.split_once(':') {
+        let digits = digits.trim().parse().unwrap_or(1);
+        return Some(format!("{} {:0digits$}", title(word.trim()), 1));
+    }
+    let words: Vec<_> = inside.split('|').map(str::trim).collect();
+    Some(title(&words.join(" or ")))
+}
+
+fn is_separator(c: char) -> bool {
+    matches!(c, ' ' | '-' | '_')
+}
+
+/// A pattern as people see it: text with a piece for each block. The id of a piece is its block as
+/// it is written, such as `{title|name}`.
+pub struct NameField {
+    pub edit: TextEdit,
+    /// The text that last got pieces. Undo brings it back, and it must not turn into pieces again.
+    typed: String,
+}
+
+impl NameField {
+    pub fn new(pattern: &str) -> Self {
+        let edit = TextEdit::new(pattern).rich().allow_marks([]).allow_blocks([]);
+        let mut field = NameField { edit, typed: String::new() };
+        field.make_pieces();
+        field
+    }
+
+    /// Turns every block that was typed or pasted into a piece.
+    pub fn make_pieces(&mut self) {
+        if self.edit.text == self.typed {
+            return;
+        }
+        let before = self.edit.text.clone();
+        let mut from = 0;
+        while let Some(end) = self.edit.text[from..].find('}').map(|at| from + at + 1) {
+            let start = self.edit.text[from..end].rfind('{').map(|at| from + at);
+            let block = start.map(|start| (start, self.edit.text[start..end].to_owned()));
+            from = end;
+            if let Some((start, block)) = block
+                && let Some(label) = piece_label(&block)
+            {
+                self.edit.replace_with_pill(start..end, block, &label);
+                from = start + label.len();
+                self.typed.clone_from(&before);
+            }
+        }
+    }
+
+    /// The pattern as it is written in rules and for the command.
+    pub fn pattern(&self) -> String {
+        let mut out = String::new();
+        let mut at = 0;
+        for (range, block) in self.edit.pills() {
+            out += &self.edit.text[at..range.start];
+            out += block;
+            at = range.end;
+        }
+        out + &self.edit.text[at..]
+    }
+
+    fn piece(&self, block: Block) -> Option<Range<usize>> {
+        self.edit.pills().find(|(_, id)| first_word(id) == block.word()).map(|(range, _)| range)
+    }
+
+    pub fn has(&self, block: Block) -> bool {
+        self.piece(block).is_some()
+    }
+
+    /// Whether the old name is somewhere in the new one.
+    pub fn uses_name(&self) -> bool {
+        self.edit.pills().any(|(_, id)| id.to_lowercase().contains(Block::Name.word()))
+    }
+
+    /// Takes a part out, or puts it where the caret is.
+    pub fn toggle(&mut self, block: Block) {
+        if self.has(block) {
+            while let Some(piece) = self.piece(block) {
+                self.remove(piece);
+            }
+            return;
+        }
+        // Without a title or place, a file keeps its own name, unless that is in there anyway.
+        let or_name = matches!(block, Block::Title | Block::Place) && !self.uses_name();
+        let written = if or_name { format!("{{{}|name}}", block.word()) } else { format!("{{{}}}", block.word()) };
+        let label = piece_label(&written).unwrap_or_default();
+        let (_, at) = self.edit.range();
+        self.edit.set_selection(at, at);
+        if self.edit.text[..at].chars().next_back().is_some_and(|c| !is_separator(c)) {
+            self.edit.insert(" ");
+        }
+        self.edit.insert_pill(written, &label);
+        let (_, at) = self.edit.range();
+        if self.edit.text[at..].chars().next().is_some_and(|c| !is_separator(c)) {
+            self.edit.insert(" ");
+        }
+    }
+
+    /// Removes a piece, with what kept it apart from the one before it.
+    fn remove(&mut self, piece: Range<usize>) {
+        let text = &self.edit.text;
+        let before = text[..piece.start].trim_end_matches(is_separator).len();
+        let after = text.len() - text[piece.end..].trim_start_matches(is_separator).len();
+        let (start, end) = if before == 0 { (0, after) } else { (before, piece.end) };
+        self.edit.set_selection(start, end);
+        self.edit.insert("");
     }
 }
 
@@ -85,34 +217,48 @@ pub struct TypedName {
 
 pub struct Rename {
     pub way: Way,
-    patterns: BTreeMap<&'static str, TextEdit>,
-    /// Also clean up the names that a pattern uses.
-    pub clean: bool,
+    /// Clean up: take out leftovers, and write dates one way.
+    pub leftovers: bool,
+    /// The letter case of names that are cleaned up or built.
+    pub case: Option<Case>,
+    pub case_menu: SelectState,
     pub find: TextEdit,
     pub with: TextEdit,
     pub regex: bool,
-    pub case: Case,
+    /// Marks what was found in the names on screen.
+    pub finder: Option<Finder>,
+    pub kind: Kind,
+    pub kind_menu: SelectState,
+    /// One for each [`Kind`].
+    fields: [NameField; 4],
+    /// Also clean up the old name that a built name uses.
+    pub clean: bool,
     /// Names that someone typed, by path.
     pub names: BTreeMap<String, String>,
     pub typing: Option<TypedName>,
-    /// What is wrong with the pattern or the text to find.
+    /// What is wrong with the name or the text to find.
     pub error: Option<String>,
 }
 
 impl Default for Rename {
     fn default() -> Self {
-        let pattern = |way: Way| {
-            let text = way.files().map_or_else(|| "{date} {name}".to_owned(), |files| files.pattern().to_string());
-            (way.key(), TextEdit::new(text))
+        let field = |kind: Kind| match kind.files() {
+            Some(files) => NameField::new(files.pattern().as_str()),
+            None => NameField::new("{date} {name}"),
         };
         Rename {
             way: Way::default(),
-            patterns: Way::ALL.into_iter().filter(|way| way.has_pattern()).map(pattern).collect(),
-            clean: true,
+            leftovers: true,
+            case: None,
+            case_menu: SelectState::default(),
             find: TextEdit::new(""),
             with: TextEdit::new(""),
             regex: false,
-            case: Case::Lower,
+            finder: None,
+            kind: Kind::default(),
+            kind_menu: SelectState::default(),
+            fields: Kind::ALL.map(field),
+            clean: true,
             names: BTreeMap::new(),
             typing: None,
             error: None,
@@ -121,35 +267,55 @@ impl Default for Rename {
 }
 
 impl Rename {
-    /// The pattern of the way that is chosen, if it has one.
-    pub fn pattern(&self) -> Option<&TextEdit> {
-        self.patterns.get(self.way.key())
+    pub fn field(&self) -> &NameField {
+        &self.fields[self.kind as usize]
     }
 
-    pub fn pattern_mut(&mut self) -> Option<&mut TextEdit> {
-        self.patterns.get_mut(self.way.key())
+    pub fn field_mut(&mut self) -> &mut NameField {
+        &mut self.fields[self.kind as usize]
     }
 
     pub fn recipe(&self) -> Result<Recipe> {
+        if self.is_waiting() {
+            return Ok(Recipe::default());
+        }
         Ok(match self.way {
-            Way::CleanUp => Recipe { clean: true, ..Recipe::default() },
-            Way::Case => Recipe { case: Some(self.case), ..Recipe::default() },
+            Way::CleanUp => Recipe { clean: self.leftovers, case: self.case, ..Recipe::default() },
             Way::Replace => {
                 let replace = Replace { find: self.find.text.clone(), with: self.with.text.clone(), regex: self.regex };
                 Recipe { replace: Some(replace), ..Recipe::default() }
             }
-            _ => Recipe {
-                files: self.way.files(),
+            Way::Build => Recipe {
+                files: self.kind.files(),
                 clean: self.clean,
-                pattern: Some(Pattern::parse(self.pattern().map_or("", |edit| &edit.text))?),
+                pattern: Some(Pattern::parse(&self.field().pattern())?),
+                case: self.case,
                 ..Recipe::default()
             },
         })
     }
 
-    /// Whether there is nothing to look for yet.
+    /// Whether there is nothing to do yet.
     pub fn is_waiting(&self) -> bool {
-        self.way == Way::Replace && self.find.text.is_empty()
+        match self.way {
+            Way::CleanUp => !self.leftovers && self.case.is_none(),
+            Way::Replace => self.find.text.is_empty(),
+            Way::Build => self.field().edit.text.trim().is_empty(),
+        }
+    }
+
+    /// Marks what the list on screen is about. A mistake in it leaves the marks as they were.
+    pub fn update_finder(&mut self) {
+        let replace = Replace { find: self.find.text.clone(), with: String::new(), regex: self.regex };
+        if let Ok(finder) = replace.finder() {
+            self.finder = finder;
+        }
+    }
+
+    /// The parts of an old name that will be replaced.
+    pub fn found(&self, name: &str) -> Vec<Range<usize>> {
+        let finder = self.finder.as_ref().filter(|_| self.way == Way::Replace);
+        finder.map(|finder| finder.find(name)).unwrap_or_default()
     }
 
     /// Forgets what was about the files on screen.
@@ -178,16 +344,29 @@ impl App {
         self.preview();
     }
 
-    pub fn set_case(&mut self, case: Case) {
+    pub fn set_kind(&mut self, kind: Kind) {
+        if self.is_applying() {
+            return;
+        }
+        self.rename.kind = kind;
+        self.rename.forget_files();
+        self.preview();
+    }
+
+    pub fn set_case(&mut self, case: Option<Case>) {
         self.rename.case = case;
         self.preview();
     }
 
-    pub fn add_block(&mut self, block: Block) {
-        if let Some(edit) = self.rename.pattern_mut() {
-            insert_block(edit, block);
-            self.preview();
-        }
+    pub fn toggle_block(&mut self, block: Block) {
+        self.rename.field_mut().toggle(block);
+        self.preview();
+    }
+
+    /// The name was typed in.
+    pub fn name_changed(&mut self) {
+        self.rename.field_mut().make_pieces();
+        self.preview();
     }
 
     /// Starts typing the name of the file that this change is about.

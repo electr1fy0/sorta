@@ -46,6 +46,8 @@ changes the letter case, in that order. The Rename tab, `sorta rename` and rules
 - Doing the same rename twice changes nothing: a pattern recognises the names it made before.
 - Two files never get the same name. The second one gets a 2.
 - Details come from inside the file. A broken file has no details, and is never an error.
+- The Rename tab shows a pattern as text with pieces. The id of a piece is its block as it is written, so
+  the pattern itself is the same as in rules and `sorta rename`.
 - A photo's place comes from `places.bin`, made from GeoNames by `scripts/places.py`. Nothing is sent
   anywhere.
 

@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use rune::{PointerPress, TextEdit};
 use sorta_core::{Job, Request, Sorta};
 
-use crate::rename::Way;
+use crate::rename::{Kind, NameField, Way};
 use crate::state::{App, Ask, Page, Step, Tab};
 use crate::system::Trouble;
 use crate::tray;
@@ -244,17 +244,16 @@ fn rename(app: &mut App) {
     app.settle();
 }
 
-fn rename_photos(app: &mut App) {
+fn rename_build(app: &mut App) {
     rename(app);
-    app.set_way(Way::Photos);
+    app.set_way(Way::Build);
+    app.set_kind(Kind::Photos);
     app.settle();
 }
 
 fn rename_mistake(app: &mut App) {
-    rename_photos(app);
-    if let Some(pattern) = app.rename.pattern_mut() {
-        *pattern = TextEdit::new("{date} {plaec}");
-    }
+    rename_build(app);
+    *app.rename.field_mut() = NameField::new("{date} {plaec}");
     app.preview();
 }
 
@@ -465,7 +464,7 @@ pub const ALL: &[Scene] = &[
     ("copies-in-trash", copies_in_trash),
     ("delete", delete),
     ("rename", rename),
-    ("rename-photos", rename_photos),
+    ("rename-build", rename_build),
     ("rename-mistake", rename_mistake),
     ("rename-replace", rename_replace),
     ("rules", rules),

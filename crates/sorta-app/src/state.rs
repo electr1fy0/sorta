@@ -628,6 +628,7 @@ impl App {
             }
             recipe => recipe.unwrap_or_default(),
         };
+        self.rename.update_finder();
         let name = file_name(&self.folder.path.to_string_lossy()).to_owned();
         let label = match tab {
             Tab::Duplicates => format!("Comparing files in {name}…"),

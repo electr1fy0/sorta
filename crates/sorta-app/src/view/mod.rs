@@ -57,6 +57,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let body =
         body.toolbar(toolbar).titlebar_inset(cx.titlebar_inset()).reduced_motion(cx.is_reduced_motion()).build(&k);
+    if app.page == Page::Folder {
+        rename::menus(app, &k, &mut layer);
+    }
     dialogs::rule(app, &k, &mut layer);
     dialogs::delete_for_good(app, &k, &mut layer);
     files::menu(app, &k, &mut layer);
