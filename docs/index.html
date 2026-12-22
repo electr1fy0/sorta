@@ -153,6 +153,29 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .home .thing { z-index: 1; left: 50%; top: -10%; width: 50%; height: auto; aspect-ratio: 84 / 100; margin-left: -25%; transform: rotate(var(--r)); }
 .inbox > .thing { z-index: 2; left: 0; top: 0; width: 60px; height: 71px; margin: -36px 0 0 -30px; transition: none; will-change: transform; }
 
+/* Undo: the slider takes the files back to where they were, and into their folders again. */
+.back-again { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
+.back-again h2 { font-size: clamp(36px, 6vw, 58px); }
+.back-again > p { margin-top: 14px; font-size: 17px; }
+.stage { position: relative; height: clamp(330px, 46vw, 380px); margin-top: 20px; }
+.stage svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.stage > svg, .stage > .thing { position: absolute; left: 0; top: 0; transition: none; }
+.stage > .shell { width: var(--w); height: calc(var(--w) * .75); transform-origin: 50% 100%; }
+.stage > .shell.lid { z-index: 3; }
+.stage > .thing { margin: -50px 0 0 -42px; will-change: transform; }
+.time { display: flex; align-items: center; justify-content: center; gap: 16px; font-size: 14px; color: var(--soft); }
+.time span { flex: none; }
+.time input { appearance: none; -webkit-appearance: none; flex: 0 1 380px; height: 48px; margin: 0; background: none; cursor: grab; touch-action: pan-y; }
+.time input:active { cursor: grabbing; }
+.time input:focus { outline: none; }
+.time input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--blue) var(--at), #26272b var(--at)); }
+.time input::-moz-range-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--blue) var(--at), #26272b var(--at)); }
+.time input::-webkit-slider-thumb { -webkit-appearance: none; width: 60px; height: 38px; margin-top: -16px; border: 0; border-radius: 19px; background: #f4f4f6 var(--grip) center / 26px no-repeat; box-shadow: 0 4px 14px #0009; }
+.time input::-moz-range-thumb { width: 60px; height: 38px; border: 0; border-radius: 19px; background: #f4f4f6 var(--grip) center / 26px no-repeat; box-shadow: 0 4px 14px #0009; }
+.time input { --grip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 14' fill='none' stroke='%2355575e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2 3 7l5 5M18 2l5 5-5 5'/%3E%3C/svg%3E"); }
+.time input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--blue); outline-offset: 3px; }
+.time input:focus-visible::-moz-range-thumb { outline: 2px solid var(--blue); outline-offset: 3px; }
+
 /* A chat with someone's own agent, using the command. */
 .agent { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
 .agent h2 { font-size: clamp(36px, 6vw, 58px); }
@@ -285,6 +308,13 @@ footer div { display: flex; gap: 28px; }
       </div>
       <div><h3>Keep it tidy</h3><p>New files automatically find their place as they arrive, so the mess stays gone.</p></div>
     </div>
+  </section>
+
+  <section class="back-again">
+    <h2>Changed your mind?</h2>
+    <p>Put everything back in one click, even weeks later.</p>
+    <div class="stage" aria-hidden="true"></div>
+    <label class="time"><span aria-hidden="true">Before</span><input type="range" min="0" max="100" value="100" aria-label="Files sorted"><span aria-hidden="true">After</span></label>
   </section>
 
   <section class="big">
@@ -531,6 +561,114 @@ Put back 10 files.</span></pre>
       fly(card, { from: { ...to, y: -260 - (n % 3) * 70, turn: to.turn - card.side * 120 }, delay: n * 55, time: 900, spins: 0 });
     });
     wait(2700).then(() => { if (!touched) send(cards, true); });
+  }
+
+  // Undo: every file's place follows from the slider alone, so it runs both ways.
+  const stage = document.querySelector(".stage");
+  const time = document.querySelector(".time input");
+  const shells = [0, 1, 2, 3].map(() => ["back", "lid"].map((part) => {
+    stage.insertAdjacentHTML("beforeend", `<svg class="shell ${part}" viewBox="0 0 160 120"><use href="#${part}"/></svg>`);
+    return stage.lastElementChild;
+  }));
+  // Where each file lay, as shares of the stage, and its turn to leave.
+  const mess = [[.1, .3, 0], [.66, .22, 5], [.45, .36, 8], [.9, .66, 3], [.29, .19, 6], [.16, .8, 1], [.36, .72, 7], [.87, .27, 2], [.55, .83, 9], [.72, .6, 4]];
+  const papers = files.map(([, home, drawing, , , , tilt], i) => {
+    stage.insertAdjacentHTML("beforeend", `<div class="thing">${draw(drawing, `u${i}`)}</div>`);
+    const [x, y, turn] = mess[i];
+    return { el: stage.lastElementChild, home, x, y, start: turn / 9 * .5, tilt: tilt * 1.4 };
+  });
+  const clamp = (n) => Math.max(0, Math.min(1, n));
+  let along = 1;
+  const paint = () => {
+    const wide = stage.clientWidth, high = stage.clientHeight;
+    // Four folders in a row, or two by two on a phone.
+    const row = wide > 560 ? 4 : 2;
+    const w = Math.min(158, wide * .37);
+    const gap = row === 4 ? (wide - w * 4) / 5 : wide * .08;
+    const corner = (n) => ({
+      x: wide / 2 + (n % row - (row - 1) / 2) * (w + gap) - w / 2,
+      y: row === 4 ? high * .53 - w * .375 : high * (n < 2 ? .3 : .78) - w * .375,
+    });
+    stage.style.setProperty("--w", `${w}px`);
+    const near = [0, 0, 0, 0], open = [0, 0, 0, 0];
+    papers.forEach((paper) => {
+      const t = clamp((along - paper.start) / .5);
+      const e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+      const mates = papers.filter(({ home }) => home === paper.home);
+      const step = mates.indexOf(paper) - (mates.length - 1) / 2;
+      const { x, y } = corner(paper.home);
+      const size = wide > 560 ? 1.1 : .74;
+      const from = { x: paper.x * wide, y: paper.y * high };
+      const to = { x: x + w * (.5 + step * .23), y: y + w * (.2 + Math.abs(step) * .04) };
+      const way = to.x > from.x ? 1 : -1;
+      paper.el.style.transform = css({
+        x: from.x + (to.x - from.x) * e,
+        // It flies in an arc, but never up into the text.
+        y: Math.max(high * .13, from.y + (to.y - from.y) * e - Math.sin(Math.PI * e) * high * .22),
+        turn: paper.tilt + (step * 7 - paper.tilt + (still ? 0 : way * 360)) * e,
+        size: size + (w * .46 / 84 - size) * e,
+      });
+      // Loose files lie on top. Close to its folder, a file goes behind the front.
+      paper.el.style.zIndex = e < .7 ? 4 : 2;
+      near[paper.home] = Math.max(near[paper.home], clamp(t * 2.4));
+      open[paper.home] = Math.max(open[paper.home], Math.sin(Math.PI * t));
+    });
+    shells.forEach(([back, lid], n) => {
+      const { x, y } = corner(n);
+      const place = `translate(${x}px, ${y}px) scale(${.8 + near[n] * .2})`;
+      back.style.opacity = lid.style.opacity = near[n];
+      back.style.transform = place;
+      lid.style.transform = `${place} perspective(500px) rotateX(${-30 * open[n]}deg)`;
+    });
+  };
+  // The files trail the slider a little, so keys and clicks move them smoothly too.
+  let chasing = false;
+  const chase = () => {
+    const goal = time.value / 100;
+    along = still || Math.abs(goal - along) < .002 ? goal : along + (goal - along) * .16;
+    paint();
+    chasing = along !== goal;
+    if (chasing) requestAnimationFrame(chase);
+  };
+  const slide = () => {
+    time.style.setProperty("--at", `${time.value}%`);
+    time.ariaValueText = `${papers.filter(({ start }) => time.value / 100 >= start + .5).length} of ${papers.length}`;
+    if (!chasing) { chasing = true; requestAnimationFrame(chase); }
+  };
+  let tried = false;
+  for (const kind of ["pointerdown", "keydown", "input"]) time.addEventListener(kind, () => { tried = true; });
+  time.addEventListener("input", slide);
+  time.addEventListener("keydown", (event) => {
+    const by = { ArrowLeft: -10, ArrowDown: -10, ArrowRight: 10, ArrowUp: 10 }[event.key];
+    if (!by) return;
+    event.preventDefault();
+    time.value = +time.value + by;
+    slide();
+  });
+  new ResizeObserver(paint).observe(stage);
+  slide();
+  // Until someone takes hold of it, the slider shows what it does whenever it comes into view.
+  if (!still) {
+    let playing = false;
+    const go = async (to, ms) => {
+      const from = +time.value, began = performance.now();
+      for (let t = 0; t < 1 && !tried;) {
+        t = clamp((await new Promise(requestAnimationFrame) - began) / ms);
+        if (tried) return;
+        time.value = from + (to - from) * (1 - Math.cos(Math.PI * t)) / 2;
+        slide();
+      }
+    };
+    new IntersectionObserver(async ([entry], watcher) => {
+      if (tried) return watcher.disconnect();
+      if (!entry.isIntersecting || playing) return;
+      playing = true;
+      await wait(500);
+      await go(0, 1900);
+      await wait(900);
+      await go(100, 1900);
+      playing = false;
+    }, { threshold: .6 }).observe(stage);
   }
 
   // Further down, things arrive as you reach them.
