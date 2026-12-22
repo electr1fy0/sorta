@@ -3,6 +3,7 @@
 mod dialogs;
 mod folder;
 mod pages;
+mod setup;
 mod sidebar;
 
 pub use sidebar::pick_folder;
@@ -17,6 +18,7 @@ use crate::state::{App, Page};
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = theme(cx.system_dark());
     let (title, page) = match app.page {
+        Page::Setup(step) => (String::new(), setup::page(app, step, &k)),
         Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
         Page::Folder => (file_name(&app.folder.path.to_string_lossy()).to_owned(), folder::page(app, &k)),
         Page::Rules => ("Rules".to_owned(), pages::rules(app, &k)),
@@ -34,12 +36,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if app.page == Page::Folder {
         toolbar = toolbar.trailing(folder::reveal_button(app, &k));
     }
-    let body = SplitView::new(main)
-        .sidebar(&app.sidebar, |app: &mut App| &mut app.sidebar, sidebar::view(app, &k))
-        .toolbar(toolbar)
-        .titlebar_inset(cx.titlebar_inset())
-        .reduced_motion(cx.is_reduced_motion())
-        .build(&k);
+    let mut body = SplitView::new(main);
+    if !matches!(app.page, Page::Setup(_)) {
+        body = body.sidebar(&app.sidebar, |app: &mut App| &mut app.sidebar, sidebar::view(app, &k));
+    }
+    let body =
+        body.toolbar(toolbar).titlebar_inset(cx.titlebar_inset()).reduced_motion(cx.is_reduced_motion()).build(&k);
     let mut layer = Vec::new();
     dialogs::rule(app, &k, &mut layer);
     dialogs::delete_for_good(app, &k, &mut layer);

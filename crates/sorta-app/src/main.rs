@@ -10,6 +10,7 @@ mod rows;
 #[cfg(any(test, debug_assertions))]
 mod scenes;
 mod settings;
+mod skill;
 mod state;
 mod system;
 #[cfg(test)]

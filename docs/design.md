@@ -39,6 +39,12 @@ are left for the user. New ones are sorted by rule once they have stopped changi
 Unfinished downloads wait, and a file the user puts back stays put. While watching is off, new
 files are left alone too.
 
+## The skill for agents
+
+`crates/sorta-app/src/skill.txt` is what the app adds to agents. Claude Code reads it from
+`~/.claude/skills`, and the others from `~/.agents/skills`. It is short and sends the agent to
+`sorta guide`, because a skill that was added is never changed by an update.
+
 ## Rune
 
 Rune is young and its API changes, so `Cargo.toml` pins one commit. Upgrade it in a commit of its

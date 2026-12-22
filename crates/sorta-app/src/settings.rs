@@ -13,6 +13,8 @@ pub struct Settings {
     pub paused: bool,
     /// Where the `sorta` command was installed from this app, and which version.
     pub command: Option<InstalledCommand>,
+    /// The first launch isn't finished yet.
+    pub setup_due: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -41,7 +43,7 @@ impl Settings {
         saved.unwrap_or_else(|| {
             let usual = home.into_iter().flat_map(|home| ["Downloads", "Desktop"].map(|name| home.join(name)));
             let folders = usual.filter(|path| path.is_dir()).map(|path| SavedFolder { path, ..Default::default() });
-            Settings { folders: folders.collect(), ..Default::default() }
+            Settings { folders: folders.collect(), setup_due: true, ..Default::default() }
         })
     }
 

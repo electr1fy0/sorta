@@ -7,7 +7,7 @@ use rune::TextEdit;
 use sorta_core::Sorta;
 use sorta_core::case::Case;
 
-use crate::state::{App, Page, Tab};
+use crate::state::{App, Page, Step, Tab};
 
 const FILES: [(&str, usize); 20] = [
     ("Invoice March.pdf", 48_000),
@@ -42,6 +42,13 @@ fn scratch() -> PathBuf {
 
 /// An app of its own, with a home folder full of files.
 pub fn demo() -> App {
+    let mut app = first_launch();
+    app.end_setup();
+    app
+}
+
+/// The same, before the user has seen anything.
+pub fn first_launch() -> App {
     let home = scratch();
     let downloads = home.join("Downloads");
     for folder in ["Downloads/Documents", "Desktop"] {
@@ -55,6 +62,13 @@ pub fn demo() -> App {
     }
     fs::write(downloads.join("Documents/Reading list.md"), "an older one").expect("a temporary file");
     fs::write(home.join("Desktop/todo.txt"), "todo").expect("a temporary file");
+    for agent in [".claude", ".codex"] {
+        fs::create_dir_all(home.join(agent)).expect("a temporary folder");
+    }
+    // Where a downloaded app would put the command. This one doesn't come with it.
+    let bin = home.join(if cfg!(windows) { "AppData/Local/Microsoft/WindowsApps" } else { ".local/bin" });
+    fs::create_dir_all(&bin).expect("a temporary folder");
+    fs::write(bin.join(if cfg!(windows) { "sorta.exe" } else { "sorta" }), "").expect("a temporary file");
     App::new(Sorta::new(home.join("data")), Some(home))
 }
 
@@ -63,6 +77,31 @@ pub fn open(app: &mut App) {
     let downloads = app.settings.folders[0].path.clone();
     app.open_folder(downloads);
     app.settle();
+}
+
+fn setup(app: &mut App) {
+    *app = first_launch();
+}
+
+fn setup_agents(app: &mut App) {
+    setup(app);
+    app.set_step(Step::Agents);
+}
+
+fn setup_added(app: &mut App) {
+    setup_agents(app);
+    app.add_skill();
+    app.settle();
+}
+
+fn setup_no_agents(app: &mut App) {
+    setup_agents(app);
+    app.agents = Default::default();
+}
+
+fn setup_folder(app: &mut App) {
+    setup(app);
+    app.set_step(Step::Folder);
 }
 
 fn welcome(app: &mut App) {
@@ -137,6 +176,11 @@ fn settings(app: &mut App) {
 type Scene = (&'static str, fn(&mut App));
 
 pub const ALL: &[Scene] = &[
+    ("setup", setup),
+    ("setup-agents", setup_agents),
+    ("setup-added", setup_added),
+    ("setup-no-agents", setup_no_agents),
+    ("setup-folder", setup_folder),
     ("welcome", welcome),
     ("tidy", tidy),
     ("moved", moved),

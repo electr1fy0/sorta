@@ -198,6 +198,13 @@ pub fn settings(app: &App, k: &Kit) -> El {
         .on_press(|app: &mut App| app.install_command())
         .build(k)
         .key("install-command");
+    let ready = app.agents.ready;
+    let skill = Button::new(if ready { "Remove" } else { "Add" })
+        .disabled(app.changing_skill)
+        .on_press(move |app: &mut App| if ready { app.remove_skill() } else { app.add_skill() })
+        .build(k)
+        .key("skill");
+    let about_skill = format!("Teaches {} to tidy with Sorta when you ask.", app.agents.list());
     let note = app.settings_note.as_ref().map(|note| {
         let callout = Callout::neutral().title(note.clone());
         callout.on_close(|app: &mut App| app.settings_note = None).build(k).key("settings-note").w_full()
@@ -207,12 +214,9 @@ pub fn settings(app: &App, k: &Kit) -> El {
             .child_if(note)
             .child(setting(k, "Open at login", WATCHING, login))
             .child(divider(k))
-            .child(setting(
-                k,
-                "The sorta command",
-                "Do the same things from a terminal, or let your AI agent tidy for you.",
-                install,
-            ))
+            .child(setting(k, "The sorta command", "Do the same things from a terminal or a script.", install))
+            .child(divider(k))
+            .child(setting(k, "Skill for AI agents", &about_skill, skill))
             .child(divider(k))
             .child(small(k, format!("Sorta {}", env!("CARGO_PKG_VERSION")))),
     )

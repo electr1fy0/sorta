@@ -45,20 +45,26 @@ fn bundled_command() -> Option<PathBuf> {
 fn command_dir(home: &Path) -> PathBuf {
     if cfg!(windows) {
         // Windows puts this folder on every user's PATH.
-        let local = std::env::var_os("LOCALAPPDATA").map_or_else(|| home.join("AppData/Local"), PathBuf::from);
+        let local = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).filter(|local| local.starts_with(home));
+        let local = local.unwrap_or_else(|| home.join("AppData/Local"));
         return local.join("Microsoft").join("WindowsApps");
     }
     home.join(".local").join("bin")
 }
 
+/// Whether agents can run the command, from this app or installed in another way.
+pub fn has_command(home: &Path) -> bool {
+    let dirs = [command_dir(home), home.join(".cargo").join("bin"), PathBuf::from("/usr/bin")];
+    dirs.iter().any(|dir| dir.join(COMMAND).is_file())
+}
+
 /// Copies the command to a place where terminals find it.
-pub fn install_command() -> Result<(InstalledCommand, String), String> {
+pub fn install_command(home: &Path) -> Result<(InstalledCommand, String), String> {
     let source = bundled_command().ok_or("This copy of the app didn't come with the command.")?;
     if source.starts_with("/usr/bin") {
         return Err("It is already installed. Open a terminal and type: sorta guide".into());
     }
-    let home = std::env::home_dir().ok_or("Couldn't find your home folder.")?;
-    let dir = command_dir(&home);
+    let dir = command_dir(home);
     let command = copy_command(&source, &dir)?;
     let mut note = format!("Installed. Open a new terminal and type: sorta guide\n{}", command.path.display());
     if cfg!(target_os = "macos") {

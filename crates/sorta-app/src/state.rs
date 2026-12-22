@@ -15,7 +15,8 @@ use sorta_core::config::{Config, Rule};
 use sorta_core::{ConfigDocument, Error, Job, Kind, Mode, Plan, Progress, Record, Request, Result, Rules, Sorta};
 
 use crate::rows::{Row, file_name, files, rows, size};
-use crate::settings::{SavedFolder, Settings};
+use crate::settings::{InstalledCommand, SavedFolder, Settings};
+use crate::skill::{self, Agents};
 use crate::system;
 use crate::tray::MenuBar;
 
@@ -40,12 +41,26 @@ impl Link {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Page {
+    /// The first launch.
+    Setup(Step),
     #[default]
     Welcome,
     Folder,
     Rules,
     History,
     Settings,
+}
+
+/// The steps of the first launch, in order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    Hello,
+    Agents,
+    Folder,
+}
+
+impl Step {
+    pub const ALL: [Step; 3] = [Step::Hello, Step::Agents, Step::Folder];
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -126,6 +141,9 @@ pub struct App {
     pub deleting: Option<Record>,
     pub settings_note: Option<String>,
     pub open_at_login: Option<bool>,
+    pub agents: Agents,
+    pub changing_skill: bool,
+    home: PathBuf,
     /// Folders the watcher looks after. It reads this from its own thread.
     pub watched: Arc<Mutex<Vec<PathBuf>>>,
     pub menu_bar: MenuBar,
@@ -136,10 +154,11 @@ pub struct App {
 impl App {
     pub fn new(sorta: Sorta, home: Option<PathBuf>) -> Self {
         let (messages, inbox) = channel();
-        let settings = Settings::load(sorta.data_dir(), home);
+        let settings = Settings::load(sorta.data_dir(), home.clone());
+        let home = home.unwrap_or_default();
         App {
             sidebar: PaneState::new(220.0).range(180.0, 340.0),
-            page: Page::Welcome,
+            page: if settings.setup_due { Page::Setup(Step::Hello) } else { Page::Welcome },
             folder: Folder::default(),
             rules: RulesPage { root: None, document: None, ignore: TextEdit::new(""), error: None },
             rule: RuleEditor::default(),
@@ -150,6 +169,9 @@ impl App {
             deleting: None,
             settings_note: None,
             open_at_login: None,
+            agents: Agents::find(&home),
+            changing_skill: false,
+            home,
             watched: Arc::new(Mutex::new(settings.watched())),
             menu_bar: MenuBar::default(),
             link: Link { messages, waker: Arc::default() },
@@ -178,7 +200,7 @@ impl App {
     /// Waits for running work, for tests and pictures.
     #[cfg(any(test, debug_assertions))]
     pub fn settle(&mut self) {
-        while self.folder.work.is_some() {
+        while self.folder.work.is_some() || self.changing_skill {
             match self.inbox.recv_timeout(Duration::from_secs(20)) {
                 Ok(message) => message(self),
                 Err(_) => panic!("the work never finished"),
@@ -193,6 +215,7 @@ impl App {
             self.link.send(|app| {
                 app.folder.work = None;
                 app.folder.request = 0;
+                app.changing_skill = false;
                 app.folder.error = Some("This computer is too busy to start that.".into());
             });
         }
@@ -205,6 +228,68 @@ impl App {
         }
     }
 
+    // The first launch
+
+    pub fn set_step(&mut self, step: Step) {
+        self.settings_note = None;
+        self.agents = Agents::find(&self.home);
+        self.page = Page::Setup(step);
+    }
+
+    /// Never shows the first launch again. Any folder that opens ends it too.
+    pub fn end_setup(&mut self) {
+        if self.settings.setup_due {
+            self.settings.setup_due = false;
+            self.save_settings();
+        }
+        if matches!(self.page, Page::Setup(_)) {
+            self.page = Page::Welcome;
+        }
+    }
+
+    /// Adds the skill to the user's agents, and the command they need for it.
+    pub fn add_skill(&mut self) {
+        self.change_skill(|home| {
+            let command = if system::has_command(home) { None } else { Some(system::install_command(home)?.0) };
+            let dirs: Vec<String> = skill::add(home)?.iter().map(|dir| short(dir, home)).collect();
+            let mut note = format!("It is in {}.", dirs.join(" and "));
+            if let Some(command) = &command {
+                note += &format!(" The sorta command, which it needs, is now in {}.", short(&command.path, home));
+            }
+            Ok((command, note))
+        });
+    }
+
+    pub fn remove_skill(&mut self) {
+        self.change_skill(|home| skill::remove(home).map(|()| (None, "Removed the skill.".into())));
+    }
+
+    fn change_skill(
+        &mut self,
+        work: impl FnOnce(&Path) -> std::result::Result<(Option<InstalledCommand>, String), String> + Send + 'static,
+    ) {
+        self.changing_skill = true;
+        self.settings_note = None;
+        let home = self.home.clone();
+        self.run(move |_, link| {
+            let result = work(&home);
+            link.send(move |app| {
+                app.changing_skill = false;
+                app.agents = Agents::find(&app.home);
+                match result {
+                    Ok((command, note)) => {
+                        if command.is_some() {
+                            app.settings.command = command;
+                            app.save_settings();
+                        }
+                        app.settings_note = Some(note);
+                    }
+                    Err(e) => app.settings_note = Some(e),
+                }
+            });
+        });
+    }
+
     // Folders
 
     pub fn open_folder(&mut self, path: PathBuf) {
@@ -213,6 +298,7 @@ impl App {
             self.settings.folders.push(SavedFolder { path: path.clone(), ..Default::default() });
             self.save_settings();
         }
+        self.end_setup();
         self.page = Page::Folder;
         if self.folder.path != path || self.folder.plan.is_none() {
             if self.is_applying() {
@@ -692,6 +778,7 @@ impl App {
     pub fn open_settings(&mut self) {
         self.page = Page::Settings;
         self.settings_note = None;
+        self.agents = Agents::find(&self.home);
         if self.open_at_login.is_none() {
             self.run(|_, link| {
                 let on = system::opens_at_login();
@@ -711,8 +798,9 @@ impl App {
     }
 
     pub fn install_command(&mut self) {
-        self.run(|_, link| {
-            let result = system::install_command();
+        let home = self.home.clone();
+        self.run(move |_, link| {
+            let result = system::install_command(&home);
             link.send(move |app| match result {
                 Ok((command, note)) => {
                     app.settings.command = Some(command);
@@ -723,6 +811,12 @@ impl App {
             });
         });
     }
+}
+
+/// A path the way people write it, with `~` for their home folder.
+fn short(path: &Path, home: &Path) -> String {
+    let rest = path.strip_prefix(home).ok().filter(|_| cfg!(not(windows)));
+    rest.map_or_else(|| path.display().to_string(), |rest| format!("~/{}", rest.display()))
 }
 
 fn next_request() -> u64 {

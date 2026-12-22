@@ -67,7 +67,10 @@ everything.
 ### For scripts and agents
 
 Sorta has no AI of its own, and needs no account or key. To tidy by asking in plain words, use the
-agent you already have, and tell it to run `sorta guide`. That explains the whole tool on one page.
+agent you already have. The app's first launch offers to add a skill to Claude Code, Codex, Cursor,
+Gemini CLI and OpenCode, and so does Settings. After that, just ask. For any other agent, tell it to
+run `sorta guide`, which explains the whole tool on one page.
+
 With `--json`, each command prints one line and never asks anything:
 
 ```bash
