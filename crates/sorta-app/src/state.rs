@@ -633,7 +633,10 @@ impl App {
     pub fn check(&mut self, operations: &[usize]) {
         let folder = &mut self.folder;
         let Some(plan) = &folder.plan else { return };
-        let chosen: Vec<_> = operations.iter().filter_map(|i| plan.operations.get(*i)).collect();
+        // Files that belong together are checked together.
+        let sets: HashSet<&str> =
+            operations.iter().filter_map(|i| plan.operations.get(*i)).map(|op| op.set(false)).collect();
+        let chosen: Vec<_> = plan.operations.iter().filter(|op| sets.contains(op.set(false))).collect();
         if chosen.iter().any(|op| folder.unchecked.contains(&op.id)) {
             for op in chosen {
                 folder.unchecked.remove(&op.id);
@@ -715,7 +718,10 @@ impl App {
         self.change("Putting files back…", move |sorta, job| {
             let plan = sorta.undo_plan(&id)?;
             let wanted = |rel: &str| file.as_ref().is_none_or(|file| file == rel);
-            let chosen = plan.operations.iter().filter(|op| wanted(&op.source));
+            // A photo and its video go back together.
+            let sets: HashSet<&str> =
+                plan.operations.iter().filter(|op| wanted(&op.source)).map(|op| op.set(true)).collect();
+            let chosen = plan.operations.iter().filter(|op| sets.contains(op.set(true)));
             let chosen: HashSet<String> = chosen.map(|op| op.id.clone()).collect();
             if chosen.is_empty() {
                 let skipped: Vec<_> = plan.skipped.iter().filter(|skipped| wanted(&skipped.path)).collect();

@@ -99,6 +99,9 @@ pub struct Operation {
     /// The [`DuplicateGroup`] this file belongs to.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub group_id: String,
+    /// Where the file was that this one belongs to, such as the photo of a Live Photo's video.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub with: String,
     /// Where the file is in the system's Trash. `destination` only says that it went there.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub trashed: String,
@@ -108,6 +111,15 @@ impl Operation {
     /// Whether an identical file stays, so this one may only go if that one is still there.
     pub fn is_extra_copy(&self) -> bool {
         self.kind == Kind::Dedupe || !self.group_id.is_empty()
+    }
+
+    /// The same for files that belong together, also when this is part of an undo.
+    pub fn set(&self, undo: bool) -> &str {
+        match undo {
+            _ if !self.with.is_empty() => &self.with,
+            true => &self.destination,
+            false => &self.source,
+        }
     }
 }
 

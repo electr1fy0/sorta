@@ -77,6 +77,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
             fingerprint: Fingerprint { size, ..Fingerprint::default() },
             reason: String::new(),
             group_id: String::new(),
+            with: String::new(),
             trashed: String::new(),
         });
     }

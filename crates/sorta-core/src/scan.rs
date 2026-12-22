@@ -18,6 +18,8 @@ pub(crate) struct FoundFile {
 pub(crate) struct Scan {
     pub files: Vec<FoundFile>,
     pub skipped: Vec<Skipped>,
+    /// Web pages with a folder of pictures next to them, which they only find there.
+    pub pages: HashSet<String>,
     /// Folders that were not looked into because of the depth limit.
     pub closed_folders: usize,
 }
@@ -195,6 +197,9 @@ impl<'a> Scanner<'a> {
             FileKind::Dir if depth < self.max_depth => self.folder(path, Some(&rel), &stat, depth + 1)?,
             FileKind::Dir => self.found.closed_folders += 1,
             FileKind::File if stat.device == self.device => {
+                if siblings.folder_of(&lossy) {
+                    self.found.pages.insert(rel.clone());
+                }
                 self.found.files.push(FoundFile { rel, path: path.to_owned(), fingerprint: (&stat).into() });
                 if self.found.files.len().is_multiple_of(250) {
                     self.job.report(Progress { stage: "discovery", completed: self.found.files.len(), total: 0 });

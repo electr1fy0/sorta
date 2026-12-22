@@ -189,6 +189,13 @@ impl Names {
         self.0.iter().filter(|name| endings.iter().any(|end| name.len() > end.len() && name.ends_with(end))).count()
     }
 
+    /// Whether a browser saved a folder with this web page.
+    pub fn folder_of(&self, page: &str) -> bool {
+        let page = page.to_lowercase();
+        let stem = [".html", ".htm", ".xhtml"].iter().find_map(|end| page.strip_suffix(end));
+        stem.is_some_and(|stem| ["_files", ".files"].iter().any(|end| self.0.contains(&format!("{stem}{end}"))))
+    }
+
     /// The web page that a browser saved these pictures and styles for.
     pub fn page_of(&self, folder: &str) -> Option<String> {
         let folder = folder.to_lowercase();

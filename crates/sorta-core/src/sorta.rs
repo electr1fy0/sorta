@@ -1,4 +1,4 @@
-use std::collections::{BTreeMap, BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -17,6 +17,7 @@ use crate::names::details::Cache;
 use crate::names::{self, Recipe, Wish, name_files};
 use crate::platform::stat;
 use crate::scan::{FoundFile, Scan, scan, scan_folder};
+use crate::together::{Together, follow};
 use crate::{
     DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, duplicates, guard, paths, trash,
 };
@@ -281,12 +282,22 @@ impl Sorta {
     /// Proposes new names for files, which stay in their folders.
     pub fn plan_rename(&self, request: &Request, recipe: &Recipe, job: &Job) -> Result<Plan> {
         let mut draft = Draft::new(self, request, Mode::Rename, job)?;
-        let files = std::mem::take(&mut draft.scan.files);
+        let mut files = Vec::new();
+        for file in std::mem::take(&mut draft.scan.files) {
+            // A name that someone typed is only for that file.
+            match draft.together.leader(&file.rel).filter(|_| !request.names.contains_key(&file.rel)) {
+                Some(leader) => draft.following.push((file, leader.clone())),
+                None => files.push(file),
+            }
+        }
         let wishes: Vec<_> = files.iter().map(|file| Wish { file, folder: paths::parent(&file.rel) }).collect();
         let names = name_files(&draft.root.path, recipe, &wishes, &request.names, &self.details, job)?;
         let mut candidates = Vec::new();
         for (file, name) in files.iter().zip(names) {
             match name {
+                Some(Ok(name)) if name != paths::name(&file.rel) && draft.scan.pages.contains(&file.rel) => {
+                    draft.skipped.push(Skipped { path: file.rel.clone(), reason: PAGE.into() });
+                }
                 Some(Ok(name)) if name != paths::name(&file.rel) => candidates.push(Candidate {
                     file: file.clone(),
                     destination: paths::join(paths::parent(&file.rel), &name),
@@ -294,6 +305,7 @@ impl Sorta {
                     reason: String::new(),
                     group_id: String::new(),
                     rule: None,
+                    with: String::new(),
                 }),
                 Some(Err(reason)) => draft.skipped.push(Skipped { path: file.rel.clone(), reason }),
                 _ => {}
@@ -365,6 +377,7 @@ impl Sorta {
                 reason: String::new(),
                 group_id: String::new(),
                 rule: None,
+                with: String::new(),
             });
         }
         draft.add(candidates, job)?;
@@ -421,7 +434,13 @@ pub(crate) struct Draft {
     pub skipped: Vec<Skipped>,
     pub unmatched: Vec<String>,
     pub warnings: Vec<String>,
+    pub together: Together,
+    /// Files that go where another one goes, with its path.
+    following: Vec<(FoundFile, String)>,
 }
+
+/// Why a saved web page stays.
+const PAGE: &str = "the folder next to it belongs with it";
 
 impl Draft {
     pub fn new(sorta: &Sorta, request: &Request, mode: Mode, job: &Job) -> Result<Self> {
@@ -435,7 +454,11 @@ impl Draft {
         let document = sorta.config(Some(&root.path), &request.rules)?;
         let ignore = sorta.ignore(&root, &document.config, guarded.is_err())?;
         let mut scan = scan(&root.path, request.max_depth, false, &ignore, job)?;
+        let mut together = Together::default();
+        together.add(scan.files.iter());
         Ok(Draft {
+            together,
+            following: Vec::new(),
             id: Uuid::new_v4().to_string(),
             mode,
             root,
@@ -482,6 +505,7 @@ impl Draft {
         job: &Job,
     ) -> Result<Vec<Candidate>> {
         let asked = files.len();
+        self.together.add(sorted.iter());
         files.extend(sorted);
         let rules = &self.config.rules;
         // A file that a rule named may not have the words of that rule in its name any more.
@@ -504,7 +528,20 @@ impl Draft {
         };
 
         let mut wanted = Vec::new();
+        let mut with_rule = HashSet::new();
         for (i, (file, rule)) in files.into_iter().zip(chosen).enumerate() {
+            let trash = rule.is_some_and(|rule| rules[rule].trash);
+            if let Some(leader) = self.together.leader(&file.rel).filter(|_| !trash) {
+                if rule.is_some() {
+                    with_rule.insert(file.rel.clone());
+                }
+                self.following.push((file, leader.clone()));
+                continue;
+            }
+            if rule.is_some() && self.scan.pages.contains(&file.rel) {
+                self.skipped.push(Skipped { path: file.rel, reason: PAGE.into() });
+                continue;
+            }
             let by_age = rule.is_some_and(|rule| rules[rule].only_if.older_than.is_some());
             let named_by = named_by(&file);
             let at_home = !named_by.is_empty() && !by_age || rule.is_some_and(|rule| named_by.contains(&rule));
@@ -516,6 +553,17 @@ impl Draft {
                 None => self.unmatched.push(file.rel),
             }
         }
+
+        let no_rule: HashSet<String> = self.unmatched.iter().cloned().collect();
+        for (file, leader) in self.following.extract_if(.., |(_, leader)| no_rule.contains(leader)) {
+            if with_rule.contains(&file.rel) {
+                let reason = format!("it stays with {}, which no rule wants", paths::name(&leader));
+                self.skipped.push(Skipped { path: file.rel, reason });
+            } else {
+                self.unmatched.push(file.rel);
+            }
+        }
+        self.unmatched.sort();
 
         let dated: Vec<&FoundFile> =
             wanted.iter().filter(|(_, rule)| rules[*rule].has_dates()).map(|(file, _)| file).collect();
@@ -547,6 +595,7 @@ impl Draft {
                     reason,
                     group_id: String::new(),
                     rule: Some(index),
+                    with: String::new(),
                 });
             }
         }
@@ -576,7 +625,8 @@ impl Draft {
         Ok(())
     }
 
-    pub fn add(&mut self, candidates: Vec<Candidate>, job: &Job) -> Result<()> {
+    pub fn add(&mut self, mut candidates: Vec<Candidate>, job: &Job) -> Result<()> {
+        follow(&self.root.path, &mut candidates, std::mem::take(&mut self.following));
         let (operations, skipped) = compile(&self.root.path, &self.id, candidates, job)?;
         self.operations = operations;
         self.skipped.extend(skipped);

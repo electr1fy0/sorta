@@ -8,6 +8,7 @@
 - On Windows, files in subfolders can go to the Recycle Bin too, also by a rule.
 - Sorta leaves code projects alone. It never takes files out of one, also with subfolders on, when renaming and when looking for duplicates. Open a project itself, and Sorta says why it stays as it is, with **Tidy it anyway** if you mean it. The command has `--anyway`.
 - The same goes for apps and photo libraries, Python environments, games, virtual machines, and the folder that a browser saves next to a web page. System folders are always refused.
+- Files that belong together stay together. The video of a Live Photo goes where the photo goes, and so do a RAW photo with its JPEG, subtitles with their film, and the notes that photo apps keep next to a file. They get the same new name, and go back together. If one of them can't move, all of them stay. A web page that was saved with a folder stays next to it.
 - With subfolders on, Sorta stays out of the Recycle Bin on external drives and the hidden Library folder on a Mac.
 - Your own folders called "vendor invoices" or "target" are no longer skipped. A name in the list of what to leave alone only fits that exact name, and not every folder that starts with it.
 - One file that can't be opened no longer stops the search for duplicates. Empty files don't count as duplicates.

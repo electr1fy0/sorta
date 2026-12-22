@@ -413,6 +413,7 @@ impl Sorta {
                     fingerprint: (&stat).into(),
                     reason: "Back to where it was".into(),
                     group_id: String::new(),
+                    with: op.with.clone(),
                     trashed: op.trashed.clone(),
                 }),
             }
@@ -963,6 +964,7 @@ mod tests {
                 fingerprint: (&stat(&bench.root.join(from)).unwrap()).into(),
                 reason: String::new(),
                 group_id: String::new(),
+                with: String::new(),
                 trashed: String::new(),
             })
             .collect();
@@ -1326,6 +1328,99 @@ mod tests {
         // A list changes nothing, so it shows everything.
         let largest = bench.sorta.largest(&bench.request(), 99, &Job::default()).unwrap();
         assert!(largest.iter().any(|(rel, _)| rel == "site/README.txt"));
+    }
+
+    const PAIRS: &str = "rules:
+  - {folder: Images, keywords: [.heic, .jpg]}
+  - {folder: Videos, keywords: [.mov, .mkv]}
+  - {folder: Pages, keywords: [.html]}";
+
+    #[test]
+    fn files_that_belong_together_move_together_or_not_at_all() {
+        let bench = Bench::new(&[
+            ("IMG_2041.HEIC", "photo"),
+            ("IMG_2041.MOV", "its video"),
+            ("IMG_2041.aae", "its edits"),
+            ("IMG_2042.HEIC", "photo 2"),
+            ("IMG_2042.MOV", "video 2"),
+            ("Images/IMG_2042.MOV/x", "in the way"),
+            ("Images/IMG_1.HEIC", "sorted before"),
+            ("Images/IMG_1.MOV", "sorted before"),
+            ("DSC1.JPG", "photo 3"),
+            ("DSC1.NEF", "raw"),
+            ("Film.mkv", "film"),
+            ("Film.en.srt", "words"),
+            ("trip.html", "page"),
+            ("trip_files/a.jpg", "x"),
+            ("other.html", "page"),
+        ]);
+        let request = Request { rules: Rules::Text(PAIRS.into()), ..bench.request() };
+        let before = bench.files();
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let moves: Vec<_> = plan.operations.iter().map(|op| op.destination.as_str()).collect();
+        assert_eq!(
+            moves,
+            [
+                "Images/DSC1.JPG",
+                "Images/DSC1.NEF",
+                "Videos/Film.en.srt",
+                "Videos/Film.mkv",
+                "Images/IMG_2041.HEIC",
+                "Images/IMG_2041.MOV",
+                "Images/IMG_2041.aae",
+                "Pages/other.html",
+            ]
+        );
+        let mut skipped: Vec<_> = plan.skipped.iter().map(|s| s.path.as_str()).collect();
+        skipped.sort_unstable();
+        assert_eq!(skipped, ["IMG_2042.HEIC", "IMG_2042.MOV", "trip.html", "trip_files"]);
+        assert_eq!(plan.unmatched, ["Images/IMG_2042.MOV/x"]);
+        assert_eq!(plan.operations[5].set(false), "IMG_2041.HEIC");
+
+        let record = bench.apply(&plan).unwrap();
+        let undo = bench.sorta.undo_plan(&record.id).unwrap();
+        let photo: Vec<_> = undo.operations.iter().filter(|op| op.set(true) == "IMG_2041.HEIC").collect();
+        assert_eq!(photo.len(), 3);
+        bench.apply(&undo).unwrap();
+        assert_eq!(bench.files(), before);
+    }
+
+    #[test]
+    fn files_that_belong_together_get_one_name() {
+        let bench = Bench::new(&[
+            ("IMG_2041.HEIC", "photo"),
+            ("IMG_2041.MOV", "its video"),
+            ("walk.mov", "another video"),
+            ("Film.mkv", "film"),
+            ("Film.en.srt", "words"),
+        ]);
+        let names = |recipe: &Recipe| -> Vec<String> {
+            let request = Request { rules: Rules::Text(PAIRS.into()), ..bench.request() };
+            let plan = bench.sorta.plan_rename(&request, recipe, &Job::default()).unwrap();
+            assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+            plan.operations.into_iter().map(|op| op.destination).collect()
+        };
+        let upper = Recipe { case: Some(Case::Upper), ..Recipe::default() };
+        assert_eq!(names(&upper), ["FILM.en.srt", "FILM.mkv", "WALK.mov"]);
+        // The video that is called Goa already keeps the video of a photo from having that name.
+        let pattern = Recipe { pattern: Some("Goa".parse().unwrap()), ..Recipe::default() };
+        let mut made = names(&pattern);
+        made.sort();
+        made.dedup();
+        assert_eq!(made.len(), 5, "{made:?}");
+        let stem = |ending: &str| made.iter().find_map(|name| name.strip_suffix(ending)).unwrap().to_owned();
+        assert_eq!(stem(".en.srt"), stem(".mkv"));
+        assert!(made.contains(&(stem(".HEIC") + ".MOV")), "{made:?}");
+    }
+
+    #[test]
+    fn throwing_away_jpegs_keeps_the_originals() {
+        let bench = Bench::new(&[("DSC1.JPG", "photo"), ("DSC1.NEF", "raw"), ("DSC1.xmp", "edits of the raw photo")]);
+        let request =
+            Request { rules: Rules::Text("rules: [{trash: true, keywords: [.jpg]}]".into()), ..bench.request() };
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let sources: Vec<_> = plan.operations.iter().map(|op| op.source.as_str()).collect();
+        assert_eq!(sources, ["DSC1.JPG"]);
     }
 
     #[test]

@@ -76,6 +76,16 @@ compared.
 - A watched folder that becomes a project is no longer sorted.
 - System folders are always refused. Undo works everywhere.
 
+## Files that belong together
+
+`sorta-core/src/together.rs` finds the file that others follow, by name: the photo of a Live Photo, the JPEG of a RAW
+photo, the film of its subtitles. The rules decide for that file only, and the others go with it, also when it
+gets a new name. A plan has all of them or none.
+
+- A `.mov` follows a `.jpg` only if a camera named them, because any film can have a poster of that name.
+- A rule that trashes JPEGs takes only the JPEG, and leaves the RAW photo and its notes. Other pairs go together.
+- `sorta move` does exactly what the list says.
+
 ## Watching
 
 Files that were there when watching started are left for the user. New ones are sorted by rule once

@@ -17,6 +17,14 @@ pub(crate) struct Candidate {
     pub group_id: String,
     /// The rule that wants this, by index.
     pub rule: Option<usize>,
+    /// The file it belongs to, by path. Neither moves without the other.
+    pub with: String,
+}
+
+impl Candidate {
+    fn set(&self) -> &str {
+        if self.with.is_empty() { &self.file.rel } else { &self.with }
+    }
 }
 
 /// Leaves out files that have nowhere to go and says why, so one conflict never blocks the rest.
@@ -45,7 +53,8 @@ pub(crate) fn compile(
         let sources: HashSet<String> = moving.map(|item| paths::collision_key(&item.file.rel)).collect();
         let mut destinations = HashSet::new();
         let before = candidates.len();
-        let mut kept = Vec::with_capacity(before);
+        let mut kept: Vec<Candidate> = Vec::with_capacity(before);
+        let mut broken = HashSet::new();
         for item in candidates {
             job.check()?;
             // The Trash has room for any name.
@@ -65,13 +74,19 @@ pub(crate) fn compile(
                 None
             };
             match reason {
-                Some(reason) => skipped.push(Skipped { path: item.file.rel, reason }),
+                Some(reason) => {
+                    broken.insert(item.set().to_owned());
+                    skipped.push(Skipped { path: item.file.rel, reason });
+                }
                 None => {
                     destinations.insert(key);
                     kept.push(item);
                 }
             }
         }
+        let (stay, kept): (Vec<_>, Vec<_>) = kept.into_iter().partition(|item| broken.contains(item.set()));
+        let reason = "a file that belongs with it can't move";
+        skipped.extend(stay.into_iter().map(|item| Skipped { path: item.file.rel, reason: reason.into() }));
         candidates = kept;
         if candidates.len() == before {
             break;
@@ -87,6 +102,7 @@ pub(crate) fn compile(
         fingerprint: item.file.fingerprint,
         reason: item.reason,
         group_id: item.group_id,
+        with: item.with,
         trashed: String::new(),
     });
     Ok((operations.collect(), skipped))

@@ -22,6 +22,7 @@ mod previews;
 mod review;
 mod scan;
 mod sorta;
+mod together;
 mod transactions;
 mod trash;
 mod watch;

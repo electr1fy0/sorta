@@ -35,6 +35,10 @@ machine or a saved web page's folder, also with --recursive. Asked to change one
 the code "protected_folder". --anyway goes ahead in that folder, though not in projects inside it.
 Moving files there can break it, so ask the person first. System folders are always refused.
 
+Files that belong together
+A Live Photo's video, a RAW photo, subtitles and .xmp or .aae files go where the photo, JPEG or film with
+the same name goes, and are renamed with it. "move" does only what your list says, so list all of them.
+
 Rules
 A rule is a folder and words from file names. When two rules fit, the later one wins. "config add" takes
 conditions too, and a file must meet them all:
