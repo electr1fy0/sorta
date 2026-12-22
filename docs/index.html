@@ -157,19 +157,16 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .agent { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
 .agent h2 { font-size: clamp(36px, 6vw, 58px); }
 .agent > p { max-width: 31em; margin: 14px auto 0; font-size: 17px; }
-.chat { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 540px; margin: 40px auto 0; text-align: left; }
+.chat { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 540px; margin: 32px auto 0; text-align: left; }
 .chat > * { max-width: 88%; }
 .chat .me { align-self: flex-end; max-width: min(88%, 314px); padding: 11px 18px; border-radius: 22px 22px 6px 22px; background: linear-gradient(#3b87f5, #2068dc); color: #fff; }
 .it { padding: 14px 18px; border-radius: 22px 22px 22px 6px; background: var(--raised); color: var(--ink); }
-.ran { display: flex; align-items: center; gap: 9px; padding-left: 6px; font-size: 13px; color: var(--soft); }
-.ran svg { flex: none; width: 15px; height: 15px; padding: 3px; border-radius: 50%; background: #2f9e63; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
-.ran code { overflow-wrap: anywhere; color: var(--soft); }
 .plan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 14px 0 12px; font-size: 13px; line-height: 1.35; text-align: center; color: var(--soft); }
 .plan svg { display: block; width: 100%; max-width: 74px; margin: 0 auto 6px; }
 .plan b { display: block; font-weight: 500; color: var(--ink); }
-.prompt { max-width: 540px; margin: 32px auto 0; }
+.prompt { max-width: 540px; margin: 26px auto 0; }
 .prompt p { font-size: 14px; }
-.prompt .command code { text-align: left; font: 15px/1.45 Inter, system-ui, sans-serif; white-space: normal; mask: none; padding-right: 18px; }
+.prompt .command code { text-align: left; font: 14px/1.45 Inter, system-ui, sans-serif; white-space: normal; mask: none; padding-right: 18px; }
 
 .last { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
 .last h2 { font-size: clamp(38px, 6.4vw, 62px); }
@@ -311,21 +308,18 @@ Put back 10 files.</span></pre>
 
   <section class="agent">
     <h2>Or let your agent do it.</h2>
-    <p>Any AI agent that can run commands can use Sorta. It sees the plan first, so it can check with you, and it can undo everything.</p>
+    <p>Ask in your own words. You see the plan before anything moves.</p>
     <div class="chat" role="group" aria-label="Example chat with an agent">
       <div class="me">my downloads folder is a disaster, can you sort it out with sorta?</div>
-      <div class="ran"><svg viewBox="0 0 10 10" aria-hidden="true"><use href="#check"/></svg><code>sorta guide</code></div>
-      <div class="ran"><svg viewBox="0 0 10 10" aria-hidden="true"><use href="#check"/></svg><code>sorta sort ~/Downloads --json</code></div>
       <div class="it">Nothing has moved yet. Here’s the plan for 10 files:
         <div class="plan"><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Images</b>3 files</div><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Documents</b>3 files</div><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Music</b>2 files</div><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Videos</b>2 files</div></div>
         Shall I go ahead?</div>
       <div class="me">do it</div>
-      <div class="ran"><svg viewBox="0 0 10 10" aria-hidden="true"><use href="#check"/></svg><code>sorta apply 6ceb67ab719bce9e --json</code></div>
       <div class="it">Done. If you want them back, just say undo.</div>
     </div>
     <div class="install prompt">
       <p>Say this to yours:</p>
-      <div class="command"><code tabindex="0">Tidy my Downloads folder with sorta. Run “sorta guide” first to see how it works, and show me the plan before you move anything.</code><button type="button" class="copy">Copy</button></div>
+      <div class="command"><code tabindex="0">Tidy my Downloads with sorta. Start with “sorta guide”.</code><button type="button" class="copy">Copy</button></div>
     </div>
   </section>
 
@@ -559,7 +553,7 @@ Put back 10 files.</span></pre>
       for (const line of chat) {
         line.classList.remove("wait");
         line.animate([{ opacity: 0, transform: "translateY(14px) scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 380, easing: "cubic-bezier(.2,.9,.2,1)" });
-        await wait(line.className === "ran" ? 450 : 800);
+        await wait(800);
       }
     });
     const terminal = document.querySelector(".terminal");
