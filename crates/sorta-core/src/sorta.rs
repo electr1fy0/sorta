@@ -178,6 +178,17 @@ impl Sorta {
         })
     }
 
+    /// Writes changed rules, to the user's own rules if the document is the built-in one. If the old
+    /// file has comments that this would lose, it is kept next to the new one.
+    pub fn save_rules(&self, document: &ConfigDocument, config: &Config) -> Result<ConfigDocument> {
+        let path = document.path.clone().unwrap_or_else(|| self.global_config_path());
+        if document.path.is_some() && config::has_extras(&document.text) {
+            let backup = path.with_extension("backup");
+            write_atomic(&backup, document.text.as_bytes()).map_err(|e| Error::io(&backup, &e))?;
+        }
+        self.save_config(&path, &config.to_yaml())
+    }
+
     /// Why Sorta leaves a path alone, if a rule says so.
     pub fn explain_ignore(&self, root: &Path, rel: &str, rules: &Rules) -> Result<Option<IgnoreRule>> {
         let root = Root::open(root)?;

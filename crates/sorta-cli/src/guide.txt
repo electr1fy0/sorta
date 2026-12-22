@@ -1,0 +1,39 @@
+sorta: tidy a folder by rule. Notes for scripts and AI agents.
+
+Nothing changes until you apply a preview:
+
+  sorta sort DIR --json            preview, returns a token and a list of changes
+  sorta apply TOKEN --json         do exactly that
+  sorta apply TOKEN --only ID,ID   do some of it
+  sorta undo DIR --yes --json      put the files back
+
+Add --yes to any of the commands below to preview and apply in one step. Without --yes, and without
+a terminal to ask in, they only preview. A preview lasts a day. Files that changed since are skipped,
+never overwritten.
+
+Commands
+  sort DIR            Move files into folders by rule. --recursive also looks into subfolders.
+                      --inline "Images = .jpg, .png; Docs = .pdf" uses these rules instead.
+  duplicates DIR      Set aside extra copies in DIR/.sorta/duplicates. --keep GROUP=PATH picks the
+                      copy to keep. --nuke deletes the extras for good.
+  rename DIR          --case snake|kebab|camel|pascal|upper|lower|title, or let AI choose names.
+  agent DIR "GOAL"    AI plans the changes. If the result has "questions", run it again with
+                      --hint "ANSWER". Sends file names, never contents. Needs GROQ_API_KEY.
+  apply TOKEN         Apply a preview.
+  undo [DIR]          Undo the last change to DIR, or --id ID.
+  history [DIR]       Past changes, newest first.
+  recover             Finish after a crash by putting files back.
+  config              list, add "Folder = word, .ext", remove FOLDER, check FILE, path, init DIR.
+  large DIR           The largest files.
+  check-ignore PATH   Why a file is left alone.
+
+Output with --json is one line on stdout:
+  {"ok":true,"result":{...}}
+  {"ok":false,"error":{"code":"...","message":"...","recovery_action":"..."}}
+
+  Preview  status "preview", token, summary, changes [{id, kind, from, to, size, reason}],
+           skipped [{path, reason}], warnings, questions, duplicate_groups
+  Applied  status "applied", id, summary, changes, skipped
+
+Paths in results are relative to "root" and use "/". The exit code is 0 for success, 1 for an error
+and 2 for a command that isn't valid. Settings and history live in ~/.sorta, or SORTA_DIR if set.

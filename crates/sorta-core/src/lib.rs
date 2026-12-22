@@ -15,6 +15,7 @@ mod legacy;
 pub mod paths;
 mod plan;
 mod platform;
+mod previews;
 mod review;
 mod scan;
 mod sorta;

@@ -65,6 +65,16 @@ impl Matcher {
         Ok(Matcher { pattern, negate })
     }
 
+    /// The way it is written in a rules file, such as `.pdf`, `invoice` or `!regex(^IMG)`.
+    pub fn text(&self) -> String {
+        let text = match &self.pattern {
+            Pattern::CatchAll => "*".to_owned(),
+            Pattern::Keyword(text) | Pattern::Extension(text) => text.clone(),
+            Pattern::Regex(regex) => format!("regex({regex})"),
+        };
+        if self.negate { format!("!{text}") } else { text }
+    }
+
     fn matches(&self, filename: &str, lower: &str) -> bool {
         let hit = match &self.pattern {
             Pattern::CatchAll => true,
@@ -81,6 +91,18 @@ fn compile(source: &str) -> std::result::Result<Regex, String> {
 }
 
 impl Rule {
+    /// A rule for files whose name has any of these words.
+    pub fn new(folder: &str, words: &[&str]) -> Result<Self> {
+        let words = words.iter().map(|word| word.trim()).filter(|word| !word.is_empty());
+        let matchers = words.map(Matcher::parse).collect::<std::result::Result<Vec<_>, _>>();
+        let matchers = matchers.map_err(|e| Error::new("invalid_config", e))?;
+        let folder = crate::sorta::rule_folder(folder.trim())?;
+        if matchers.is_empty() {
+            return Err(Error::new("invalid_config", format!("{folder} needs at least one word")));
+        }
+        Ok(Rule { folder, priority: 0, match_all: false, matchers })
+    }
+
     fn matches(&self, filename: &str, lower: &str) -> bool {
         let mut matchers = self.matchers.iter();
         if self.match_all {
@@ -91,7 +113,7 @@ impl Rule {
     }
 
     /// Only catches what no other rule wants.
-    fn is_fallback(&self) -> bool {
+    pub fn is_fallback(&self) -> bool {
         matches!(self.matchers.as_slice(), [Matcher { pattern: Pattern::CatchAll, negate: false }])
     }
 }
@@ -103,6 +125,36 @@ impl Config {
             return Err(Error::new("invalid_config", "config must contain at least one rule"));
         }
         Ok(config)
+    }
+
+    /// Writes the rules as YAML. Comments and unknown fields from the original file are lost.
+    pub fn to_yaml(&self) -> String {
+        let list = |items: Vec<String>| items.iter().map(|item| scalar(item)).collect::<Vec<_>>().join(", ");
+        let mut out = String::from("rules:\n");
+        for rule in &self.rules {
+            out += &format!("  - folder: {}\n", scalar(&rule.folder));
+            if rule.is_fallback() {
+                out += "    catch_all: true\n";
+            } else {
+                out += &format!("    keywords: [{}]\n", list(rule.matchers.iter().map(Matcher::text).collect()));
+            }
+            if rule.match_all {
+                out += "    match: all\n";
+            }
+            if rule.priority != 0 {
+                out += &format!("    priority: {}\n", rule.priority);
+            }
+            out.push('\n');
+        }
+        if self.ignore.is_empty() {
+            out.pop();
+        } else {
+            out += "ignore:\n";
+            for pattern in &self.ignore {
+                out += &format!("  - {}\n", scalar(pattern));
+            }
+        }
+        out
     }
 
     /// The folder for a file, or `None` if no rule wants it.
@@ -119,6 +171,24 @@ impl Config {
             .map(|rule| rule.folder.as_str())
             .filter(|folder| !folder.is_empty())
     }
+}
+
+/// Quotes text that YAML would read as something else.
+fn scalar(text: &str) -> String {
+    const WORDS: [&str; 11] = ["true", "false", "null", "yes", "no", "on", "off", "y", "n", ".inf", ".nan"];
+    let plain = text.starts_with(|c: char| c.is_alphabetic() || c == '.')
+        && text.chars().all(|c| c.is_alphanumeric() || " ._-/".contains(c))
+        && !text.ends_with(' ')
+        && !text.chars().nth(1).is_some_and(|c| c.is_ascii_digit() || c == '.')
+        && !WORDS.contains(&text.to_lowercase().as_str());
+    if plain { text.to_owned() } else { serde_json::Value::from(text).to_string() }
+}
+
+/// Whether rewriting this text from the parsed rules would lose something someone wrote.
+pub fn has_extras(text: &str) -> bool {
+    text.lines().any(|line| line.contains('#') || line.trim_start().starts_with("//"))
+        || is_shorthand(text)
+        || has_unknown_fields(text)
 }
 
 #[derive(Deserialize)]
@@ -337,6 +407,28 @@ rules:
     fn empty_yaml_values_are_treated_as_missing() {
         let config = Config::parse("rules:\n  - folder: A\n    keywords: [a, ~]\n    regex:\nignore:\n").unwrap();
         assert_eq!(folder(&config, "a"), "A");
+    }
+
+    #[test]
+    fn written_rules_read_back_the_same() {
+        let mut config = Config::parse(
+            "rules:
+  - {folder: 'Q: a', keywords: [.pdf, 'yes', '1.5', 'a, b', '!draft', 'regex(^\\d+ \"x\")', .7z, '']}
+  - {folder: Ünï, regex: ['a$'], match: all, priority: 3}
+  - {folder: Rest, catch_all: true}
+ignore: ['*.tmp', '#x']",
+        )
+        .unwrap();
+        config.rules.push(Rule::new("New/Sub", &[" word ", "", ".md"]).unwrap());
+        let text = config.to_yaml();
+        let again = Config::parse(&text).unwrap();
+        assert_eq!(
+            format!("{:?}{:?}", config.rules, config.ignore),
+            format!("{:?}{:?}", again.rules, again.ignore),
+            "{text}"
+        );
+        assert!(!has_extras(DEFAULT) && has_extras("A = b") && has_extras("# hi\nrules: []"));
+        assert!(Rule::new("../x", &["a"]).is_err() && Rule::new("x", &[" "]).is_err());
     }
 
     #[test]

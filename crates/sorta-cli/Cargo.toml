@@ -1,6 +1,28 @@
 [package]
 name = "sorta-cli"
+description = "Tidy folders by rule, from a terminal or an agent"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
 license.workspace = true
+
+[[bin]]
+name = "sorta"
+path = "src/main.rs"
+
+[dependencies]
+clap = { version = "4", features = ["derive"] }
+flate2 = "1"
+inquire = { version = "0.9", default-features = false, features = ["crossterm"] }
+jiff = "0.2"
+self-replace = "1"
+semver = "1"
+serde_json = "1"
+sha2 = "0.10"
+sorta-core = { path = "../sorta-core" }
+tar = "0.4"
+ureq = { version = "3", features = ["json"] }
+zip = { version = "8", default-features = false, features = ["deflate"] }
+
+[dev-dependencies]
+tempfile = "3"
