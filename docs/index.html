@@ -36,6 +36,10 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; padding-block: 8px; }
 .brand img { width: 24px; height: 24px; }
 nav { display: flex; gap: 28px; font-size: 15px; color: var(--soft); }
+.github { display: inline-flex; align-items: center; gap: 10px; }
+#stars:not([hidden]) { display: inline-flex; align-items: center; gap: 5px; padding: 2px 10px 2px 8px; border-radius: 99px; background: var(--raised); box-shadow: inset 0 0 0 1px #ffffff14; font-size: 13px; color: var(--ink); }
+#stars svg { width: 13px; height: 13px; fill: #ffc94d; }
+#stars b { font-weight: 500; }
 nav a, footer a { padding-block: 10px; transition: color .15s; }
 nav a:hover, footer a:hover { color: var(--ink); }
 
@@ -161,6 +165,10 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .chat > * { max-width: 88%; }
 .chat .me { align-self: flex-end; max-width: min(88%, 314px); padding: 11px 18px; border-radius: 22px 22px 6px 22px; background: linear-gradient(#3b87f5, #2068dc); color: #fff; }
 .it { padding: 14px 18px; border-radius: 22px 22px 22px 6px; background: var(--raised); color: var(--ink); }
+.used { display: flex; align-items: center; gap: 8px; padding: 3px 4px; font-size: 14px; color: var(--soft); }
+.used img { width: 20px; height: 20px; }
+.used span { color: #6f7077; }
+.used span::before { content: "·"; margin-right: 8px; }
 .plan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 14px 0 12px; font-size: 13px; line-height: 1.35; text-align: center; color: var(--soft); }
 .plan svg { display: block; width: 100%; max-width: 74px; margin: 0 auto 6px; }
 .plan b { display: block; font-weight: 500; color: var(--ink); }
@@ -215,7 +223,7 @@ footer div { display: flex; gap: 28px; }
 <body>
 <header class="wrap">
   <a class="brand" href="./"><img src="assets/icon.svg" alt="">Sorta</a>
-  <nav><a href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
+  <nav><a class="github" href="https://github.com/electr1fy0/sorta">GitHub<span id="stars" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2 10.1 5.6 14.9 6.2 11.4 9.5 12.3 14.3 8 12 3.7 14.3 4.6 9.5 1.1 6.2 5.9 5.6z"/></svg><b></b></span></a></nav>
 </header>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -311,10 +319,12 @@ Put back 10 files.</span></pre>
     <p>Ask in your own words. You see the plan before anything moves.</p>
     <div class="chat" role="group" aria-label="Example chat with an agent">
       <div class="me">my downloads folder is a disaster, can you sort it out with sorta?</div>
+      <div class="used"><img src="assets/icon.svg" alt="" width="20" height="20">Looked through Downloads<span>sorta sort</span></div>
       <div class="it">Nothing has moved yet. Here’s the plan for 10 files:
         <div class="plan"><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Images</b>3 files</div><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Documents</b>3 files</div><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Music</b>2 files</div><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Videos</b>2 files</div></div>
         Shall I go ahead?</div>
       <div class="me">do it</div>
+      <div class="used"><img src="assets/icon.svg" alt="" width="20" height="20">Moved 10 files<span>sorta apply</span></div>
       <div class="it">Done. If you want them back, just say undo.</div>
     </div>
     <div class="install prompt">
@@ -617,6 +627,17 @@ Put back 10 files.</span></pre>
       return el;
     }));
   });
+
+  fetch("https://api.github.com/repos/electr1fy0/sorta")
+    .then((answer) => (answer.ok ? answer.json() : Promise.reject(answer.status)))
+    .then(({ stargazers_count: count }) => {
+      if (!count) return;
+      const stars = document.getElementById("stars");
+      stars.querySelector("b").textContent = Intl.NumberFormat("en", { notation: "compact" }).format(count);
+      stars.title = `${count} ${count === 1 ? "star" : "stars"} on GitHub`;
+      stars.hidden = false;
+    })
+    .catch(() => {});
 
   const commands = {
     unix: "curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh",
