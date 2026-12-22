@@ -6,37 +6,31 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     steps:
       - uses: actions/checkout@v6
-
-      - uses: actions/setup-go@v6
-        with:
-          go-version: stable
-          check-latest: true
-
-      - name: Tidy
-        run: go mod tidy && git diff --exit-code go.mod go.sum
-
-      - name: Vet
-        run: go vet ./...
-
+      - uses: Swatinem/rust-cache@v2
+      - name: Format
+        if: runner.os == 'Linux'
+        run: cargo fmt --all --check
+      - name: Lint
+        run: cargo clippy --workspace --all-targets --locked -- -D warnings
       - name: Test
-        run: go test ./... -count=1
+        run: cargo test --workspace --locked
 
-  goreleaser-check:
-    runs-on: ubuntu-latest
-    steps:
-      - uses: actions/checkout@v6
-
-      - uses: actions/setup-go@v6
-        with:
-          go-version: stable
-          check-latest: true
-
-      - uses: goreleaser/goreleaser-action@v7
-        with:
-          version: latest
-          args: check
+  package:
+    if: github.event_name == 'push'
+    uses: ./.github/workflows/package.yml

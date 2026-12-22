@@ -1,0 +1,64 @@
+name: Package
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+env:
+  RUNE_REV: b687979a634e95f9e10fe6a118adb9117ee73eeb
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # The older Ubuntu keeps the Linux builds working on older systems.
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu, appimage: x86_64 }
+          - { os: ubuntu-22.04-arm, target: aarch64-unknown-linux-gnu, appimage: aarch64 }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: macos-latest, target: x86_64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
+          - { os: windows-11-arm, target: aarch64-pc-windows-msvc }
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: 1
+    steps:
+      - uses: actions/checkout@v6
+      - name: Add the target
+        run: rustup target add ${{ matrix.target }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          key: ${{ matrix.target }}
+
+      - name: Restore Rune's command line tool
+        id: rune
+        uses: actions/cache@v4
+        with:
+          path: ~/rune-cli
+          key: rune-cli-${{ matrix.os }}-${{ env.RUNE_REV }}
+      - name: Build Rune's command line tool
+        if: steps.rune.outputs.cache-hit != 'true'
+        run: cargo install --locked --git https://github.com/anomalyco/rune --rev "$RUNE_REV" --root ~/rune-cli rune-cli
+      - run: echo "$HOME/rune-cli/bin" >> "$GITHUB_PATH"
+
+      - name: Get appimagetool
+        if: matrix.appimage
+        run: |
+          mkdir -p ~/appimage
+          curl -fsSL -o ~/appimage/appimagetool \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-${{ matrix.appimage }}.AppImage"
+          chmod +x ~/appimage/appimagetool
+          echo "$HOME/appimage" >> "$GITHUB_PATH"
+
+      - run: scripts/package.sh ${{ matrix.target }}
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.target }}
+          path: dist/
+          if-no-files-found: error

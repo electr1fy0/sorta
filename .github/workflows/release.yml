@@ -2,31 +2,38 @@ name: Release
 
 on:
   push:
-    tags:
-      - "*"
+    tags: ["v*"]
 
 permissions:
   contents: write
 
 jobs:
-  goreleaser:
+  version:
     runs-on: ubuntu-latest
     steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-        with:
-          fetch-depth: 0
+      - uses: actions/checkout@v6
+      - name: The tag must match the version in Cargo.toml
+        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
 
-      - name: Set up Go
-        uses: actions/setup-go@v6
-        with:
-          go-version: stable
+  package:
+    needs: version
+    uses: ./.github/workflows/package.yml
 
-      - name: Run GoReleaser
-        uses: goreleaser/goreleaser-action@v7
+  release:
+    needs: package
+    runs-on: ubuntu-latest
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/download-artifact@v4
         with:
-          distribution: goreleaser
-          version: "~> v2"
-          args: release --clean
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          path: dist
+          merge-multiple: true
+      - name: Publish
+        run: |
+          cd dist
+          sums="sorta_${GITHUB_REF_NAME#v}_checksums.txt"
+          sha256sum -- * > "../$sums"
+          mv "../$sums" .
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes -- *

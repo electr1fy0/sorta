@@ -61,12 +61,10 @@ pub fn run(output: &Output) -> Result<()> {
 fn managed_by(program: &Path) -> Option<&'static str> {
     let text = program.to_string_lossy();
     let dir = program.parent()?;
-    let next_to_app = ["sorta-app", "Sorta.exe", "Sorta"].iter().any(|name| {
-        // `sorta` and `Sorta` are the same file on disks that ignore case.
-        let app = dir.join(name);
-        app.is_file() && app.canonicalize().is_ok_and(|app| app != program)
-    });
-    if text.contains(".app/Contents/") || next_to_app {
+    // Windows and AppImage packages keep the command in a folder next to the app.
+    let app = if cfg!(windows) { "sorta-app.exe" } else { "sorta-app" };
+    let with_app = dir.join(app).is_file() || dir.join("..").join(app).is_file();
+    if text.contains(".app/Contents/") || text.contains("/share/sorta-app/") || with_app {
         Some("this command came with the Sorta app. Update the app instead")
     } else if text.starts_with("/usr/bin/") || text.starts_with("/nix/") {
         Some("your package manager installed this command. Update it there instead")
