@@ -115,14 +115,19 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .card:hover .lid { transform: perspective(500px) rotateX(-20deg); }
 .chips { position: absolute; z-index: 2; display: flex; gap: 6px; }
 .chips button { min-height: 34px; padding: 0 13px; border-radius: 99px; background: #ffffff1c; transition: background .15s, color .15s; }
+@media (max-width: 360px) { .chips { gap: 4px; } .art .chips button { padding: 0 9px; font-size: 12px; white-space: nowrap; } }
 .chips button:hover { background: #ffffff30; }
 .chips [aria-pressed=true] { background: #fff; color: #15161a; }
 
-/* Rules: each file ending decides whether its photo goes in the folder. */
-.rules .chips { left: 0; right: 0; top: 24px; justify-content: center; }
-.rules .thing { left: 50%; bottom: 74px; margin-left: -42px; transform: translate(calc(var(--n) * 38px), 0) rotate(calc(var(--n) * 9deg)); }
-.card:hover .rules .thing { transform: translate(calc(var(--n) * 44px), -14px) rotate(calc(var(--n) * 13deg)); }
-.card .rules .thing.out { transform: translate(var(--ox), var(--oy)) rotate(var(--or)) scale(.8); }
+/* Rules: pick what a rule asks, and a file that fits drops into its folder. */
+.rules .chips { left: 0; right: 0; top: 22px; justify-content: center; }
+.rules .chips button { padding: 0 12px; }
+.asked { position: absolute; left: 12px; right: 12px; top: 72px; text-align: center; font-size: clamp(12px, 3.6vw, 14px); line-height: 1.4; color: #ffffffa6; }
+.asked b { font-weight: 600; color: #fff; }
+.rules .box { width: 152px; margin-left: -76px; bottom: 20px; }
+.rules .thing { left: 50%; bottom: 40px; width: 72px; height: 86px; margin-left: -36px; transform: rotate(-6deg); transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
+.card:hover .rules .thing { transform: translateY(-9px) rotate(-9deg); }
+.into { position: absolute; left: 0; right: 0; bottom: 22px; text-align: center; font-size: 17px; font-weight: 600; letter-spacing: -.01em; color: #fff; transition: opacity .2s; }
 
 /* Duplicates: the copies slide out from behind the one that stays. */
 .twins { cursor: pointer; }
@@ -139,23 +144,39 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 /* Names */
 .names { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding-top: 22px; text-align: center; }
 .names s { font-size: 14px; color: #ffffff80; }
-.names b { font-weight: 600; font-size: clamp(19px, 5.4vw, 23px); letter-spacing: -.02em; line-height: 1.3; white-space: nowrap; }
+.names b { font-weight: 600; font-size: clamp(16px, 5.2vw, 23px); letter-spacing: -.02em; line-height: 1.3; white-space: nowrap; }
 .names b i { display: inline-block; font-style: normal; white-space: pre; }
 .names .chips { position: static; margin-top: 14px; }
 
-/* Watching: while it is on, files keep dropping into the folder. */
-.watching .thing { left: 50%; top: 0; width: 66px; height: 79px; margin-left: -33px; animation: drop 5.4s linear infinite; animation-delay: calc(var(--n) * 1.8s - 5.4s); }
-@keyframes drop {
-  0% { transform: translate(var(--dx), -90px) rotate(var(--dr)); animation-timing-function: cubic-bezier(.4, 0, .8, .6); }
-  30% { transform: translate(0, 124px) rotate(0); }
-  31%, 100% { transform: translate(0, 150px) scale(.9); visibility: hidden; }
-}
-.watching.off .thing { animation: none; transform: translate(calc(var(--n) * 96px - 96px), var(--rest)) rotate(var(--dr)); }
-.switch { position: absolute; z-index: 2; right: 22px; top: 22px; width: 46px; height: 28px; padding: 3px; border-radius: 14px; background: #ffffff30; transition: background .2s; }
-.switch::before { content: ""; position: absolute; inset: -8px; }
-.switch::after { content: ""; display: block; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
+/* Watching: the window in the menu bar, with the files that arrived today. */
+.watching::before { content: ""; position: absolute; inset: 0; mask: linear-gradient(#000 62%, transparent); background: radial-gradient(circle at 24% 38%, #45c08f8c, transparent 42%), radial-gradient(circle at 82% 82%, #3b87f57a, transparent 46%); }
+.menubar { position: absolute; inset: 0 0 auto; display: flex; align-items: center; justify-content: flex-end; gap: 14px; height: 28px; padding: 0 20px; background: #00000038; font-size: 12px; color: #ffffffb8; }
+.menubar span { display: grid; place-items: center; width: 30px; height: 20px; border-radius: 5px; background: #ffffff38; }
+.menubar svg { width: 13px; height: 13px; stroke: #fff; stroke-width: 1.7; stroke-linecap: round; }
+.today { position: absolute; top: 34px; right: 16px; width: min(300px, 100% - 32px); border-radius: 16px; background: linear-gradient(#15221fb8, #101a1ccc); box-shadow: inset 0 0 0 1px #ffffff30, 0 16px 34px #0006; font-size: 13px; line-height: 1.3; }
+.today .top { display: flex; align-items: center; justify-content: space-between; height: 34px; padding: 0 14px; border-bottom: 1px solid #ffffff1c; font-weight: 600; color: #fff; }
+.today .top small { font-weight: 400; }
+.today ul { list-style: none; margin: 0; padding: 4px 6px; }
+.today li { display: flex; align-items: center; gap: 10px; height: 46px; padding: 0 8px; }
+.today .mini { flex: none; width: 28px; height: 34px; }
+.today .mini svg { display: block; width: 100%; height: 100%; }
+.today b { display: block; font-weight: 500; color: #fff; }
+.today small { font-size: 12px; color: #ffffffa6; }
+.today li button { margin-left: auto; min-height: 28px; padding: 0 12px; border-radius: 8px; background: #ffffff2b; position: relative; }
+.today li button::before { content: ""; position: absolute; inset: -8px -6px; }
+.today li button:hover { background: #ffffff42; }
+.today li small { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.today li button, .today em { flex: none; }
+.today em { margin-left: auto; font-style: normal; font-size: 12px; color: #ffffffa6; }
+.today li.back .mini { opacity: .5; }
+.today .foot { padding: 5px 14px 7px; border-top: 1px solid #ffffff1c; color: #fff; }
+.today .foot div { display: flex; align-items: center; justify-content: space-between; height: 32px; }
+.today .foot .paused { opacity: .45; }
+.switch { position: relative; width: 36px; height: 21px; padding: 2px; border-radius: 11px; background: #ffffff30; transition: background .2s; }
+.switch::before { content: ""; position: absolute; inset: -5px -10px; }
+.switch::after { content: ""; display: block; width: 17px; height: 17px; border-radius: 50%; background: #fff; transition: transform .2s; }
 .switch[aria-checked=true] { background: var(--blue); }
-.switch[aria-checked=true]::after { transform: translateX(18px); }
+.switch[aria-checked=true]::after { transform: translateX(15px); }
 
 /* A chat with someone's own agent, using the command. */
 .agent { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
@@ -214,7 +235,6 @@ footer div { display: flex; gap: 28px; }
   nav { gap: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; }
-  .watching .thing { transform: translate(calc(var(--n) * 96px - 96px), var(--rest)) rotate(var(--dr)); } }
 </style>
 </head>
 <body>
@@ -256,14 +276,13 @@ footer div { display: flex; gap: 28px; }
   <section class="features" aria-label="What Sorta does">
     <div class="card">
       <div class="art rules">
-        <div class="chips" role="group" aria-label="File endings that go in Images"><button type="button" aria-pressed="true">.jpg</button><button type="button" aria-pressed="true">.png</button><button type="button" aria-pressed="true">.heic</button></div>
+        <div class="chips" id="asks" role="group" aria-label="What a rule can ask"><button type="button" aria-pressed="true">Text</button><button type="button" aria-pressed="false">Website</button><button type="button" aria-pressed="false">Age</button><button type="button" aria-pressed="false">Size</button></div>
+        <p class="asked" aria-live="polite"><b>document(4).pdf</b> says “account statement”</p>
         <div class="box"><svg viewBox="0 0 160 120"><use href="#back"/></svg></div>
-        <div class="thing" data-art="beach (3).jpg" style="--n:-1;--ox:-138px;--oy:36px;--or:-14deg"></div>
-        <div class="thing" data-art="asdf.png" style="--n:0;--ox:134px;--oy:-26px;--or:12deg"></div>
-        <div class="thing" data-art="IMG_2041.HEIC" style="--n:1;--ox:138px;--oy:62px;--or:-7deg"></div>
-        <div class="box"><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg></div>
+        <div class="thing" data-art="final_FINAL_v3.pdf"></div>
+        <div class="box"><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg><span class="into">Bank</span></div>
       </div>
-      <div><h3>Sort by your rules</h3><p>A rule is a folder and what goes in it, by file ending or by words in the name. The first match wins.</p></div>
+      <div><h3>Sort by your rules</h3><p>Go by name, or by a file’s age, size, the website it came from or the text in a PDF. You choose the folder.</p></div>
     </div>
     <div class="card">
       <div class="art twins" aria-hidden="true">
@@ -275,22 +294,25 @@ footer div { display: flex; gap: 28px; }
     </div>
     <div class="card">
       <div class="art names">
-        <s>Meeting Notes FINAL.docx</s>
-        <b id="named" aria-live="polite">meeting-notes-final.docx</b>
-        <div class="chips" id="cases" role="group" aria-label="Letter case"><button type="button" aria-pressed="true">kebab</button><button type="button" aria-pressed="false">snake</button><button type="button" aria-pressed="false">title</button><button type="button" aria-pressed="false">camel</button></div>
+        <s id="was">IMG_2041.HEIC</s>
+        <b id="named" aria-live="polite">2026-12-19 Panjim.HEIC</b>
+        <div class="chips" id="cases" role="group" aria-label="Kind of file"><button type="button" aria-pressed="true">Photos</button><button type="button" aria-pressed="false">Music</button><button type="button" aria-pressed="false">PDFs</button><button type="button" aria-pressed="false">Clean up</button></div>
       </div>
-      <div><h3>Clean up names</h3><p>Give every file the same letter case. You see the new names before anything is renamed.</p></div>
+      <div><h3>Clean up names</h3><p>Photos get their date and place, songs their artist and title. “(1)” and “final_v3” go away. You see every new name first.</p></div>
     </div>
     <div class="card">
       <div class="art watching">
-        <button class="switch" id="watch" type="button" role="switch" aria-checked="true" aria-label="Watch for new files"></button>
-        <div class="box"><svg viewBox="0 0 160 120"><use href="#back"/></svg></div>
-        <div class="thing" data-art="final_FINAL_v3.pdf" style="--n:0;--dx:-70px;--dr:-24deg;--rest:58px"></div>
-        <div class="thing" data-art="Untitled 7.docx" style="--n:1;--dx:50px;--dr:16deg;--rest:26px"></div>
-        <div class="thing" data-art="taxes??.xlsx" style="--n:2;--dx:-20px;--dr:30deg;--rest:74px"></div>
-        <div class="box"><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg></div>
+        <div class="menubar" aria-hidden="true"><span><svg viewBox="0 0 12 12"><path d="M1.5 2h9M1.5 4.7h4M1.5 7.3h9M6.5 10h4"/></svg></span>Tue 14:36</div>
+        <div class="today">
+          <div class="top">Today<small>2 files</small></div>
+          <ul>
+            <li><div class="mini" data-art="IMG_2041.HEIC"></div><div><b>IMG_2041.HEIC</b><small>14:32&ensp;Images</small></div><button type="button" aria-label="Undo IMG_2041.HEIC">Undo</button></li>
+            <li><div class="mini" data-art="Rain sounds.mp3"></div><div><b>Rain sounds.mp3</b><small>14:36&ensp;Music</small></div><button type="button" aria-label="Undo Rain sounds.mp3">Undo</button></li>
+          </ul>
+          <div class="foot"><div>Watch for new files<button class="switch" id="watch" type="button" role="switch" aria-checked="true" aria-label="Watch for new files"></button></div><div>Downloads<button class="switch" type="button" role="switch" aria-checked="true" aria-label="Watch Downloads"></button></div></div>
+        </div>
       </div>
-      <div><h3>Keep it tidy</h3><p>Watch a folder and new files are sorted as they arrive. Turn it on or off from the menu bar or system tray.</p></div>
+      <div><h3>Keep it tidy</h3><p>New files are sorted as they arrive. Click Sorta in the menu bar or system tray to see where each one went, or to put it back.</p></div>
     </div>
   </section>
 
@@ -313,7 +335,7 @@ Put back 10 files.</span></pre>
 
   <section class="agent">
     <h2>Or let your agent do it.</h2>
-    <p>Ask in your own words. You see the plan before anything moves.</p>
+    <p>Sorta can add itself to Claude Code, Codex, Cursor and others. Then just ask, and see the plan before anything moves.</p>
     <div class="chat" role="group" aria-label="Example chat with an agent">
       <div class="me">my downloads folder is a disaster, can you sort it out with sorta?</div>
       <div class="used"><img src="assets/icon.svg" alt="" width="20" height="20">Looked through Downloads<span>sorta sort</span></div>
@@ -583,20 +605,63 @@ Put back 10 files.</span></pre>
     });
   }
 
-  const watch = document.getElementById("watch");
-  watch.addEventListener("click", () => {
-    const on = watch.ariaChecked !== "true";
-    watch.ariaChecked = String(on);
-    watch.closest(".art").classList.toggle("off", !on);
+  // Rows arrive one by one, and Undo puts a file back.
+  const rows = document.querySelectorAll(".today li");
+  const arrive = (some) => some.forEach((row, n) => {
+    if (!still) row.animate([{ opacity: 0, transform: "translateY(-18px)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: 250 + n * 420, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
   });
+  for (const row of rows) {
+    const where = row.querySelector("small"), folder = where.textContent, undo = row.querySelector("button");
+    undo.addEventListener("click", () => {
+      row.classList.add("back");
+      where.textContent = `${folder.split("\u2002")[0]}\u2002Back in Downloads`;
+      const done = document.createElement("em");
+      done.textContent = "Put back";
+      row.append(done);
+      undo.hidden = true;
+      // After a while the file arrives again, so there is something to undo.
+      setTimeout(() => {
+        row.classList.remove("back");
+        where.textContent = folder;
+        undo.hidden = false;
+        done.remove();
+        arrive([row]);
+      }, 3500);
+    });
+  }
+  for (const toggle of document.querySelectorAll(".switch")) toggle.addEventListener("click", () => {
+    const on = toggle.ariaChecked !== "true";
+    toggle.ariaChecked = String(on);
+    // The first switch pauses every folder.
+    if (toggle.id === "watch") toggle.parentNode.nextElementSibling.classList.toggle("paused", !on);
+  });
+  if (!still) seen(document.querySelector(".today"), () => arrive(rows));
 
-  const chips = document.querySelectorAll(".rules button");
-  const photos = document.querySelectorAll(".rules .thing");
-  chips.forEach((chip, n) => chip.addEventListener("click", () => {
-    const on = chip.ariaPressed !== "true";
-    chip.ariaPressed = String(on);
-    photos[n].classList.toggle("out", !on);
-  }));
+  const pick = (group, act) => {
+    const buttons = document.querySelectorAll(`${group} button`);
+    buttons.forEach((button, n) => button.addEventListener("click", () => {
+      for (const other of buttons) other.ariaPressed = String(other === button);
+      act(n);
+    }));
+  };
+  const asks = [
+    ["final_FINAL_v3.pdf", "document(4).pdf", "says “account statement”", "Bank"],
+    ["Untitled 7.docx", "brief.docx", "came from acme.com", "Work"],
+    ["beach (3).jpg", "beach (3).jpg", "is older than a year", "Archive"],
+    ["Demo day.mov", "Demo day.mov", "is larger than 1 GB", "Big videos"],
+  ];
+  const asked = document.querySelector(".asked");
+  const example = document.querySelector(".rules .thing");
+  pick("#asks", (n) => {
+    const [art, name, why, folder] = asks[n];
+    const bold = document.createElement("b");
+    bold.textContent = name;
+    asked.replaceChildren(bold, ` ${why}`);
+    document.querySelector(".into").textContent = folder;
+    example.innerHTML = draw(files.find(([file]) => file === art)[2], "ask");
+    if (still) return;
+    example.animate([{ translate: "0 -120px", rotate: "-200deg", opacity: 0 }, { opacity: 1, offset: .3 }, { translate: "0 0", rotate: "0deg", opacity: 1 }], { duration: 620, easing: "cubic-bezier(.3,.9,.4,1)" });
+  });
 
   const twins = document.querySelector(".twins");
   twins.addEventListener("click", () => twins.classList.toggle("shut"));
@@ -605,12 +670,16 @@ Put back 10 files.</span></pre>
     seen(twins, () => setTimeout(() => twins.classList.remove("shut"), 700));
   }
 
-  const names = { kebab: "meeting-notes-final.docx", snake: "meeting_notes_final.docx", title: "Meeting Notes Final.docx", camel: "meetingNotesFinal.docx" };
+  const names = [
+    ["IMG_2041.HEIC", "2026-12-19 Panjim.HEIC"],
+    ["track 03.mp3", "The Umbrellas - Rain.mp3"],
+    ["document(4).pdf", "2026-12-22 Lease agreement.pdf"],
+    ["Budget (1) final_v3.xlsx", "Budget.xlsx"],
+  ];
   const named = document.getElementById("named");
-  const kinds = document.querySelectorAll("#cases button");
-  for (const kind of kinds) kind.addEventListener("click", () => {
-    for (const other of kinds) other.ariaPressed = String(other === kind);
-    const name = names[kind.textContent];
+  pick("#cases", (n) => {
+    const [was, name] = names[n];
+    document.getElementById("was").textContent = was;
     named.textContent = name;
     if (still) return;
     named.replaceChildren(...[...name].map((letter, n) => {
