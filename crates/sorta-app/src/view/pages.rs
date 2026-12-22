@@ -33,7 +33,7 @@ pub fn welcome(k: &Kit) -> El {
         .gap(8.0)
         .padding(32.0)
         .child(icon(&glyphs::FOLDER_OPEN, 32.0).color(k.c.icon_muted))
-        .child(text("Which folder needs tidying?").font(heading(k)).color(k.c.text_base).role("heading").mt(6.0))
+        .child(text("Which folder needs sorting?").font(heading(k)).color(k.c.text_base).role("heading").mt(6.0))
         .child(muted(k, "Pick one on the left, or drop one here."))
         .child(muted(k, "You see every change first. Nothing moves until you say so, and you can undo it."))
         .child(choose.mt(12.0))
@@ -230,7 +230,7 @@ pub fn settings(app: &App, k: &Kit) -> El {
     } else {
         Button::new("Check now").disabled(app.updates.is_busy()).on_press(|app: &mut App| app.check_for_updates())
     };
-    let about_skill = format!("Teaches {} to tidy with Sorta when you ask.", app.agents.list());
+    let about_skill = format!("Teaches {} to sort files with Sorta when you ask.", app.agents.list());
     scrolling(
         sheet("settings-page")
             .child(setting(k, "Open at login", WATCHING, login))

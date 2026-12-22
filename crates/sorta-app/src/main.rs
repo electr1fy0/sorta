@@ -1,6 +1,6 @@
 //! The desktop app. Choose a folder, look at what would change, press one button.
 //!
-//! `cargo run -p sorta-app` opens the window. `-- --snap out.png --settle --scene tidy` draws it
+//! `cargo run -p sorta-app` opens the window. `-- --snap out.png --settle --scene sort` draws it
 //! to a picture without one.
 
 #![forbid(unsafe_code)]

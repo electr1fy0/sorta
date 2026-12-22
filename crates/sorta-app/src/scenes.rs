@@ -117,7 +117,7 @@ fn welcome(app: &mut App) {
     *app = demo();
 }
 
-fn tidy(app: &mut App) {
+fn sort(app: &mut App) {
     open(app);
     app.toggle_group("to:Documents");
     app.toggle_group("unmatched");
@@ -364,7 +364,7 @@ pub const ALL: &[Scene] = &[
     ("setup-no-agents", setup_no_agents),
     ("setup-folder", setup_folder),
     ("welcome", welcome),
-    ("tidy", tidy),
+    ("sort", sort),
     ("moved", moved),
     ("some-stayed", some_stayed),
     ("arrived", arrived),

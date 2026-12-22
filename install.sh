@@ -259,7 +259,7 @@ main() {
   fi
   [ -z "$new_terminal" ] || printf '  %sIn a new terminal:%s\n' "$dim" "$plain"
   hint "$open_it" "Open the app"
-  hint "sorta sort ~/Downloads" "Tidy from here. It asks before moving anything"
+  hint "sorta sort ~/Downloads" "Sort from here. It asks before moving anything"
   echo
 }
 

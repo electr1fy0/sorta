@@ -136,7 +136,7 @@ function Install-Sorta {
     }
 
     Write-Host ''
-    Write-Host $(if ($pretty) { "  ${bold}Sorta is ready.$plain Open it from the Start menu, or tidy from here:" } else { '  Sorta is ready. Open it from the Start menu, or tidy from here:' })
+    Write-Host $(if ($pretty) { "  ${bold}Sorta is ready.$plain Open it from the Start menu, or sort from here:" } else { '  Sorta is ready. Open it from the Start menu, or sort from here:' })
     Write-Host ''
     Show-Hint 'sorta sort $HOME\Downloads' 'It asks before moving anything'
     Write-Host ''

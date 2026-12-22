@@ -160,7 +160,7 @@ fn the_first_launch_can_be_skipped_and_the_skill_added_later() {
 }
 
 #[test]
-fn a_folder_is_tidied_and_put_back() {
+fn a_folder_is_sorted_and_put_back() {
     let mut ui = Ui::open();
     assert!(ui.has("beach.jpg"), "a preview moved something");
     ui.click("open:to:Documents");
@@ -462,7 +462,7 @@ fn a_rule_names_its_files_and_its_editor_fits_a_small_window() {
 }
 
 #[test]
-fn tidy_duplicates_and_rename_are_tabs() {
+fn sort_duplicates_and_rename_are_tabs() {
     use rune::a11y::Role;
     let ui = Ui::open();
     let tree = ui.rt.accessibility_tree();
@@ -622,7 +622,7 @@ fn the_keyboard_does_what_the_buttons_do() {
     ui.shortcut(Key::Command('4'));
     ui.type_in("ignore", "*.sketch");
     ui.shortcut(Key::Command('1'));
-    assert_eq!((ui.app().page, ui.app().folder.tab), (Page::Folder, Tab::Tidy));
+    assert_eq!((ui.app().page, ui.app().folder.tab), (Page::Folder, Tab::Sort));
     assert_eq!(
         ui.app().rules.document.as_ref().unwrap().config.ignore.last().unwrap(),
         "*.crdownload*.sketch",

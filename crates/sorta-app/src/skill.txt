@@ -1,6 +1,6 @@
 ---
 name: sorta
-description: Tidy, move and rename files in a folder, and find duplicate files, with a preview and undo. Use when asked to clean up, sort or organize a folder such as Downloads or Desktop, to give files better names, to deal with duplicate files, or to undo any of that.
+description: Sort, move and rename files in a folder, and find duplicate files, with a preview and undo. Use when asked to clean up, tidy, sort or organize a folder such as Downloads or Desktop, to give files better names, to deal with duplicate files, or to undo any of that.
 ---
 
 # Sorta

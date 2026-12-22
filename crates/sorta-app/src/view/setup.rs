@@ -112,8 +112,8 @@ fn agents(app: &App, k: &Kit) -> El {
     let ask = card(k)
         .px(16.0)
         .py(14.0)
-        .child(label(k, "“Tidy my Downloads, and give the screenshots names that say what’s in them.”").wrap());
-    let page = page.child(title(k, "Let your AI agent tidy for you", detail)).child(ask);
+        .child(label(k, "“Sort my Downloads, and give the screenshots names that say what’s in them.”").wrap());
+    let page = page.child(title(k, "Let your AI agent sort for you", detail)).child(ask);
     if app.agents.ready {
         let added = row()
             .gap(8.0)
@@ -165,7 +165,7 @@ fn folder(app: &App, k: &Kit) -> El {
         .w_full()
         .items_center()
         .gap(24.0)
-        .child(title(k, "Which folder needs tidying?", "You see what would change first. Nothing moves yet."))
+        .child(title(k, "Which folder needs sorting?", "You see what would change first. Nothing moves yet."))
         .child(list)
         .child(buttons().child(later(k, "Not now", |app| app.end_setup())))
 }

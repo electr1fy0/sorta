@@ -18,7 +18,7 @@ static UPDATE: Icon = Icon {
 };
 
 pub fn pick_folder(_: &mut App, tx: &mut Tx) {
-    let options = FileDialogOptions { title: "Choose a folder to tidy".into(), ..Default::default() };
+    let options = FileDialogOptions { title: "Choose a folder to sort".into(), ..Default::default() };
     tx.open_folder(options, |app: &mut App, answer, _| match answer {
         Ok(Some(path)) => app.open_folder(path),
         Ok(None) => {}

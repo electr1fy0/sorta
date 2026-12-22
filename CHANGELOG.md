@@ -3,6 +3,7 @@
 ## Next
 
 - Messages have no coloured boxes any more. What just happened is a line at the bottom, next to the buttons: how many files moved, the folders they dropped into, and **Undo**. The list no longer jumps down for it.
+- The **Tidy** tab is now called **Sort**, like the command.
 - If a file stays, Sorta says which one and why.
 - Files you unticked stay unticked after the others have moved.
 - A folder that can't be opened says so in the middle of the page, in plain words.

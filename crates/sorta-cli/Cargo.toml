@@ -1,6 +1,6 @@
 [package]
 name = "sorta-cli"
-description = "Tidy folders by rule, from a terminal or an agent"
+description = "Sort folders by rule, from a terminal or an agent"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

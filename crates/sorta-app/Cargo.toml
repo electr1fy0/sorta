@@ -1,6 +1,6 @@
 [package]
 name = "sorta-app"
-description = "Tidy folders with a preview before anything moves"
+description = "Sort folders with a preview before anything moves"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true

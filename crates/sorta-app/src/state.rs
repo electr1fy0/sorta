@@ -75,7 +75,7 @@ impl Step {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum Tab {
     #[default]
-    Tidy,
+    Sort,
     Duplicates,
     Rename,
 }
@@ -446,8 +446,8 @@ impl App {
         }
     }
 
-    /// Tidies a project or an app after all, until the folder is removed from the list.
-    pub fn tidy_anyway(&mut self) {
+    /// Sorts a project or an app after all, until the folder is removed from the list.
+    pub fn sort_anyway(&mut self) {
         match self.sorta.allow(&self.folder.path, true) {
             Ok(()) => {
                 self.watched.look_now(&self.folder.path);
@@ -584,7 +584,7 @@ impl App {
             let progress = reporter(link.clone(), request_number);
             let job = Job { cancelled: Some(&cancel), progress: Some(&progress) };
             let result = match tab {
-                Tab::Tidy => sorta.plan_sort(&request, &job),
+                Tab::Sort => sorta.plan_sort(&request, &job),
                 Tab::Duplicates => sorta.plan_duplicates(&request, &job),
                 Tab::Rename => sorta.plan_rename(&request, &recipe, &job),
             };
@@ -910,7 +910,7 @@ impl App {
         change(&mut config);
         self.sorta.save_rules(document, &config)?;
         self.load_rules(self.rules.root.clone());
-        if self.folder.tab == Tab::Tidy {
+        if self.folder.tab == Tab::Sort {
             self.preview();
         }
         Ok(())

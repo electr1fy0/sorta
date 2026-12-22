@@ -1,4 +1,4 @@
-sorta: tidy a folder by rule. Notes for scripts and AI agents.
+sorta: sort a folder by rule. Notes for scripts and AI agents.
 
 Nothing changes until you apply a preview:
 

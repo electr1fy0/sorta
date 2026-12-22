@@ -46,7 +46,7 @@ cargo install --git https://github.com/electr1fy0/sorta sorta-cli
 
 Pick a folder. Sorta shows where each file would go. Untick what should stay, then move the rest.
 
-- **Tidy** puts files into folders by your rules.
+- **Sort** puts files into folders by your rules.
 - **Duplicates** finds identical files and sets the extra copies aside, or moves them to the Trash.
 - **Rename** cleans up names, or builds new ones from what is inside a file: the date and place of a
   photo, the artist and title of a song, the title of a PDF. It can also find and replace text.
@@ -74,7 +74,7 @@ everything.
 
 ### For scripts and agents
 
-Sorta has no AI of its own, and needs no account or key. To tidy by asking in plain words, use the
+Sorta has no AI of its own, and needs no account or key. To sort by asking in plain words, use the
 agent you already have. The app's first launch offers to add a skill to Claude Code, Codex, Cursor,
 Gemini CLI and OpenCode, and so does Settings. After that, just ask. For any other agent, tell it to
 run `sorta guide`, which explains the whole tool on one page.

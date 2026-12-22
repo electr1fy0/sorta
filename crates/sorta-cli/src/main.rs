@@ -19,7 +19,7 @@ use crate::output::Output;
 #[command(
     name = "sorta",
     version,
-    about = "Tidy folders by rule, set aside duplicates and undo it all",
+    about = "Sort folders by rule, set aside duplicates and undo it all",
     after_help = "Agents and scripts: run `sorta guide`."
 )]
 struct Cli {

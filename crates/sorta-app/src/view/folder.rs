@@ -17,8 +17,8 @@ use crate::system::Trouble;
 const ROW_HEIGHT: f32 = 36.0;
 /// As tall as with its buttons, which come and go.
 const BAR: f32 = 52.0;
-const TABS: [Tab; 3] = [Tab::Tidy, Tab::Duplicates, Tab::Rename];
-const LABELS: [&str; 3] = ["Tidy", "Duplicates", "Rename"];
+const TABS: [Tab; 3] = [Tab::Sort, Tab::Duplicates, Tab::Rename];
+const LABELS: [&str; 3] = ["Sort", "Duplicates", "Rename"];
 
 pub fn reveal_button(app: &App, k: &Kit) -> El {
     let path = app.folder.path.clone();
@@ -50,14 +50,14 @@ pub fn page(app: &App, k: &Kit) -> El {
             k.c.text_base,
         )
         .key("tabs")
-        .segment_key(0, "tab:tidy")
+        .segment_key(0, "tab:sort")
         .segment_key(1, "tab:duplicates")
         .segment_key(2, "tab:rename")
         .controls(0, "tab-panel")
         .controls(1, "tab-panel")
         .controls(2, "tab-panel")
         .fit()
-        .shortcut(0, Command::Show(Tab::Tidy).keys())
+        .shortcut(0, Command::Show(Tab::Sort).keys())
         .shortcut(1, Command::Show(Tab::Duplicates).keys())
         .shortcut(2, Command::Show(Tab::Rename).keys())
         // The scroller would cut off the pill's outline, and three words always fit.
@@ -84,7 +84,7 @@ pub fn page(app: &App, k: &Kit) -> El {
 fn content(app: &App, k: &Kit) -> El {
     let folder = &app.folder;
     if let Some((reason, can_insist)) = &folder.closed {
-        let insist = Button::new("Tidy it anyway").on_press(|app: &mut App| app.tidy_anyway()).build(k).key("anyway");
+        let insist = Button::new("Sort it anyway").on_press(|app: &mut App| app.sort_anyway()).build(k).key("anyway");
         return centered(k, &super::LOCK, "Sorta leaves this folder alone", reason.clone())
             .child_if(can_insist.then(|| row().mt(12.0).child(insist)))
             .key("closed");
@@ -120,7 +120,7 @@ fn content(app: &App, k: &Kit) -> El {
                 Way::Replace => ("Nothing found", "No name here has that in it."),
                 _ => ("Nothing to rename", "Every name already looks like that."),
             },
-            _ => ("All tidy", "Every file here is where your rules want it."),
+            _ => ("All sorted", "Every file here is where your rules want it."),
         };
         return centered(k, &glyphs::CIRCLE_CHECK, title, detail).key("empty");
     }
@@ -300,7 +300,7 @@ pub fn controls(app: &App, k: &Kit) -> Option<El> {
         .on_toggle(|app: &mut App| app.set_subfolders(!app.saved().subfolders))
         .build(k)
         .key("subfolders");
-    let automatic = (folder.tab == Tab::Tidy).then(|| {
+    let automatic = (folder.tab == Tab::Sort).then(|| {
         Checkbox::new(app.is_watched())
             .label("Watch for new files")
             .on_toggle(|app: &mut App| {
