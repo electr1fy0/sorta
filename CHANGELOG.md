@@ -5,6 +5,7 @@
 - **Duplicates** can move the extra copies to the Trash, or set them aside as before. Both can be undone, and one copy always stays. `sorta duplicates --trash` does the same.
 - When none of the files could be moved, such as to the Trash on a network drive, Sorta says why.
 - <kbd>⌘</kbd><kbd>Q</kbd> closes the window, and Sorta stays in the menu bar and keeps watching. To really quit, click the icon and choose **Quit**. On Windows and Linux, Ctrl+Q does the same.
+- On Windows, files in subfolders can go to the Recycle Bin too, also by a rule.
 
 ## 0.9.0
 

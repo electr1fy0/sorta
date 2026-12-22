@@ -87,6 +87,8 @@ mod imp {
             }
             Ok::<_, io::Error>(())
         })?;
+        // Paths in a plan have `/`, which the shell doesn't take. Putting the parts together again gives `\`.
+        let path: PathBuf = path.components().collect();
         let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
         // SAFETY: `name` ends with a zero and lives until the end, and COM is ready on this thread.
         unsafe {
@@ -206,7 +208,8 @@ mod tests {
         // Not in the temporary folder, which can be on a disk without a Trash.
         let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
         let dir_path = dunce::canonicalize(dir.path()).unwrap();
-        let path = dir_path.join("sorta tést 100%.txt");
+        std::fs::create_dir(dir_path.join("sub")).unwrap();
+        let path = dir_path.join("sub/sorta tést 100%.txt");
         let mut places = Vec::new();
         for text in ["one", "two"] {
             std::fs::write(&path, text).unwrap();
