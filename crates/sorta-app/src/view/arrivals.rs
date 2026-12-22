@@ -1,30 +1,28 @@
-//! The small window at the menu bar icon: what arrived today, where it went, a way back, and which
-//! folders are watched.
+//! The small window at the menu bar icon: what arrived today, where it is now, a way back, and a switch
+//! for watching. It has to stay small, so the folders have their switches in the app.
+
+use std::path::Path;
 
 use jiff::tz::TimeZone;
 use rune::{Cx, El, ScrollSpec, SystemMaterial, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, Switch, glyphs};
+use sorta_core::Place;
 
 use super::{ChildIf, divider, muted, small, theme, trouble};
-use crate::rows::{file_name, files};
+use crate::rows::{file_name, files, folders};
 use crate::state::{App, Arrival};
 use crate::tray;
 
 pub const WIDTH: f32 = 360.0;
 const BAR: f32 = 44.0;
 const LINE: f32 = 52.0;
-const FOLDER: f32 = 32.0;
-const PADDING: f32 = 6.0;
 /// The corners of the window, which the glass follows.
 pub const RADIUS: f32 = 12.0;
 
-/// Tall enough for a handful of files and folders. The rest scroll.
+/// Tall enough for a handful of files. The rest scroll.
 pub fn height(app: &App) -> f32 {
-    2.0 * BAR + LINE * app.arrivals().len().clamp(3, 7) as f32 + watching_height(app)
-}
-
-fn watching_height(app: &App) -> f32 {
-    FOLDER * (1 + app.settings.folders.len().min(5)) as f32 + 2.0 * PADDING
+    let trouble = if app.troubles.is_empty() { 0.0 } else { LINE };
+    3.0 * BAR + trouble + LINE * app.arrivals().len().clamp(2, 6) as f32
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -88,10 +86,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 fn nothing(app: &App, k: &Kit) -> El {
-    let watched: Vec<_> =
-        app.settings.watched().iter().map(|path| file_name(&path.to_string_lossy()).to_owned()).collect();
+    let watched = app.settings.watched();
     let (title, detail) = if !watched.is_empty() {
-        ("Nothing new today", format!("Files that arrive in {} are sorted and listed here.", watched.join(", ")))
+        ("Nothing new today", format!("Files that arrive in {} are sorted and listed here.", folders(&watched)))
     } else if app.settings.paused {
         ("Watching is off", "Files that arrive now stay where they are.".to_owned())
     } else {
@@ -109,44 +106,46 @@ fn nothing(app: &App, k: &Kit) -> El {
 }
 
 fn line(arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El {
-    let (id, op) = (&arrival.record.id, arrival.operation);
-    let (old, new) = (file_name(&op.source), file_name(&op.destination));
-    let root = file_name(&arrival.record.root);
-    let time = arrival.record.created_at.to_zoned(TimeZone::system()).strftime("%H:%M");
-    let (name, place, side) = if arrival.is_put_back() {
-        (old, format!("Back in {root}"), small(k, "Put back"))
-    } else {
-        let folder = match op.destination.rsplit_once('/') {
-            Some((folder, _)) if several => format!("{root}/{folder}"),
-            Some((folder, _)) => folder.to_owned(),
-            None => root.to_owned(),
-        };
-        let was = if old == new { String::new() } else { format!(", was {old}") };
-        let (record, file) = (id.clone(), op.destination.clone());
-        let undo = Button::new("Undo")
-            .disabled(busy || !arrival.can_undo())
-            .on_press(move |app: &mut App| app.undo_file(&record, &file))
-            .build(k)
-            .key(format!("undo:{id}:{}", op.destination))
-            .label(format!("Undo {new}"));
-        (new, format!("{folder}{was}"), undo)
+    let (record, op, file) = (arrival.record, arrival.operation, arrival.file);
+    let (id, destination) = (record.id.clone(), op.destination.clone());
+    let root = file_name(&record.root);
+    let time = record.created_at.to_zoned(TimeZone::system()).strftime("%H:%M");
+    let folder = |rel: &str| match rel.rsplit_once('/') {
+        Some((folder, _)) if several => format!("{root}/{folder}"),
+        Some((folder, _)) => folder.to_owned(),
+        None => root.to_owned(),
     };
-    let path = arrival.path();
-    let open = row()
+    let (old, new) = (file_name(&op.source), file_name(&op.destination));
+    let found = file.path.as_ref().and_then(|path| Some((path.file_name()?.to_str()?, path)));
+    let now_in = found.and_then(|(_, path)| {
+        let rel = path.strip_prefix(Path::new(&record.root)).ok()?;
+        Some(folder(&rel.to_string_lossy().replace('\\', "/")))
+    });
+    let (name, place) = match file.place {
+        Place::PutBack => (old, format!("Put back in {}", now_in.unwrap_or_else(|| folder(&op.source)))),
+        Place::Moved => match (found, now_in) {
+            (Some((name, _)), Some(folder)) => (name, format!("You moved this to {folder}")),
+            _ => (new, "You moved or deleted this".to_owned()),
+        },
+        _ if old == new => (new, folder(&op.destination)),
+        _ => (new, format!("{}, was {old}", folder(&op.destination))),
+    };
+    let side = if file.can_undo() {
+        let undo = Button::new("Undo").on_press(move |app: &mut App| app.undo_file(&id, &destination));
+        Some((undo, "undo", format!("Undo {name}")))
+    } else {
+        let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_again(&id, Some(&destination)));
+        file.can_sort.then(|| (again, "sort-again", format!("Sort {name} again")))
+    };
+    let side = side.map(|(button, key, label)| {
+        button.disabled(busy).build(k).key(format!("{key}:{}:{}", record.id, op.destination)).label(label)
+    });
+    let mut show = row()
         .grow(1.0)
         .min_w(0.0)
         .h_full()
         .gap(10.0)
         .center_y()
-        .role("button")
-        .label(format!("Show {name}, {place}, {time}"))
-        .help("Show this file")
-        .key(format!("show:{id}:{}", op.destination))
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            if let Err(e) = tx.reveal_path(&path) {
-                app.history_note = Some(format!("Couldn't show the file: {e}"));
-            }
-        })
         .child(icon(&glyphs::FILE, 16.0).color(k.c.icon_base))
         .child(
             col()
@@ -156,40 +155,43 @@ fn line(arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El {
                 .child(text(name.to_owned()).font(k.ty.ui).color(k.c.text_base).truncate())
                 .child(small(k, format!("{time}  {place}")).truncate()),
         );
-    row().w_full().h(LINE).px(14.0).gap(10.0).center_y().hover_fill(k.c.hover).child(open).child(side)
+    if let Some(path) = file.path.clone() {
+        show = show
+            .role("button")
+            .label(format!("Show {name}, {place}, {time}"))
+            .help("Show this file")
+            .key(format!("show:{}:{}", record.id, op.destination))
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                if let Err(e) = tx.reveal_path(&path) {
+                    app.history_note = Some(format!("Couldn't show the file: {e}"));
+                }
+            });
+    }
+    row().w_full().h(LINE).px(14.0).gap(10.0).center_y().hover_fill(k.c.hover).child(show).child_if(side)
 }
 
-/// A switch for everything, and one for each folder.
+/// The switch for everything, and the way to the ones for each folder.
 fn watching(app: &App, k: &Kit) -> El {
-    let watched = app.settings.watched();
-    let on = !watched.is_empty();
-    let all = Switch::new(on)
-        .label("Watch for new files")
+    let on = !app.settings.watched().is_empty();
+    let switch = Switch::new(on)
+        .label("Watch your folders")
         .hide_label()
         .disabled(!app.settings.can_watch())
         .on_toggle(move |app: &mut App| app.set_paused(on))
         .build(k)
         .key("watch");
+    let choose = Button::new("Folders…")
+        .variant(ButtonVariant::Ghost)
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            app.open_settings();
+            tx.close_window();
+            tray::show();
+        })
+        .build(k)
+        .key("choose-watched");
     let title = text("Watch for new files").font(k.ty.ui_medium).color(k.c.text_base);
-    let line = |label: El, switch: El| {
-        row().w_full().h(FOLDER).px(14.0).gap(10.0).center_y().child(label.grow(1.0).min_w(0.0)).child(switch)
-    };
-    let mut folders = col().w_full();
-    for folder in &app.settings.folders {
-        let path = folder.path.clone();
-        let on = watched.contains(&path);
-        let name = file_name(&path.to_string_lossy()).to_owned();
-        let switch = Switch::new(on)
-            .label(format!("Watch {name}"))
-            .hide_label()
-            .on_toggle(move |app: &mut App| app.set_automatic(&path, !on))
-            .build(k)
-            .key(format!("watch:{}", folder.path.display()));
-        folders = folders.child(line(text(name).font(k.ty.ui).color(k.c.text_base).truncate(), switch));
-    }
-    let folders =
-        col().key("folders").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(folders);
-    col().w_full().h(watching_height(app)).py(PADDING).child(line(title, all)).child(folders)
+    let title = title.grow(1.0).min_w(0.0);
+    row().w_full().h(BAR).px(14.0).gap(10.0).center_y().child(title).child(choose).child(switch)
 }
 
 fn footer(app: &App, k: &Kit) -> El {

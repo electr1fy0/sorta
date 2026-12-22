@@ -292,7 +292,7 @@ pub fn project(app: &mut App) {
 fn history(app: &mut App) {
     moved(app);
     app.page = Page::History;
-    app.history = app.sorta.records(None).ok();
+    app.read_history();
 }
 
 /// A day of watching Downloads, with one file put back.
@@ -309,7 +309,11 @@ pub fn watched() -> App {
     let record = app.sorta.apply_arrivals(&plan, &Job::default()).expect("sorted files");
     app.undo_file(&record.id, "Music/Rain sounds.mp3");
     app.settle();
-    app.history = app.sorta.records(None).ok();
+    let downloads = &app.settings.folders[0].path;
+    fs::create_dir_all(downloads.join("Trip")).expect("a temporary folder");
+    fs::rename(downloads.join("Images/IMG_2042.HEIC"), downloads.join("Trip/IMG_2042.HEIC")).expect("a move");
+    fs::remove_file(downloads.join("Images/Screenshot 2026-12-02 at 09.14.png")).expect("a removal");
+    app.read_history();
     app
 }
 

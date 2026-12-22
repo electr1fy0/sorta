@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Opens the real app with a throwaway home and checks that it sorts a file that arrives.
-# On a Mac and on Windows it also puts that file back from the menu bar or system tray and turns
-# watching off there, with real clicks. On a Mac it checks that the folder picker opens.
+# On a Mac and on Windows it also puts that file back from the menu bar or system tray and pauses
+# watching there, with real clicks. On a Mac it checks that the folder picker opens.
 # Leaves a picture of the screen in dist/ where the system can take one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -38,7 +38,7 @@ click() {
   sleep 3
 }
 
-not_watching() { tr -d ' \n' <"$home/data/app.json" | grep -q '"automatic":false'; }
+not_watching() { tr -d ' \n' <"$home/data/app.json" | grep -q '"paused":true'; }
 
 SORTA_DIR=$home/data "$app" &
 pid=$!
@@ -61,14 +61,14 @@ case $(uname) in
     icon='menu bar item 1 of menu bar 2' list='window "Today in Sorta"'
     click "$icon" 0.5 0.5
     screencapture -x dist/today.png
-    click "$list" 0.88 0.22
+    click "$list" 0.88 0.30
     [ -e "$home/Downloads/Bill.pdf" ] || { echo "the menu bar didn't put the file back" >&2; exit 1; }
     click "$icon" 0.5 0.5
     [ "$(ask "exists $list")" = false ] || { echo "the list didn't close" >&2; exit 1; }
     click "$icon" 0.5 0.5 right
-    click "$list" 0.91 0.79
+    click "$list" 0.91 0.72
     not_watching || { echo "the menu bar didn't turn watching off" >&2; exit 1; }
-    click "$list" 0.82 0.93
+    click "$list" 0.82 0.91
     keys o
     screencapture -x dist/screen.png
     pickers=$(osascript -e 'tell application "System Events" to count sheets of window 1 of process "sorta-app"')

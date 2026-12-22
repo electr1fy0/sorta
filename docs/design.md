@@ -21,7 +21,7 @@ deletes.
 3. A move never overwrites a file. The system's own exclusive rename guarantees this.
 4. A record is written before the first move. After a crash, `recover` uses it to put files back.
 5. Undo is a new plan, with the same checks. One file can be put back alone, and then the rest can
-   still be undone.
+   still be undone. So can files that undo had to skip, once they are back where Sorta left them.
 6. One lock per user covers the app and the command.
 
 Extra copies are set aside or go to the system's Trash, whichever the user picks. Either way, both the copy and
@@ -61,6 +61,22 @@ opened when a rule with a condition could win.
 - Files in the folders that rules fill are looked at again, but only a rule about age may move them.
 - Files go to the system's Trash last. That step isn't rolled back after a crash, and the files are safe
   there. Undo takes them out again where the system allows it.
+
+## Files that people move themselves
+
+People win: Sorta doesn't follow a file to undo its move. `sorta-core/src/past.rs` looks at where the files of
+past changes are, whenever the app shows them.
+
+- Undo only takes the file that Sorta put there. The number that the disk gives a file says so, or its size
+  and time where numbers change.
+- Many apps save a file as a new one with the same name, so a new file there counts as an edit. It doesn't if it is
+  older than the move and wasn't created with the first one, if Sorta put it there itself, or if the first file
+  still exists elsewhere. Linux can only look for that one in the same folder tree, so a newer file with the name
+  of one that left the folder is taken for an edit there. The same goes for a deleted file anywhere.
+- **Sort again** hands a file back to the rules, with the files that belong to it. It is offered only if the file
+  is still in the folder or its subfolders, and the rules would move it. In very large folders it only looks at
+  the top.
+- A file that Sorta moved again later is listed with the later change only.
 
 ## Folders that are one thing
 
@@ -113,7 +129,7 @@ Every ten minutes it also looks for files that became old enough for a rule. In 
 fill, it only touches files that Sorta put there.
 
 A click on the menu bar icon, with either button, opens a window with today's arrivals, each with its
-own undo, and a switch for each folder. The arrivals come from the history: records of watched files
+own undo, and one switch for watching. Each folder has its own switch in Settings and on its page. The arrivals come from the history: records of watched files
 say `arrivals`. On a Mac the window is Liquid Glass, or the older see-through material before macOS
 26. It is solid on Windows and Linux. Linux doesn't tell an app where its icon is, so there it is a
 normal window, and the icon also has a short menu.

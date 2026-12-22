@@ -15,7 +15,8 @@ use rune_kit::shell::PaneState;
 use sorta_core::conditions::Conditions;
 use sorta_core::config::{Config, Matcher, Rule};
 use sorta_core::{
-    ConfigDocument, Error, Job, Kind, Mode, Operation, Plan, Progress, Record, Request, Result, Rules, Sorta, Status,
+    ConfigDocument, Error, FileNow, Job, Kind, Mode, Operation, Past, Place, Plan, Progress, Record, Request, Result,
+    Rules, Sorta, Status,
 };
 
 use sorta_core::names::{Block, Pattern, Recipe};
@@ -28,6 +29,9 @@ use crate::skill::{self, Agents};
 use crate::system::{self, Trouble, Watched};
 use crate::tray::MenuBar;
 use crate::update::Updates;
+
+/// Older changes are still in the command's history.
+const SHOWN_CHANGES: usize = 200;
 
 type Message = Box<dyn FnOnce(&mut App) + Send>;
 
@@ -100,25 +104,7 @@ impl Work {
 pub struct Arrival<'a> {
     pub record: &'a Record,
     pub operation: &'a Operation,
-}
-
-impl Arrival<'_> {
-    pub fn is_put_back(&self) -> bool {
-        self.record.undone_by.is_some() || self.record.put_back.contains(&self.operation.destination)
-    }
-
-    pub fn can_undo(&self) -> bool {
-        self.record.can_undo() && !self.is_put_back()
-    }
-
-    /// Where the file is now, unless somebody moved it since.
-    pub fn path(&self) -> PathBuf {
-        if self.operation.kind == Kind::Trash && !self.is_put_back() {
-            return PathBuf::from(&self.operation.trashed);
-        }
-        let rel = if self.is_put_back() { &self.operation.source } else { &self.operation.destination };
-        Path::new(&self.record.root).join(rel)
-    }
+    pub file: &'a FileNow,
 }
 
 /// The folder on screen.
@@ -246,7 +232,9 @@ pub struct App {
     pub rename: Rename,
     pub rules: RulesPage,
     pub rule: RuleEditor,
-    pub history: Option<Vec<Record>>,
+    pub history: Option<Vec<Past>>,
+    /// Which reading of the history is the latest. An older one can take longer.
+    history_request: u64,
     /// Shown on every page.
     pub notice: Option<String>,
     pub history_note: Option<String>,
@@ -281,6 +269,7 @@ impl App {
             rules: RulesPage { root: None, document: None, ignore: TextEdit::new(""), error: None },
             rule: RuleEditor::default(),
             history: None,
+            history_request: 0,
             notice: None,
             history_note: None,
             interrupted: Vec::new(),
@@ -315,6 +304,13 @@ impl App {
             any = true;
         }
         any
+    }
+
+    /// Reads the history now, for tests and pictures.
+    #[cfg(any(test, debug_assertions))]
+    pub fn read_history(&mut self) {
+        self.history_request = next_request();
+        self.history = self.sorta.look_back(SHOWN_CHANGES).ok();
     }
 
     /// Waits for running work, for tests and pictures.
@@ -738,8 +734,21 @@ impl App {
                 };
                 return Err(Error::new("nothing_to_undo", message));
             }
-            sorta.apply(&plan, Some(&chosen), job)
+            let mut record = sorta.apply(&plan, Some(&chosen), job)?;
+            if file.is_none() {
+                record.skipped.extend(plan.skipped);
+            }
+            Ok(record)
         });
+    }
+
+    /// Hands files back to the rules that were put back or that the user moved: one, or all of a change.
+    pub fn sort_again(&mut self, id: &str, file: Option<&str>) {
+        if self.is_applying() {
+            return;
+        }
+        let (id, file) = (id.to_owned(), file.map(str::to_owned));
+        self.change("Sorting again…", move |sorta, job| sorta.sort_again(&id, file.as_deref(), job));
     }
 
     /// Runs something that moves files. Only one runs at a time, and it is stopped only by its own button.
@@ -839,29 +848,39 @@ impl App {
     }
 
     pub fn load_history(&mut self) {
-        self.run(|sorta, link| {
-            let records = sorta.records(None);
+        let request = next_request();
+        self.history_request = request;
+        self.run(move |sorta, link| {
             let interrupted = sorta.interrupted().unwrap_or_default();
+            link.send(move |app| app.interrupted = interrupted);
+            let past = sorta.look_back(SHOWN_CHANGES);
             link.send(move |app| {
-                app.interrupted = interrupted;
-                match records {
-                    Ok(records) => app.history = Some(records),
+                if app.history_request != request {
+                    return;
+                }
+                match past {
+                    Ok(past) => app.history = Some(past),
                     Err(e) => app.history_note = Some(sentence(&e)),
                 }
             });
         });
     }
 
-    /// The files that watching sorted today, newest first.
+    /// The files that watching sorted today, newest first. A file that Sorta moved again since is listed once
+    /// or, if that was done by hand, not at all.
     pub fn arrivals(&self) -> Vec<Arrival<'_>> {
         let zone = TimeZone::system();
         let today = Zoned::now().date();
-        let records = self.history.iter().flatten().filter(|record| {
+        let arrived = |record: &Record| {
             record.arrivals && record.status == Status::Done && record.created_at.to_zoned(zone.clone()).date() == today
-        });
-        records
-            .flat_map(|record| record.operations.iter().map(move |operation| Arrival { record, operation }))
-            .collect()
+        };
+        let past = self.history.iter().flatten().filter(|past| arrived(&past.record));
+        past.flat_map(|Past { record, files }| {
+            let files = record.operations.iter().zip(files);
+            files.map(move |(operation, file)| Arrival { record, operation, file })
+        })
+        .filter(|arrival| !arrival.file.is_old_news && arrival.file.place != Place::MovedOn)
+        .collect()
     }
 
     pub fn recover(&mut self, id: &str, put_back: bool) {

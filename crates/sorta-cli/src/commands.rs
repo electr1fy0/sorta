@@ -75,8 +75,9 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
                 (Some(id), _) => sorta.find(&id)?,
                 (None, dir) => {
                     let dir = dir.unwrap_or_else(|| PathBuf::from("."));
-                    let last = sorta.records(Some(&dir))?.into_iter().find(Record::can_undo);
-                    last.ok_or_else(|| Error::new("nothing_to_undo", format!("nothing to undo in {}", dir.display())))?
+                    sorta
+                        .last_to_undo(&dir)?
+                        .ok_or_else(|| Error::new("nothing_to_undo", format!("nothing to undo in {}", dir.display())))?
                 }
             };
             review(&sorta, &sorta.undo_plan(&record.id)?, global, output)?;

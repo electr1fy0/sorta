@@ -1,5 +1,5 @@
 //! The icon in the menu bar or system tray. It keeps Sorta within reach after its window is closed.
-//! A click with either button opens a window with today's files and a switch for each folder.
+//! A click with either button opens a window with today's files and a switch for watching.
 
 use std::sync::OnceLock;
 use std::time::{Duration, Instant};
@@ -9,7 +9,7 @@ use rune::{
     WindowHandle, WindowOptions,
 };
 
-use crate::rows::file_name;
+use crate::rows::{file_name, folders};
 use crate::state::App;
 use crate::system::APP_ID;
 use crate::view::arrivals;
@@ -53,8 +53,7 @@ fn tooltip(app: &App) -> String {
         return format!("Sorta can't watch {}", file_name(&path.to_string_lossy()));
     }
     let watched = app.settings.watched();
-    let names: Vec<_> = watched.iter().map(|path| file_name(&path.to_string_lossy()).to_owned()).collect();
-    if names.is_empty() { "Sorta".into() } else { format!("Sorta is watching {}", names.join(", ")) }
+    if watched.is_empty() { "Sorta".into() } else { format!("Sorta is watching {}", folders(&watched)) }
 }
 
 /// Makes the icon match the settings. It must run on the window's thread.
