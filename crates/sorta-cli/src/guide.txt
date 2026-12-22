@@ -27,6 +27,7 @@ Commands
   config              list, add "Folder = word, .ext", remove FOLDER, check FILE, path, init DIR.
                       add --rename "{year}-{month} {name}" --clean also names the files it moves.
                       add and remove change the user's rules, so ask first. See below.
+                      init gives DIR its own copy, and from then on DIR follows only that.
   large DIR           The largest files.
   check-ignore PATH   Why a file is left alone.
 
@@ -41,8 +42,9 @@ A Live Photo's video, a RAW photo, subtitles and .xmp or .aae files go where the
 the same name goes, and are renamed with it. "move" does only what your list says, so list all of them.
 
 Rules
-A rule is a folder and words from file names. When two rules fit, the later one wins. "config add" takes
-conditions too, and a file must meet them all:
+A rule is a folder and words from file names. When two rules fit, the top one wins. "config list" shows
+them from the top. "config add" puts a new rule there, and one for * at the bottom. It takes conditions
+too, and a file must meet them all:
 
   --older-than "30 days"       Days, weeks, months or years since it arrived or last changed.
   --larger-than "100 MB"       Also --smaller-than.
@@ -53,6 +55,10 @@ conditions too, and a file must meet them all:
 "Archive =" has no words, so with a condition it takes files with any name. "Archive/{year}-{month}"
 makes a folder for each month. A change with the kind "trash" can be undone, unless a Mac keeps Sorta
 out of the Trash. A rule about age also looks at files that are already in the folders of other rules.
+
+In a rules file in YAML, the top rule wins if it says "top_rule_wins: true", as the files that Sorta
+writes do. Without that line the lower one wins, as it did up to 0.9.1. A rule with a higher "priority"
+goes above the others.
 
 Renaming
 Use one or more of these. They happen in this order, and the file's ending never changes:

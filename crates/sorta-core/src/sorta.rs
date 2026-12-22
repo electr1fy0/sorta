@@ -171,6 +171,43 @@ impl Sorta {
         self.data_dir.join("config")
     }
 
+    /// The file with a folder's own rules, which it follows instead of the user's.
+    fn own_config_path(root: &Path) -> PathBuf {
+        root.join(".sorta").join("config")
+    }
+
+    /// Where the folder has its own rules, or would have them. The home folder can't, because the user's
+    /// rules are already there.
+    fn own_rules(&self, root: &Path) -> Result<PathBuf> {
+        let root = Root::open(root)?.path;
+        let real = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+        if real(&root.join(".sorta")) == real(&self.data_dir) {
+            return Err(Error::new("reserved_root", "the rules for all folders are in this one, so it follows them"));
+        }
+        Ok(Sorta::own_config_path(&root))
+    }
+
+    /// Gives a folder its own rules. They start as a copy of `rules`, or of the user's.
+    pub fn give_own_rules(&self, root: &Path, rules: &Rules) -> Result<ConfigDocument> {
+        let path = self.own_rules(root)?;
+        if path.exists() {
+            return Err(Error::new("already_exists", format!("{} already exists", path.display())));
+        }
+        self.save_config(&path, &self.config(None, rules)?.text)
+    }
+
+    pub fn has_own_rules(&self, root: &Path) -> bool {
+        self.own_rules(root).is_ok_and(|path| path.is_file())
+    }
+
+    /// Makes a folder follow the user's rules again. Returns where its own ones are kept.
+    pub fn drop_own_rules(&self, root: &Path) -> Result<PathBuf> {
+        let path = self.own_rules(root)?;
+        let kept = path.with_extension("backup");
+        std::fs::rename(&path, &kept).map_err(|e| Error::io(&path, &e))?;
+        Ok(kept)
+    }
+
     /// Reads the rules that apply to a folder, or the user's own rules if there is no folder.
     pub fn config(&self, root: Option<&Path>, rules: &Rules) -> Result<ConfigDocument> {
         let read = |path: &Path| -> Result<Option<String>> {
@@ -201,7 +238,7 @@ impl Sorta {
             }
             Rules::Automatic => {}
         }
-        let own = root.map(|root| root.join(".sorta").join("config"));
+        let own = root.map(Sorta::own_config_path);
         for path in own.into_iter().chain([self.global_config_path()]) {
             if let Some(text) = read(&path)? {
                 return document(Some(path), text);

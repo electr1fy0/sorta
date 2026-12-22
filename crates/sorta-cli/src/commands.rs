@@ -27,7 +27,7 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
             if let Some(text) = inline {
                 // Lets one line hold several rules.
                 let text = text.replace("\\n", "\n");
-                let is_yaml = text.trim_start().starts_with("rules:");
+                let is_yaml = text.lines().any(|line| line.trim_start().starts_with("rules:"));
                 request.rules = Rules::Text(if is_yaml { text } else { text.replace(';', "\n") });
             }
             review(&sorta, &sorta.plan_sort(&request, &job)?, global, output)?;

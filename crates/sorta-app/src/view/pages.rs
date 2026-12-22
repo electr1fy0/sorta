@@ -1,5 +1,12 @@
-use rune::{El, ScrollSpec, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
+use std::collections::HashMap;
+use std::hash::{DefaultHasher, Hash, Hasher};
+
+use rune::{Cursor, El, ScrollSpec, col, icon, row, text};
+use rune_kit::{
+    Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Placement, Select, SelectOption, SortableItem,
+    SortableList, TextInput, glyphs, watch_scroll_viewport,
+};
+use sorta_core::config::{Config, Rule};
 
 use super::sidebar::pick_folder;
 use super::{ChildIf, divider, heading, muted, small};
@@ -36,55 +43,182 @@ pub fn welcome(k: &Kit) -> El {
         .child(choose.mt(12.0))
 }
 
-pub fn rules(app: &App, k: &Kit) -> El {
-    let page = &app.rules;
-    let about = if app.rules_are_local() {
-        "These rules are only for this folder. When two of them fit a file, the lower one wins."
-    } else {
-        "Where files go, and which ones. When two rules fit a file, the lower one wins."
+/// Which folder the rules on the page are for.
+fn rules_picker(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+    let all = SelectOption::new("all", "All folders");
+    let folders = app.settings.folders.iter().map(|folder| {
+        let path = folder.path.to_string_lossy();
+        let name = file_name(&path).to_owned();
+        let own = app.rules.own.contains(&folder.path);
+        SelectOption::new(path.clone(), if own { format!("{name} (own rules)") } else { name })
+    });
+    let options: Vec<_> = [all].into_iter().chain(folders).collect();
+    let shown = app.rules.root.as_ref().map_or("all".into(), |root| root.to_string_lossy());
+    let name = app.rules.root.as_ref().map(|_| file_name(&shown).to_owned());
+    let picker = Select::options("rules-for", options)
+        .label("Rules for")
+        .placement(Placement::BottomStart)
+        .current_label(name)
+        .current(Some(&shown))
+        .open_state(&app.rules.picker, |app: &mut App| &mut app.rules.picker)
+        .on_choose(|app: &mut App, id, _| app.open_rules((id != "all").then(|| id.into())))
+        .build(k, layer);
+    row().gap(4.0).center_y().child(muted(k, "Rules for")).child(picker)
+}
+
+/// A folder without rules of its own, and how to give it some.
+fn follows_all(app: &App, k: &Kit) -> El {
+    let name = app.rules.root.as_ref().map(|root| file_name(&root.to_string_lossy()).to_owned()).unwrap_or_default();
+    let change = Button::new("Change the rules for all folders")
+        .on_press(|app: &mut App| app.open_rules(None))
+        .build(k)
+        .key("rules-for-all");
+    let give = Button::new(format!("Give {name} its own rules"))
+        .on_press(|app: &mut App| app.give_own_rules())
+        .build(k)
+        .key("give-own-rules");
+    col()
+        .w_full()
+        .gap(6.0)
+        .child(text(format!("{name} follows the rules for all folders")).font(k.ty.ui_medium).color(k.c.text_base))
+        .child(
+            muted(k, "You can give it its own rules. They start as a copy, and then only they count in this folder.")
+                .wrap(),
+        )
+        .child(row().gap(8.0).mt(8.0).child(change).child(give))
+}
+
+fn rule_line(k: &Kit, i: usize, rule: &Rule, handle: Option<El>) -> El {
+    let words = rule_question(rule);
+    let names = match &rule.names.pattern {
+        Some(pattern) => Some(format!("Named {pattern}")),
+        None => rule.names.clean.then(|| "Names cleaned up".to_owned()),
     };
-    let mut list = col().w_full().radius(k.radius.lg).border(1.0, k.c.border_base);
-    let rules = page.document.iter().flat_map(|document| &document.config.rules).enumerate();
-    for (i, rule) in rules {
-        let words = rule_question(rule);
-        let names = match &rule.names.pattern {
-            Some(pattern) => Some(format!("Named {pattern}")),
-            None => rule.names.clean.then(|| "Names cleaned up".to_owned()),
-        };
-        let remove = IconButton::new(&glyphs::CLOSE)
-            .variant(IconButtonVariant::GhostMuted)
-            .help(format!("Delete the {} rule", rule.place()))
-            .on_press(move |app: &mut App| app.delete_rule(i))
-            .build(k)
-            .key(format!("delete-rule:{i}"));
-        let open = row()
-            .grow(1.0)
-            .min_w(0.0)
-            .gap(10.0)
-            .center_y()
-            .py(10.0)
-            .role("button")
-            .label(format!("Change the {} rule: {words}", rule.place()))
-            .key(format!("rule:{i}"))
-            .on_press(move |app: &mut App| app.change_rule(i))
-            .child(icon(if rule.trash { &super::TRASH } else { &glyphs::FOLDER }, 16.0).color(k.c.icon_base))
-            .child(
-                row()
-                    .w(140.0)
-                    .min_w(140.0)
-                    .child(text(rule.place().to_owned()).font(k.ty.ui_medium).color(k.c.text_base).shrink().truncate()),
-            )
-            .child(muted(k, words).truncate().shrink().min_w(0.0))
-            .child_if(names.map(|names| row().grow(1.0).justify_end().child(small(k, names))));
-        let line = row().w_full().px(12.0).gap(8.0).center_y().hover_fill(k.c.hover).child(open).child(remove);
-        list = list.child_if((i > 0).then(|| divider(k))).child(line);
+    let remove = IconButton::new(&glyphs::CLOSE)
+        .variant(IconButtonVariant::GhostMuted)
+        .help(format!("Delete the {} rule", rule.place()))
+        .on_press(move |app: &mut App| app.delete_rule(i))
+        .build(k)
+        .key(format!("delete-rule:{i}"));
+    let open = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(10.0)
+        .center_y()
+        .py(10.0)
+        .role("button")
+        .label(format!("Change the {} rule: {words}", rule.place()))
+        .key(format!("rule:{i}"))
+        .on_press(move |app: &mut App| app.change_rule(i))
+        .child(icon(if rule.trash { &super::TRASH } else { &glyphs::FOLDER }, 16.0).color(k.c.icon_base))
+        .child(
+            row()
+                .w(140.0)
+                .min_w(140.0)
+                .child(text(rule.place().to_owned()).font(k.ty.ui_medium).color(k.c.text_base).shrink().truncate()),
+        )
+        .child(muted(k, words).truncate().shrink().min_w(0.0))
+        .child_if(names.map(|names| row().grow(1.0).justify_end().child(small(k, names))));
+    let line = row().w_full().pl(if handle.is_some() { 4.0 } else { 12.0 }).pr(12.0).gap(4.0).center_y();
+    let line = line.hover_fill(k.c.hover).child_if(handle).child(open).child(remove);
+    col().w_full().child_if((i > 0).then(|| divider(k).key("divider"))).child(line.key("line"))
+}
+
+/// The key of the list of rules, for dragging.
+pub const RULES: &str = "rules-list";
+
+/// Names each rule, so that it stays the same one when it gets another place. A `/` would mean something
+/// in a key, so this isn't the text itself.
+pub fn rule_ids(rules: &[Rule]) -> Vec<String> {
+    let mut seen = HashMap::new();
+    let ids = rules.iter().map(|rule| {
+        let mut hasher = DefaultHasher::new();
+        (rule.place(), rule_question(rule)).hash(&mut hasher);
+        let id = hasher.finish();
+        let count: &mut usize = seen.entry(id).or_default();
+        *count += 1;
+        format!("{id:x}-{count}")
+    });
+    ids.collect()
+}
+
+fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
+    let ids = rule_ids(&config.rules);
+    let movable = if config.movable() > 1 { config.movable() } else { 0 };
+    let (sorted, fixed) = config.rules.split_at(movable);
+    let items = sorted.iter().enumerate().map(|(i, rule)| {
+        let (kit, own) = (k.clone(), rule.clone());
+        SortableItem::with_handle(ids[i].clone(), rule.place(), move |handle| {
+            let keys =
+                if cfg!(target_os = "macos") { "\u{2325}\u{2191} and \u{2325}\u{2193}" } else { "Alt+Up and Alt+Down" };
+            let grip = row()
+                .w(24.0)
+                .h(28.0)
+                .center_y()
+                .justify_center()
+                .radius(kit.radius.sm)
+                .cursor(Cursor::Grab)
+                .label(format!("Move the {} rule", own.place()))
+                .help(format!("Drag to move, or use {keys}"))
+                .child(icon(&super::GRIP, 16.0).color(kit.c.icon_muted));
+            rule_line(&kit, i, &own, Some(handle.bind(grip)))
+        })
+    });
+    let list = SortableList::new(RULES)
+        .label("Rules, the one that wins first")
+        .gap(0.0)
+        .scroll_viewport_key(PAGE)
+        .clamp_drag_to_viewport(true)
+        .state(&app.rules.sorting, |app: &mut App| &mut app.rules.sorting)
+        .on_move_tx(|app: &mut App, moved, tx| {
+            app.move_rule(moved.from_index, moved.to_index);
+            tx.instant();
+        })
+        .items(items)
+        .build(k);
+    let fixed = fixed.iter().enumerate().map(|(i, rule)| {
+        // In line with the ones that have a handle.
+        let space = (movable > 0).then(|| row().w(24.0));
+        rule_line(k, movable + i, rule, space)
+    });
+    let list = (movable > 0).then_some(list);
+    col().w_full().radius(k.radius.lg).border(1.0, k.c.border_base).child_if(list).children(fixed)
+}
+
+/// The key of what scrolls on the page with rules.
+const PAGE: &str = "rules-scroll";
+
+pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+    let page = &app.rules;
+    let picker = (!app.settings.folders.is_empty()).then(|| rules_picker(app, k, layer));
+    let sheet = sheet("rules-page").child_if(picker);
+    if app.follows_all() {
+        return scrolling(sheet.child(follows_all(app, k)));
     }
+
+    let own: Vec<&str> = page.own.iter().filter_map(|path| path.to_str()).map(file_name).collect();
+    let about = match (&page.root, own.as_slice()) {
+        (Some(_), _) => "Only these rules count in this folder. When two fit a file, the top one wins.".to_owned(),
+        (None, []) => "When two rules fit a file, the top one wins.".to_owned(),
+        (None, [one]) => format!("When two rules fit a file, the top one wins. {one} has its own rules instead."),
+        (None, [some @ .., last]) => {
+            let some = some.join(", ");
+            format!("When two rules fit a file, the top one wins. {some} and {last} have their own rules instead.")
+        }
+    };
     let add = Button::new("Add a rule…")
         .icon(&glyphs::PLUS)
         .shortcut(Command::NewRule.keys())
         .on_press(|app: &mut App| app.new_rule(None))
         .build(k)
         .key("add-rule");
+    let drop = page.root.is_some().then(|| {
+        Button::new("Use the rules for all folders")
+            .variant(ButtonVariant::GhostMuted)
+            .on_press(|app: &mut App| app.drop_own_rules())
+            .build(k)
+            .key("drop-own-rules")
+    });
     let ignore = TextInput::new(&page.ignore)
         .label("Never touch")
         .placeholder("*.tmp, Work in progress")
@@ -94,8 +228,12 @@ pub fn rules(app: &App, k: &Kit) -> El {
         .build(k)
         .key("ignore")
         .w_full();
-    scrolling(
-        sheet("rules-page").child(muted(k, about).wrap()).child(list).child(row().child(add)).child(
+    let list = page.document.as_ref().map(|document| rule_list(app, k, &document.config));
+    let content = sheet
+        .child(muted(k, about).wrap())
+        .child_if(list)
+        .child(row().w_full().gap(8.0).child(add).child(row().grow(1.0)).child_if(drop))
+        .child(
             col()
                 .w_full()
                 .gap(6.0)
@@ -103,8 +241,8 @@ pub fn rules(app: &App, k: &Kit) -> El {
                 .child(text("Never touch").font(k.ty.ui_medium).color(k.c.text_base))
                 .child(ignore)
                 .child(small(k, "Files and folders to leave alone, with commas between them. * stands for anything.")),
-        ),
-    )
+        );
+    watch_scroll_viewport(scrolling(content).key(PAGE), RULES)
 }
 
 fn setting(k: &Kit, title: &str, detail: &str, control: El) -> El {

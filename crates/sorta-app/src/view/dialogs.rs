@@ -169,7 +169,9 @@ pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
                 .build(k)
                 .key("rule-save"),
         );
-    Dialog::new("rule-editor", if rule.index.is_some() { "Change rule" } else { "New rule" })
+    let owner = app.rules_owner();
+    let title = format!("{} for {owner}", if rule.index.is_some() { "Change rule" } else { "New rule" });
+    Dialog::new("rule-editor", title)
         .open(true)
         .fit()
         .child(

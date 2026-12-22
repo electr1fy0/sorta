@@ -34,6 +34,17 @@ pub fn reveal_button(app: &App, k: &Kit) -> El {
         .key("reveal")
 }
 
+/// To the rules that this folder follows.
+pub fn rules_button(app: &App, k: &Kit) -> El {
+    let path = app.folder.path.clone();
+    Button::new("Rules")
+        .variant(ButtonVariant::GhostMuted)
+        .on_press(move |app: &mut App| app.open_rules(Some(path.clone())))
+        .build(k)
+        .key("folder-rules")
+        .help("The rules for this folder")
+}
+
 pub fn page(app: &App, k: &Kit) -> El {
     let folder = &app.folder;
     let shown = TABS.iter().position(|tab| *tab == folder.tab);

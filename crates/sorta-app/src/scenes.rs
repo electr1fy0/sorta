@@ -236,6 +236,30 @@ fn rules(app: &mut App) {
     app.open_rules(None);
 }
 
+/// A folder that follows the rules for all folders.
+fn folder_rules(app: &mut App) {
+    open(app);
+    let desktop = app.settings.folders[1].path.clone();
+    app.open_rules(Some(desktop));
+}
+
+/// The same folder, with rules of its own.
+fn own_rules(app: &mut App) {
+    folder_rules(app);
+    app.give_own_rules();
+}
+
+fn rules_picker(app: &mut App) {
+    own_rules(app);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.rules.own.is_empty() && std::time::Instant::now() < deadline {
+        app.receive();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    app.open_rules(None);
+    app.rules.picker.open();
+}
+
 /// With a rule for each thing that can be asked about a file.
 fn conditions(app: &mut App) {
     open(app);
@@ -254,7 +278,7 @@ fn conditions(app: &mut App) {
 
 fn rule_conditions(app: &mut App) {
     conditions(app);
-    app.change_rule(6);
+    app.change_rule(0);
     app.add_ask(Ask::LargerThan);
     app.rule.asks[1].1 = TextEdit::new("50 MB");
     app.try_rule();
@@ -269,7 +293,7 @@ fn new_rule(app: &mut App) {
 
 fn rule_names(app: &mut App) {
     rules(app);
-    app.change_rule(6);
+    app.change_rule(0);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while app.rule.example.is_none() && std::time::Instant::now() < deadline {
         app.receive();
@@ -398,6 +422,9 @@ pub const ALL: &[Scene] = &[
     ("rename-mistake", rename_mistake),
     ("rename-replace", rename_replace),
     ("rules", rules),
+    ("folder-rules", folder_rules),
+    ("own-rules", own_rules),
+    ("rules-picker", rules_picker),
     ("conditions", conditions),
     ("rule-conditions", rule_conditions),
     ("new-rule", new_rule),

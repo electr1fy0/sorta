@@ -1,3 +1,5 @@
+top_rule_wins: true
+
 rules:
   - folder: Documents
     keywords: [.pdf, .doc, .docx, .odt, .rtf, .txt, .md, .epub, .xls, .xlsx, .ods, .csv, .ppt, .pptx, .odp]

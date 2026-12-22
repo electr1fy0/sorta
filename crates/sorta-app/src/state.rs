@@ -12,6 +12,7 @@ use jiff::Zoned;
 use jiff::tz::TimeZone;
 use rune::{TextEdit, Tx};
 use rune_kit::shell::PaneState;
+use rune_kit::{SelectState, SortableState};
 use sorta_core::conditions::Conditions;
 use sorta_core::config::{Config, Matcher, Rule};
 use sorta_core::{
@@ -146,6 +147,13 @@ pub struct RulesPage {
     pub document: Option<ConfigDocument>,
     pub ignore: TextEdit,
     pub error: Option<String>,
+    /// What just happened to the rules of a folder.
+    pub note: Option<String>,
+    /// The folders in the list that have rules of their own.
+    pub own: Vec<PathBuf>,
+    pub picker: SelectState,
+    /// The rule that is being dragged.
+    pub sorting: SortableState,
 }
 
 /// Something a rule can ask about a file besides its name.
@@ -273,7 +281,16 @@ impl App {
             page: if settings.setup_due { Page::Setup(Step::Hello) } else { Page::Welcome },
             folder: Folder::default(),
             rename: Rename::default(),
-            rules: RulesPage { root: None, document: None, ignore: TextEdit::new(""), error: None },
+            rules: RulesPage {
+                root: None,
+                document: None,
+                ignore: TextEdit::new(""),
+                error: None,
+                note: None,
+                own: Vec::new(),
+                picker: SelectState::default(),
+                sorting: SortableState::default(),
+            },
             rule: RuleEditor::default(),
             history: None,
             opened: HashSet::new(),
@@ -445,6 +462,9 @@ impl App {
             self.notice = Some(sentence(&e));
         }
         self.sorta.stop_watching(path);
+        if self.page == Page::Rules && self.rules.root.as_deref() == Some(path) {
+            self.open_rules(None);
+        }
         if self.folder.path == path && !self.is_applying() {
             self.stop();
             self.folder = Folder { request: self.folder.request, ..Default::default() };
@@ -940,9 +960,50 @@ impl App {
 
     // Rules
 
+    /// Shows the rules for one folder, or the ones for all of them.
     pub fn open_rules(&mut self, root: Option<PathBuf>) {
         self.page = Page::Rules;
+        self.rules.note = None;
         self.load_rules(root);
+        self.find_own_rules();
+    }
+
+    /// Looks elsewhere, because a folder on a drive that is gone can take long to answer.
+    fn find_own_rules(&self) {
+        let folders: Vec<PathBuf> = self.settings.folders.iter().map(|folder| folder.path.clone()).collect();
+        self.run(move |sorta, link| {
+            let own = folders.into_iter().filter(|folder| sorta.has_own_rules(folder)).collect();
+            link.send(move |app| app.rules.own = own);
+        });
+    }
+
+    /// Lets the folder on the page have its own rules, which start as a copy.
+    pub fn give_own_rules(&mut self) {
+        let Some(root) = self.rules.root.clone() else { return };
+        match self.sorta.give_own_rules(&root, &Rules::Automatic) {
+            Ok(_) => self.open_rules(Some(root)),
+            Err(e) => self.rules.error = Some(sentence(&e)),
+        }
+    }
+
+    /// Makes the folder on the page follow the rules for all folders again.
+    pub fn drop_own_rules(&mut self) {
+        let Some(root) = self.rules.root.clone() else { return };
+        match self.sorta.drop_own_rules(&root) {
+            Ok(kept) => {
+                self.open_rules(Some(root));
+                self.rules.note = Some(format!("Its own rules are kept in {}.", short(&kept, &self.home)));
+                self.preview_rules();
+            }
+            Err(e) => self.rules.error = Some(sentence(&e)),
+        }
+    }
+
+    /// Shows what the changed rules would do.
+    fn preview_rules(&mut self) {
+        if self.folder.tab == Tab::Sort {
+            self.preview();
+        }
     }
 
     fn load_rules(&mut self, root: Option<PathBuf>) {
@@ -960,6 +1021,17 @@ impl App {
         path.is_some_and(|path| path != self.sorta.global_config_path())
     }
 
+    /// Whether the page is about a folder without rules of its own.
+    pub fn follows_all(&self) -> bool {
+        self.rules.root.is_some() && self.rules.document.is_some() && !self.rules_are_local()
+    }
+
+    /// Whose rules these are, to show to people.
+    pub fn rules_owner(&self) -> &str {
+        let root = self.rules.root.as_ref().filter(|_| self.rules_are_local());
+        root.and_then(|root| root.to_str()).map_or("all folders", file_name)
+    }
+
     fn save_rules(&mut self, change: impl FnOnce(&mut Config)) -> Result<()> {
         let Some(document) = &self.rules.document else {
             return Err(Error::new("no_rules", "The rules could not be read"));
@@ -968,9 +1040,7 @@ impl App {
         change(&mut config);
         self.sorta.save_rules(document, &config)?;
         self.load_rules(self.rules.root.clone());
-        if self.folder.tab == Tab::Sort {
-            self.preview();
-        }
+        self.preview_rules();
         Ok(())
     }
 
@@ -985,6 +1055,8 @@ impl App {
             // From another page, it is for the folder on screen, if there is one.
             if self.page != Page::Rules {
                 self.load_rules((self.page == Page::Folder).then(|| self.folder.path.clone()));
+            } else if self.follows_all() {
+                self.open_rules(None);
             }
             self.edit_rule(None, "", "");
         }
@@ -1135,14 +1207,21 @@ impl App {
     pub fn save_rule(&mut self) {
         let index = self.rule.index;
         let result = self.edited_rule().and_then(|rule| {
-            self.save_rules(|config| match index.and_then(|i| config.rules.get_mut(i)) {
-                Some(old) => *old = rule,
-                None => config.rules.push(rule),
+            self.save_rules(|config| match index {
+                Some(index) => config.replace(index, rule),
+                None => config.add(rule),
             })
         });
         match result {
             Ok(()) => self.close_rule(),
             Err(e) => self.rule.error = Some(sentence(&e)),
+        }
+    }
+
+    /// Puts a rule in another place. When two fit a file, the upper one wins.
+    pub fn move_rule(&mut self, from: usize, to: usize) {
+        if let Err(e) = self.save_rules(|config| config.move_rule(from, to)) {
+            self.rules.error = Some(sentence(&e));
         }
     }
 

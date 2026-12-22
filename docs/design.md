@@ -50,6 +50,20 @@ changes the letter case, in that order. The Rename tab, `sorta rename` and rules
 
 ## Rules
 
+The rules are kept in the order in which they win, and the first that fits a file decides. Reading a file
+puts them in that order (`Config::arrange`):
+
+- The files that Sorta writes say `top_rule_wins: true`. In a YAML file without it the lower rule wins, and
+  a rule for everything else comes last, because every file meant that up to v0.9.1. Changing a rule
+  writes the whole file in the new order, and sorts every file as before.
+- The short format of v0.7.0, `Images = .jpg`, always had the top one win.
+- `priority` in a file moves a rule up while reading. It isn't written again, because the order says the
+  same. A rule below zero is off, and stays off.
+- A new rule goes to the top. Rules for everything else stay below the ones that can be dragged.
+
+A folder with its own rules follows only those. They start as a copy. When it goes back to the rules for all
+folders, its own stay next to where they were, as `config.backup`.
+
 A rule looks at the name first, then at its conditions in `sorta-core/src/conditions.rs`. Files are only
 opened when a rule with a condition could win.
 

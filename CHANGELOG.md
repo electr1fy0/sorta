@@ -17,6 +17,10 @@
 - A change to one file has that file's name in **History**.
 - `sorta undo` skips changes whose files are all gone, and undoes the last one that it can.
 - **Duplicates** keeps the original. A file loses if its name or its folder's name says it is a copy, such as `beach copy.jpg`, `beach (1).jpg` or `dist copy/beach.jpg`. Of the rest, the oldest stays. Before, it was the one with the shortest name.
+- When two rules fit a file, the top one now wins, and you can drag rules into order. From the keyboard, use <kbd>⌥</kbd><kbd>↑</kbd> and <kbd>⌥</kbd><kbd>↓</kbd> on the dots of a rule, or Alt on Windows and Linux. Your files are still sorted as before: Sorta turns the list around for you. A new rule goes to the top.
+- A folder can have its own rules in the app. Choose it at the top of **Rules**, or click **Rules** in the folder. They start as a copy of the rules for all folders, and you can go back at any time.
+- When you add or change a rule, Sorta says whether it is for all folders or for one.
+- `sorta config list` shows the rule that wins first, and `sorta config add` puts a new rule at the top. A YAML file you wrote yourself still means what it did. Add `top_rule_wins: true` to it to have the top rule win.
 
 ## 0.9.1
 

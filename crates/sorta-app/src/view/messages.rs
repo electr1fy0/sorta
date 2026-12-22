@@ -31,7 +31,10 @@ pub fn toasts(app: &App, k: &Kit) -> Option<El> {
     add("notice", app.notice.as_ref(), wrong, |app| app.notice = None);
     match app.page {
         Page::Folder => toasts.extend(folder_error(app, k).into_iter().chain(result(app, k))),
-        Page::Rules => add("rules-error", app.rules.error.as_ref(), wrong, |app| app.rules.error = None),
+        Page::Rules => {
+            add("rules-note", app.rules.note.as_ref(), None, |app| app.rules.note = None);
+            add("rules-error", app.rules.error.as_ref(), wrong, |app| app.rules.error = None);
+        }
         Page::History => add("history-note", app.history_note.as_ref(), None, |app| app.history_note = None),
         Page::Settings => add("settings-note", app.settings_note.as_ref(), None, |app| app.settings_note = None),
         Page::Setup(_) | Page::Welcome => {}

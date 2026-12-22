@@ -16,6 +16,7 @@ pub enum Command {
     List,
     /// Add a rule, such as "Images = .jpg, .png", or "!*.tmp" to leave files alone
     ///
+    /// It goes to the top, where it wins from the others that fit a file.
     /// With one of the conditions below, "Archive =" is a rule for every file that meets them.
     #[command(visible_aliases = ["a", "new"])]
     Add {
@@ -39,7 +40,7 @@ pub enum Command {
     Check { file: PathBuf },
     /// Print where the rules are
     Path,
-    /// Give a folder its own copy of the rules
+    /// Give a folder its own copy of the rules, which it follows instead of the others
     #[command(visible_aliases = ["setup", "create", "initialize"])]
     Init { dir: PathBuf },
     /// Open the rules in your editor
@@ -101,7 +102,7 @@ pub fn run(command: Command, sorta: &Sorta, rules: &Rules, output: &Output) -> R
                     names: Recipe { clean, pattern: rename, ..Recipe::default() },
                     ..Rule::default()
                 };
-                config.rules.push(rule.checked()?);
+                config.add(rule.checked()?);
             }
             saved(&sorta.save_rules(&document, &config)?, output);
         }
@@ -125,15 +126,7 @@ pub fn run(command: Command, sorta: &Sorta, rules: &Rules, output: &Output) -> R
             output.result(value, || path.display().to_string());
         }
         Command::Init { dir } => {
-            let path = dir.join(".sorta").join("config");
-            if path.exists() {
-                return Err(Error::new("already_exists", format!("{} already exists", path.display())));
-            }
-            if !dir.is_dir() {
-                return Err(Error::new("invalid_root", format!("{} is not a folder", dir.display())));
-            }
-            let text = sorta.config(None, rules)?.text;
-            saved(&sorta.save_config(&path, &text)?, output);
+            saved(&sorta.give_own_rules(&dir, rules)?, output);
         }
         Command::Edit => {
             if !output.can_ask() {

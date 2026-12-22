@@ -97,9 +97,9 @@ echo '{"IMG_2041.jpg": "Lisbon/Tram.jpg", "scan3.pdf": "Taxes/"}' | sorta move ~
 
 ## Rules
 
-A rule is a folder and what belongs in it: file endings, or words in the name. The first match wins.
-Edit rules in the app, or with `sorta config`. They live in `~/.sorta/config`, and
-`sorta config init DIR` gives a folder its own.
+A rule is a folder and what belongs in it: file endings, or words in the name. When two rules
+fit a file, the top one wins. Drag them into the order you want in the app, or change them with
+`sorta config`. They live in `~/.sorta/config`.
 
 ```text
 Invoices = invoice, receipt
@@ -109,6 +109,9 @@ Others = *
 ```
 
 `*` matches everything else. `!` leaves files alone, with the same patterns as `.gitignore`.
+
+A folder can have its own rules, which it then follows instead of the others. Choose the folder at the top
+of **Rules**, or run `sorta config init DIR`.
 
 Sorta never takes files out of a code project, an app or a photo library.
 

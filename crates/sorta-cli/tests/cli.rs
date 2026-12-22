@@ -150,13 +150,36 @@ fn rules_can_be_changed_from_the_command_line() {
     bench.ok(&["config", "add", "Books = .epub, novel"]);
     bench.ok(&["config", "add", "!*.log"]);
     let rules = bench.ok(&["config", "list"]);
-    assert_eq!(rules["rules"].as_array().unwrap().last().unwrap()["words"], serde_json::json!([".epub", "novel"]));
+    assert_eq!(rules["rules"][0]["words"], serde_json::json!([".epub", "novel"]));
     assert_eq!(bench.ok(&["sort", "."])["changes"][0]["to"], "Books/a.epub");
     assert_eq!(bench.ok(&["check-ignore", "b.log"])["pattern"], "*.log");
     bench.ok(&["config", "remove", "Books"]);
     assert_eq!(bench.error(&["config", "remove", "Books"]), (1, "rule_not_found".into()));
     bench.ok(&["config", "init", "."]);
     assert!(bench.has(".sorta/config"));
+    assert_eq!(bench.error(&["config", "init", "."]), (1, "already_exists".into()));
+}
+
+#[test]
+fn a_rules_file_from_before_sorts_the_same_after_a_change() {
+    let bench = Bench::new(&[("tax.pdf", "a"), ("b.pdf", "b"), ("c.txt", "c"), ("d.md", "d")]);
+    let old = "rules:\n  - {folder: Papers, keywords: [.pdf]}\n  - {folder: Tax, keywords: [tax]}\n  \
+               - {folder: Rest, catch_all: true}\n";
+    std::fs::create_dir(bench.dir.join(".sorta")).unwrap();
+    std::fs::write(bench.dir.join(".sorta/config"), old).unwrap();
+    let places = || -> Vec<String> {
+        let preview = bench.ok(&["sort", "."]);
+        let changes = preview["changes"].as_array().unwrap().iter();
+        changes.map(|op| op["to"].as_str().unwrap().to_owned()).collect()
+    };
+    let before = places();
+    assert_eq!(before.len(), 4);
+    assert!(["Tax/tax.pdf", "Papers/b.pdf", "Rest/c.txt"].iter().all(|to| before.iter().any(|other| other == to)));
+    bench.ok(&["config", "add", "Notes = .md, .pdf"]);
+    let after = places();
+    assert!(after.contains(&"Notes/tax.pdf".to_owned()), "the new rule is on top: {after:?}");
+    bench.ok(&["config", "remove", "Notes"]);
+    assert_eq!(places(), before);
 }
 
 #[test]
@@ -196,7 +219,7 @@ fn a_rule_can_also_name_files() {
     let bench = Bench::new(&[("Acme invoice 2026-03-01 (1).pdf", "a")]);
     bench.ok(&["config", "add", "Bills = invoice", "--rename", "{date} {name}", "--clean"]);
     let rules = bench.ok(&["config", "list"]);
-    assert_eq!(rules["rules"].as_array().unwrap().last().unwrap()["rename"], "{date} {name}");
+    assert_eq!(rules["rules"][0]["rename"], "{date} {name}");
     assert!(bench.text(&["sort", "."]).contains("Acme invoice 2026-03-01 (1).pdf → 2026-03-01 Acme invoice.pdf"));
     bench.ok(&["sort", ".", "--yes"]);
     assert!(bench.has("Bills/2026-03-01 Acme invoice.pdf"));
@@ -216,7 +239,7 @@ fn a_rule_can_ask_for_more_than_a_name_and_use_the_trash() {
     assert_eq!(bench.json(&["config", "add", "A = .x", "--older-than", "soon"]).0, 2);
     let rules = bench.ok(&["config", "list"]);
     let rules = rules["rules"].as_array().unwrap();
-    let trash = &rules[rules.len() - 1];
+    let trash = &rules[0];
     assert_eq!((&trash["trash"], &trash["only_if"]), (&true.into(), &serde_json::json!(["larger than 2 KB"])));
     assert!(bench.text(&["config", "list"]).contains(".dmg, larger than 2 KB"));
 

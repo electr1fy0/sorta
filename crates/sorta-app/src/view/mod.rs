@@ -5,7 +5,7 @@ mod dialogs;
 mod folder;
 mod history;
 mod messages;
-mod pages;
+pub mod pages;
 mod rename;
 mod setup;
 mod sidebar;
@@ -24,11 +24,12 @@ use crate::system::Trouble;
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let k = theme(cx.system_dark());
+    let mut layer = Vec::new();
     let (title, page) = match app.page {
         Page::Setup(step) => (String::new(), setup::page(app, step, &k)),
         Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
         Page::Folder => (file_name(&app.folder.path.to_string_lossy()).to_owned(), folder::page(app, &k)),
-        Page::Rules => ("Rules".to_owned(), pages::rules(app, &k)),
+        Page::Rules => ("Rules".to_owned(), pages::rules(app, &k, &mut layer)),
         Page::History => ("History".to_owned(), history::page(app, &k)),
         Page::Settings => ("Settings".to_owned(), pages::settings(app, &k)),
     };
@@ -47,7 +48,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child_if(footer);
     let mut toolbar = Toolbar::new().title(title);
     if app.page == Page::Folder {
-        toolbar = toolbar.trailing(folder::reveal_button(app, &k));
+        toolbar = toolbar.trailing(folder::rules_button(app, &k)).trailing(folder::reveal_button(app, &k));
     }
     let mut body = SplitView::new(main);
     if !matches!(app.page, Page::Setup(_)) {
@@ -55,7 +56,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let body =
         body.toolbar(toolbar).titlebar_inset(cx.titlebar_inset()).reduced_motion(cx.is_reduced_motion()).build(&k);
-    let mut layer = Vec::new();
     dialogs::rule(app, &k, &mut layer);
     dialogs::delete_for_good(app, &k, &mut layer);
     rune_kit::root(body, layer).on_drop_files(|app: &mut App, paths, _| {
@@ -93,6 +93,13 @@ static TRASH: rune::Icon = rune::Icon {
     name: "sorta-trash",
     view: 16.0,
     body: r#"<path d="M2 4.5H14M6 4.5V2.5H10V4.5M3.5 4.5L4.25 13.5H11.75L12.5 4.5M6.5 7V11M9.5 7V11" stroke="currentColor" stroke-linejoin="round"/>"#,
+};
+
+/// Six dots, to drag something by.
+static GRIP: rune::Icon = rune::Icon {
+    name: "sorta-grip",
+    view: 16.0,
+    body: r#"<circle cx="6" cy="4" r="1" fill="currentColor"/><circle cx="10" cy="4" r="1" fill="currentColor"/><circle cx="6" cy="8" r="1" fill="currentColor"/><circle cx="10" cy="8" r="1" fill="currentColor"/><circle cx="6" cy="12" r="1" fill="currentColor"/><circle cx="10" cy="12" r="1" fill="currentColor"/>"#,
 };
 
 /// What is wrong with a watched folder, in one line, and what helps.

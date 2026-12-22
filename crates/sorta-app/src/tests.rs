@@ -10,7 +10,7 @@ use crate::shortcuts::{self, Command};
 use crate::state::{App, Page, Step, Tab};
 use crate::system::Trouble;
 use crate::update::Status;
-use crate::view::{arrivals, view};
+use crate::view::{arrivals, pages, view};
 
 const FRAME: f64 = 1.0 / 60.0;
 
@@ -608,11 +608,11 @@ fn a_rule_asks_for_more_than_a_name() {
     ui.wait_for("rule-matches");
     ui.click("rule-save");
     assert!(!ui.sees("rule-save"));
-    let rule = ui.app().rules.document.as_ref().unwrap().config.rules.last().unwrap().clone();
+    let rule = ui.app().rules.document.as_ref().unwrap().config.rules[0].clone();
     assert_eq!((rule.trash, rule.only_if.describe()), (true, vec!["smaller than 1 GB".to_owned()]));
 
     // It opens again as it was.
-    ui.click("rule:6");
+    ui.click("rule:0");
     assert_eq!(ui.app().rule.asks[0].1.text, "1 GB");
     assert!(ui.app().rule.trash);
     ui.press(Key::Escape);
@@ -646,8 +646,94 @@ fn a_file_without_a_rule_gets_one() {
     assert!(ui.has("Design/poster-draft.psd"));
 
     ui.click("rules");
-    ui.click("delete-rule:6");
+    ui.click("delete-rule:0");
     assert_eq!(ui.app().rules.document.as_ref().unwrap().config.rules.len(), 6);
+}
+
+fn rule_folders(ui: &Ui) -> Vec<String> {
+    let rules = &ui.app().rules.document.as_ref().unwrap().config.rules;
+    rules.iter().map(|rule| rule.place().to_owned()).collect()
+}
+
+/// What to drag a rule by.
+fn handle(ui: &Ui, i: usize) -> String {
+    let ids = pages::rule_ids(&ui.app().rules.document.as_ref().unwrap().config.rules);
+    rune_kit::sortable::item_handle_key(pages::RULES, &ids[i])
+}
+
+#[test]
+fn rules_are_dragged_into_order() {
+    let mut ui = Ui::open();
+    let rules = "rules:\n  - {folder: Papers, keywords: [.pdf]}\n  - {folder: Bills, keywords: [invoice]}\n  \
+                 - {folder: 'A/B', keywords: [.md]}\n  - {folder: Rest, catch_all: true}";
+    ui.app().sorta.save_config(&ui.app().sorta.global_config_path(), rules).unwrap();
+    ui.click("rules");
+    assert_eq!(rule_folders(&ui), ["A/B", "Bills", "Papers", "Rest"], "the lower one won in this file");
+
+    let (from, to) = (ui.rt.find(&handle(&ui, 2)).unwrap(), ui.rt.find(&handle(&ui, 0)).unwrap());
+    ui.rt.pointer_move(from.0, from.1);
+    ui.rt.pointer_down(from.0, from.1);
+    ui.rt.frame(FRAME);
+    for step in 1..=5 {
+        ui.rt.pointer_move(from.0, from.1 + (to.1 - 14.0 - from.1) * step as f32 / 5.0);
+        ui.rt.frame(FRAME);
+    }
+    ui.rt.pointer_up(from.0, to.1 - 14.0);
+    ui.wait();
+    assert_eq!(rule_folders(&ui), ["Papers", "A/B", "Bills", "Rest"]);
+    ui.click(&format!("folder:{}", ui.downloads.display()));
+    ui.click("apply");
+    assert!(ui.has("Papers/Invoice March.pdf"), "the top one wins");
+}
+
+#[test]
+fn rules_change_places_from_the_keyboard() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    let before = rule_folders(&ui);
+    let first = handle(&ui, 0);
+    ui.rt.update(move |_, tx| tx.focus(first, true));
+    ui.wait();
+    let alt = |ui: &mut Ui, key| {
+        ui.rt.key(KeyEvent { key, mods: Mods { alt: true, ..Mods::NONE } });
+        ui.wait();
+    };
+    alt(&mut ui, Key::Down);
+    alt(&mut ui, Key::Down);
+    assert_eq!(rule_folders(&ui)[2], before[0], "it keeps the focus");
+    alt(&mut ui, Key::Up);
+    assert_eq!(rule_folders(&ui)[1], before[0]);
+    ui.press(Key::Text(" ".into()));
+    ui.press(Key::Up);
+    ui.press(Key::Enter);
+    assert_eq!(rule_folders(&ui), before);
+}
+
+#[test]
+fn a_folder_gets_its_own_rules_and_goes_back() {
+    let mut ui = Ui::open();
+    ui.click("folder-rules");
+    assert!(ui.sees("give-own-rules") && !ui.sees("add-rule"));
+    ui.click("give-own-rules");
+    assert!(ui.app().rules_are_local() && ui.has(".sorta/config") && !ui.sees("give-own-rules"));
+    ui.click("add-rule");
+    ui.type_in("rule-words", "beach");
+    ui.type_in("rule-folder", "Trips");
+    ui.click("rule-save");
+    assert_eq!(rule_folders(&ui)[0], "Trips");
+
+    ui.click("rules");
+    assert!(!rule_folders(&ui).contains(&"Trips".to_owned()), "the others don't have it");
+    ui.click("rules-for-trigger");
+    ui.click(&format!("rules-for-option-{}", ui.downloads.display()));
+    assert_eq!(rule_folders(&ui)[0], "Trips");
+
+    ui.click("drop-own-rules");
+    assert!(ui.sees("give-own-rules") && ui.sees("rules-note"));
+    assert!(ui.has(".sorta/config.backup") && !ui.has(".sorta/config"));
+    // From here, a new rule can only be for all folders.
+    ui.shortcut(Key::Command('n'));
+    assert_eq!((ui.app().rules_owner(), ui.app().rules.root.is_none()), ("all folders", true));
 }
 
 #[test]
