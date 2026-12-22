@@ -32,6 +32,17 @@ deletes.
 
 History from v0.7.0 can still be read and undone.
 
+## Names
+
+`sorta-core/src/names` makes new names. A recipe cleans up, replaces text, fills in a pattern and
+changes the letter case, in that order. The Rename tab, `sorta rename` and rules share it.
+
+- Doing the same rename twice changes nothing: a pattern recognises the names it made before.
+- Two files never get the same name. The second one gets a 2.
+- Details come from inside the file. A broken file has no details, and is never an error.
+- A photo's place comes from `places.bin`, made from GeoNames by `scripts/places.py`. Nothing is sent
+  anywhere.
+
 ## Watching
 
 The app looks at watched folders every three seconds. Files that were there when watching started

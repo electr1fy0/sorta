@@ -47,7 +47,8 @@ Pick a folder. Sorta shows where each file would go. Untick what should stay, th
 
 - **Tidy** puts files into folders by your rules.
 - **Duplicates** finds identical files and sets the extra copies aside. It never deletes them.
-- **Rename** gives files one letter case.
+- **Rename** cleans up names, or builds new ones from what is inside a file: the date and place of a
+  photo, the artist and title of a song, the title of a PDF. It can also find and replace text.
 - **Watch for new files** sorts files as they arrive. Sorta stays in the menu bar or system tray
   after you close its window, and you can turn watching on and off there.
 - **History** undoes any change.
@@ -57,7 +58,8 @@ Pick a folder. Sorta shows where each file would go. Untick what should stay, th
 ```bash
 sorta sort ~/Downloads                          # preview, then ask
 sorta duplicates ~/Photos
-sorta rename ~/Screenshots --case kebab
+sorta rename ~/Downloads --clean                # no more "(1)", "copy" and "final_v3"
+sorta rename ~/Photos --pattern "{date} {place|name}"
 sorta undo ~/Downloads
 ```
 
@@ -100,6 +102,16 @@ Others = *
 ```
 
 `*` matches everything else. `!` leaves files alone, with the same patterns as `.gitignore`.
+
+A rule can also name the files it moves, so an invoice arrives in Invoices as `2026-12 Acme.pdf`. Set
+it in the app, or add it on the command line:
+
+```bash
+sorta config add "Invoices = invoice" --rename "{year}-{month} {name}" --clean
+```
+
+`sorta guide` lists everything a name can be built from. Photo places are looked up on your computer,
+in a list of towns from [GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 
 ## Development
 

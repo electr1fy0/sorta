@@ -4,6 +4,13 @@
 
 - The first launch shows how Sorta works, and helps you pick a folder.
 - Sorta can add a skill to Claude Code, Codex, Cursor, Gemini CLI and OpenCode, so you can ask them to tidy a folder. The first launch offers it, and it is in Settings.
+- **Rename** does much more than change letter case, with every new name shown as you type:
+  - Clean up names in one click: `(1)`, `copy` and `final_v3` go, and dates are written like 2026-12-22.
+  - Build names from blocks, such as `{date} {place|name}`. Photos and videos know when and where they were taken, music knows its artist and title, and PDFs know their title. Places are looked up on your computer.
+  - Find and replace text, also with regular expressions.
+  - Type a name yourself for any file in the list.
+- A rule can name the files it moves, also as they arrive in a watched folder.
+- `sorta rename` has the same options, and `sorta guide` explains them to agents.
 
 ## 0.8.1
 
