@@ -1,0 +1,212 @@
+//! The system's own Trash, or Recycle Bin.
+//!
+//! A file is only ever moved there. Where the system can't do that, such as on most network drives,
+//! the file stays and the error says why.
+
+use std::io;
+use std::path::{Path, PathBuf};
+
+/// Moves a file to the Trash and says where it is now, if the system tells.
+#[cfg(not(test))]
+pub(crate) use imp::put;
+#[cfg(test)]
+pub(crate) use tests::put;
+
+/// Moves a file out of the Trash. Fails with `AlreadyExists` if anything has the name.
+pub(crate) fn take_back(trashed: &Path, to: &Path) -> io::Result<()> {
+    crate::platform::rename_new(trashed, to)?;
+    imp::forget(trashed);
+    Ok(())
+}
+
+#[cfg(target_os = "macos")]
+mod imp {
+    use objc2_foundation::{NSFileManager, NSString, NSURL};
+
+    use super::*;
+
+    pub fn put(path: &Path) -> io::Result<Option<PathBuf>> {
+        let text = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
+        let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(text), false);
+        let mut trashed = None;
+        NSFileManager::defaultManager()
+            .trashItemAtURL_resultingItemURL_error(&url, Some(&mut trashed))
+            .map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
+        Ok(trashed.and_then(|url| url.path()).map(|path| PathBuf::from(path.to_string())))
+    }
+
+    pub fn forget(_: &Path) {}
+}
+
+#[cfg(windows)]
+mod imp {
+    use std::cell::OnceCell;
+    use std::os::windows::ffi::OsStrExt;
+
+    use windows::Win32::System::Com::{COINIT_APARTMENTTHREADED, CoInitializeEx, CoTaskMemFree, CoUninitialize};
+    use windows::Win32::UI::Shell::{
+        BHID_Transfer, FOLDERID_RecycleBinFolder, IShellItem, ITransferSource, KF_FLAG_DEFAULT,
+        SHCreateItemFromParsingName, SHGetKnownFolderItem, SIGDN_FILESYSPATH, TSF_NORMAL,
+    };
+    use windows::core::PCWSTR;
+
+    use super::*;
+
+    /// Windows wants this once on each thread that talks to it.
+    struct Com;
+
+    impl Drop for Com {
+        fn drop(&mut self) {
+            // SAFETY: `Com` is only made after a successful `CoInitializeEx` on this thread.
+            unsafe { CoUninitialize() }
+        }
+    }
+
+    thread_local!(static COM: OnceCell<Com> = const { OnceCell::new() });
+
+    /// `RecycleItem` never deletes. `DeleteItem` would, where there is no Recycle Bin.
+    pub fn put(path: &Path) -> io::Result<Option<PathBuf>> {
+        COM.with(|com| {
+            if com.get().is_none() {
+                // SAFETY: undone by `Com` when the thread ends.
+                unsafe { CoInitializeEx(None, COINIT_APARTMENTTHREADED) }.ok()?;
+                let _ = com.set(Com);
+            }
+            Ok::<_, io::Error>(())
+        })?;
+        let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
+        // SAFETY: `name` ends with a zero and lives until the end, and COM is ready on this thread.
+        unsafe {
+            let item: IShellItem = SHCreateItemFromParsingName(PCWSTR(name.as_ptr()), None)?;
+            let bin: IShellItem = SHGetKnownFolderItem(&FOLDERID_RecycleBinFolder, KF_FLAG_DEFAULT, None)?;
+            let folder: ITransferSource = item.GetParent()?.BindToHandler(None, &BHID_Transfer)?;
+            let trashed = folder.RecycleItem(&item, &bin, TSF_NORMAL.0 as u32)?;
+            let Ok(text) = trashed.GetDisplayName(SIGDN_FILESYSPATH) else { return Ok(None) };
+            let place = text.to_string().ok().map(PathBuf::from);
+            CoTaskMemFree(Some(text.0.cast()));
+            Ok(place)
+        }
+    }
+
+    /// Next to `$RABC123.pdf` is `$IABC123.pdf`, which says where it was.
+    pub fn forget(trashed: &Path) {
+        if let Some(rest) = trashed.file_name().and_then(|name| name.to_str()?.strip_prefix("$R")) {
+            let _ = std::fs::remove_file(trashed.with_file_name(format!("$I{rest}")));
+        }
+    }
+}
+
+/// The rules of freedesktop.org: files are in `files`, and `info` says where each one was.
+#[cfg(not(any(windows, target_os = "macos")))]
+mod imp {
+    use std::fs::{DirBuilder, File};
+    use std::io::Write;
+    use std::os::unix::ffi::OsStrExt;
+    use std::os::unix::fs::{DirBuilderExt, MetadataExt};
+
+    use super::*;
+    use crate::platform::{rename_new, stat};
+
+    /// The Trash in the home folder, or one at the top of the disk that the file is on.
+    fn trash_for(path: &Path) -> io::Result<PathBuf> {
+        let device = stat(path)?.device;
+        let data = std::env::var_os("XDG_DATA_HOME").map(PathBuf::from).filter(|dir| dir.is_absolute());
+        let data = data.or_else(|| Some(std::env::home_dir()?.join(".local/share")));
+        if let Some(home) = data {
+            std::fs::create_dir_all(&home)?;
+            if home.metadata()?.dev() == device {
+                return Ok(home.join("Trash"));
+            }
+        }
+        let same_disk = |dir: &&Path| dir.metadata().is_ok_and(|meta| meta.dev() == device);
+        let top = path.ancestors().skip(1).take_while(same_disk).last().ok_or(io::ErrorKind::NotFound)?;
+        Ok(top.join(format!(".Trash-{}", rustix::process::getuid().as_raw())))
+    }
+
+    fn encoded(path: &Path) -> String {
+        let plain = |b: u8| b.is_ascii_alphanumeric() || b"/-_.~".contains(&b);
+        let bytes = path.as_os_str().as_bytes().iter();
+        bytes.map(|b| if plain(*b) { char::from(*b).to_string() } else { format!("%{b:02X}") }).collect()
+    }
+
+    pub fn put(path: &Path) -> io::Result<Option<PathBuf>> {
+        let trash = trash_for(path)?;
+        for dir in ["files", "info"] {
+            DirBuilder::new().recursive(true).mode(0o700).create(trash.join(dir))?;
+        }
+        if !stat(&trash)?.is_dir() {
+            return Err(io::Error::other("the Trash is not a normal folder"));
+        }
+        let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?.to_string_lossy();
+        let (stem, ending) = crate::names::split(&name);
+        let text = format!(
+            "[Trash Info]\nPath={}\nDeletionDate={}\n",
+            encoded(path),
+            jiff::Zoned::now().strftime("%Y-%m-%dT%H:%M:%S")
+        );
+        for n in 1.. {
+            let name = if n == 1 { name.to_string() } else { format!("{stem} {n}{ending}") };
+            let info = trash.join("info").join(format!("{name}.trashinfo"));
+            let mut file = match File::create_new(&info) {
+                Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
+                file => file?,
+            };
+            let trashed = trash.join("files").join(&name);
+            match file.write_all(text.as_bytes()).and_then(|()| rename_new(path, &trashed)) {
+                Ok(()) => return Ok(Some(trashed)),
+                Err(e) => {
+                    let _ = std::fs::remove_file(&info);
+                    if e.kind() != io::ErrorKind::AlreadyExists {
+                        return Err(e);
+                    }
+                }
+            }
+        }
+        unreachable!("there is always another number")
+    }
+
+    pub fn forget(trashed: &Path) {
+        if let (Some(name), Some(trash)) = (trashed.file_name(), trashed.parent().and_then(Path::parent)) {
+            let mut info = name.to_owned();
+            info.push(".trashinfo");
+            let _ = std::fs::remove_file(trash.join("info").join(info));
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// A folder next to the one being tested, so tests leave nothing in anyone's real Trash.
+    pub fn put(path: &Path) -> io::Result<Option<PathBuf>> {
+        let root = path.ancestors().find(|dir| dir.ends_with("root") || dir.ends_with("inbox")).unwrap();
+        let trash = root.with_file_name("trash").join(uuid::Uuid::new_v4().to_string());
+        std::fs::create_dir_all(&trash)?;
+        let trashed = trash.join(path.file_name().unwrap());
+        crate::platform::rename_new(path, &trashed)?;
+        Ok(Some(trashed))
+    }
+
+    #[test]
+    fn a_file_goes_to_the_trash_and_comes_back() {
+        // Not in the temporary folder, which can be on a disk without a Trash.
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let dir_path = dunce::canonicalize(dir.path()).unwrap();
+        let path = dir_path.join("sorta tést 100%.txt");
+        let mut places = Vec::new();
+        for text in ["one", "two"] {
+            std::fs::write(&path, text).unwrap();
+            places.push(imp::put(&path).unwrap().expect("the system says where it went"));
+            assert!(!path.exists());
+        }
+        assert_ne!(places[0], places[1]);
+        for (text, place) in ["one", "two"].iter().zip(&places) {
+            take_back(place, &path).unwrap();
+            assert_eq!(std::fs::read_to_string(&path).unwrap(), *text);
+            assert!(!place.exists());
+            std::fs::remove_file(&path).unwrap();
+        }
+        assert!(imp::put(&dir_path.join("missing")).is_err());
+    }
+}

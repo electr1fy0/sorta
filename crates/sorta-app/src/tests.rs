@@ -298,6 +298,45 @@ fn tidy_duplicates_and_rename_are_tabs() {
 }
 
 #[test]
+fn a_rule_asks_for_more_than_a_name() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.click("add-ask:larger");
+    ui.type_keys("huge");
+    ui.click("rule-trash");
+    assert!(!ui.sees("rule-folder") && !ui.sees("rule-pattern") && !ui.sees("add-ask:larger"));
+    ui.click("rule-save");
+    assert!(ui.sees("rule-error"), "that is not a size");
+    ui.click("remove-ask:larger");
+    ui.click("add-ask:smaller");
+    ui.type_keys("1 GB");
+    ui.wait_for("rule-matches");
+    ui.click("rule-save");
+    assert!(!ui.sees("rule-save"));
+    let rule = ui.app().rules.document.as_ref().unwrap().config.rules.last().unwrap().clone();
+    assert_eq!((rule.trash, rule.only_if.describe()), (true, vec!["smaller than 1 GB".to_owned()]));
+
+    // It opens again as it was.
+    ui.click("rule:6");
+    assert_eq!(ui.app().rule.asks[0].1.text, "1 GB");
+    assert!(ui.app().rule.trash);
+    ui.press(Key::Escape);
+
+    // With everything asked, the buttons are still on screen in the smallest window.
+    let mut small = Runtime::new(scenes::demo(), view, (680.0, 460.0), Env { system_dark: false, scale: 1.0 });
+    small.update(|app, _| {
+        app.new_rule(None);
+        crate::state::Ask::ALL.into_iter().for_each(|ask| app.add_ask(ask));
+    });
+    for _ in 0..30 {
+        small.frame(FRAME);
+    }
+    let (_, y) = small.find("rule-save").unwrap();
+    assert!((0.0..460.0).contains(&y), "Save is at {y}");
+}
+
+#[test]
 fn a_file_without_a_rule_gets_one() {
     let mut ui = Ui::open();
     ui.rt.update(|app, _| app.new_rule(Some("poster-draft.psd")));
@@ -306,7 +345,7 @@ fn a_file_without_a_rule_gets_one() {
     ui.click("rule-save");
     assert!(ui.sees("rule-error"), "it has no folder yet");
     ui.type_in("rule-folder", "Design");
-    assert!(ui.sees("rule-matches"));
+    ui.wait_for("rule-matches");
     ui.click("rule-save");
     assert!(!ui.sees("rule-save"));
     ui.click("apply");

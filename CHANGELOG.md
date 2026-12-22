@@ -10,6 +10,9 @@
   - Find and replace text, also with regular expressions.
   - Type a name yourself for any file in the list.
 - A rule can name the files it moves, also as they arrive in a watched folder.
+- Rules can ask for more than a name: how old a file is, its size, the website it was downloaded from, and the text in a PDF. So a bank statement goes to Bank even when it is called `document(4).pdf`.
+- A rule can move files to the Trash, such as installers older than 30 days. You can undo it. If your Mac keeps Sorta out of the Trash, put the file back from there yourself.
+- A rule's folder can have the file's date in it: `Archive/{year}-{month}` makes a folder for each month.
 - `sorta rename` has the same options, and `sorta guide` explains them to agents.
 
 ## 0.8.1

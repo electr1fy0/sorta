@@ -6,11 +6,15 @@ use std::time::{Duration, Instant};
 
 use crate::hash::{sha256, write_atomic};
 use crate::platform::stat;
+use crate::scan::FoundFile;
 use crate::sorta::{Draft, Job, Request, Root, Sorta};
-use crate::{Error, Fingerprint, Kind, Mode, Record, Result, paths};
+use crate::{Error, Fingerprint, Kind, Mode, Record, Result};
 
 /// How long a file must stay the same before it is moved, so downloads can finish.
 const SETTLE: Duration = Duration::from_secs(5);
+
+/// How often to look when nothing arrived, for files that became old enough for a rule.
+const LOOK_AGAIN: Duration = Duration::from_secs(10 * 60);
 
 /// A folder whose new files are sorted. Files that were there first are left for the user.
 #[derive(Debug)]
@@ -21,7 +25,9 @@ pub struct Watch {
     known: BTreeSet<(String, u64)>,
     waiting: HashMap<String, (Fingerprint, Instant)>,
     folder_time: Option<i64>,
+    looked: Instant,
     settle: Duration,
+    look_again: Duration,
 }
 
 /// A file that a browser or another program is still writing.
@@ -43,8 +49,16 @@ impl Sorta {
     pub fn watch(&self, root: &Path) -> Result<Watch> {
         let root = Root::open(root)?.path;
         let saved = self.watch_path(&root);
-        let mut watch =
-            Watch { known: BTreeSet::new(), waiting: HashMap::new(), folder_time: None, settle: SETTLE, root, saved };
+        let mut watch = Watch {
+            root,
+            saved,
+            known: BTreeSet::new(),
+            waiting: HashMap::new(),
+            folder_time: None,
+            looked: Instant::now(),
+            settle: SETTLE,
+            look_again: LOOK_AGAIN,
+        };
         match std::fs::read(&watch.saved).ok().and_then(|data| serde_json::from_slice(&data).ok()) {
             Some(known) => watch.known = known,
             None => {
@@ -63,17 +77,23 @@ impl Sorta {
         std::fs::remove_file(self.watch_path(&root)).ok();
     }
 
-    /// Sorts files that arrived and are complete. Call it every few seconds.
+    /// Sorts files that arrived and are complete, and files it sorted before that became old enough for
+    /// another rule. Call it every few seconds.
     pub fn sort_arrivals(&self, watch: &mut Watch, job: &Job) -> Result<Option<Record>> {
         let folder_time = stat(&watch.root).map_err(|e| Error::io(&watch.root, &e))?.mod_time;
-        if watch.folder_time == Some(folder_time) && watch.waiting.is_empty() {
+        let quiet = watch.folder_time == Some(folder_time) && watch.waiting.is_empty();
+        if quiet && watch.looked.elapsed() < watch.look_again {
             return Ok(None);
         }
         let request = Request { root: watch.root.clone(), ..Default::default() };
         let mut draft = Draft::new(self, &request, Mode::Sort, job)?;
         watch.folder_time = Some(folder_time);
+        watch.looked = Instant::now();
 
-        let present: BTreeSet<_> = draft.scan.files.iter().map(|f| (f.rel.clone(), f.fingerprint.inode)).collect();
+        let files = std::mem::take(&mut draft.scan.files);
+        let sorted = draft.sorted_files(request.max_depth, job)?;
+        let id = |file: &FoundFile| (file.rel.clone(), file.fingerprint.inode);
+        let present: BTreeSet<_> = files.iter().chain(&sorted).map(id).collect();
         let before = watch.known.len();
         watch.known.retain(|file| present.contains(file));
         let mut changed = watch.known.len() != before;
@@ -81,10 +101,10 @@ impl Sorta {
         let names: BTreeSet<&str> = present.iter().map(|(rel, _)| rel.as_str()).collect();
         let now = Instant::now();
         let mut waiting = HashMap::new();
-        let mut ready = Vec::new();
-        for item in draft.sort_candidates()? {
-            let file = &item.file;
-            if watch.known.contains(&(file.rel.clone(), file.fingerprint.inode)) {
+        let mut settled = Vec::new();
+        for file in files {
+            // Rules can read a file, so they only decide once it is complete.
+            if watch.known.contains(&id(&file)) || draft.config.fits(&file.rel).next().is_none() {
                 continue;
             }
             let unfinished = is_unfinished(&file.rel, file.fingerprint.size, &names);
@@ -93,31 +113,38 @@ impl Sorta {
                 _ => now,
             };
             if !unfinished && now - since >= watch.settle && watch.waiting.contains_key(&file.rel) {
-                ready.push(item);
+                settled.push(file);
             } else {
                 waiting.insert(file.rel.clone(), (file.fingerprint.clone(), since));
             }
         }
         watch.waiting = waiting;
 
+        // Of the files in the folders that rules fill, only those that Sorta put there are its business.
+        let mut sorted: Vec<_> = sorted.into_iter().filter(|file| !watch.known.contains(&id(file))).collect();
+        let records =
+            if settled.is_empty() && sorted.is_empty() { Vec::new() } else { self.records(Some(&watch.root))? };
+        let history = || records.iter().flat_map(|record| &record.operations);
+        let placed: BTreeSet<(&str, u64)> = history()
+            .filter(|op| op.kind == Kind::Move)
+            .map(|op| (op.destination.as_str(), op.fingerprint.inode))
+            .collect();
+        sorted.retain(|file| placed.contains(&(file.rel.as_str(), file.fingerprint.inode)));
+        let mut ready = draft.sort_candidates(settled, sorted, self, job)?;
+
         // A file that Sorta moved before and that is back was put back by the user.
-        if !ready.is_empty() {
-            let records = self.records(Some(&watch.root))?;
-            let moved: BTreeSet<(&str, u64)> = records
-                .iter()
-                .flat_map(|record| &record.operations)
-                .filter(|op| op.kind == Kind::Move)
-                .map(|op| (op.source.as_str(), op.fingerprint.inode))
-                .collect();
-            ready.retain(|item| {
-                let returned = moved.contains(&(item.file.rel.as_str(), item.file.fingerprint.inode));
-                if returned {
-                    watch.known.insert((item.file.rel.clone(), item.file.fingerprint.inode));
-                    changed = true;
-                }
-                !returned
-            });
-        }
+        let moved: BTreeSet<(&str, u64)> = history()
+            .filter(|op| matches!(op.kind, Kind::Move | Kind::Trash))
+            .map(|op| (op.source.as_str(), op.fingerprint.inode))
+            .collect();
+        ready.retain(|item| {
+            let returned = moved.contains(&(item.file.rel.as_str(), item.file.fingerprint.inode));
+            if returned {
+                watch.known.insert(id(&item.file));
+                changed = true;
+            }
+            !returned
+        });
         if changed {
             watch.save()?;
         }
@@ -130,7 +157,6 @@ impl Sorta {
         if plan.operations.is_empty() {
             return Ok(None);
         }
-        debug_assert!(plan.operations.iter().all(|op| paths::parent(&op.source).is_none()));
         self.apply(&plan, None, job).map(Some)
     }
 }
@@ -144,8 +170,11 @@ impl Watch {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
     use std::fs;
+
+    use jiff::{ToSpan, Zoned};
+
+    use super::*;
 
     struct Setup {
         _dir: tempfile::TempDir,
@@ -202,6 +231,40 @@ mod tests {
         t.sorta.apply(&t.sorta.undo_plan(&record.id).unwrap(), None, &Job::default()).unwrap();
         assert_eq!(t.look() + t.look(), 0, "it was put back");
         assert!(t.root.join("zed.pdf").exists());
+    }
+
+    #[test]
+    fn a_file_moves_on_when_it_is_old_enough() {
+        let mut t = setup();
+        let rules = "rules:
+  - {folder: Installers, keywords: [.dmg]}
+  - {trash: true, keywords: [.dmg], older_than: 30 days}
+  - {folder: 'Old/{year}', keywords: [.psd], older_than: 30 days}";
+        t.sorta.save_config(&t.sorta.global_config_path(), rules).unwrap();
+        fs::create_dir(t.root.join("Installers")).unwrap();
+        fs::write(t.root.join("Installers/mine.dmg"), "put here by hand").unwrap();
+        fs::write(t.root.join("app.dmg"), "app").unwrap();
+        fs::write(t.root.join("2024-05-06 draft.psd"), "draft").unwrap();
+        assert_eq!(t.look() + t.look(), 1);
+        assert!(t.root.join("Installers/app.dmg").exists());
+        assert_eq!(t.look() + t.look(), 0);
+
+        t.sorta.clock = || Zoned::now().checked_add(40.days()).unwrap();
+        assert_eq!(t.look(), 0, "it isn't time to look again");
+        t.watch.look_again = Duration::ZERO;
+        assert_eq!(t.look() + t.look(), 2);
+        assert!(!t.root.join("Installers/app.dmg").exists());
+        assert!(t.root.join("Installers/mine.dmg").exists());
+        assert!(t.root.join("Old/2024/2024-05-06 draft.psd").exists());
+
+        // What comes back out of the Trash stays.
+        for record in t.sorta.records(None).unwrap() {
+            if record.operations.iter().any(|op| op.kind == Kind::Trash) {
+                t.sorta.apply(&t.sorta.undo_plan(&record.id).unwrap(), None, &Job::default()).unwrap();
+            }
+        }
+        assert!(t.root.join("Installers/app.dmg").exists());
+        assert_eq!(t.look() + t.look() + t.look(), 0);
     }
 
     #[test]

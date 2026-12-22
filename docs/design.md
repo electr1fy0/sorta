@@ -43,12 +43,29 @@ changes the letter case, in that order. The Rename tab, `sorta rename` and rules
 - A photo's place comes from `places.bin`, made from GeoNames by `scripts/places.py`. Nothing is sent
   anywhere.
 
+## Rules
+
+A rule looks at the name first, then at its conditions in `sorta-core/src/conditions.rs`. Files are only
+opened when a rule with a condition could win.
+
+- **Age** counts from when a file arrived where it is, or last changed if that was later. A download can
+  say it last changed years ago, so its own date isn't enough.
+- **Website** is what the browser noted on the file. A Mac and Windows keep it. Few browsers on Linux do.
+- **Text** is on the first 20 pages of a PDF. Scans and PDFs with a password have none.
+- A condition that can't be read turns its rule off, because the rule would take too many files without it.
+- Files in the folders that rules fill are looked at again, but only a rule about age may move them.
+- Files go to the system's Trash last. That step isn't rolled back after a crash, and the files are safe
+  there. Undo takes them out again where the system allows it.
+
 ## Watching
 
 The app looks at watched folders every three seconds. Files that were there when watching started
 are left for the user. New ones are sorted by rule once they have stopped changing for five seconds.
 Unfinished downloads wait, and a file the user puts back stays put. While watching is off, new
 files are left alone too.
+
+Every ten minutes it also looks for files that became old enough for a rule. In the folders that rules
+fill, it only touches files that Sorta put there.
 
 ## The skill for agents
 

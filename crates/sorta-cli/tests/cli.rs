@@ -188,6 +188,33 @@ fn a_rule_can_also_name_files() {
     assert!(bench.has("Acme invoice 2026-03-01 (1).pdf"));
 }
 
+/// This one uses the system's real Trash, and takes the file back out.
+#[test]
+fn a_rule_can_ask_for_more_than_a_name_and_use_the_trash() {
+    let big = "x".repeat(3000);
+    let bench = Bench::new(&[("sorta-test.dmg", &big), ("small.dmg", "x"), ("2025-03-04 note.xyz", "n")]);
+    bench.ok(&["config", "add", "Archive/{year}-{month} =", "--smaller-than", "1MB", "--text", " "]);
+    bench.ok(&["config", "add", ".dmg", "--trash", "--larger-than", "2 KB"]);
+    assert_eq!(bench.error(&["config", "add", "Archive ="]), (1, "invalid_config".into()));
+    assert_eq!(bench.error(&["config", "add", "A = .x", "--trash"]), (1, "usage".into()));
+    assert_eq!(bench.json(&["config", "add", "A = .x", "--older-than", "soon"]).0, 2);
+    let rules = bench.ok(&["config", "list"]);
+    let rules = rules["rules"].as_array().unwrap();
+    let trash = &rules[rules.len() - 1];
+    assert_eq!((&trash["trash"], &trash["only_if"]), (&true.into(), &serde_json::json!(["larger than 2 KB"])));
+    assert!(bench.text(&["config", "list"]).contains(".dmg, larger than 2 KB"));
+
+    let preview = bench.ok(&["sort", "."]);
+    let to: Vec<_> = preview["changes"].as_array().unwrap().iter().map(|op| op["to"].as_str().unwrap()).collect();
+    assert_eq!((to[0], to[2]), ("Archive/2025-03/2025-03-04 note.xyz", "Trash/sorta-test.dmg"));
+    assert!(to[1].starts_with("Archive/20") && to[1].ends_with("/small.dmg"), "it is from today: {}", to[1]);
+    bench.ok(&["sort", ".", "--yes"]);
+    assert!(!bench.has("sorta-test.dmg") && !bench.has("Trash"));
+    bench.ok(&["undo", ".", "--yes"]);
+    assert!(bench.has("sorta-test.dmg") && bench.has("small.dmg"));
+    bench.ok(&["config", "remove", "Trash"]);
+}
+
 #[test]
 fn an_agent_can_choose_every_move() {
     let files = [("IMG_1.jpg", "1"), ("scan.pdf", "2"), ("a", "3"), ("b", "4"), ("old/deep.txt", "5"), ("taken", "6")];

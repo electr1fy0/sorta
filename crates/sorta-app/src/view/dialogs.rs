@@ -1,11 +1,11 @@
 use rune::{El, Tx, col, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, Kit, TextInput};
+use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
 
 use sorta_core::names::Block;
 
 use super::{ChildIf, rename, small};
 use crate::rows::size;
-use crate::state::{App, RuleEditor};
+use crate::state::{App, Ask};
 
 fn field(k: &Kit, title: &str, input: El, detail: &str) -> El {
     col()
@@ -14,6 +14,60 @@ fn field(k: &Kit, title: &str, input: El, detail: &str) -> El {
         .child(text(title.to_owned()).font(k.ty.ui_medium).color(k.c.text_base))
         .child(input.w_full())
         .child_if((!detail.is_empty()).then(|| small(k, detail).wrap()))
+}
+
+/// What a file has to be besides its name, with a button for each thing that isn't asked yet.
+fn conditions(app: &App, k: &Kit) -> El {
+    let mut lines = col().w_full().gap(8.0);
+    for (ask, edit) in &app.rule.asks {
+        let ask = *ask;
+        let key = format!("ask:{}", ask.key());
+        let input = TextInput::new(edit)
+            .label(ask.title())
+            .placeholder(ask.placeholder())
+            .width(None)
+            .on_edit_opt(move |app: &mut App| {
+                app.rule.asks.iter_mut().find(|(other, _)| *other == ask).map(|(_, edit)| edit)
+            })
+            .on_change(|app: &mut App, _| app.try_rule())
+            .on_submit(|app: &mut App, _| app.save_rule())
+            .build(k)
+            .key(key.clone());
+        let remove = IconButton::new(&glyphs::CLOSE)
+            .variant(IconButtonVariant::GhostMuted)
+            .help(format!("Remove \u{201c}{}\u{201d}", ask.title()))
+            .on_press(move |app: &mut App| app.remove_ask(ask))
+            .build(k)
+            .key(format!("remove-{key}"));
+        let title = text(ask.title()).font(k.ty.ui).color(k.c.text_base);
+        lines = lines.child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .center_y()
+                .child(row().w(124.0).min_w(124.0).child(title))
+                .child(input.grow(1.0).min_w(0.0))
+                .child(remove),
+        );
+    }
+    let left: Vec<Ask> =
+        Ask::ALL.into_iter().filter(|ask| app.rule.asks.iter().all(|(other, _)| other != ask)).collect();
+    let mut buttons = row()
+        .w_full()
+        .gap(4.0)
+        .flex_wrap()
+        .center_y()
+        .child(small(k, if app.rule.asks.is_empty() { "Only if" } else { "And" }).mr(4.0));
+    for ask in &left {
+        let ask = *ask;
+        let button =
+            Button::new(ask.short()).variant(ButtonVariant::GhostMuted).on_press(move |app: &mut App, tx: &mut Tx| {
+                app.add_ask(ask);
+                tx.focus(format!("ask:{}", ask.key()), true);
+            });
+        buttons = buttons.child(button.build(k).key(format!("add-ask:{}", ask.key())));
+    }
+    lines.child_if((!left.is_empty()).then_some(buttons))
 }
 
 pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
@@ -25,7 +79,7 @@ pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .label("Files with any of these in the name")
         .placeholder("invoice, receipt, .pdf")
         .on_edit(|app: &mut App| &mut app.rule.words)
-        .on_change(|app: &mut App, _| app.show_example())
+        .on_change(|app: &mut App, _| app.try_rule())
         .on_submit(|app: &mut App, _| app.save_rule())
         .build(k)
         .key("rule-words");
@@ -41,7 +95,7 @@ pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .placeholder("Keep their names")
         .spans(rename::block_spans(k, &rule.pattern.text))
         .on_edit(|app: &mut App| &mut app.rule.pattern)
-        .on_change(|app: &mut App, _| app.show_example())
+        .on_change(|app: &mut App, _| app.try_rule())
         .on_submit(|app: &mut App, _| app.save_rule())
         .build(k)
         .key("rule-pattern");
@@ -54,7 +108,7 @@ pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .label("Clean up their names")
         .on_toggle(|app: &mut App| {
             app.rule.clean = !app.rule.clean;
-            app.show_example();
+            app.try_rule();
         })
         .build(k)
         .key("rule-clean");
@@ -66,15 +120,33 @@ pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .child(rename::block_buttons(k, "rule-block", &blocks, add))
         .child(row().child(clean))
         .child_if(example);
-    let matches = app.rule_matches().map(|(count, names)| {
-        let text = match count {
+    let matches = rule.matches.as_ref().map(|names| {
+        let some = names.iter().take(4).cloned().collect::<Vec<_>>().join(", ");
+        let text = match names.len() {
             0 => "Fits none of the files on screen.".to_owned(),
-            1 => format!("Fits {}.", names.join("")),
-            _ if count > names.len() => format!("Fits {count} files here, such as {}.", names.join(", ")),
-            _ => format!("Fits {}.", names.join(", ")),
+            count if count > 4 => format!("Fits {count} files here, such as {some}."),
+            _ => format!("Fits {some}."),
         };
         small(k, text).key("rule-matches").wrap()
     });
+    let trash = Checkbox::new(rule.trash)
+        .label("Move them to the Trash instead")
+        .on_toggle(|app: &mut App| {
+            app.rule.trash = !app.rule.trash;
+            app.try_rule();
+        })
+        .build(k)
+        .key("rule-trash");
+    let place = if rule.trash {
+        col().w_full()
+    } else {
+        field(k, "Go to this folder", folder, "Archive/{year}-{month} makes a folder for each month.")
+    };
+    let about_words = if rule.asks.is_empty() {
+        "Put commas between them."
+    } else {
+        "Put commas between them, or leave this empty for any name."
+    };
     let error = rule
         .error
         .as_ref()
@@ -86,7 +158,7 @@ pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .child(
             Button::new("Cancel")
                 .variant(ButtonVariant::Ghost)
-                .on_press(|app: &mut App| app.rule = RuleEditor::default())
+                .on_press(|app: &mut App| app.close_rule())
                 .build(k)
                 .key("rule-cancel"),
         )
@@ -105,14 +177,17 @@ pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
                 .w_full()
                 .gap(16.0)
                 .padding(16.0)
-                .child(field(k, "Files with any of these in the name", words, "Put commas between them."))
-                .child(field(k, "Go to this folder", folder, ""))
-                .child_if(matches)
-                .child(names)
+                .child(
+                    field(k, "Files with any of these in the name", words, about_words)
+                        .child(conditions(app, k))
+                        .child_if(matches),
+                )
+                .child(place.gap(8.0).child(row().child(trash)))
+                .child_if((!rule.trash).then_some(names))
                 .child_if(error),
         )
         .footer(buttons)
-        .on_close(|app: &mut App| app.rule = RuleEditor::default())
+        .on_close(|app: &mut App| app.close_rule())
         .build(k, layer);
 }
 

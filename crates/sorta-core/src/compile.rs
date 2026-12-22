@@ -15,6 +15,8 @@ pub(crate) struct Candidate {
     pub kind: Kind,
     pub reason: String,
     pub group_id: String,
+    /// The rule that wants this, by index.
+    pub rule: Option<usize>,
 }
 
 /// Leaves out files that have nowhere to go and says why, so one conflict never blocks the rest.
@@ -38,12 +40,19 @@ pub(crate) fn compile(
     let mut parents = HashMap::new();
     // Skipping a file means its name stays taken, which can block another file in the next round.
     loop {
-        let sources: HashSet<String> = candidates.iter().map(|item| paths::collision_key(&item.file.rel)).collect();
+        // Files go to the Trash last, so their names are still taken while others move.
+        let moving = candidates.iter().filter(|item| item.kind != Kind::Trash);
+        let sources: HashSet<String> = moving.map(|item| paths::collision_key(&item.file.rel)).collect();
         let mut destinations = HashSet::new();
         let before = candidates.len();
         let mut kept = Vec::with_capacity(before);
         for item in candidates {
             job.check()?;
+            // The Trash has room for any name.
+            if item.kind == Kind::Trash {
+                kept.push(item);
+                continue;
+            }
             let key = paths::collision_key(&item.destination);
             let taken = || !sources.contains(&key) && stat(&paths::on_disk(root, &item.destination)).is_ok();
             let reason = if destinations.contains(&key) {
@@ -78,6 +87,7 @@ pub(crate) fn compile(
         fingerprint: item.file.fingerprint,
         reason: item.reason,
         group_id: item.group_id,
+        trashed: String::new(),
     });
     Ok((operations.collect(), skipped))
 }

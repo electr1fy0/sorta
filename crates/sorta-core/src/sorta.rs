@@ -1,21 +1,22 @@
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+use std::sync::{Mutex, PoisonError};
 
-use jiff::Timestamp;
+use jiff::{Timestamp, Zoned};
 use serde::Serialize;
 use uuid::Uuid;
 
 use crate::compile::{Candidate, compile};
-use crate::config::{self, Config};
+use crate::config::{self, Config, Rule, TRASH};
 use crate::hash::write_atomic;
 use crate::ignore::{Ignore, IgnoreRule};
 use crate::names::details::Cache;
 use crate::names::{self, Recipe, Wish, name_files};
 use crate::platform::stat;
-use crate::scan::{FoundFile, Scan, scan};
+use crate::scan::{FoundFile, Scan, scan, scan_folder};
 use crate::{DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, duplicates, paths};
 
 const MAX_CONFIG_BYTES: u64 = 1 << 20;
@@ -39,6 +40,37 @@ impl Job<'_> {
         if let Some(progress_to) = self.progress {
             progress_to(progress);
         }
+    }
+
+    /// Does slow work for each item on several threads, and returns the results in the same order.
+    pub(crate) fn each<T: Sync, R: Send>(
+        &self,
+        stage: &'static str,
+        items: &[T],
+        work: impl Fn(&T) -> R + Sync,
+    ) -> Result<Vec<R>> {
+        let (next, done) = (AtomicUsize::new(0), AtomicUsize::new(0));
+        let results: Mutex<Vec<Option<R>>> = Mutex::new(items.iter().map(|_| None).collect());
+        let run = || {
+            while self.check().is_ok()
+                && let i = next.fetch_add(1, Ordering::Relaxed)
+                && let Some(item) = items.get(i)
+            {
+                let result = work(item);
+                results.lock().unwrap_or_else(PoisonError::into_inner)[i] = Some(result);
+                let completed = done.fetch_add(1, Ordering::Relaxed) + 1;
+                self.report(Progress { stage, completed, total: items.len() });
+            }
+        };
+        let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(items.len());
+        std::thread::scope(|scope| {
+            for _ in 1..threads {
+                scope.spawn(run);
+            }
+            run();
+        });
+        self.check()?;
+        Ok(results.into_inner().unwrap_or_else(PoisonError::into_inner).into_iter().flatten().collect())
     }
 }
 
@@ -81,6 +113,8 @@ pub struct ConfigDocument {
 pub struct Sorta {
     pub(crate) data_dir: PathBuf,
     pub(crate) details: Arc<Cache>,
+    /// What time it is. Tests look into the future.
+    pub(crate) clock: fn() -> Zoned,
 }
 
 /// A folder that is ready to be read.
@@ -111,7 +145,7 @@ impl Root {
 
 impl Sorta {
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
-        Sorta { data_dir: data_dir.into(), details: Arc::default() }
+        Sorta { data_dir: data_dir.into(), details: Arc::default(), clock: Zoned::now }
     }
 
     /// Uses `SORTA_DIR`, or `.sorta` in the home folder.
@@ -206,7 +240,9 @@ impl Sorta {
     /// Proposes moving files into folders by rule.
     pub fn plan_sort(&self, request: &Request, job: &Job) -> Result<Plan> {
         let mut draft = Draft::new(self, request, Mode::Sort, job)?;
-        let mut candidates = draft.sort_candidates()?;
+        let files = std::mem::take(&mut draft.scan.files);
+        let sorted = draft.sorted_files(request.max_depth, job)?;
+        let mut candidates = draft.sort_candidates(files, sorted, self, job)?;
         draft.name_candidates(&mut candidates, &self.details, job)?;
         draft.add(candidates, job)?;
         draft.finish()
@@ -227,6 +263,7 @@ impl Sorta {
                     kind: Kind::Rename,
                     reason: String::new(),
                     group_id: String::new(),
+                    rule: None,
                 }),
                 Some(Err(reason)) => draft.skipped.push(Skipped { path: file.rel.clone(), reason }),
                 _ => {}
@@ -234,6 +271,22 @@ impl Sorta {
         }
         draft.add(candidates, job)?;
         draft.finish()
+    }
+
+    /// Which of these files a rule fits, whatever the other rules say. It may read them.
+    pub fn matches(&self, root: &Path, files: &[String], rule: &Rule, job: &Job) -> Result<Vec<String>> {
+        let root = Root::open(root)?;
+        let config = Config { rules: vec![rule.clone()], ..Config::default() };
+        let now = (self.clock)();
+        let fits = job.each("rules", files, |rel| {
+            let name = paths::name(rel);
+            config.fits(name).next()?;
+            let path = paths::on_disk(&root.path, rel);
+            let found = stat(&path).ok().filter(|found| found.is_file() && paths::validate(rel).is_ok())?;
+            let file = FoundFile { rel: rel.clone(), path, fingerprint: (&found).into() };
+            config.rule_for(name, |only_if| only_if.hold(&file, &self.details, &now)).map(|_| rel.clone())
+        })?;
+        Ok(fits.into_iter().flatten().collect())
     }
 
     /// The name that a recipe gives one file once it is in `folder`, or `None` if it can't name it.
@@ -278,6 +331,7 @@ impl Sorta {
                 kind: if stays { Kind::Rename } else { Kind::Move },
                 reason: String::new(),
                 group_id: String::new(),
+                rule: None,
             });
         }
         draft.add(candidates, job)?;
@@ -325,6 +379,7 @@ pub(crate) struct Draft {
     pub root: Root,
     pub config: Config,
     pub scan: Scan,
+    pub ignore: Ignore,
     pub operations: Vec<Operation>,
     pub groups: Vec<DuplicateGroup>,
     pub skipped: Vec<Skipped>,
@@ -349,36 +404,110 @@ impl Draft {
             unmatched: Vec::new(),
             warnings: document.warnings,
             scan,
+            ignore,
         })
     }
 
+    /// Files in the folders that rules fill, which can have become old enough for another rule. Looking
+    /// into subfolders finds them anyway.
+    pub fn sorted_files(&self, max_depth: usize, job: &Job) -> Result<Vec<FoundFile>> {
+        let mut files = Vec::new();
+        if max_depth > 0 || !self.config.rules.iter().any(|rule| rule.only_if.older_than.is_some()) {
+            return Ok(files);
+        }
+        let folders: BTreeSet<String> = self
+            .config
+            .rules
+            .iter()
+            .filter(|rule| !rule.trash && !rule.folder.is_empty() && !rule.has_dates())
+            .map(|rule| paths::clean(&rule.folder))
+            .filter(|folder| paths::validate(folder).is_ok() && !paths::is_reserved(folder))
+            .collect();
+        for folder in folders {
+            files.extend(scan_folder(&self.root.path, &folder, &self.ignore, job)?);
+        }
+        Ok(files)
+    }
+
     /// Where the rules want each file. Files that no rule wants go into `unmatched`.
-    pub fn sort_candidates(&mut self) -> Result<Vec<Candidate>> {
-        let mut candidates = Vec::new();
+    ///
+    /// Only a rule about age may take one of the `sorted` files out of its folder.
+    pub fn sort_candidates(
+        &mut self,
+        mut files: Vec<FoundFile>,
+        sorted: Vec<FoundFile>,
+        sorta: &Sorta,
+        job: &Job,
+    ) -> Result<Vec<Candidate>> {
+        let asked = files.len();
+        files.extend(sorted);
+        let rules = &self.config.rules;
         // A file that a rule named may not have the words of that rule in its name any more.
-        let rules = self.config.rules.iter();
-        let at_home: Vec<_> = rules.filter_map(|rule| Some((paths::clean(&rule.folder), rule.names.made()?))).collect();
-        for file in &self.scan.files {
-            let name = paths::name(&file.rel);
-            if at_home
-                .iter()
-                .any(|(folder, made)| paths::parent(&file.rel) == Some(folder) && made.is_match(names::split(name).0))
-            {
+        let made: Vec<_> =
+            rules.iter().enumerate().filter_map(|(i, rule)| Some((i, rule, rule.names.made()?))).collect();
+        let named_by = |file: &FoundFile| -> Vec<usize> {
+            let Some(folder) = paths::parent(&file.rel) else { return Vec::new() };
+            let stem = names::split(paths::name(&file.rel)).0;
+            let by = made.iter().filter(|(_, rule, made)| made.is_match(stem) && rule.could_fill(folder));
+            by.map(|(i, ..)| *i).collect()
+        };
+        let now = (sorta.clock)();
+        let choose = |file: &FoundFile| {
+            self.config.rule_for(paths::name(&file.rel), |only_if| only_if.hold(file, &sorta.details, &now))
+        };
+        let chosen = if rules.iter().any(|rule| rule.only_if.read_the_file()) {
+            job.each("rules", &files, choose)?
+        } else {
+            files.iter().map(choose).collect()
+        };
+
+        let mut wanted = Vec::new();
+        for (i, (file, rule)) in files.into_iter().zip(chosen).enumerate() {
+            let by_age = rule.is_some_and(|rule| rules[rule].only_if.older_than.is_some());
+            let named_by = named_by(&file);
+            let at_home = !named_by.is_empty() && !by_age || rule.is_some_and(|rule| named_by.contains(&rule));
+            if at_home || i >= asked && !by_age {
                 continue;
             }
-            let Some(rule) = self.config.rule_for(name) else {
-                self.unmatched.push(file.rel.clone());
-                continue;
+            match rule {
+                Some(rule) => wanted.push((file, rule)),
+                None => self.unmatched.push(file.rel),
+            }
+        }
+
+        let dated: Vec<&FoundFile> =
+            wanted.iter().filter(|(_, rule)| rules[*rule].has_dates()).map(|(file, _)| file).collect();
+        let mut dates = names::dates_of(&dated, &sorta.details, job)?.into_iter();
+        let mut candidates = Vec::new();
+        let mut trashed = BTreeSet::new();
+        for (file, index) in wanted {
+            let rule = &rules[index];
+            let name = paths::name(&file.rel);
+            let (destination, kind, reason) = if rule.trash {
+                // A plan has no two files with the same new path.
+                let (stem, ending) = names::split(name);
+                let others = (2..).map(|n| format!("{TRASH}/{stem} {n}{ending}"));
+                let mut paths = std::iter::once(format!("{TRASH}/{name}")).chain(others);
+                let path = paths.find(|path| trashed.insert(path.clone())).unwrap_or_default();
+                (path, Kind::Trash, format!("Matches your {TRASH} rule"))
+            } else {
+                rule_folder(&rule.folder)?;
+                let folder = if rule.has_dates() {
+                    rule.folder_on(dates.next().unwrap_or_default())
+                } else {
+                    rule.folder.clone()
+                };
+                let folder = rule_folder(&folder)?;
+                (format!("{folder}/{name}"), Kind::Move, format!("Matches your {folder} rule"))
             };
-            let folder = rule_folder(&rule.folder)?;
-            let destination = format!("{folder}/{name}");
-            if destination != file.rel {
+            if kind == Kind::Trash || destination != file.rel {
                 candidates.push(Candidate {
-                    file: file.clone(),
+                    file,
                     destination,
-                    kind: Kind::Move,
-                    reason: format!("Matches your {folder} rule"),
+                    kind,
+                    reason,
                     group_id: String::new(),
+                    rule: Some(index),
                 });
             }
         }
@@ -387,11 +516,11 @@ impl Draft {
 
     /// Gives files the names that their rules want. A file that can't have one still moves.
     pub fn name_candidates(&self, candidates: &mut [Candidate], cache: &Cache, job: &Job) -> Result<()> {
-        for rule in self.config.rules.iter().filter(|rule| !rule.names.changes_nothing()) {
-            let wanted = |item: &Candidate| {
-                self.config.rule_for(paths::name(&item.file.rel)).is_some_and(|other| std::ptr::eq(other, rule))
-            };
-            let chosen: Vec<usize> = (0..candidates.len()).filter(|i| wanted(&candidates[*i])).collect();
+        for (index, rule) in self.config.rules.iter().enumerate() {
+            if rule.trash || rule.names.changes_nothing() {
+                continue;
+            }
+            let chosen: Vec<usize> = (0..candidates.len()).filter(|i| candidates[*i].rule == Some(index)).collect();
             let wishes: Vec<_> = chosen
                 .iter()
                 .map(|i| &candidates[*i])

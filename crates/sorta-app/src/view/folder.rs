@@ -196,6 +196,7 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                 GroupIcon::Folder => &glyphs::FOLDER,
                 GroupIcon::Copies => &glyphs::COPY,
                 GroupIcon::Rename => &glyphs::CURSOR_TEXT,
+                GroupIcon::Trash => &super::TRASH,
                 GroupIcon::Stays => &glyphs::FILE,
             };
             // Only a long name may give way to the names after it.

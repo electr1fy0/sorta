@@ -24,8 +24,23 @@ Commands
   recover             Finish after a crash by putting files back.
   config              list, add "Folder = word, .ext", remove FOLDER, check FILE, path, init DIR.
                       add --rename "{year}-{month} {name}" --clean also names the files it moves.
+                      add and remove change the user's rules, so ask first. See below.
   large DIR           The largest files.
   check-ignore PATH   Why a file is left alone.
+
+Rules
+A rule is a folder and words from file names. When two rules fit, the later one wins. "config add" takes
+conditions too, and a file must meet them all:
+
+  --older-than "30 days"       Days, weeks, months or years since it arrived or last changed.
+  --larger-than "100 MB"       Also --smaller-than.
+  --from example.com           Downloaded from this site. Repeat it for any of several.
+  --text "account statement"   A PDF with this in its text. Repeat it for any of several.
+  --trash                      To the system's Trash instead of a folder: config add ".dmg" --trash
+
+"Archive =" has no words, so with a condition it takes files with any name. "Archive/{year}-{month}"
+makes a folder for each month. A change with the kind "trash" can be undone, unless a Mac keeps Sorta
+out of the Trash. A rule about age also looks at files that are already in the folders of other rules.
 
 Renaming
 Use one or more of these. They happen in this order, and the file's ending never changes:

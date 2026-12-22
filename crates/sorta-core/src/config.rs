@@ -1,10 +1,15 @@
 //! Sorting rules, read from YAML or from the one-line-per-folder format v0.7.0 used.
 
+use std::str::FromStr;
+
+use jiff::civil::Date;
 use regex::Regex;
 use serde::Deserialize;
+use serde_json::Value;
 
+use crate::conditions::Conditions;
 use crate::names::{Pattern as NamePattern, Recipe};
-use crate::{Error, Result};
+use crate::{Error, Result, paths};
 
 /// The rules used until someone writes their own.
 pub const DEFAULT: &str = include_str!("default_config.yaml");
@@ -27,12 +32,18 @@ pub struct Matcher {
     pub negate: bool,
 }
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Default)]
 pub struct Rule {
+    /// It can have the file's date in it, as in `Archive/{year}-{month}`. Not used if `trash` is set.
     pub folder: String,
+    /// Its files go to the system's Trash.
+    pub trash: bool,
     pub priority: i64,
     pub match_all: bool,
+    /// What to look for in names. Without any, every name fits.
     pub matchers: Vec<Matcher>,
+    /// What else has to be true.
+    pub only_if: Conditions,
     /// How to name the files it moves. Rules use only `clean` and `pattern`.
     pub names: Recipe,
 }
@@ -47,6 +58,12 @@ pub struct Config {
 impl Matcher {
     fn new(pattern: Pattern) -> Self {
         Matcher { pattern, negate: false }
+    }
+
+    /// Reads words such as `invoice` and `.pdf`. Empty ones are left out.
+    pub fn list<'a>(words: impl IntoIterator<Item = &'a str>) -> Result<Vec<Self>> {
+        let words = words.into_iter().map(str::trim).filter(|word| !word.is_empty());
+        words.map(|word| Matcher::parse(word).map_err(|e| Error::new("invalid_config", e))).collect()
     }
 
     fn parse(text: &str) -> std::result::Result<Self, String> {
@@ -94,21 +111,60 @@ fn compile(source: &str) -> std::result::Result<Regex, String> {
 }
 
 impl Rule {
-    /// A rule for files whose name has any of these words.
-    pub fn new(folder: &str, words: &[&str]) -> Result<Self> {
-        let words = words.iter().map(|word| word.trim()).filter(|word| !word.is_empty());
-        let matchers = words.map(Matcher::parse).collect::<std::result::Result<Vec<_>, _>>();
-        let matchers = matchers.map_err(|e| Error::new("invalid_config", e))?;
-        let folder = crate::sorta::rule_folder(folder.trim())?;
-        if matchers.is_empty() {
-            return Err(Error::new("invalid_config", format!("{folder} needs at least one word")));
+    /// Makes sure that a rule someone wrote can work.
+    pub fn checked(mut self) -> Result<Self> {
+        if self.trash {
+            self.folder.clear();
+        } else {
+            self.folder = crate::sorta::rule_folder(self.folder.trim())?;
+            check_dates(&self.folder).map_err(|e| Error::new("invalid_config", e))?;
         }
-        Ok(Rule { folder, priority: 0, match_all: false, matchers, names: Recipe::default() })
+        if self.matchers.is_empty() && self.only_if.is_empty() {
+            let name = self.place();
+            return Err(Error::new("invalid_config", format!("{name} needs at least one word or condition")));
+        }
+        Ok(self)
+    }
+
+    /// Where its files go, to show to people.
+    pub fn place(&self) -> &str {
+        if self.trash { TRASH } else { &self.folder }
+    }
+
+    /// The folder for a file from this date.
+    pub(crate) fn folder_on(&self, date: Date) -> String {
+        let (year, month, day) = (date.year(), date.month(), date.day());
+        self.folder
+            .replace("{date}", &date.to_string())
+            .replace("{year}", &format!("{year:04}"))
+            .replace("{month}", &format!("{month:02}"))
+            .replace("{day}", &format!("{day:02}"))
+    }
+
+    pub(crate) fn has_dates(&self) -> bool {
+        self.folder.contains('{')
+    }
+
+    /// Whether files with this rule go into `folder`, for some date.
+    pub(crate) fn could_fill(&self, folder: &str) -> bool {
+        if self.trash {
+            return false;
+        }
+        let clean = paths::clean(&self.folder);
+        if !self.has_dates() {
+            return clean == folder;
+        }
+        let source = regex::escape(&clean)
+            .replace(r"\{date\}", r"\d{4}-\d\d-\d\d")
+            .replace(r"\{year\}", r"\d{4}")
+            .replace(r"\{month\}", r"\d\d")
+            .replace(r"\{day\}", r"\d\d");
+        Regex::new(&format!("^{source}$")).is_ok_and(|regex| regex.is_match(folder))
     }
 
     fn matches(&self, filename: &str, lower: &str) -> bool {
         let mut matchers = self.matchers.iter();
-        if self.match_all {
+        if self.match_all || self.matchers.is_empty() {
             matchers.all(|m| m.matches(filename, lower))
         } else {
             matchers.any(|m| m.matches(filename, lower))
@@ -117,7 +173,8 @@ impl Rule {
 
     /// Only catches what no other rule wants.
     pub fn is_fallback(&self) -> bool {
-        matches!(self.matchers.as_slice(), [Matcher { pattern: Pattern::CatchAll, negate: false }])
+        self.only_if.is_empty()
+            && matches!(self.matchers.as_slice(), [Matcher { pattern: Pattern::CatchAll, negate: false }])
     }
 }
 
@@ -135,14 +192,33 @@ impl Config {
         let list = |items: Vec<String>| items.iter().map(|item| scalar(item)).collect::<Vec<_>>().join(", ");
         let mut out = String::from("rules:\n");
         for rule in &self.rules {
-            out += &format!("  - folder: {}\n", scalar(&rule.folder));
+            if rule.trash {
+                out += "  - trash: true\n";
+            } else {
+                out += &format!("  - folder: {}\n", scalar(&rule.folder));
+            }
             if rule.is_fallback() {
                 out += "    catch_all: true\n";
-            } else {
+            } else if !rule.matchers.is_empty() {
                 out += &format!("    keywords: [{}]\n", list(rule.matchers.iter().map(Matcher::text).collect()));
             }
             if rule.match_all {
                 out += "    match: all\n";
+            }
+            let only_if = &rule.only_if;
+            if let Some(age) = only_if.older_than {
+                out += &format!("    older_than: {age}\n");
+            }
+            if let Some(size) = only_if.larger_than {
+                out += &format!("    larger_than: {size}\n");
+            }
+            if let Some(size) = only_if.smaller_than {
+                out += &format!("    smaller_than: {size}\n");
+            }
+            for (name, words) in [("from", &only_if.from), ("text", &only_if.text)] {
+                if !words.is_empty() {
+                    out += &format!("    {name}: [{}]\n", list(words.clone()));
+                }
             }
             if rule.names.clean {
                 out += "    clean: true\n";
@@ -166,24 +242,42 @@ impl Config {
         out
     }
 
-    /// The folder for a file, or `None` if no rule wants it.
+    /// The rule that wants a file, by index.
     ///
     /// The highest priority wins. Between equals a specific rule beats a catch-all, and then the
-    /// later rule wins.
-    pub fn categorize(&self, filename: &str) -> Option<&str> {
-        self.rule_for(filename).map(|rule| rule.folder.as_str())
+    /// later rule wins. `holds` is asked about as few rules as possible, because it can be slow.
+    pub(crate) fn rule_for(&self, filename: &str, holds: impl Fn(&Conditions) -> bool) -> Option<usize> {
+        let mut fits: Vec<usize> = self.fits(filename).collect();
+        fits.sort_by_key(|i| std::cmp::Reverse((self.rules[*i].priority, !self.rules[*i].is_fallback(), *i)));
+        let winner = fits.into_iter().find(|i| self.rules[*i].only_if.is_empty() || holds(&self.rules[*i].only_if))?;
+        let rule = &self.rules[winner];
+        (rule.trash || !rule.folder.is_empty()).then_some(winner)
     }
 
-    /// The rule that wants a file.
-    pub fn rule_for(&self, filename: &str) -> Option<&Rule> {
+    /// The rules that a file's name fits.
+    pub(crate) fn fits(&self, filename: &str) -> impl Iterator<Item = usize> {
         let lower = filename.to_lowercase();
-        self.rules
-            .iter()
-            // The Go version ignores rules with a negative priority, so existing files may rely on it.
-            .filter(|rule| rule.priority >= 0 && rule.matches(filename, &lower))
-            .max_by_key(|rule| (rule.priority, !rule.is_fallback()))
-            .filter(|rule| !rule.folder.is_empty())
+        let rules = self.rules.iter().enumerate();
+        // The Go version ignores rules with a negative priority, so existing files may rely on it.
+        rules.filter(move |(_, rule)| rule.priority >= 0 && rule.matches(filename, &lower)).map(|(i, _)| i)
     }
+}
+
+/// How the Trash is called, on every system.
+pub(crate) const TRASH: &str = "Trash";
+
+/// Checks the dates in a folder such as `Archive/{year}-{month}`.
+fn check_dates(folder: &str) -> std::result::Result<(), String> {
+    let mut rest = folder.to_owned();
+    for block in ["{date}", "{year}", "{month}", "{day}"] {
+        rest = rest.replace(block, "");
+    }
+    if rest.contains(['{', '}']) {
+        return Err(format!(
+            "the folder {folder:?} can only have {{year}}, {{month}}, {{day}} or {{date}} between braces"
+        ));
+    }
+    Ok(())
 }
 
 /// Quotes text that YAML would read as something else.
@@ -230,9 +324,75 @@ struct YamlRule {
     clean: Option<bool>,
     #[serde(default)]
     rename: Option<String>,
+    #[serde(default)]
+    trash: Option<bool>,
+    #[serde(default)]
+    older_than: Option<Value>,
+    #[serde(default)]
+    larger_than: Option<Value>,
+    #[serde(default)]
+    smaller_than: Option<Value>,
+    #[serde(default)]
+    from: Option<Words>,
+    #[serde(default)]
+    text: Option<Words>,
 }
 
-const RULE_FIELDS: [&str; 8] = ["folder", "keywords", "regex", "priority", "match", "catch_all", "clean", "rename"];
+/// One text, or a list of them.
+#[derive(Deserialize)]
+#[serde(untagged)]
+enum Words {
+    One(String),
+    Many(Vec<Option<String>>),
+}
+
+const RULE_FIELDS: [&str; 14] = [
+    "folder",
+    "keywords",
+    "regex",
+    "priority",
+    "match",
+    "catch_all",
+    "clean",
+    "rename",
+    "trash",
+    "older_than",
+    "larger_than",
+    "smaller_than",
+    "from",
+    "text",
+];
+
+fn condition<T: FromStr<Err = Error>>(value: Option<Value>) -> std::result::Result<Option<T>, String> {
+    let text = match value {
+        None | Some(Value::Null) => return Ok(None),
+        Some(Value::String(text)) => text,
+        Some(other) => other.to_string(),
+    };
+    text.parse().map(Some).map_err(|e: Error| e.to_string())
+}
+
+/// Reads the words of a condition. One that was started and has no words is a mistake, not a yes.
+fn condition_words(name: &str, words: Option<Words>) -> std::result::Result<Vec<String>, String> {
+    let words: Vec<String> = match words {
+        None => return Ok(Vec::new()),
+        Some(Words::One(text)) => texts(Some(vec![Some(text)])).collect(),
+        Some(Words::Many(list)) => texts(Some(list)).collect(),
+    };
+    if words.is_empty() { Err(format!("{name} has no words")) } else { Ok(words) }
+}
+
+/// The conditions of a rule. If one can't be read the rule must not run, because it would take more files
+/// than it should.
+fn conditions(rule: &mut YamlRule) -> std::result::Result<Conditions, String> {
+    Ok(Conditions {
+        older_than: condition(rule.older_than.take())?,
+        larger_than: condition(rule.larger_than.take())?,
+        smaller_than: condition(rule.smaller_than.take())?,
+        from: condition_words("from", rule.from.take())?,
+        text: condition_words("text", rule.text.take())?,
+    })
+}
 
 fn parse_yaml(text: &str) -> Result<Config> {
     let failed = |e: serde_saphyr::Error| Error::new("invalid_config", format!("failed to parse config: {e}"));
@@ -243,9 +403,25 @@ fn parse_yaml(text: &str) -> Result<Config> {
         config.warnings.push("Config has fields Sorta doesn't know. They are ignored and kept in the file".into());
     }
 
-    for (n, rule) in yaml.rules.unwrap_or_default().into_iter().enumerate() {
+    let unknown = unknown_in_rules(text);
+    for (n, mut rule) in yaml.rules.unwrap_or_default().into_iter().enumerate() {
+        let trash = rule.trash.unwrap_or_default();
+        // A misspelled condition must never send more files to the Trash.
+        let misspelled = trash && unknown.get(n).copied().unwrap_or_default();
         let n = n + 1;
-        let folder = rule.folder.unwrap_or_default();
+        if misspelled {
+            config.warnings.push(format!("rule {n}: it is for the Trash and has a field Sorta doesn't know, skipping"));
+            continue;
+        }
+        let folder = rule.folder.take().filter(|_| !trash).unwrap_or_default();
+        let checked = conditions(&mut rule).and_then(|only_if| check_dates(&folder).map(|()| only_if));
+        let only_if = match checked {
+            Ok(only_if) => only_if,
+            Err(e) => {
+                config.warnings.push(format!("rule {n} ({folder:?}): {e}, skipping"));
+                continue;
+            }
+        };
         let match_all = match rule.match_mode.unwrap_or_default().to_lowercase().as_str() {
             "all" => true,
             "any" | "" => false,
@@ -258,6 +434,7 @@ fn parse_yaml(text: &str) -> Result<Config> {
         if rule.catch_all.unwrap_or_default() {
             matchers.push(Matcher::new(Pattern::CatchAll));
         }
+        let mut broken = false;
         let keywords = texts(rule.keywords).map(|text| Matcher::parse(&text));
         let regexes = texts(rule.regex).map(|text| {
             let (negate, source) = match text.strip_prefix('!') {
@@ -269,10 +446,14 @@ fn parse_yaml(text: &str) -> Result<Config> {
         for matcher in keywords.chain(regexes) {
             match matcher {
                 Ok(matcher) => matchers.push(matcher),
-                Err(e) => config.warnings.push(format!("rule {n}: {e}")),
+                Err(e) => {
+                    config.warnings.push(format!("rule {n}: {e}"));
+                    broken = true;
+                }
             }
         }
-        if matchers.is_empty() {
+        // A rule can have only conditions, but losing a word must not make it take every file.
+        if matchers.is_empty() && (broken || only_if.is_empty()) || trash && broken {
             config.warnings.push(format!("rule {n} ({folder:?}): no valid matchers, skipping"));
             continue;
         }
@@ -281,7 +462,8 @@ fn parse_yaml(text: &str) -> Result<Config> {
             pattern.map_err(|e| config.warnings.push(format!("rule {n}: rename {text:?}: {e}"))).ok()
         });
         let names = Recipe { clean: rule.clean.unwrap_or_default(), pattern, ..Default::default() };
-        config.rules.push(Rule { folder, priority: rule.priority.unwrap_or_default(), match_all, matchers, names });
+        let priority = rule.priority.unwrap_or_default();
+        config.rules.push(Rule { folder, trash, priority, match_all, matchers, only_if, names });
     }
     config.ignore = texts(yaml.ignore).collect();
     Ok(config)
@@ -295,11 +477,16 @@ fn has_unknown_fields(text: &str) -> bool {
     let Ok(serde_json::Value::Object(top)) = serde_saphyr::from_str(text) else {
         return false;
     };
-    let unknown_rule = |rule: &serde_json::Value| {
-        rule.as_object().is_some_and(|rule| rule.keys().any(|key| !RULE_FIELDS.contains(&key.as_str())))
-    };
-    top.keys().any(|key| key != "rules" && key != "ignore")
-        || top.get("rules").and_then(|rules| rules.as_array()).is_some_and(|rules| rules.iter().any(unknown_rule))
+    top.keys().any(|key| key != "rules" && key != "ignore") || unknown_in_rules(text).contains(&true)
+}
+
+/// Which rules have a field that Sorta doesn't know.
+fn unknown_in_rules(text: &str) -> Vec<bool> {
+    let unknown =
+        |rule: &Value| rule.as_object().is_some_and(|rule| rule.keys().any(|key| !RULE_FIELDS.contains(&key.as_str())));
+    let file: Option<Value> = serde_saphyr::from_str(text).ok();
+    let rules = file.as_ref().and_then(|file| file.get("rules")?.as_array());
+    rules.map(|rules| rules.iter().map(unknown).collect()).unwrap_or_default()
 }
 
 fn is_comment(line: &str) -> bool {
@@ -330,13 +517,7 @@ fn parse_shorthand(text: &str) -> Config {
             config.warnings.push(format!("line {n} ignored: empty folder name"));
             continue;
         }
-        let rule = |matchers| Rule {
-            folder: folder.to_owned(),
-            priority: 0,
-            match_all: false,
-            matchers,
-            names: Recipe::default(),
-        };
+        let rule = |matchers| Rule { folder: folder.to_owned(), matchers, ..Rule::default() };
         let mut matchers = Vec::new();
         for word in words.split(',').map(str::trim) {
             if word.is_empty() {
@@ -369,7 +550,7 @@ mod tests {
     use super::*;
 
     fn folder<'a>(config: &'a Config, name: &str) -> &'a str {
-        config.categorize(name).unwrap_or("-")
+        config.rule_for(name, |_| false).map_or("-", |i| &config.rules[i].folder)
     }
 
     #[test]
@@ -432,9 +613,52 @@ rules:
     }
 
     #[test]
+    fn conditions_are_read_and_a_mistake_never_widens_a_rule() {
+        let config = Config::parse(
+            "rules:
+  - {trash: true, keywords: [.dmg], older_than: 30 days}
+  - {folder: 'Archive/{year}-{month}', keywords: [Screenshot], older_than: 1 month}
+  - {folder: Bank, from: bank.com, text: [account statement, IBAN]}
+  - {folder: Big, larger_than: 1.5 GB, smaller_than: 2 TB, catch_all: true}",
+        )
+        .unwrap();
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(config.rules[0].place(), "Trash");
+        assert_eq!(config.rules[2].only_if.from, ["bank.com"]);
+        let said: Vec<_> = config.rules.iter().flat_map(|rule| rule.only_if.describe()).collect();
+        assert_eq!(said[0], "older than 30 days");
+        assert_eq!(said[3], "with “account statement” or “IBAN” in the text");
+        let text = config.to_yaml();
+        assert_eq!(format!("{:?}", Config::parse(&text).unwrap().rules), format!("{:?}", config.rules), "{text}");
+
+        // The conditions decide, and the next rule gets a file that they turn away.
+        let wins = |name: &str, yes: bool| config.rule_for(name, |_| yes);
+        assert_eq!((wins("a.dmg", true), wins("a.dmg", false)), (Some(3), None));
+
+        for bad in [
+            "{trash: true, keywords: [.dmg], older_then: 30 days}",
+            "{trash: true, keywords: [.dmg], older_than: soon}",
+            "{trash: true, keywords: [.dmg, 'regex(']}",
+            "{trash: true}",
+            "{folder: A, keywords: [a], larger_than: 100}",
+            "{folder: A, keywords: [a], from: []}",
+            "{folder: A, keywords: ['regex('], older_than: 3}",
+            "{folder: 'A/{yaer}', keywords: [a]}",
+        ] {
+            let config = Config::parse(&format!("rules:\n  - {bad}\n  - {{folder: B, keywords: [b]}}")).unwrap();
+            assert_eq!(config.rules.len(), 1, "{bad}");
+            assert!(config.warnings.iter().any(|warning| warning.contains("skipping")), "{bad}");
+        }
+    }
+
+    #[test]
     fn empty_yaml_values_are_treated_as_missing() {
         let config = Config::parse("rules:\n  - folder: A\n    keywords: [a, ~]\n    regex:\nignore:\n").unwrap();
         assert_eq!(folder(&config, "a"), "A");
+    }
+
+    fn rule(folder: &str, words: &[&str]) -> Result<Rule> {
+        Rule { folder: folder.into(), matchers: Matcher::list(words.iter().copied())?, ..Rule::default() }.checked()
     }
 
     #[test]
@@ -448,7 +672,7 @@ rules:
 ignore: ['*.tmp', '#x']",
         )
         .unwrap();
-        config.rules.push(Rule::new("New/Sub", &[" word ", "", ".md"]).unwrap());
+        config.rules.push(rule("New/Sub", &[" word ", "", ".md"]).unwrap());
         let text = config.to_yaml();
         let again = Config::parse(&text).unwrap();
         assert_eq!(
@@ -457,7 +681,7 @@ ignore: ['*.tmp', '#x']",
             "{text}"
         );
         assert!(!has_extras(DEFAULT) && has_extras("A = b") && has_extras("# hi\nrules: []"));
-        assert!(Rule::new("../x", &["a"]).is_err() && Rule::new("x", &[" "]).is_err());
+        assert!(rule("../x", &["a"]).is_err() && rule("x", &[" "]).is_err() && rule("x/{name}", &["a"]).is_err());
     }
 
     #[test]

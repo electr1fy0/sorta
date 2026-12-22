@@ -29,6 +29,7 @@ pub enum GroupIcon {
     Folder,
     Copies,
     Rename,
+    Trash,
     Stays,
 }
 
@@ -83,6 +84,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
             let group = match op.kind {
                 Kind::Move => (0, op.destination.rsplit_once('/').map_or("", |(folder, _)| folder)),
                 Kind::Rename => (1, ""),
+                Kind::Trash => (2, ""),
                 Kind::Dedupe => continue,
             };
             groups.entry(group).or_default().push(i);
@@ -91,6 +93,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
             let (key, title, icon) = match (kind, folder) {
                 (0, "") => ("top:".to_owned(), "This folder".to_owned(), GroupIcon::Folder),
                 (0, folder) => (format!("to:{folder}"), folder.to_owned(), GroupIcon::Folder),
+                (2, _) => ("trash:".to_owned(), "Trash".to_owned(), GroupIcon::Trash),
                 _ => ("renamed:".to_owned(), "New names".to_owned(), GroupIcon::Rename),
             };
             let open = toggled.contains(&key);

@@ -1,9 +1,9 @@
-//! What each system says about a file. The only module with system-specific code.
+//! What each system says about a file. Only this module and `trash` have system-specific code.
 
 use std::fs::{File, Metadata};
 use std::io;
 use std::path::Path;
-use std::time::UNIX_EPOCH;
+use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum FileKind {
@@ -47,15 +47,26 @@ impl Stat {
         } else {
             FileKind::Other
         };
-        let mod_time = meta.modified().map_or(0, |time| match time.duration_since(UNIX_EPOCH) {
-            Ok(after) => i64::try_from(after.as_nanos()).unwrap_or(i64::MAX),
-            Err(before) => i64::try_from(before.duration().as_nanos()).map_or(i64::MIN, |n| -n),
-        });
+        let mod_time = meta.modified().map_or(0, nanoseconds);
         Stat { kind, device, inode, size: meta.len(), mod_time, change_time, hidden }
     }
 }
 
-pub(crate) use imp::{stat, stat_open, unsupported};
+pub(crate) use imp::{downloaded_from, stat, stat_open, unsupported};
+
+/// When a file got to where it is, or last changed if that was later, in nanoseconds since the Unix
+/// epoch. A download or a file from an archive can say it last changed years ago.
+pub(crate) fn arrived(path: &Path, mod_time: i64) -> i64 {
+    let created = path.symlink_metadata().and_then(|meta| meta.created()).ok().map(nanoseconds);
+    [created, imp::added(path)].into_iter().flatten().fold(mod_time, i64::max)
+}
+
+fn nanoseconds(time: SystemTime) -> i64 {
+    match time.duration_since(UNIX_EPOCH) {
+        Ok(after) => i64::try_from(after.as_nanos()).unwrap_or(i64::MAX),
+        Err(before) => i64::try_from(before.duration().as_nanos()).map_or(i64::MIN, |n| -n),
+    }
+}
 
 /// Moves a file and fails with `AlreadyExists` if anything has the new name.
 pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
@@ -101,6 +112,63 @@ mod imp {
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]
     pub fn rename_new(_: &Path, _: &Path) -> io::Result<()> {
         Err(io::ErrorKind::Unsupported.into())
+    }
+
+    /// Something that a program noted on a file, if it isn't unusually long.
+    fn attribute(path: &Path, name: &str) -> Option<Vec<u8>> {
+        let mut data = vec![0; 1 << 16];
+        let size = rustix::fs::lgetxattr(path, name, &mut data).ok()?;
+        data.truncate(size);
+        Some(data)
+    }
+
+    /// The addresses that a browser noted when it downloaded this file. Mail and AirDrop note the sender.
+    #[cfg(target_os = "macos")]
+    pub fn downloaded_from(path: &Path) -> Vec<String> {
+        let list = attribute(path, "com.apple.metadata:kMDItemWhereFroms");
+        list.and_then(|data| texts_in_plist(&data)).unwrap_or_default()
+    }
+
+    /// The addresses that a browser noted when it downloaded this file.
+    #[cfg(not(target_os = "macos"))]
+    pub fn downloaded_from(path: &Path) -> Vec<String> {
+        let notes = ["user.xdg.origin.url", "user.xdg.referrer.url"].into_iter();
+        notes.filter_map(|name| String::from_utf8(attribute(path, name)?).ok()).collect()
+    }
+
+    /// When a file was put in its folder, which Finder calls Date Added.
+    #[cfg(target_os = "macos")]
+    pub fn added(path: &Path) -> Option<i64> {
+        use std::os::unix::ffi::OsStrExt;
+
+        let path = std::ffi::CString::new(path.as_os_str().as_bytes()).ok()?;
+        // SAFETY: all zeros is a valid value of this struct of numbers.
+        let mut wanted: libc::attrlist = unsafe { std::mem::zeroed() };
+        wanted.bitmapcount = libc::ATTR_BIT_MAP_COUNT;
+        wanted.commonattr = libc::ATTR_CMN_RETURNED_ATTRS | libc::ATTR_CMN_ADDEDTIME;
+        // The size, which attributes follow (5 numbers), then seconds and nanoseconds.
+        let mut found = [0u8; 4 + 20 + 16];
+        // SAFETY: the path ends with a zero, and the size given is the size of the buffer.
+        let result = unsafe {
+            libc::getattrlist(
+                path.as_ptr(),
+                (&raw mut wanted).cast(),
+                found.as_mut_ptr().cast(),
+                found.len(),
+                libc::FSOPT_NOFOLLOW,
+            )
+        };
+        let number = |at: usize| Some(i64::from_ne_bytes(found[at..at + 8].try_into().ok()?));
+        let returned = u32::from_ne_bytes(found[4..8].try_into().ok()?);
+        if result != 0 || returned & libc::ATTR_CMN_ADDEDTIME == 0 {
+            return None;
+        }
+        number(24)?.checked_mul(1_000_000_000)?.checked_add(number(32)?)
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn added(_: &Path) -> Option<i64> {
+        None
     }
 
     /// Why Sorta leaves this file alone, if it does.
@@ -197,6 +265,24 @@ mod imp {
         Ok(())
     }
 
+    /// The addresses that a browser noted when it downloaded this file, in a stream next to its data.
+    pub fn downloaded_from(path: &Path) -> Vec<String> {
+        let mut stream = path.as_os_str().to_owned();
+        stream.push(":Zone.Identifier");
+        let text = std::fs::read(stream).unwrap_or_default();
+        let text = String::from_utf8_lossy(&text);
+        let value = |line: &str| {
+            let (name, value) = line.split_once('=')?;
+            ["HostUrl", "ReferrerUrl"].contains(&name.trim()).then(|| value.trim().to_owned())
+        };
+        text.lines().filter_map(value).collect()
+    }
+
+    /// Windows has nothing more to say than when the file was created.
+    pub fn added(_: &Path) -> Option<i64> {
+        None
+    }
+
     /// The `\\?\` prefix lets paths be longer than 260 characters.
     fn wide(path: &Path) -> Vec<u16> {
         let text = path.as_os_str();
@@ -211,5 +297,125 @@ mod imp {
         const CLOUD: u32 =
             FILE_ATTRIBUTE_OFFLINE | FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS | FILE_ATTRIBUTE_RECALL_ON_OPEN;
         Ok((path.symlink_metadata()?.file_attributes() & CLOUD != 0).then_some("cloud placeholder"))
+    }
+}
+
+/// Reads the texts in a binary property list, which is how a Mac stores a list of them.
+#[cfg(any(target_os = "macos", test))]
+fn texts_in_plist(data: &[u8]) -> Option<Vec<String>> {
+    let number = |at: usize, size: usize| {
+        let bytes = data.get(at..at.checked_add(size)?).filter(|_| size <= 8)?;
+        usize::try_from(bytes.iter().fold(0u64, |n, b| n << 8 | u64::from(*b))).ok()
+    };
+    data.strip_prefix(b"bplist")?;
+    let end = data.len().checked_sub(32)?;
+    let (offset_size, count, table) = (usize::from(data[end + 6]), number(end + 8, 8)?, number(end + 24, 8)?);
+    let mut texts = Vec::new();
+    for n in 0..count.min(1000) {
+        let at = number(table.checked_add(n * offset_size)?, offset_size)?;
+        let kind = *data.get(at)?;
+        // A length of 15 or more is in a number of its own.
+        let (length, start) = match usize::from(kind & 15) {
+            15 => {
+                let size = 1 << (data.get(at + 1)? & 15).min(4);
+                (number(at + 2, size)?, at + 2 + size)
+            }
+            length => (length, at + 1),
+        };
+        let bytes = |size: usize| data.get(start..start.checked_add(length.checked_mul(size)?)?);
+        match kind >> 4 {
+            5 => texts.push(String::from_utf8_lossy(bytes(1)?).into_owned()),
+            6 => {
+                let units: Vec<u16> = bytes(2)?.chunks(2).map(|pair| u16::from_be_bytes([pair[0], pair[1]])).collect();
+                texts.push(String::from_utf16_lossy(&units));
+            }
+            _ => {}
+        }
+    }
+    Some(texts)
+}
+
+#[cfg(test)]
+pub(crate) mod tests {
+    use super::*;
+
+    /// Notes on a file that it was downloaded, as a browser does. False if this disk can't.
+    pub fn mark_download(path: &Path, url: &str) -> bool {
+        #[cfg(target_os = "macos")]
+        return rustix::fs::setxattr(
+            path,
+            "com.apple.metadata:kMDItemWhereFroms",
+            &plist(&[url]),
+            rustix::fs::XattrFlags::empty(),
+        )
+        .is_ok();
+        #[cfg(all(unix, not(target_os = "macos")))]
+        return rustix::fs::setxattr(path, "user.xdg.origin.url", url.as_bytes(), rustix::fs::XattrFlags::empty())
+            .is_ok();
+        #[cfg(windows)]
+        {
+            let mut stream = path.as_os_str().to_owned();
+            stream.push(":Zone.Identifier");
+            std::fs::write(stream, format!("[ZoneTransfer]\r\nZoneId=3\r\nHostUrl={url}\r\n")).is_ok()
+        }
+    }
+
+    fn plist(texts: &[&str]) -> Vec<u8> {
+        let mut data = b"bplist00".to_vec();
+        let mut offsets = vec![data.len()];
+        data.push(0xA0 | texts.len() as u8);
+        data.extend(1..=texts.len() as u8);
+        for text in texts {
+            offsets.push(data.len());
+            let units: Vec<u16> = text.encode_utf16().collect();
+            let kind = if text.is_ascii() { 0x50 } else { 0x60 };
+            match units.len() {
+                length @ 0..15 => data.push(kind | length as u8),
+                length => data.extend([kind | 15, 0x11, (length >> 8) as u8, length as u8]),
+            }
+            match text.is_ascii() {
+                true => data.extend(text.bytes()),
+                false => data.extend(units.iter().flat_map(|unit| unit.to_be_bytes())),
+            }
+        }
+        let table = data.len() as u64;
+        data.extend(offsets.iter().flat_map(|offset| (*offset as u16).to_be_bytes()));
+        data.extend([0, 0, 0, 0, 0, 0, 2, 1]);
+        data.extend((offsets.len() as u64).to_be_bytes());
+        data.extend(0u64.to_be_bytes());
+        data.extend(table.to_be_bytes());
+        data
+    }
+
+    #[test]
+    fn a_list_of_sources_is_read() {
+        let texts = ["https://github.com/a/releases/download/1.0/a.dmg", "short", "Zoë"];
+        let data = plist(&texts);
+        assert_eq!(texts_in_plist(&data).unwrap(), texts);
+        for end in 0..data.len() {
+            let _ = texts_in_plist(&data[..end]);
+        }
+        for at in 0..data.len() {
+            let mut broken = data.clone();
+            broken[at] = 0xFF;
+            let _ = texts_in_plist(&broken);
+        }
+        assert_eq!(texts_in_plist(b"bplist00"), None);
+    }
+
+    #[test]
+    fn the_system_knows_a_download_and_when_it_arrived() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.zip");
+        std::fs::write(&path, "a").unwrap();
+        assert!(downloaded_from(&path).is_empty());
+        if mark_download(&path, "https://example.com/a.zip") {
+            assert_eq!(downloaded_from(&path), ["https://example.com/a.zip"]);
+        }
+        // An old file that was just put here is new here.
+        let old = SystemTime::now() - std::time::Duration::from_secs(1000 * 24 * 60 * 60);
+        File::options().write(true).open(&path).unwrap().set_modified(old).unwrap();
+        let age = nanoseconds(SystemTime::now()) - arrived(&path, nanoseconds(old));
+        assert!(age < 60 * 1_000_000_000, "{age}");
     }
 }

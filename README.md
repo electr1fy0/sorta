@@ -110,6 +110,15 @@ it in the app, or add it on the command line:
 sorta config add "Invoices = invoice" --rename "{year}-{month} {name}" --clean
 ```
 
+It can ask for more than a name: a file's age, its size, the website it came from, or text inside a
+PDF. Files can go to the Trash, or to a folder for each month:
+
+```bash
+sorta config add ".dmg, .pkg" --older-than "30 days" --trash
+sorta config add "Archive/{year}-{month} = Screenshot" --older-than "1 month"
+sorta config add "Bank =" --text "account statement"
+```
+
 `sorta guide` lists everything a name can be built from. Photo places are looked up on your computer,
 in a list of towns from [GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
 

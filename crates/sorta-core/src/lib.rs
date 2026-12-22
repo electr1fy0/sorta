@@ -5,6 +5,7 @@
 
 pub mod case;
 mod compile;
+pub mod conditions;
 pub mod config;
 mod duplicates;
 mod error;
@@ -20,6 +21,7 @@ mod review;
 mod scan;
 mod sorta;
 mod transactions;
+mod trash;
 mod watch;
 
 pub use error::{Error, Result};

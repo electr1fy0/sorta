@@ -6,8 +6,7 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::str::FromStr;
-use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
@@ -20,12 +19,17 @@ use nom_exif::{ExifTag, GPSInfo, TrackInfoTag};
 
 use super::Pattern;
 use super::places::{Place, nearest};
+use crate::conditions::squash;
 use crate::scan::FoundFile;
 use crate::sorta::Job;
-use crate::{Error, Progress, Result};
+use crate::{Error, Result};
 
 /// PDFs are read whole, and larger ones are seldom worth the wait.
 const MAX_PDF_BYTES: u64 = 100_000_000;
+
+/// What a document is about is said near its start.
+const TEXT_PAGES: usize = 20;
+const MAX_TEXT_BYTES: usize = 500_000;
 
 /// Files that are named in a similar way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -103,9 +107,12 @@ pub(crate) struct Details {
     pub author: Option<String>,
 }
 
-/// Details that were read before, so a preview can follow every key someone types.
+/// What was read before, so a preview can follow every key someone types.
 #[derive(Debug, Default)]
-pub(crate) struct Cache(Mutex<HashMap<Key, Arc<Details>>>);
+pub(crate) struct Cache {
+    details: Mutex<HashMap<Key, Arc<Details>>>,
+    texts: Mutex<HashMap<Key, Arc<str>>>,
+}
 
 type Key = (u64, u64, u64, i64);
 
@@ -114,36 +121,52 @@ fn key(file: &FoundFile) -> Key {
     (f.device, f.inode, f.size, f.mod_time)
 }
 
+fn lock<T>(known: &Mutex<T>) -> MutexGuard<'_, T> {
+    known.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
 impl Cache {
     /// The details of each file, in the same order.
     pub fn read(&self, files: &[&FoundFile], job: &Job) -> Result<Vec<Arc<Details>>> {
-        let lock = || self.0.lock().unwrap_or_else(PoisonError::into_inner);
         let new: Vec<&FoundFile> = {
-            let known = lock();
+            let known = lock(&self.details);
             files.iter().filter(|file| !known.contains_key(&key(file))).copied().collect()
         };
-        let (next, done) = (AtomicUsize::new(0), AtomicUsize::new(0));
-        let work = || {
-            while job.check().is_ok()
-                && let Some(file) = new.get(next.fetch_add(1, Ordering::Relaxed))
-            {
-                let details = Arc::new(read(&file.path, file.fingerprint.size));
-                lock().insert(key(file), details);
-                let completed = done.fetch_add(1, Ordering::Relaxed) + 1;
-                job.report(Progress { stage: "details", completed, total: new.len() });
-            }
-        };
-        let threads = std::thread::available_parallelism().map_or(2, |n| n.get()).min(8).min(new.len());
-        std::thread::scope(|scope| {
-            for _ in 1..threads {
-                scope.spawn(work);
-            }
-            work();
-        });
-        job.check()?;
-        let known = lock();
+        job.each("details", &new, |file| {
+            let details = Arc::new(read(&file.path, file.fingerprint.size));
+            lock(&self.details).insert(key(file), details);
+        })?;
+        let known = lock(&self.details);
         Ok(files.iter().map(|file| known.get(&key(file)).cloned().unwrap_or_default()).collect())
     }
+
+    /// The text on the first pages of a PDF, as [`squash`] leaves it. Empty for a scan without text, for
+    /// a PDF that needs a password and for any other file.
+    pub fn text(&self, file: &FoundFile) -> Arc<str> {
+        if ending(&file.rel) != "pdf" || file.fingerprint.size > MAX_PDF_BYTES {
+            return Arc::default();
+        }
+        if let Some(text) = lock(&self.texts).get(&key(file)) {
+            return text.clone();
+        }
+        let text = catch_unwind(AssertUnwindSafe(|| pdf_text(&file.path))).ok().flatten().unwrap_or_default();
+        let text: Arc<str> = squash(&text).into();
+        lock(&self.texts).insert(key(file), text.clone());
+        text
+    }
+}
+
+fn pdf_text(path: &Path) -> Option<String> {
+    let file = lopdf::Document::load(path).ok()?;
+    let pages: Vec<u32> = file.get_pages().into_keys().take(TEXT_PAGES).collect();
+    let mut text = String::new();
+    for part in file.extract_text_chunks(&pages).into_iter().flatten() {
+        text += &part;
+        if text.len() > MAX_TEXT_BYTES {
+            break;
+        }
+    }
+    Some(text)
 }
 
 fn read(path: &Path, size: u64) -> Details {
@@ -380,25 +403,33 @@ pub(crate) mod samples {
     }
 
     pub fn pdf(title: &str, created: &str) -> Vec<u8> {
+        let info = format!("<</Title({title})/CreationDate({created})/Author(Asha Rao)>>");
+        pdf_of(&["<</Type/Catalog/Pages 2 0 R>>", "<</Type/Pages/Kids[]/Count 0>>", &info], "/Info 3 0 R")
+    }
+
+    pub fn pdf_with_text(text: &str) -> String {
+        let page = "<</Type/Page/Parent 2 0 R/Contents 4 0 R/Resources<</Font<</F 5 0 R>>>>>>";
+        let drawing = format!("BT /F 12 Tf ({text}) Tj ET");
+        let drawing = format!("<</Length {}>>stream\n{drawing}\nendstream", drawing.len());
+        let font = "<</Type/Font/Subtype/Type1/BaseFont/Helvetica/Encoding/WinAnsiEncoding>>";
+        let pages = "<</Type/Pages/Kids[3 0 R]/Count 1/MediaBox[0 0 200 200]>>";
+        let pdf = pdf_of(&["<</Type/Catalog/Pages 2 0 R>>", pages, page, &drawing, font], "");
+        String::from_utf8(pdf).unwrap()
+    }
+
+    fn pdf_of(objects: &[&str], trailer: &str) -> Vec<u8> {
         let mut pdf = b"%PDF-1.4\n".to_vec();
         let mut offsets = Vec::new();
-        for (i, object) in [
-            "<</Type/Catalog/Pages 2 0 R>>".to_owned(),
-            "<</Type/Pages/Kids[]/Count 0>>".to_owned(),
-            format!("<</Title({title})/CreationDate({created})/Author(Asha Rao)>>"),
-        ]
-        .iter()
-        .enumerate()
-        {
+        for (i, object) in objects.iter().enumerate() {
             offsets.push(pdf.len());
             pdf.extend(format!("{} 0 obj\n{object}\nendobj\n", i + 1).bytes());
         }
-        let start = pdf.len();
-        pdf.extend(b"xref\n0 4\n0000000000 65535 f \n");
+        let (start, size) = (pdf.len(), objects.len() + 1);
+        pdf.extend(format!("xref\n0 {size}\n0000000000 65535 f \n").bytes());
         for offset in offsets {
             pdf.extend(format!("{offset:010} 00000 n \n").bytes());
         }
-        pdf.extend(format!("trailer\n<</Size 4/Root 1 0 R/Info 3 0 R>>\nstartxref\n{start}\n%%EOF\n").bytes());
+        pdf.extend(format!("trailer\n<</Size {size}/Root 1 0 R{trailer}>>\nstartxref\n{start}\n%%EOF\n").bytes());
         pdf
     }
 }

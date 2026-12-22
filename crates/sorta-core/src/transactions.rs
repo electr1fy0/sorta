@@ -17,7 +17,7 @@ use crate::compile::{blocked_parent, operation_id};
 use crate::hash::{hash_unchanged, write_atomic};
 use crate::platform::{rename_new, stat};
 use crate::sorta::{Job, Root, Sorta, summary};
-use crate::{Error, Fingerprint, Kind, Mode, Operation, Plan, Progress, Result, Skipped, paths};
+use crate::{Error, Fingerprint, Kind, Mode, Operation, Plan, Progress, Result, Skipped, paths, trash};
 
 const LOCK_WAIT: Duration = Duration::from_secs(10);
 const STAGING: &str = ".sorta/staging";
@@ -181,6 +181,8 @@ impl Sorta {
         let mut mover = Mover::new(&record, step);
         match mover.run(job) {
             Ok(()) => {
+                // From here on nothing is put back, because the system may not let go of its Trash.
+                mover.trash(job)?;
                 let (moved, mut missed) = mover.outcome();
                 step("before commit")?;
                 record.operations = moved;
@@ -218,6 +220,15 @@ impl Sorta {
         record.warnings.clear();
         let mut staged = Vec::new();
         for (n, op) in record.operations.iter().enumerate() {
+            if op.kind == Kind::Trash {
+                // This is the last step, so few of these have happened. Those files are safe where they are.
+                let from = if op.trashed.is_empty() { &op.source } else { &op.destination };
+                if stat(&paths::on_disk(&root, from)).is_ok() != op.trashed.is_empty() {
+                    let place = if op.trashed.is_empty() { "it is in the Trash" } else { "it is out of the Trash" };
+                    record.skipped.push(Skipped { path: from.clone(), reason: place.into() });
+                }
+                continue;
+            }
             let stage = stage_path(&record.id, n);
             let only_case = paths::collision_key(&op.source) == paths::collision_key(&op.destination);
             match locate(&root, op, &stage) {
@@ -336,26 +347,37 @@ impl Sorta {
         let plan_id = Uuid::new_v4().to_string();
         let mut operations = Vec::new();
         let mut skipped = Vec::new();
-        let leaving: HashSet<_> = record.operations.iter().map(|op| paths::collision_key(&op.destination)).collect();
+        let moved = record.operations.iter().filter(|op| op.kind != Kind::Trash);
+        let leaving: HashSet<_> = moved.map(|op| paths::collision_key(&op.destination)).collect();
         for op in &record.operations {
-            let found = stat(&paths::on_disk(&root.path, &op.destination)).ok().filter(|stat| stat.is_file());
+            let trashed = op.kind == Kind::Trash;
+            let now_at = if trashed { PathBuf::from(&op.trashed) } else { paths::on_disk(&root.path, &op.destination) };
+            let found = stat(&now_at);
+            // A Mac can keep apps from looking into the Trash.
+            let hidden = trashed
+                && (op.trashed.is_empty()
+                    || found.as_ref().is_err_and(|e| e.kind() == io::ErrorKind::PermissionDenied));
+            let found = found.ok().filter(|stat| stat.is_file());
             let taken = !leaving.contains(&paths::collision_key(&op.source))
                 && stat(&paths::on_disk(&root.path, &op.source)).is_ok();
             let mut skip =
                 |reason: &str| skipped.push(Skipped { path: op.destination.clone(), reason: reason.to_owned() });
             match found {
+                None if hidden => skip("it is in the Trash, and only you can put it back from there"),
+                None if trashed => skip("it is no longer in the Trash"),
                 None => skip("it is no longer there"),
                 Some(_) if taken => skip("another file now has its old name"),
                 // Editing a file after it moved is normal, so its new state is what goes back.
                 Some(stat) => operations.push(Operation {
                     id: operation_id(&plan_id, op.kind, &op.destination, &op.source),
-                    kind: if op.kind == Kind::Rename { Kind::Rename } else { Kind::Move },
+                    kind: if op.kind == Kind::Dedupe { Kind::Move } else { op.kind },
                     source: op.destination.clone(),
                     destination: op.source.clone(),
                     size: stat.size,
                     fingerprint: (&stat).into(),
                     reason: "Back to where it was".into(),
                     group_id: String::new(),
+                    trashed: op.trashed.clone(),
                 }),
             }
         }
@@ -490,7 +512,8 @@ fn move_file(root: &Path, from: &str, to: &str) -> io::Result<()> {
 
 fn missing_folders(root: &Path, operations: &[Operation]) -> Vec<String> {
     let mut missing = BTreeSet::new();
-    for op in operations {
+    // A file that comes out of the Trash has its place in `trashed`, and may need a folder again.
+    for op in operations.iter().filter(|op| op.kind != Kind::Trash || !op.trashed.is_empty()) {
         for folder in paths::parent(&op.destination).into_iter().flat_map(paths::ancestors) {
             if !missing.contains(folder) && stat(&paths::on_disk(root, folder)).is_err() {
                 missing.insert(folder.to_owned());
@@ -521,6 +544,8 @@ struct Mover<'a> {
     parents: HashMap<String, bool>,
     /// By operation. `None` means it moved.
     failures: Vec<Option<String>>,
+    /// Where files are in the Trash, by operation.
+    trashed: HashMap<usize, String>,
     done: usize,
 }
 
@@ -532,6 +557,7 @@ impl<'a> Mover<'a> {
             step,
             parents: HashMap::new(),
             failures: vec![None; record.operations.len()],
+            trashed: HashMap::new(),
             done: 0,
         }
     }
@@ -540,9 +566,10 @@ impl<'a> Mover<'a> {
         let operations = &self.record.operations;
         // A file steps aside first if its name is where another file is going. That covers swaps,
         // and changing only the case of a name on a disk that ignores case.
-        let wanted: HashSet<_> = operations.iter().map(|op| paths::collision_key(&op.destination)).collect();
+        let moves = (0..operations.len()).filter(|n| operations[*n].kind != Kind::Trash);
+        let wanted: HashSet<_> = moves.clone().map(|n| paths::collision_key(&operations[n].destination)).collect();
         let (aside, direct): (Vec<_>, Vec<_>) =
-            (0..operations.len()).partition(|n| wanted.contains(&paths::collision_key(&operations[*n].source)));
+            moves.partition(|n| wanted.contains(&paths::collision_key(&operations[*n].source)));
 
         for &n in &aside {
             job.check()?;
@@ -578,6 +605,53 @@ impl<'a> Mover<'a> {
             self.report(job);
         }
         Ok(())
+    }
+
+    /// Moves files to the Trash, or out of it to undo that. Cancelling leaves the rest where it is.
+    fn trash(&mut self, job: &Job) -> Result<()> {
+        for (n, op) in self.record.operations.iter().enumerate().filter(|(_, op)| op.kind == Kind::Trash) {
+            let result = match job.check() {
+                Err(_) => Err(Failure::File("you stopped before its turn".into())),
+                Ok(()) => self.trash_one(n, op),
+            };
+            match result {
+                Ok(()) => {}
+                Err(Failure::File(reason)) => self.failures[n] = Some(reason),
+                Err(Failure::Stop(e)) => return Err(e),
+            }
+            self.report(job);
+        }
+        Ok(())
+    }
+
+    fn trash_one(&mut self, n: usize, op: &Operation) -> std::result::Result<(), Failure> {
+        (self.step)("before trash").map_err(Failure::Stop)?;
+        if op.trashed.is_empty() {
+            self.check(n)?;
+            let place = trash::put(&paths::on_disk(&self.root, &op.source));
+            let place = place.map_err(|e| Failure::File(describe(&e)))?;
+            self.trashed.insert(n, place.and_then(|place| place.to_str().map(str::to_owned)).unwrap_or_default());
+        } else {
+            let from = Path::new(&op.trashed);
+            if !stat(from).is_ok_and(|found| op.fingerprint.same_metadata(&(&found).into())) {
+                return Err(Failure::File("it changed after the preview".into()));
+            }
+            if let Some(folder) = blocked_parent(&self.root, &op.destination, &mut HashMap::new()) {
+                return Err(Failure::File(format!("{folder} is not a normal folder")));
+            }
+            let to = paths::on_disk(&self.root, &op.destination);
+            let back = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| trash::take_back(from, &to));
+            back.map_err(|e| {
+                Failure::File(match e.kind() {
+                    io::ErrorKind::AlreadyExists => "another file now has its old name".into(),
+                    io::ErrorKind::PermissionDenied => {
+                        "it is in the Trash, and only you can put it back from there".into()
+                    }
+                    _ => describe(&e),
+                })
+            })?;
+        }
+        (self.step)("after trash").map_err(Failure::Stop)
     }
 
     fn report(&mut self, job: &Job) {
@@ -616,12 +690,15 @@ impl<'a> Mover<'a> {
         }
     }
 
-    fn outcome(self) -> (Vec<Operation>, Vec<Skipped>) {
+    fn outcome(mut self) -> (Vec<Operation>, Vec<Skipped>) {
         let mut moved = Vec::new();
         let mut skipped = Vec::new();
-        for (op, failure) in self.record.operations.iter().zip(self.failures) {
+        for (n, (op, failure)) in self.record.operations.iter().zip(self.failures).enumerate() {
             match failure {
-                None => moved.push(op.clone()),
+                None => {
+                    let trashed = self.trashed.remove(&n).unwrap_or_else(|| op.trashed.clone());
+                    moved.push(Operation { trashed, ..op.clone() });
+                }
                 Some(reason) => skipped.push(Skipped { path: op.source.clone(), reason }),
             }
         }
@@ -713,6 +790,125 @@ mod tests {
         }
     }
 
+    const TRASH_RULES: &str = "rules:
+  - {folder: Images, keywords: [.png]}
+  - {trash: true, keywords: [.dmg], older_than: 30 days}
+  - {folder: 'Archive/{year}-{month}', keywords: [shot], older_than: 1 month}
+  - {folder: Big, larger_than: 1 KB, keywords: [.bin]}
+  - {folder: Web, from: [example.com]}
+  - {folder: Bank, text: [Account Statement]}";
+
+    fn later() -> jiff::Zoned {
+        jiff::Zoned::now().checked_add(jiff::Span::new().days(40)).unwrap()
+    }
+
+    #[test]
+    fn rules_ask_about_age_size_source_and_text() {
+        let big = "x".repeat(2000);
+        let statement = crate::names::details::samples::pdf_with_text("Account  Statement");
+        let other = crate::names::details::samples::pdf_with_text("Dear Sir");
+        let mut bench = Bench::new(&[
+            ("app.dmg", "app"),
+            ("shot 2024-03-09.png", "s"),
+            ("big.bin", &big),
+            ("small.bin", "x"),
+            ("Images/shot 2023-01-02.png", "sorted before"),
+            ("Images/other.dat", "not ours"),
+            ("report.zip", "zip"),
+            ("document(4).pdf", &statement),
+            ("letter.pdf", &other),
+        ]);
+        let marked = crate::platform::tests::mark_download(&bench.root.join("report.zip"), "https://dl.example.com/x");
+        let request = Request { rules: Rules::Text(TRASH_RULES.into()), max_depth: 0, ..bench.request() };
+        let moves = |bench: &Bench| -> Vec<String> {
+            let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+            assert!(!plan.unmatched.contains(&"Images/other.dat".to_owned()));
+            let web = plan.operations.iter().filter(|op| marked || op.source != "report.zip");
+            web.map(|op| format!("{} > {}", op.source, op.destination)).collect()
+        };
+        let web = marked.then_some("report.zip > Web/report.zip");
+        let now = ["big.bin > Big/big.bin", "document(4).pdf > Bank/document(4).pdf"];
+        let shot = "shot 2024-03-09.png > Images/shot 2024-03-09.png";
+        assert_eq!(moves(&bench), now.into_iter().chain(web).chain([shot]).collect::<Vec<_>>());
+
+        bench.sorta.clock = later;
+        let first = ["Images/shot 2023-01-02.png > Archive/2023-01/shot 2023-01-02.png", "app.dmg > Trash/app.dmg"];
+        let shot = "shot 2024-03-09.png > Archive/2024-03/shot 2024-03-09.png";
+        assert_eq!(moves(&bench), first.into_iter().chain(now).chain(web).chain([shot]).collect::<Vec<_>>());
+
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        bench.apply(&plan).unwrap();
+        let deep = Request { max_depth: 9, ..request.clone() };
+        let again = bench.sorta.plan_sort(&deep, &Job::default()).unwrap();
+        assert!(again.operations.is_empty(), "{:?}", again.operations);
+        let record = bench.sorta.records(None).unwrap().remove(0);
+        bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+    }
+
+    #[test]
+    fn the_trash_gives_files_back() {
+        let mut bench = Bench::new(&[("a.dmg", "a"), ("sub/a.dmg", "b"), ("c.dmg", "c"), ("d.png", "d")]);
+        bench.sorta.clock = later;
+        let before = bench.tree();
+        let request = Request { rules: Rules::Text(TRASH_RULES.into()), ..bench.request() };
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let to =
+            |i: usize| plan.operations.iter().filter(|op| op.kind == Kind::Trash).nth(i).unwrap().destination.as_str();
+        assert_eq!([to(0), to(1), to(2)], ["Trash/a.dmg", "Trash/c.dmg", "Trash/a 2.dmg"]);
+        std::fs::write(bench.root.join("c.dmg"), "changed").unwrap();
+        let record = bench.apply(&plan).unwrap();
+        assert_eq!(bench.files(), ["Images/d.png", "c.dmg"]);
+        assert_eq!(record.skipped.len(), 1);
+        let trashed: Vec<_> = record.operations.iter().filter(|op| op.kind == Kind::Trash).collect();
+        assert!(trashed.len() == 2 && trashed.iter().all(|op| Path::new(&op.trashed).exists()));
+
+        std::fs::remove_dir(bench.root.join("sub")).unwrap();
+        std::fs::write(bench.root.join("c.dmg"), "c").unwrap();
+        let undo = bench.sorta.undo_plan(&record.id).unwrap();
+        assert!(undo.skipped.is_empty(), "{:?}", undo.skipped);
+        bench.apply(&undo).unwrap();
+        assert_eq!(bench.tree(), before);
+        assert!(!bench.sorta.find(&record.id).unwrap().can_undo());
+
+        // Someone emptied the Trash, or made a new file with the old name.
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let record = bench.apply(&plan).unwrap();
+        let gone = record.operations.iter().find(|op| op.source == "a.dmg").unwrap();
+        std::fs::remove_file(&gone.trashed).unwrap();
+        std::fs::write(bench.root.join("c.dmg"), "new").unwrap();
+        let undo = bench.sorta.undo_plan(&record.id).unwrap();
+        let reasons: Vec<_> = undo.skipped.iter().map(|skipped| skipped.reason.as_str()).collect();
+        assert_eq!(reasons, ["it is no longer in the Trash", "another file now has its old name"]);
+        bench.apply(&undo).unwrap();
+        assert_eq!(bench.tree()["c.dmg"].as_deref(), Some("new"));
+        assert!(bench.root.join("sub/a.dmg").exists());
+    }
+
+    #[test]
+    fn a_crash_around_the_trash_loses_nothing() {
+        for crash_at in 0.. {
+            let mut bench = Bench::new(&[("a.dmg", "a"), ("b.dmg", "b"), ("d.png", "d")]);
+            bench.sorta.clock = later;
+            let request = Request { rules: Rules::Text(TRASH_RULES.into()), ..bench.request() };
+            let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+            let count = Cell::new(0);
+            let step = |_: &str| {
+                count.set(count.get() + 1);
+                if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
+            };
+            if bench.sorta.apply_with(&plan, None, &Job::default(), &step).is_ok() {
+                assert!(crash_at > 6);
+                break;
+            }
+            let id = bench.sorta.interrupted().unwrap()[0].id.clone();
+            let record = bench.sorta.recover(&id, &Job::default()).unwrap();
+            assert_eq!(record.status, Status::RolledBack, "{:?}", record.warnings);
+            let here = bench.files();
+            assert!(here.contains(&"d.png".to_owned()));
+            assert_eq!(here.len() + record.skipped.len(), 3, "step {crash_at}: {:?}", record.skipped);
+        }
+    }
+
     fn swap(bench: &Bench, pairs: &[(&str, &str)]) -> Plan {
         let mut plan = bench.sort();
         plan.operations = pairs
@@ -726,6 +922,7 @@ mod tests {
                 fingerprint: (&stat(&bench.root.join(from)).unwrap()).into(),
                 reason: String::new(),
                 group_id: String::new(),
+                trashed: String::new(),
             })
             .collect();
         plan

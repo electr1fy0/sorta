@@ -7,7 +7,7 @@ use sorta_core::{Record, Status};
 use super::sidebar::pick_folder;
 use super::{ChildIf, centered, divider, heading, label, muted, small};
 use crate::rows::file_name;
-use crate::state::{App, rule_words};
+use crate::state::{App, rule_question};
 
 /// A page that scrolls, with a comfortable line length.
 fn sheet(key: &str) -> El {
@@ -40,22 +40,21 @@ pub fn welcome(k: &Kit) -> El {
 pub fn rules(app: &App, k: &Kit) -> El {
     let page = &app.rules;
     let about = if app.rules_are_local() {
-        "These rules are only for this folder. A file goes to a folder when its name has one of the words."
+        "These rules are only for this folder. When two of them fit a file, the lower one wins."
     } else {
-        "A file goes to a folder when its name has one of the words. When two rules fit, the lower one wins."
+        "Where files go, and which ones. When two rules fit a file, the lower one wins."
     };
     let mut list = col().w_full().radius(k.radius.lg).border(1.0, k.c.border_base);
     let rules = page.document.iter().flat_map(|document| &document.config.rules).enumerate();
     for (i, rule) in rules {
-        let words =
-            if rule.is_fallback() { "Everything else".to_owned() } else { rule_words(rule).replace(", ", "  ") };
+        let words = rule_question(rule);
         let names = match &rule.names.pattern {
             Some(pattern) => Some(format!("Named {pattern}")),
             None => rule.names.clean.then(|| "Names cleaned up".to_owned()),
         };
         let remove = IconButton::new(&glyphs::CLOSE)
             .variant(IconButtonVariant::GhostMuted)
-            .help(format!("Delete the {} rule", rule.folder))
+            .help(format!("Delete the {} rule", rule.place()))
             .on_press(move |app: &mut App| app.delete_rule(i))
             .build(k)
             .key(format!("delete-rule:{i}"));
@@ -66,15 +65,15 @@ pub fn rules(app: &App, k: &Kit) -> El {
             .center_y()
             .py(10.0)
             .role("button")
-            .label(format!("Change the {} rule: {words}", rule.folder))
+            .label(format!("Change the {} rule: {words}", rule.place()))
             .key(format!("rule:{i}"))
             .on_press(move |app: &mut App| app.change_rule(i))
-            .child(icon(&glyphs::FOLDER, 16.0).color(k.c.icon_base))
+            .child(icon(if rule.trash { &super::TRASH } else { &glyphs::FOLDER }, 16.0).color(k.c.icon_base))
             .child(
                 row()
                     .w(140.0)
                     .min_w(140.0)
-                    .child(text(rule.folder.clone()).font(k.ty.ui_medium).color(k.c.text_base).shrink().truncate()),
+                    .child(text(rule.place().to_owned()).font(k.ty.ui_medium).color(k.c.text_base).shrink().truncate()),
             )
             .child(muted(k, words).truncate().shrink().min_w(0.0))
             .child_if(names.map(|names| row().grow(1.0).justify_end().child(small(k, names))));

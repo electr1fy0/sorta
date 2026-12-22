@@ -160,6 +160,14 @@ fn when(stem: &str, details: &Details, file: &FoundFile) -> When {
     changed.to_zoned(TimeZone::system()).datetime().into()
 }
 
+/// The date that each file is from.
+pub(crate) fn dates_of(files: &[&FoundFile], cache: &Cache, job: &Job) -> Result<Vec<Date>> {
+    let details = cache.read(files, job)?;
+    let date =
+        |(file, details): (&&FoundFile, Arc<Details>)| when(split(paths::name(&file.rel)).0, &details, file).date;
+    Ok(files.iter().zip(details).map(date).collect())
+}
+
 struct Maker<'a> {
     recipe: &'a Recipe,
     find: Option<Regex>,

@@ -46,6 +46,8 @@ pub enum Kind {
     Move,
     Rename,
     Dedupe,
+    /// To the system's Trash, or out of it to undo that.
+    Trash,
 }
 
 impl Kind {
@@ -54,6 +56,7 @@ impl Kind {
             Kind::Move => "move",
             Kind::Rename => "rename",
             Kind::Dedupe => "dedupe",
+            Kind::Trash => "trash",
         }
     }
 }
@@ -95,6 +98,9 @@ pub struct Operation {
     /// The [`DuplicateGroup`] this file belongs to.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub group_id: String,
+    /// Where the file is in the system's Trash. `destination` only says that it went there.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub trashed: String,
 }
 
 /// A file that stays where it is, and why.

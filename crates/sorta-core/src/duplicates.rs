@@ -61,6 +61,7 @@ pub(crate) fn find(
         });
         for file in members.into_iter().filter(|file| file.rel != keeper) {
             found.candidates.push(Candidate {
+                rule: None,
                 destination: holding_path(root, &file.rel),
                 file,
                 kind: Kind::Dedupe,

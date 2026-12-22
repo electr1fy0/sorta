@@ -104,6 +104,13 @@ fn theme(dark: bool) -> Kit {
     k
 }
 
+/// Drawn like the glyphs of the kit, which has none for this.
+static TRASH: rune::Icon = rune::Icon {
+    name: "sorta-trash",
+    view: 16.0,
+    body: r#"<path d="M2 4.5H14M6 4.5V2.5H10V4.5M3.5 4.5L4.25 13.5H11.75L12.5 4.5M6.5 7V11M9.5 7V11" stroke="currentColor" stroke-linejoin="round"/>"#,
+};
+
 trait ChildIf {
     fn child_if(self, child: Option<El>) -> Self;
 }

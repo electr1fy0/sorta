@@ -63,6 +63,29 @@ pub(crate) fn scan(root: &Path, max_depth: usize, ignore: &Ignore, job: &Job) ->
     Ok(found)
 }
 
+/// Finds the files directly in one folder below the root. A folder that is ignored has none.
+pub(crate) fn scan_folder(root: &Path, rel: &str, ignore: &Ignore, job: &Job) -> Result<Vec<FoundFile>> {
+    let Ok(top) = stat(root) else { return Ok(Vec::new()) };
+    // Each folder on the way has to be a real one on the same disk.
+    for ancestor in paths::ancestors(rel) {
+        let found = stat(&paths::on_disk(root, ancestor));
+        let open = found.is_ok_and(|found| found.is_dir() && !found.hidden && found.device == top.device);
+        if !open || paths::name(ancestor).starts_with('.') || ignore.explain(ancestor, true).is_some() {
+            return Ok(Vec::new());
+        }
+    }
+    let path = paths::on_disk(root, rel);
+    let mut scanner =
+        Scanner { device: top.device, max_depth: 0, ignore, job, seen: HashSet::new(), found: Scan::default() };
+    match stat(&path) {
+        Ok(found) => scanner.folder(&path, Some(rel), &found, 0)?,
+        Err(_) => return Ok(Vec::new()),
+    }
+    let mut files = scanner.found.files;
+    files.sort_by(|a, b| a.rel.cmp(&b.rel));
+    Ok(files)
+}
+
 struct Scanner<'a> {
     device: u64,
     max_depth: usize,

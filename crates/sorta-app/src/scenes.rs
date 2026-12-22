@@ -7,7 +7,7 @@ use rune::TextEdit;
 use sorta_core::Sorta;
 
 use crate::rename::Way;
-use crate::state::{App, Page, Step, Tab};
+use crate::state::{App, Ask, Page, Step, Tab};
 
 const FILES: [(&str, usize); 20] = [
     ("Invoice March.pdf", 48_000),
@@ -185,6 +185,30 @@ fn rules(app: &mut App) {
     app.open_rules(None);
 }
 
+/// With a rule for each thing that can be asked about a file.
+fn conditions(app: &mut App) {
+    open(app);
+    let path = app.sorta.global_config_path();
+    let rules = "rules:
+  - {folder: Documents, keywords: [.pdf, .docx, .txt]}
+  - {folder: Images, keywords: [.jpg, .png]}
+  - {folder: Installers, keywords: [.dmg, .exe]}
+  - {folder: 'Screenshots/{year}-{month}', keywords: [Screenshot], older_than: 1 month}
+  - {folder: Bank, text: [account statement]}
+  - {folder: Work, from: [acme.com]}
+  - {trash: true, keywords: [.dmg, .exe], older_than: 30 days}";
+    app.sorta.save_config(&path, rules).expect("saves");
+    app.open_rules(None);
+}
+
+fn rule_conditions(app: &mut App) {
+    conditions(app);
+    app.change_rule(6);
+    app.add_ask(Ask::LargerThan);
+    app.rule.asks[1].1 = TextEdit::new("50 MB");
+    app.try_rule();
+}
+
 fn new_rule(app: &mut App) {
     open(app);
     app.new_rule(Some("poster-draft.psd"));
@@ -232,6 +256,8 @@ pub const ALL: &[Scene] = &[
     ("rename-mistake", rename_mistake),
     ("rename-replace", rename_replace),
     ("rules", rules),
+    ("conditions", conditions),
+    ("rule-conditions", rule_conditions),
     ("new-rule", new_rule),
     ("rule-names", rule_names),
     ("history", history),

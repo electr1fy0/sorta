@@ -60,7 +60,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
             _ => continue,
         };
         mode = match kind {
-            Kind::Move => mode,
+            Kind::Move | Kind::Trash => mode,
             Kind::Rename => Mode::Rename,
             Kind::Dedupe => Mode::Duplicates,
         };
@@ -77,6 +77,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
             fingerprint: Fingerprint { size, ..Fingerprint::default() },
             reason: String::new(),
             group_id: String::new(),
+            trashed: String::new(),
         });
     }
     // Deleted files can't be put back, and v0.7.0 didn't always say what it had deleted.
