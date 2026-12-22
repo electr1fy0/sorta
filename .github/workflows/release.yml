@@ -7,6 +7,7 @@ on:
     tags: ["v*"]
 
 permissions:
+  actions: read
   contents: write
 
 jobs:
@@ -14,8 +15,11 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       version: ${{ steps.version.outputs.version }}
+      run: ${{ steps.build.outputs.run }}
     steps:
       - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
       - name: Check the version, its notes and the tag
         id: version
         env:
@@ -33,13 +37,23 @@ jobs:
             exit 1
           fi
           echo "version=$version" >> "$GITHUB_OUTPUT"
+      - name: Find the installers that CI built
+        id: build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          run=$(scripts/find-build.sh)
+          echo "run=$run" >> "$GITHUB_OUTPUT"
 
+  # Only when CI hasn't built this already.
   package:
     needs: version
+    if: needs.version.outputs.run == ''
     uses: ./.github/workflows/package.yml
 
   release:
     needs: [version, package]
+    if: ${{ !failure() && !cancelled() }}
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.version.outputs.version }}
@@ -49,8 +63,11 @@ jobs:
       - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
         with:
+          pattern: package-*
           path: dist
           merge-multiple: true
+          run-id: ${{ needs.version.outputs.run || github.run_id }}
+          github-token: ${{ github.token }}
       - name: Publish
         run: |
           sed "1,/^## $VERSION\$/d; /^## /,\$d" CHANGELOG.md > notes.md
