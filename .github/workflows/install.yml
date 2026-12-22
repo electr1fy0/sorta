@@ -1,0 +1,51 @@
+name: Install
+
+# Runs the install commands against the latest release.
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  push:
+    branches: [main]
+    paths: [install.sh, install.ps1, .github/workflows/install.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  unix:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, ubuntu-22.04-arm, macos-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - run: sh < install.sh
+      - name: Install over it
+        run: sh < install.sh
+      - run: ~/.local/bin/sorta version
+      - name: Open the app
+        if: runner.os == 'macOS'
+        run: |
+          open /Applications/Sorta.app
+          sleep 10
+          pgrep -x sorta-app
+
+  windows:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [windows-latest, windows-11-arm]
+        shell: [powershell, pwsh]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v6
+      - name: Install twice
+        run: |
+          ${{ matrix.shell }} -NoProfile -Command "Get-Content -Raw install.ps1 | iex"
+          ${{ matrix.shell }} -NoProfile -Command "Get-Content -Raw install.ps1 | iex"
+      - run: |
+          & "$env:LOCALAPPDATA\Microsoft\WindowsApps\sorta.exe" version
+          if (-not (Get-ChildItem "$env:LOCALAPPDATA\Programs" -Recurse -Filter sorta-app.exe)) { exit 1 }

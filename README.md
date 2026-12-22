@@ -10,20 +10,36 @@ AI agents. The app comes with the command.
 
 ## Install
 
-Get the app from [Releases](https://github.com/electr1fy0/sorta/releases):
+macOS and Linux:
 
-- **macOS:** open the `.dmg` and drag Sorta to Applications. The app isn't signed with an Apple
-  certificate yet, so the first time, macOS blocks it. Allow it under System Settings > Privacy &
-  Security.
-- **Windows:** run the setup program, or unpack the `.zip`.
-- **Linux:** install the `.deb`, which also adds the `sorta` command, or run the `.AppImage`.
+```bash
+curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh
+```
 
-To use the command from the macOS or Windows app, or the AppImage, open Settings in Sorta and choose
-**Install**. To get only the command, download the `sorta_…` archive for your system, or build it:
+Windows, in PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/electr1fy0/sorta/main/install.ps1 | iex
+```
+
+This installs the app and the `sorta` command, for your user only. Run it again to update.
+
+<details>
+<summary>Other ways</summary>
+
+[Releases](https://github.com/electr1fy0/sorta/releases) has the same app as a `.dmg`, a Windows setup
+program, a `.deb` and an `.AppImage`. macOS blocks a copy downloaded in a browser the first time,
+because it isn't signed with an Apple certificate. Allow it under System Settings > Privacy &
+Security. To add the command from the `.dmg`, setup program or `.AppImage`, open Settings in Sorta and
+choose **Install**.
+
+To get only the command, download the `sorta_…` archive for your system, or build it:
 
 ```bash
 cargo install --git https://github.com/electr1fy0/sorta sorta-cli
 ```
+
+</details>
 
 ## The app
 

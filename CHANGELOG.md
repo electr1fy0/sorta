@@ -23,8 +23,8 @@ Sorta is now a desktop app for macOS, Windows and Linux, and the `sorta` command
 - Scripts need `--yes`. Sending `y` to the command no longer works.
 - Duplicates are set aside in `.sorta/duplicates` inside the folder.
 - The default rules are new. Your own rules and history still work.
-- `go install` no longer works. Use the downloads below, `sorta update`, or `cargo install --git https://github.com/electr1fy0/sorta sorta-cli`.
+- `go install` no longer works. Use the install command in the README, `sorta update`, or `cargo install --git https://github.com/electr1fy0/sorta sorta-cli`.
 
 **On a Mac**
 
-The app isn't signed with an Apple certificate yet, so macOS blocks it the first time. Allow it under System Settings > Privacy & Security.
+The app isn't signed with an Apple certificate yet, so macOS blocks a copy downloaded in a browser the first time. Allow it under System Settings > Privacy & Security.
