@@ -1,8 +1,20 @@
 //! Turns a preview into the lines of a list.
 
 use std::collections::{BTreeMap, HashSet};
+use std::path::PathBuf;
 
 use sorta_core::{Kind, Mode, Operation, Plan};
+
+/// Such as "Downloads, Desktop and 2 more".
+pub fn folders(paths: &[PathBuf]) -> String {
+    let name = |path: &PathBuf| file_name(&path.to_string_lossy()).to_owned();
+    match paths {
+        [] => String::new(),
+        [one] => name(one),
+        [one, two] => format!("{} and {}", name(one), name(two)),
+        [one, two, others @ ..] => format!("{}, {} and {} more", name(one), name(two), others.len()),
+    }
+}
 
 /// One line. Indexes point into the plan.
 #[derive(Debug, Clone, PartialEq, Eq)]

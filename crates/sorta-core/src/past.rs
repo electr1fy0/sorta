@@ -1,7 +1,7 @@
 //! What became of the files that Sorta moved. People move, rename, edit and delete them, and Sorta only
 //! finds out by looking.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -149,11 +149,14 @@ fn is_backed_up(path: &Path, inode: u64) -> bool {
     longer.any(|entry| stat(&entry.path()).is_ok_and(|found| found.inode == inode))
 }
 
+/// A file of a past change: which record, and which of its operations.
+type At = (usize, usize);
+
 /// Every file of past changes, to find the later ones with the same file.
 struct Index<'a> {
     records: &'a [Record],
-    numbers: HashMap<(&'a str, u64), Vec<(usize, usize)>>,
-    stamps: HashMap<(&'a str, u64, i64), Vec<(usize, usize)>>,
+    numbers: HashMap<(&'a str, u64), Vec<At>>,
+    stamps: HashMap<(&'a str, u64, i64), Vec<At>>,
 }
 
 impl<'a> Index<'a> {
@@ -264,7 +267,7 @@ impl Sorta {
         let index = Index::new(&records);
         let mut roots: HashMap<&str, bool> = HashMap::new();
         let mut past: Vec<Past> = records.iter().take(count).cloned().map(Past::unknown).collect();
-        let mut away: HashMap<&str, Vec<(usize, usize)>> = HashMap::new();
+        let mut away: HashMap<&str, Vec<At>> = HashMap::new();
         for (r, (record, past)) in records.iter().zip(&mut past).enumerate() {
             let is_there = roots.entry(&record.root).or_insert_with(|| Path::new(&record.root).is_dir());
             if !*is_there || record.status != Status::Done || record.undo_of.is_some() {
@@ -328,7 +331,7 @@ impl Sorta {
         let found: Vec<Option<String>> =
             find_again(records, away, &files).into_iter().map(|i| Some(files[i?].rel.clone())).collect();
         let set = |rel: &String| draft.together.leader(rel).unwrap_or(rel).clone();
-        let sets: std::collections::HashSet<String> = found.iter().flatten().map(set).collect();
+        let sets: HashSet<String> = found.iter().flatten().map(set).collect();
         let files = files.into_iter().filter(|file| sets.contains(&set(&file.rel))).collect();
         let mut candidates = draft.sort_candidates(files, Vec::new(), self, job)?;
         draft.name_candidates(&mut candidates, &self.details, job)?;

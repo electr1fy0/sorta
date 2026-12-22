@@ -196,9 +196,9 @@ fn history_undoes_an_older_change() {
     ui.click("apply");
     ui.click("history");
     ui.wait();
-    ui.rt.update(|app, _| app.history = app.sorta.records(None).ok());
+    ui.rt.update(|app, _| app.read_history());
     ui.wait();
-    let id = ui.app().history.as_ref().unwrap()[0].id.clone();
+    let id = ui.app().history.as_ref().unwrap()[0].record.id.clone();
     ui.click(&format!("undo:{id}"));
     assert!(ui.has("beach.jpg"));
 }
@@ -211,7 +211,7 @@ fn todays_files_are_put_back_one_by_one() {
     let bill = undo("Documents/Bills/Invoice March paid.pdf");
     assert!(ui.has("Rain sounds.mp3") && !ui.sees(&undo("Music/Rain sounds.mp3")), "it was put back before");
     ui.click(&bill);
-    ui.rt.update(|app, _| app.history = app.sorta.records(None).ok());
+    ui.rt.update(|app, _| app.read_history());
     ui.wait();
     assert!(ui.has("Invoice March.pdf") && ui.has("Documents/Bills/Invoice April paid.pdf"));
     assert!(!ui.sees(&bill) && ui.sees(&undo("Documents/Bills/Invoice April paid.pdf")));
@@ -222,14 +222,65 @@ fn todays_files_are_put_back_one_by_one() {
 }
 
 #[test]
-fn folders_are_watched_from_the_menu_bar() {
-    let mut ui = Ui::showing(scenes::demo(), arrivals::view);
+fn files_the_user_moved_or_put_back_are_sorted_again() {
+    let mut ui = Ui::showing(scenes::watched(), arrivals::view);
+    let id = ui.app().arrivals()[0].record.id.clone();
+    let key = |what: &str, file: &str| format!("{what}:{id}:{file}");
+    let (trip, song) = ("Images/IMG_2042.HEIC", "Music/Rain sounds.mp3");
+    let gone = "Images/Screenshot 2026-12-02 at 09.14.png";
+    for file in [trip, song] {
+        assert!(!ui.sees(&key("undo", file)) && ui.sees(&key("sort-again", file)), "{file}");
+    }
+    assert!(!ui.sees(&key("undo", gone)) && !ui.sees(&key("sort-again", gone)), "nobody knows where it is");
+    assert!(!ui.sees(&key("show", gone)) && ui.sees(&key("show", trip)));
+
+    let count = ui.app().arrivals().len();
+    for file in [trip, song] {
+        ui.click(&key("sort-again", file));
+        ui.rt.update(|app, _| app.read_history());
+        ui.wait();
+        assert!(ui.has(file) && !ui.sees(&key("sort-again", file)));
+    }
+    assert_eq!(ui.app().arrivals().len(), count, "each file is listed once");
+    let again = ui.app().arrivals()[0].record.id.clone();
+    ui.click(&format!("undo:{again}:{song}"));
+    assert!(ui.has("Rain sounds.mp3"));
+}
+
+#[test]
+fn history_sorts_a_change_again() {
+    let mut ui = Ui::open();
+    ui.click("apply");
+    ui.click("undo");
+    let read = |ui: &mut Ui| {
+        ui.click("history");
+        ui.rt.update(|app, _| app.read_history());
+        ui.wait();
+        ui.app().history.as_ref().unwrap().last().unwrap().record.id.clone()
+    };
+    let id = read(&mut ui);
+    assert!(ui.has("beach.jpg") && !ui.sees(&format!("undo:{id}")));
+    ui.click(&format!("sort-again:{id}"));
+    assert!(ui.has("Images/beach.jpg"));
+    read(&mut ui);
+    assert!(!ui.sees(&format!("sort-again:{id}")), "the newer change has them");
+    let newest = ui.app().history.as_ref().unwrap()[0].record.id.clone();
+    assert!(ui.sees(&format!("undo:{newest}")));
+}
+
+#[test]
+fn folders_are_watched_from_settings_and_all_of_them_from_the_menu_bar() {
+    let watched = |ui: &Ui| ui.app().settings.watched();
+    let mut bar = Ui::showing(scenes::demo(), arrivals::view);
+    bar.click("watch");
+    assert!(watched(&bar).is_empty(), "there is nothing to turn on yet");
+    bar.click("choose-watched");
+    assert_eq!(bar.app().page, Page::Settings);
+
+    let mut ui = Ui::new();
     let folders: Vec<_> = ui.app().settings.folders.iter().map(|folder| folder.path.clone()).collect();
     let switch = |i: usize| format!("watch:{}", folders[i].display());
-    let watched = |ui: &Ui| ui.app().settings.watched();
-    ui.click("watch");
-    assert!(watched(&ui).is_empty(), "there is nothing to turn on yet");
-
+    ui.click("settings");
     ui.click(&switch(0));
     assert_eq!(watched(&ui), folders[..1]);
     ui.click(&switch(1));
@@ -237,14 +288,15 @@ fn folders_are_watched_from_the_menu_bar() {
     ui.click(&switch(1));
     assert_eq!(watched(&ui), folders[..1]);
 
+    let first = bar.app().settings.folders[0].path.clone();
+    let on = first.clone();
+    bar.rt.update(move |app, _| app.set_automatic(&on, true));
+    bar.wait();
     // The folder is remembered, and turning it on again also ends the pause.
-    ui.click("watch");
-    assert!(watched(&ui).is_empty());
-    ui.click("watch");
-    assert_eq!(watched(&ui), folders[..1]);
-    ui.click("watch");
-    ui.click(&switch(0));
-    assert_eq!(watched(&ui), folders[..1]);
+    bar.click("watch");
+    assert!(watched(&bar).is_empty());
+    bar.click("watch");
+    assert_eq!(watched(&bar), [first]);
 }
 
 #[test]
@@ -309,7 +361,7 @@ fn watching_carries_on_when_a_folder_comes_back() {
 fn files_the_user_sorted_did_not_arrive() {
     let mut ui = Ui::open();
     ui.click("apply");
-    ui.rt.update(|app, _| app.history = app.sorta.records(None).ok());
+    ui.rt.update(|app, _| app.read_history());
     assert!(ui.app().history.as_ref().is_some_and(|records| !records.is_empty()));
     assert!(ui.app().arrivals().is_empty());
 }

@@ -1,5 +1,14 @@
 # Changes
 
+## Next
+
+- **Undo** only moves the file that Sorta moved. If you moved it away and another file has its name now, that one stays. Files you edited still go back.
+- If you moved some of the files yourself, Undo puts back the rest. The others can still be undone once they are back where Sorta left them.
+- The menu bar window and **History** say when you moved a file yourself, instead of offering an Undo that can't work.
+- **Sort again** hands a file that you moved or put back to your rules once more. It is in the menu bar window and in **History**.
+- The menu bar window is smaller. It keeps one switch for watching, and the switches for each folder are in **Settings**.
+- `sorta undo` skips changes whose files are all gone, and undoes the last one that it can.
+
 ## 0.9.1
 
 - **Duplicates** can move the extra copies to the Trash, or set them aside as before. Both can be undone, and one copy always stays. `sorta duplicates --trash` does the same.

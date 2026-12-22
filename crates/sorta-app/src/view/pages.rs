@@ -2,7 +2,7 @@ use jiff::Zoned;
 use jiff::tz::TimeZone;
 use rune::{El, ScrollSpec, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Callout, Checkbox, IconButton, IconButtonVariant, Kit, TextInput, glyphs};
-use sorta_core::{Record, Status};
+use sorta_core::{Past, Place, Record, Status};
 
 use super::sidebar::pick_folder;
 use super::{ChildIf, centered, divider, heading, label, muted, small};
@@ -129,29 +129,55 @@ fn when(record: &Record) -> String {
     format!("{day}, {}", then.strftime("%H:%M"))
 }
 
+/// Why there is nothing to undo.
+fn what_became(past: &Past) -> &'static str {
+    let any = |place: Place| past.files.iter().any(|file| file.place == place);
+    let one = past.files.len() == 1;
+    match past.record.status {
+        _ if past.record.undone_by.is_some() => "Undone",
+        Status::RolledBack => "Put back",
+        Status::NeedsAttention => "Interrupted",
+        _ if any(Place::MovedOn) => "Moved again later",
+        _ if any(Place::PutBack) => "Undone",
+        _ if !any(Place::Moved) => "",
+        // Sorta only looks for files that it can sort again.
+        _ if past.files.iter().any(|file| file.place == Place::Moved && file.path.is_some()) => {
+            if one {
+                "You moved this"
+            } else {
+                "You moved these"
+            }
+        }
+        _ => {
+            if one {
+                "You moved or deleted this"
+            } else {
+                "You moved or deleted these"
+            }
+        }
+    }
+}
+
 pub fn history(app: &App, k: &Kit) -> El {
-    let Some(records) = &app.history else { return col() };
-    if records.is_empty() {
+    let Some(past) = &app.history else { return col() };
+    if past.is_empty() {
         return centered(k, &glyphs::CLOCK, "Nothing yet", "Everything Sorta does is listed here, so you can undo it.");
     }
     let busy = app.is_applying();
     let mut list = col().w_full();
-    // Older changes are still in the command's history.
-    for (i, record) in records.iter().take(200).enumerate() {
-        let id = record.id.clone();
-        let side = if record.can_undo() {
+    for (i, past) in past.iter().enumerate() {
+        let record = &past.record;
+        let side = if past.can_undo() {
+            let id = record.id.clone();
             let undo = Button::new("Undo").disabled(busy).on_press(move |app: &mut App| app.undo(&id));
             undo.build(k).key(format!("undo:{}", record.id))
         } else {
-            small(
-                k,
-                match record.status {
-                    _ if record.undone_by.is_some() => "Undone",
-                    Status::RolledBack => "Put back",
-                    Status::NeedsAttention => "Interrupted",
-                    _ => "",
-                },
-            )
+            let again = past.can_sort().then(|| {
+                let id = record.id.clone();
+                let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_again(&id, None));
+                again.disabled(busy).build(k).key(format!("sort-again:{}", record.id))
+            });
+            row().gap(12.0).center_y().child(small(k, what_became(past))).child_if(again)
         };
         let folder = file_name(&record.root).to_owned();
         let line = row()
@@ -208,6 +234,27 @@ fn shortcuts(k: &Kit) -> El {
     col().key("shortcuts").w_full().gap(8.0).child(title).children(lines)
 }
 
+/// A switch for each folder, which the menu bar has no room for.
+fn watching(app: &App, k: &Kit) -> El {
+    let watched = app.settings.watched();
+    let words = col()
+        .w_full()
+        .gap(2.0)
+        .child(text("Watch for new files").font(k.ty.ui_medium).color(k.c.text_base))
+        .child(small(k, "Files that arrive in these folders are sorted by your rules.").wrap());
+    let folders = app.settings.folders.iter().map(|folder| {
+        let (on, path) = (watched.contains(&folder.path), folder.path.clone());
+        let name = file_name(&path.to_string_lossy()).to_owned();
+        let switch = Checkbox::new(on)
+            .label(name)
+            .on_toggle(move |app: &mut App| app.set_automatic(&path, !on))
+            .build(k)
+            .key(format!("watch:{}", folder.path.display()));
+        row().w_full().child(switch)
+    });
+    col().w_full().gap(10.0).child(words).children(folders)
+}
+
 pub fn settings(app: &App, k: &Kit) -> El {
     let on = app.open_at_login == Some(true);
     let login = Checkbox::new(on)
@@ -246,6 +293,8 @@ pub fn settings(app: &App, k: &Kit) -> El {
     scrolling(
         sheet("settings-page")
             .child_if(note)
+            .child_if((!app.settings.folders.is_empty()).then(|| watching(app, k)))
+            .child_if((!app.settings.folders.is_empty()).then(|| divider(k)))
             .child(setting(k, "Open at login", WATCHING, login))
             .child(divider(k))
             .child(setting(k, "The sorta command", "Do the same things from a terminal or a script.", install))

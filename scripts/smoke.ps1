@@ -1,5 +1,5 @@
-# The Windows part of smoke.sh: puts a file back from the window at the system tray icon, and turns
-# watching off there.
+# The Windows part of smoke.sh: puts a file back from the window at the system tray icon, and pauses
+# watching there.
 param([string]$downloads)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
@@ -39,7 +39,7 @@ if (-not (Test-Path "$downloads/Bill.pdf")) { throw "the system tray didn't put 
 Click (Find "Show Hidden Icons*")
 Click (Find "Sorta is watching*") (8, 16)
 Picture "screen"
-$switch = Find "Watch Downloads"
+$switch = Find "Watch your folders"
 if (-not $switch) { throw "a right click didn't open the list" }
 Click $switch
 
