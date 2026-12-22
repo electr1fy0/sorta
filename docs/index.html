@@ -212,6 +212,22 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .last p { margin-top: 18px; font-size: 14px; }
 .last p a { color: var(--ink); text-decoration: underline; text-decoration-color: #5a5b61; text-underline-offset: 4px; }
 
+/* Questions, as folders standing in a drawer. */
+.asked { padding-top: clamp(80px, 12vw, 128px); }
+.asked h2 { font-size: clamp(36px, 6vw, 58px); text-align: center; }
+.drawer { max-width: 640px; margin: 52px auto 0; }
+.drawer details { position: relative; margin-bottom: -20px; padding-bottom: 20px; border-radius: 20px 20px 0 0; background: linear-gradient(var(--top), var(--low) 110px); box-shadow: inset 0 1.2px 0 #ffffff3d, 0 -8px 22px #0000004d; transition: translate .35s cubic-bezier(.2, .9, .2, 1); }
+.drawer details:last-child { margin-bottom: 0; padding-bottom: 6px; border-radius: 20px; }
+.drawer details::before { content: ""; position: absolute; left: calc(20px + (100% - 160px) * var(--tab)); top: -11px; width: 120px; height: 12px; border-radius: 10px 10px 0 0; background: var(--top); box-shadow: inset 0 1.2px 0 #ffffff3d; }
+.drawer summary { display: flex; align-items: center; justify-content: space-between; gap: 18px; padding: 19px 24px 21px; font: 400 21px/1.25 Fraunces, Georgia, serif; letter-spacing: -.015em; list-style: none; cursor: pointer; }
+.drawer summary::-webkit-details-marker { display: none; }
+.drawer summary:focus-visible { outline: 2px solid #fff; outline-offset: -6px; border-radius: 16px; }
+.drawer summary svg { flex: none; width: 18px; height: 18px; fill: none; stroke: #ffffffb0; stroke-width: 1.6; stroke-linecap: round; transition: rotate .35s cubic-bezier(.3, 1.5, .5, 1); }
+.drawer .shown summary svg { rotate: 45deg; }
+.drawer details > div { overflow: hidden; }
+.drawer p { max-width: 34em; padding: 0 24px 26px; font-size: 16px; color: #ffffffd9; }
+@media (hover: hover) { .drawer details:not(.shown):hover { translate: 0 -7px; } }
+
 /* A folder with a star in it, which links to GitHub. */
 .leave { position: relative; display: block; width: 236px; aspect-ratio: 4 / 3; margin: clamp(120px, 16vw, 168px) auto 0; text-align: center; -webkit-tap-highlight-color: transparent; }
 .leave::before { content: ""; position: absolute; inset: -46% -30% 20%; background: radial-gradient(closest-side, #ffbe3a2e, transparent); transition: opacity .4s, scale .5s; opacity: .7; }
@@ -383,6 +399,36 @@ Put back 10 files.</span></pre>
       <div class="me">do it</div>
       <div class="used"><img src="assets/icon.svg" alt="" width="20" height="20">Moved 10 files<span>sorta apply</span></div>
       <div class="it">Done. If you want them back, just say undo.</div>
+    </div>
+  </section>
+
+  <section class="asked">
+    <h2>Before you ask</h2>
+    <div class="drawer">
+      <details style="--top:#16356b;--low:#122c5a;--tab:0.08">
+        <summary>Can I lose a file?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
+        <div><p>The app only moves and renames files, and it never puts one over another. Files go to the Trash only when you ask for that. History keeps every change, so you can put things back.</p></div>
+      </details>
+      <details style="--top:#19417f;--low:#15366c;--tab:0.50">
+        <summary>Do my files leave my computer?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
+        <div><p>No. Everything happens on your computer, and there is no account. Sorta goes online only to look for updates, which you can turn off.</p></div>
+      </details>
+      <details style="--top:#1c4d95;--low:#184180;--tab:0.92">
+        <summary>What about the folders inside my folder?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
+        <div><p>They stay as they are. Sorta looks at the files lying loose in the folder you pick, unless you include subfolders.</p></div>
+      </details>
+      <details style="--top:#1f59ac;--low:#1a4b94;--tab:0.29">
+        <summary>Is it safe around my code projects?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
+        <div><p>Yes. Sorta leaves projects alone, and also apps, photo libraries and games, because their files only work together.</p></div>
+      </details>
+      <details style="--top:#2366c4;--low:#1d56a9;--tab:0.71">
+        <summary>Why not just ask an AI agent?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
+        <div><p>An agent reads and thinks its way through your files each time. Sorta follows your rules, so it is quick, free and does the same thing every time. They also go well together: your agent can use Sorta, and you still get undo.</p></div>
+      </details>
+      <details style="--top:#2874dd;--low:#2062c0;--tab:0.11">
+        <summary>Will my Mac block it?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
+        <div><p>Not if you install it with the command. A copy downloaded in a browser is blocked the first time, because Sorta has no Apple certificate yet. You can allow it in System Settings, under Privacy &amp; Security.</p></div>
+      </details>
     </div>
   </section>
 
@@ -907,7 +953,24 @@ Put back 10 files.</span></pre>
   });
 
   {
-    // The star hops out of its folder when you get there, leans towards the pointer, and bursts on a click.
+    // One question is open at a time. The folders below slide down for its answer.
+  const asked = [...document.querySelectorAll(".drawer details")];
+  const turn = (item, open) => {
+    if (item.classList.contains("shown") === open) return;
+    const answer = item.lastElementChild, from = item.open ? answer.offsetHeight : 0;
+    item.slide?.cancel();
+    item.classList.toggle("shown", open);
+    item.open = true;
+    item.slide = answer.animate([{ height: `${from}px` }, { height: open ? `${answer.scrollHeight}px` : "0px" }], { duration: still ? 0 : 340, easing: "cubic-bezier(.2,.8,.2,1)" });
+    item.slide.onfinish = () => { item.open = open; };
+  };
+  for (const item of asked) item.firstElementChild.addEventListener("click", (event) => {
+    event.preventDefault();
+    const open = !item.classList.contains("shown");
+    for (const other of asked) turn(other, other === item && open);
+  });
+
+  // The star hops out of its folder when you get there, leans towards the pointer, and bursts on a click.
   const leave = document.querySelector(".leave");
   if (!still) {
     const prize = leave.querySelector(".prize");
