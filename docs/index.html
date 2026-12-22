@@ -228,6 +228,10 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .drawer p { max-width: 34em; padding: 0 24px 26px; font-size: 16px; color: #ffffffd9; }
 @media (hover: hover) { .drawer details:not(.shown):hover { translate: 0 -7px; } }
 
+.drawer p a { color: #fff; white-space: nowrap; text-decoration: underline; text-decoration-color: #ffffff80; text-underline-offset: 4px; }
+.asked .more { margin-top: 26px; text-align: center; }
+.more a { color: var(--ink); text-decoration: underline; text-decoration-color: #5a5b61; text-underline-offset: 4px; }
+
 /* A folder with a star in it, which links to GitHub. */
 .leave { position: relative; display: block; width: 236px; aspect-ratio: 4 / 3; margin: clamp(120px, 16vw, 168px) auto 0; text-align: center; -webkit-tap-highlight-color: transparent; }
 .leave::before { content: ""; position: absolute; inset: -46% -30% 20%; background: radial-gradient(closest-side, #ffbe3a2e, transparent); transition: opacity .4s, scale .5s; opacity: .7; }
@@ -287,7 +291,7 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
 <body>
 <header class="wrap">
   <a class="brand" href="./"><img src="assets/icon.svg" alt="">Sorta</a>
-  <nav><a class="github" href="https://github.com/electr1fy0/sorta">GitHub<span id="stars" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg><b></b></span></a></nav>
+  <nav><a href="help/">Help</a><a class="github" href="https://github.com/electr1fy0/sorta">GitHub<span id="stars" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg><b></b></span></a></nav>
 </header>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -407,29 +411,30 @@ Put back 10 files.</span></pre>
     <div class="drawer">
       <details style="--top:#16356b;--low:#122c5a;--tab:0.08">
         <summary>Can I lose a file?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-        <div><p>The app only moves and renames files, and it never puts one over another. Files go to the Trash only when you ask for that. History keeps every change, so you can put things back.</p></div>
+        <div><p>The app only moves and renames files, and it never puts one over another. Files go to the Trash only when you ask for that. History keeps every change, so you can put things back. <a href="help/#undo">How undo works</a></p></div>
       </details>
       <details style="--top:#19417f;--low:#15366c;--tab:0.50">
         <summary>Do my files leave my computer?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-        <div><p>No. Everything happens on your computer, and there is no account. Sorta goes online only to look for updates, which you can turn off.</p></div>
+        <div><p>No. Everything happens on your computer, and there is no account. Sorta goes online only to look for updates, which you can turn off. <a href="help/#privacy">More on privacy</a></p></div>
       </details>
       <details style="--top:#1c4d95;--low:#184180;--tab:0.92">
         <summary>What about the folders inside my folder?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-        <div><p>They stay as they are. Sorta looks at the files lying loose in the folder you pick, unless you include subfolders.</p></div>
+        <div><p>They stay as they are. Sorta looks at the files lying loose in the folder you pick, unless you include subfolders. <a href="help/#subfolders">How to include them</a></p></div>
       </details>
       <details style="--top:#1f59ac;--low:#1a4b94;--tab:0.29">
         <summary>Is it safe around my code projects?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-        <div><p>Yes. Sorta leaves projects alone, and also apps, photo libraries and games, because their files only work together.</p></div>
+        <div><p>Yes. Sorta leaves projects alone, and also apps, photo libraries and games, because their files only work together. <a href="help/#protected">What Sorta leaves alone</a></p></div>
       </details>
       <details style="--top:#2366c4;--low:#1d56a9;--tab:0.71">
         <summary>Why not just ask an AI agent?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-        <div><p>An agent reads and thinks its way through your files each time. Sorta follows your rules, so it is quick, free and does the same thing every time. They also go well together: your agent can use Sorta, and you still get undo.</p></div>
+        <div><p>An agent reads and thinks its way through your files each time. Sorta follows your rules, so it is quick, free and does the same thing every time. They also go well together: your agent can use Sorta, and you still get undo. <a href="help/#agents">Set up your agent</a></p></div>
       </details>
       <details style="--top:#2874dd;--low:#2062c0;--tab:0.11">
         <summary>Will my Mac block it?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-        <div><p>Not if you install it with the command. A copy downloaded in a browser is blocked the first time, because Sorta has no Apple certificate yet. You can allow it in System Settings, under Privacy &amp; Security.</p></div>
+        <div><p>Not if you install it with the command. A copy downloaded in a browser is blocked the first time, because Sorta has no Apple certificate yet. You can allow it in System Settings, under Privacy &amp; Security. <a href="help/#mac-warning">Show me how</a></p></div>
       </details>
     </div>
+    <p class="more">Everything else is in the <a href="help/">help guide</a>.</p>
   </section>
 
   <section class="last">
@@ -451,7 +456,7 @@ Put back 10 files.</span></pre>
 <footer>
   <nav class="wrap" aria-label="More">
     <a href="https://github.com/electr1fy0/sorta/blob/main/LICENSE">MIT License</a>
-    <div><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
+    <div><a href="help/">Help</a><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
   </nav>
   <canvas class="word" aria-hidden="true"></canvas>
 </footer>
