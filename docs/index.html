@@ -772,7 +772,7 @@ Put back 10 files.</span></pre>
 
   // A download fills the pill, then its file flies to its folder.
   const inbox = document.querySelector(".inbox");
-  const pill = inbox.querySelector(".pill");
+  let pill = inbox.querySelector(".pill");
   const homes = [...inbox.querySelectorAll(".home")];
   const downloads = [["Boarding pass.pdf", 1, "final_FINAL_v3.pdf"], ["Beach day.jpg", 0, "beach (3).jpg"], ["Rain sounds.mp3", 2, "Rain sounds.mp3"], ["Budget.xlsx", 1, "taxes??.xlsx"], ["Smile.png", 0, "asdf.png"], ["Voice memo.m4a", 2, "New Recording 12.m4a"]];
   let count = 0;
@@ -812,6 +812,7 @@ Put back 10 files.</span></pre>
     arrive(downloads[0]);
     homes[1].classList.add("got");
   } else {
+    const blank = pill.cloneNode(true);
     let near = false, begin = () => {}, bar;
     pill.lastElementChild.textContent = downloads[0][0];
     new IntersectionObserver(([entry]) => {
@@ -822,19 +823,21 @@ Put back 10 files.</span></pre>
     (async () => {
       for (let n = 0; ; n = (n + 1) % downloads.length) {
         if (!near) await new Promise((go) => { begin = go; });
+        // Every download has a pill of its own. The finished one leaves upwards as the next comes in below it.
+        const old = pill;
+        pill = blank.cloneNode(true);
         pill.lastElementChild.textContent = downloads[n][0];
-        pill.classList.remove("done");
-        pill.animate([{ opacity: 0, transform: "translateY(-10px) scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
-        bar = pill.firstElementChild.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(.3)", offset: .3 }, { transform: "scaleX(.42)", offset: .5 }, { transform: "scaleX(.85)", offset: .8 }, { transform: "scaleX(1)" }], { duration: 1500, delay: 250, fill: "both" });
+        old.after(pill);
+        if (!count) old.remove();
+        old.animate([{ opacity: 1, transform: "none" }, { opacity: 0, transform: "translateY(-16px) scale(.96)" }], { duration: 260, easing: "ease-in", fill: "forwards" }).onfinish = () => old.remove();
+        pill.animate([{ opacity: 0, transform: "translateY(14px) scale(.96)" }, { opacity: 1, transform: "none" }], { duration: 420, delay: 180, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+        bar = pill.firstElementChild.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(.3)", offset: .3 }, { transform: "scaleX(.42)", offset: .5 }, { transform: "scaleX(.85)", offset: .8 }, { transform: "scaleX(1)" }], { duration: 1500, delay: 500, fill: "both" });
         await bar.finished;
         pill.classList.add("done");
         for (const home of homes) home.classList.remove("got");
         await wait(450);
         await deliver(downloads[n]);
         await wait(1300);
-        await pill.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: "forwards" }).finished.then((fade) => { pill.style.opacity = 0; fade.cancel(); });
-        bar.cancel();
-        pill.style.opacity = "";
       }
     })();
   }
