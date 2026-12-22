@@ -278,7 +278,7 @@ impl Sorta {
             .map(|op| (op.destination.as_str(), op.fingerprint.inode))
             .collect();
         sorted.retain(|file| placed.contains(&(file.rel.as_str(), file.fingerprint.inode)));
-        let mut ready = draft.sort_candidates(settled, sorted, self, job)?;
+        let mut ready = draft.sort_candidates(settled, sorted, &BTreeMap::new(), self, job)?;
 
         // A file that Sorta moved before and that is back was put back by the user.
         let moved: BTreeSet<(&str, u64)> = history()

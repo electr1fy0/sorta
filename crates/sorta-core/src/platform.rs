@@ -57,6 +57,12 @@ impl Stat {
 
 pub(crate) use imp::{by_inode, downloaded_from, is_in_use, stat, stat_open, unsupported};
 
+/// Whether this is a file whose content is on this computer. Reading one that is only in the cloud would
+/// download it.
+pub fn is_here(path: &Path) -> bool {
+    stat(path).is_ok_and(|stat| stat.is_file()) && matches!(unsupported(path), Ok(None))
+}
+
 /// When a file got to where it is, or last changed if that was later, in nanoseconds since the Unix
 /// epoch. A download or a file from an archive can say it last changed years ago.
 pub(crate) fn arrived(path: &Path, mod_time: i64) -> i64 {

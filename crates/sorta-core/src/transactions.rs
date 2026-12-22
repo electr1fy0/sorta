@@ -1438,6 +1438,54 @@ mod tests {
     }
 
     #[test]
+    fn a_chosen_folder_comes_before_the_rules() {
+        let bench = Bench::new(&[
+            ("IMG_2041.HEIC", "photo"),
+            ("IMG_2041.MOV", "its video"),
+            ("Film.mkv", "film"),
+            ("notes.txt", "no rule wants it"),
+            ("old.html", "a page for the Trash"),
+            ("Albums/taken.mkv", "in the way"),
+            ("taken.mkv", "another film"),
+        ]);
+        let rules = "rules:
+  - {folder: Images, keywords: [.heic], rename: 'Goa {name}'}
+  - {folder: Videos, keywords: [.mov, .mkv]}
+  - {trash: true, keywords: [.html]}";
+        // The video of a photo takes the photo along.
+        let folders = [("IMG_2041.MOV", "Albums"), ("notes.txt", "Albums/2026"), ("old.html", "Pages")];
+        let folders = folders.into_iter().chain([("taken.mkv", "Albums"), ("gone.txt", "Albums")]);
+        let folders = folders.map(|(file, folder)| (file.to_owned(), folder.to_owned())).collect();
+        let request = Request { rules: Rules::Text(rules.into()), folders, ..bench.request() };
+        let request = Request { max_depth: 0, ..request };
+        let before = bench.files();
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let moves: Vec<_> = plan.operations.iter().map(|op| (op.kind, op.destination.as_str())).collect();
+        assert_eq!(
+            moves,
+            [
+                (Kind::Move, "Videos/Film.mkv"),
+                (Kind::Move, "Albums/Goa IMG_2041.HEIC"),
+                (Kind::Move, "Albums/Goa IMG_2041.MOV"),
+                (Kind::Move, "Albums/2026/notes.txt"),
+                (Kind::Move, "Pages/old.html"),
+            ]
+        );
+        assert!(plan.unmatched.is_empty());
+        assert_eq!(plan.skipped.iter().map(|s| s.path.as_str()).collect::<Vec<_>>(), ["taken.mkv"]);
+
+        let record = bench.apply(&plan).unwrap();
+        bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+        assert_eq!(bench.files(), before);
+
+        for folder in ["../out", ".sorta/x", "/etc"] {
+            let folders = [("Film.mkv".to_owned(), folder.to_owned())].into();
+            let request = Request { folders, ..bench.request() };
+            assert!(bench.sorta.plan_sort(&request, &Job::default()).is_err(), "{folder}");
+        }
+    }
+
+    #[test]
     fn files_that_belong_together_get_one_name() {
         let bench = Bench::new(&[
             ("IMG_2041.HEIC", "photo"),

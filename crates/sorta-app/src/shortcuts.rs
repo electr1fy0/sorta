@@ -1,6 +1,6 @@
 //! What the keyboard does. The menus, the hints on buttons and the list in Settings all come from here.
 
-use rune::{KeyEvent, MenuItem, Shortcut, Tx};
+use rune::{KeyEvent, MenuItem, PointerPress, Shortcut, Tx};
 
 use crate::state::{App, Page, Tab};
 use crate::tray;
@@ -11,6 +11,8 @@ pub enum Command {
     Open,
     Apply,
     Undo,
+    Look,
+    MoveTo,
     Show(Tab),
     Rules,
     History,
@@ -22,10 +24,12 @@ pub enum Command {
 
 impl Command {
     /// In the order Settings lists them.
-    pub const ALL: [Command; 12] = [
+    pub const ALL: [Command; 14] = [
         Command::Open,
         Command::Apply,
         Command::Undo,
+        Command::Look,
+        Command::MoveTo,
         Command::Show(Tab::Sort),
         Command::Show(Tab::Duplicates),
         Command::Show(Tab::Rename),
@@ -43,6 +47,8 @@ impl Command {
             Command::Open => "mod+o",
             Command::Apply => "mod+enter",
             Command::Undo => "mod+z",
+            Command::Look => "space",
+            Command::MoveTo => "mod+shift+m",
             Command::Show(Tab::Sort) => "mod+1",
             Command::Show(Tab::Duplicates) => "mod+2",
             Command::Show(Tab::Rename) => "mod+3",
@@ -62,6 +68,8 @@ impl Command {
             Command::Open => "Open a folder",
             Command::Apply => "Move or rename the checked files",
             Command::Undo => "Undo the change you just made",
+            Command::Look => "Preview the selected file",
+            Command::MoveTo => "Choose another folder for the selected file",
             Command::Show(Tab::Sort) => "Sort",
             Command::Show(Tab::Duplicates) => "Duplicates",
             Command::Show(Tab::Rename) => "Rename",
@@ -88,14 +96,16 @@ impl Command {
         if self == Command::Close {
             return true;
         }
-        if app.rule.open || app.deleting.is_some() {
+        if app.rule.open || app.deleting.is_some() || app.look.is_some() || app.folder.menu.is_some() {
             return false;
         }
         let in_setup = matches!(app.page, Page::Setup(_));
         match self {
             Command::Open => true,
             Command::Apply => app.page == Page::Folder && app.is_ready(),
-            Command::Undo => self.undoes(app).is_some(),
+            Command::Undo => app.page == Page::Folder && app.can_unchoose() || self.undoes(app).is_some(),
+            Command::Look => app.page == Page::Folder && app.current_file().is_some(),
+            Command::MoveTo => app.page == Page::Folder && app.can_choose() && app.current_file().is_some(),
             Command::Show(_) => !in_setup && !app.folder.path.as_os_str().is_empty(),
             _ => !in_setup,
         }
@@ -119,9 +129,28 @@ impl Command {
         match self {
             Command::Open => pick_folder(app, tx),
             Command::Apply => app.apply(),
+            // A folder that was chosen after a move is what was done last.
+            Command::Undo if app.can_unchoose() => app.unchoose(),
             Command::Undo => {
                 if let Some(id) = self.undoes(app) {
                     app.undo(&id);
+                }
+            }
+            Command::Look => {
+                if let Some(file) = app.current_file().map(str::to_owned) {
+                    app.look_at(&file, tx);
+                }
+            }
+            Command::MoveTo => {
+                let line = app.folder.current.clone().unwrap_or_default();
+                if let Some(file) = app.current_file().map(str::to_owned) {
+                    tx.read_layout(line, move |app: &mut App, place, _| {
+                        let at = place.map_or(PointerPress { x: 0.0, y: 0.0 }, |[x, y, _, h]| PointerPress {
+                            x: x + 56.0,
+                            y: y + h,
+                        });
+                        app.open_file_menu(&file, at);
+                    });
                 }
             }
             Command::Show(tab) => {
@@ -145,7 +174,10 @@ pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
         return false;
     };
     // While someone types, this is about their text.
-    if command == Command::Undo && tx.text_focused() {
+    if matches!(command, Command::Undo | Command::Look) && tx.text_focused() {
+        return false;
+    }
+    if command == Command::Look && !command.is_available(app) {
         return false;
     }
     // Holding the keys must not go on to move the files that were left out the first time.

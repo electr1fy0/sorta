@@ -65,6 +65,26 @@ impl Ui {
         self.wait();
     }
 
+    /// Drags one thing onto another, and does something before letting go.
+    fn drag(&mut self, from: &str, to: &str, before_drop: impl FnOnce(&mut Self)) {
+        let (x, y) = self.rt.find(from).unwrap_or_else(|| panic!("{from} is not on screen"));
+        let (to_x, to_y) = self.rt.find(to).unwrap_or_else(|| panic!("{to} is not on screen"));
+        self.rt.pointer_down(x, y);
+        for part in 1..=8 {
+            let part = part as f32 / 8.0;
+            self.rt.pointer_move(x + (to_x - x) * part, y + (to_y - y) * part);
+            self.rt.frame(FRAME);
+        }
+        before_drop(self);
+        self.rt.pointer_up(to_x, to_y);
+        self.wait();
+    }
+
+    /// Where a file would go now.
+    fn goes_to(&self, file: &str) -> Option<&str> {
+        self.app().folder_of(file)
+    }
+
     fn type_in(&mut self, key: &str, text: &str) {
         self.click(key);
         self.rt.key(KeyEvent { key: Key::Text(text.into()), mods: Mods::default() });
@@ -939,4 +959,117 @@ fn a_toast_with_something_to_read_stays_until_it_is_closed() {
     assert!(ui.sees("delete"));
     ui.click("close-message");
     assert!(!ui.sees("delete") && !ui.sees("done"));
+}
+
+#[test]
+fn a_file_is_dragged_to_another_folder() {
+    let mut ui = Ui::open();
+    ui.click("open:to:Images");
+    assert_eq!(ui.goes_to("beach.jpg"), Some("Images"));
+    ui.drag("file:beach.jpg", "to:Documents", |ui| {
+        let folder = &ui.app().folder;
+        assert_eq!(folder.dragged.as_deref(), Some("beach.jpg"));
+        assert_eq!(folder.over, Some(("to:Documents".into(), "Documents".into())));
+    });
+    assert_eq!(ui.goes_to("beach.jpg"), Some("Documents"));
+    assert_eq!(ui.goes_to("beach (1).jpg"), Some("Images"));
+    assert!(ui.app().folder.dragged.is_none() && ui.app().folder.over.is_none());
+    assert!(ui.has("beach.jpg"), "nothing moves before the button is pressed");
+
+    // The last choice is taken back first.
+    ui.shortcut(Key::Text("z".into()));
+    assert_eq!(ui.goes_to("beach.jpg"), Some("Images"));
+
+    // A file without a rule can be put somewhere too, onto another file in there.
+    ui.click("open:unmatched");
+    ui.drag("file:beach.jpg", "to:Documents", |_| {});
+    ui.drag("unmatched:poster-draft.psd", "file:IMG_2042.HEIC", |_| {});
+    assert_eq!(ui.goes_to("poster-draft.psd"), Some("Images"));
+    ui.click("apply");
+    assert!(ui.has("Documents/beach.jpg") && ui.has("Images/poster-draft.psd") && ui.has("Images/beach (1).jpg"));
+    ui.shortcut(Key::Text("z".into()));
+    assert!(ui.has("beach.jpg") && ui.has("poster-draft.psd"));
+    assert_eq!(ui.goes_to("beach.jpg"), Some("Images"), "it was only for that move");
+}
+
+#[test]
+fn a_drag_can_be_given_up() {
+    let mut ui = Ui::open();
+    ui.click("open:to:Images");
+    ui.drag("file:beach.jpg", "to:Documents", |ui| ui.press(Key::Escape));
+    assert_eq!(ui.goes_to("beach.jpg"), Some("Images"));
+    ui.drag("file:beach.jpg", "history", |_| {});
+    assert_eq!((ui.goes_to("beach.jpg"), ui.app().page), (Some("Images"), Page::Folder));
+    assert!(ui.app().folder.dragged.is_none() && !ui.app().can_unchoose());
+}
+
+#[test]
+fn a_dragged_file_never_replaces_another() {
+    let mut ui = Ui::new();
+    std::fs::write(ui.downloads.join("Documents/beach.jpg"), "another one").unwrap();
+    ui.click(&format!("folder:{}", ui.downloads.display()));
+    ui.click("open:to:Images");
+    ui.drag("file:beach.jpg", "to:Documents", |_| {});
+    assert_eq!(ui.goes_to("beach.jpg"), Some("Images"), "it stays where it was going");
+    let notice = ui.app().notice.clone().unwrap_or_default();
+    assert!(notice.starts_with("beach.jpg can't go to Documents: "), "{notice}");
+    assert!(!ui.app().can_unchoose());
+}
+
+#[test]
+fn the_keyboard_previews_a_file_and_chooses_its_folder() {
+    let mut ui = Ui::open();
+    ui.click("open:to:Images");
+    ui.click("file:beach copy.jpg");
+    ui.press(Key::Down);
+    assert_eq!(ui.app().current_file(), Some("beach.jpg"));
+    ui.press(Key::Enter);
+    let left_out = |ui: &Ui| ui.app().folder.left_out.contains("beach.jpg");
+    assert!(left_out(&ui));
+
+    ui.type_keys(" ");
+    if cfg!(target_os = "macos") {
+        assert_eq!(ui.rt.take_quick_look_requests().len(), 1);
+    } else {
+        ui.wait_for("look-picture");
+        ui.type_keys(" ");
+        assert!(ui.app().look.is_none());
+        assert_eq!(ui.app().current_file(), Some("beach.jpg"));
+    }
+
+    let keys = Mods { cmd: true, ctrl: cfg!(not(target_os = "macos")), shift: true, ..Mods::NONE };
+    ui.rt.key(KeyEvent { key: Key::Text("m".into()), mods: keys });
+    ui.wait();
+    assert!(ui.sees("menu:to:Documents") && !ui.sees("menu:to:Images"));
+    // It starts at Preview. Archives is the first folder.
+    for key in [Key::Down, Key::Down, Key::Enter] {
+        ui.press(key);
+    }
+    assert_eq!(ui.goes_to("beach.jpg"), Some("Documents"));
+    assert!(!left_out(&ui));
+    assert!(ui.app().folder.menu.is_none());
+    assert_eq!(ui.app().current_file(), Some("beach copy.jpg"), "the next line is up");
+}
+
+#[test]
+fn broken_pictures_and_big_folders_do_not_hold_anything_up() {
+    let mut ui = Ui::new();
+    for i in 0..3000 {
+        let ending = ["jpg", "png", "gif", "webp", "heic", "svg", "bmp", "ico"][i % 8];
+        std::fs::write(ui.downloads.join(format!("a{i:04}.{ending}")), [0xFF, 0xD8, 0xFF, i as u8]).unwrap();
+    }
+    ui.click(&format!("folder:{}", ui.downloads.display()));
+    ui.click("open:to:Images");
+    let start = Instant::now();
+    let (x, y) = ui.rt.find("list").unwrap();
+    for _ in 0..60 {
+        ui.rt.wheel(x, y, -400.0);
+        ui.rt.frame(FRAME);
+    }
+    assert!(!ui.sees("file:a0000.jpg"), "it scrolled");
+    while ui.app().pictures.is_busy() {
+        assert!(start.elapsed() < Duration::from_secs(60), "the pictures never came");
+        ui.wait();
+    }
+    assert!(ui.sees("apply"));
 }

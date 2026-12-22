@@ -5,6 +5,7 @@
 | `sorta-core` | Rules, scanning, plans, moves, undo, crash recovery and watching. No interface. |
 | `sorta-cli` | The `sorta` command |
 | `sorta-update` | Finding, checking and installing new versions, for both programs |
+| `sorta-thumbnail` | Small pictures of files, from macOS and Windows |
 | `sorta-app` | The desktop app, built with [Rune](https://github.com/anomalyco/rune) |
 
 Both programs call `sorta-core` directly. The app does slow work on other threads and sends the
@@ -165,12 +166,41 @@ just happened into words.
   If there is nothing else to show, they are in the middle of the page.
 - The bottom row has the choices for the folder and the button, or the progress. It doesn't change for a message.
 
+## Looking at files
+
+`crates/sorta-app/src/pictures.rs` makes the small pictures. Only lines that are drawn ask for one, three
+threads make them with the newest wish first, and wishes for lines that scrolled away are dropped. So a
+folder with thousands of files costs no more than what is on screen. After a new plan, only files whose
+size or date changed are drawn again.
+
+`crates/sorta-thumbnail` asks macOS (Quick Look) and Windows (the Shell) for what Finder and Explorer
+would show. It is a crate of its own because the app forbids `unsafe`. On Linux, Rune draws the images it
+knows, up to a limit. A file that isn't on this computer is never read. Whatever is wrong with a file, it
+only costs its picture, and an icon for its kind is there instead.
+
+Space opens Quick Look on a Mac. Windows and Linux have nothing like it for other programs, so there the
+app shows a larger picture itself.
+
+## Another folder for one file
+
+A file that is dragged to another folder, or sent there from its menu, is in `Request.folders`, by the file
+that leads its set. The plan is then made again, so names that are taken, files that belong together and
+undo work as for any other move. The choice comes before the rules, also before one that moves to the
+Trash, but keeps the new name that a rule gives. If the file can't go there, the list stays as it was, and
+a message says why.
+
+Choices count for one move. They are forgotten when the file has moved or another folder is opened, and
+nothing is learned from them. ⌘Z takes back the last choice before it undoes a move.
+
 ## The keyboard
 
 `crates/sorta-app/src/shortcuts.rs` has every shortcut in one place. The menus and the list in Settings
 are made from it. Shortcuts do nothing while a dialog is open, and undo is left to a text field that
 has the focus. Holding the keys down counts once, because after a move the files that were left out
 are checked again.
+
+The list is one stop for Tab, and the arrow keys go from line to line. Return ticks a file, Space shows it,
+and ⇧⌘M opens the menu with the other folders.
 
 ⌘Q belongs to **Close to Menu Bar**, because quitting would also stop the watching. On a Mac that leaves
 the system's **Quit Sorta** without keys, but it still quits, as do logging out, the Dock and the **Quit**

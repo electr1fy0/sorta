@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod finished;
+mod pictures;
 mod rename;
 mod rows;
 #[cfg(any(test, debug_assertions))]

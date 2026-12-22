@@ -50,10 +50,21 @@ impl Row {
     pub fn key(&self, plan: &Plan) -> String {
         match self {
             Row::Group { key, .. } => key.clone(),
-            Row::Change(i) => plan.operations[*i].id.clone(),
+            Row::Change(i) => format!("file:{}", plan.operations[*i].source),
             Row::Copy(group, i) => format!("copy:{}", plan.duplicate_groups[*group].members[*i]),
             Row::Unmatched(i) => format!("unmatched:{}", plan.unmatched[*i]),
             Row::Skipped(i) => format!("skipped:{}", plan.skipped[*i].path),
+        }
+    }
+
+    /// The file it is about, if it is about one.
+    pub fn file<'a>(&self, plan: &'a Plan) -> Option<&'a str> {
+        match self {
+            Row::Group { .. } => None,
+            Row::Change(i) => Some(&plan.operations[*i].source),
+            Row::Copy(group, i) => Some(&plan.duplicate_groups[*group].members[*i]),
+            Row::Unmatched(i) => Some(&plan.unmatched[*i]),
+            Row::Skipped(i) => Some(&plan.skipped[*i].path),
         }
     }
 }
@@ -82,6 +93,21 @@ pub fn size(bytes: u64) -> String {
     }
 }
 
+/// The folder that a change moves its file to. Empty for the one that is on screen.
+pub fn target(op: &Operation) -> Option<&str> {
+    (op.kind == Kind::Move).then(|| op.destination.rsplit_once('/').map_or("", |(folder, _)| folder))
+}
+
+/// The folder that every file of a group goes to.
+pub fn group_target<'a>(plan: &'a Plan, operations: &[usize]) -> Option<&'a str> {
+    operations.first().and_then(|i| target(&plan.operations[*i]))
+}
+
+/// The key of the group with the files that go to a folder.
+pub fn folder_key(folder: &str) -> String {
+    if folder.is_empty() { "top:".to_owned() } else { format!("to:{folder}") }
+}
+
 fn hint<'a>(names: impl Iterator<Item = &'a str>) -> String {
     names.take(6).map(file_name).collect::<Vec<_>>().join(", ")
 }
@@ -95,7 +121,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
         let mut groups: BTreeMap<(u8, &str), Vec<usize>> = BTreeMap::new();
         for (i, op) in plan.operations.iter().enumerate() {
             let group = match op.kind {
-                Kind::Move => (0, op.destination.rsplit_once('/').map_or("", |(folder, _)| folder)),
+                Kind::Move => (0, target(op).unwrap_or_default()),
                 Kind::Rename => (1, ""),
                 Kind::Trash => (2, ""),
                 Kind::Dedupe => continue,
@@ -104,8 +130,8 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
         }
         for ((kind, folder), operations) in groups {
             let (key, title, icon) = match (kind, folder) {
-                (0, "") => ("top:".to_owned(), "This folder".to_owned(), GroupIcon::Folder),
-                (0, folder) => (format!("to:{folder}"), folder.to_owned(), GroupIcon::Folder),
+                (0, "") => (folder_key(folder), "This folder".to_owned(), GroupIcon::Folder),
+                (0, folder) => (folder_key(folder), folder.to_owned(), GroupIcon::Folder),
                 (2, _) => ("trash:".to_owned(), "Trash".to_owned(), GroupIcon::Trash),
                 _ => ("renamed:".to_owned(), "New names".to_owned(), GroupIcon::Rename),
             };

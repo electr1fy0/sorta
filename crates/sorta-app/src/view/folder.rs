@@ -7,9 +7,9 @@ use rune_kit::{
 };
 use sorta_core::Mode;
 
-use super::{ChildIf, centered, label, messages, muted, rename, small, trouble};
+use super::{ChildIf, centered, files, label, messages, muted, rename, small, trouble};
 use crate::rename::Way;
-use crate::rows::{GroupIcon, Row, describe, file_name};
+use crate::rows::{GroupIcon, Row, describe, file_name, group_target, target};
 use crate::shortcuts::Command;
 use crate::state::{App, Tab, Work};
 use crate::system::Trouble;
@@ -140,6 +140,8 @@ fn content(app: &App, k: &Kit) -> El {
         .key("changes")
         .w_full()
         .growth(GrowthSpec::default())
+        // The arrow keys go from line to line.
+        .focus_group()
         .virtual_rows(
             folder.rows.len(),
             ROW_HEIGHT,
@@ -202,8 +204,11 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                     .on_toggle(move |app: &mut App| app.check(&operations))
                     .build(k)
                     .key(format!("check:{key}"))
+                    .focus_group_item(false)
             };
+            let to = group_target(plan, operations).filter(|_| *symbol == GroupIcon::Folder);
             let symbol = match symbol {
+                GroupIcon::Folder if to.is_some_and(|to| files::is_over(app, to)) => &glyphs::FOLDER_OPEN,
                 GroupIcon::Folder => &glyphs::FOLDER,
                 GroupIcon::Copies => &glyphs::COPY,
                 GroupIcon::Rename => &glyphs::CURSOR_TEXT,
@@ -236,21 +241,46 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                         text(hint.clone()).font(k.ty.small).color(k.c.text_faint).truncate().shrink().min_w(0.0)
                     }),
                 );
-            base().hover_fill(k.c.hover).child(check).child(open_line)
+            let line = base().hover_fill(k.c.hover).child(check).child(open_line);
+            match to {
+                Some(to) => files::takes(app, k, line, key, to),
+                None => line,
+            }
         }
         Row::Change(op) if plan.mode == Mode::Rename => {
-            base().hover_fill(k.c.hover).child(rename::line(app, k, *op, &plan.operations[*op]))
+            let i = *op;
+            let op = &plan.operations[i];
+            files::line(app, k, &line.key(plan), &op.source, base().child(rename::line(app, k, i, op)))
+                .on_key(files::on_return(move |app: &mut App| app.check(&[i])))
         }
         Row::Change(op) => {
             let i = *op;
             let op = &plan.operations[i];
-            let check = Checkbox::new(!folder.unchecked.contains(&op.id))
+            let ticked = !folder.unchecked.contains(&op.id);
+            let check = Checkbox::new(ticked)
                 .label(describe(op))
+                .hide_label()
                 .on_toggle(move |app: &mut App| app.check(&[i]))
                 .build(k)
-                .shrink()
-                .min_w(0.0);
-            base().child(indent()).child(check)
+                .key(format!("check:{}", op.source))
+                .tab_index(-1);
+            let name = label(k, describe(op)).truncate_middle().shrink();
+            let name = if ticked { name } else { name.color(k.c.text_faint) };
+            let chosen = app.is_chosen(op).then(|| small(k, "You chose this folder").key("chosen"));
+            let content = base()
+                .child(indent())
+                .child(check)
+                .child(files::thumbnail(app, k, &op.source))
+                .child(name)
+                .child_if(chosen);
+            let key = line.key(plan);
+            let content = files::line(app, k, &key, &op.source, content)
+                .on_key(files::on_return(move |app: &mut App| app.check(&[i])));
+            let content = files::can_be_dragged(k, &op.source, content);
+            match target(op) {
+                Some(to) => files::takes(app, k, content, &key, to),
+                None => content,
+            }
         }
         Row::Copy(group, member) => {
             let group = &plan.duplicate_groups[*group];
@@ -258,31 +288,48 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
             let keeping = member == group.keeper;
             let name = label(k, member.clone()).truncate_middle().shrink();
             let side = if keeping {
-                small(k, "Kept").mr(12.0)
+                row()
+                    .gap(4.0)
+                    .center_y()
+                    .mr(12.0)
+                    .child(icon(&glyphs::CHECK, 14.0).color(k.c.icon_muted))
+                    .child(small(k, "Kept"))
             } else {
                 let id = group.id.clone();
                 Button::new("Keep this one")
                     .variant(ButtonVariant::GhostMuted)
                     .disabled(app.is_applying())
-                    .on_press(move |app: &mut App| app.keep_copy(&id, &member))
+                    .on_press({
+                        let member = member.clone();
+                        move |app: &mut App| app.keep_copy(&id, &member)
+                    })
                     .build(k)
             };
-            let mark = icon(if keeping { &glyphs::CHECK } else { &glyphs::FILE }, 16.0).color(k.c.icon_muted);
-            base().child(indent()).child(mark).child(name).child(row().grow(1.0)).child(side)
+            let picture = files::thumbnail(app, k, &member);
+            let content = base().child(indent()).child(picture).child(name).child(row().grow(1.0)).child(side);
+            files::line(app, k, &line.key(plan), &member, content)
         }
         Row::Unmatched(i) => {
             let rel = plan.unmatched[*i].clone();
             let name = label(k, rel.clone()).truncate_middle().shrink();
             let add = Button::new("Add a rule…")
                 .variant(ButtonVariant::GhostMuted)
-                .on_press(move |app: &mut App| app.new_rule(Some(&rel)))
+                .on_press({
+                    let rel = rel.clone();
+                    move |app: &mut App| app.new_rule(Some(&rel))
+                })
                 .build(k);
-            base().child(indent()).child(name).child(row().grow(1.0)).child(add)
+            let picture = files::thumbnail(app, k, &rel);
+            let content = base().child(indent()).child(picture).child(name).child(row().grow(1.0)).child(add);
+            files::can_be_dragged(k, &rel, files::line(app, k, &line.key(plan), &rel, content))
         }
         Row::Skipped(i) => {
             let skipped = &plan.skipped[*i];
             let name = label(k, file_name(&skipped.path).to_owned()).truncate_middle().shrink();
-            base().child(indent()).child(name).child(small(k, skipped.reason.clone()).truncate().shrink())
+            let picture = files::thumbnail(app, k, &skipped.path);
+            let reason = small(k, skipped.reason.clone()).truncate().shrink();
+            let content = base().child(indent()).child(picture).child(name).child(reason);
+            files::can_be_dragged(k, &skipped.path, files::line(app, k, &line.key(plan), &skipped.path, content))
         }
     }
 }

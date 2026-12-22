@@ -2,6 +2,7 @@
 
 pub mod arrivals;
 mod dialogs;
+mod files;
 mod folder;
 mod history;
 mod messages;
@@ -58,6 +59,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         body.toolbar(toolbar).titlebar_inset(cx.titlebar_inset()).reduced_motion(cx.is_reduced_motion()).build(&k);
     dialogs::rule(app, &k, &mut layer);
     dialogs::delete_for_good(app, &k, &mut layer);
+    files::menu(app, &k, &mut layer);
+    files::look(app, &k, &mut layer);
     rune_kit::root(body, layer).on_drop_files(|app: &mut App, paths, _| {
         if let Some(path) = paths.first() {
             app.open_folder(path.clone());

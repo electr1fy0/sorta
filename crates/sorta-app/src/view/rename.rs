@@ -6,7 +6,7 @@ use sorta_core::Operation;
 use sorta_core::case::Case;
 use sorta_core::names::Block;
 
-use super::{ChildIf, label, small};
+use super::{ChildIf, files, label, small};
 use crate::rename::Way;
 use crate::rows::file_name;
 use crate::state::App;
@@ -171,10 +171,12 @@ pub fn line(app: &App, k: &Kit, i: usize, op: &Operation) -> El {
         .hide_label()
         .on_toggle(move |app: &mut App| app.check(&[i]))
         .build(k)
-        .key(format!("check:{}", op.source));
+        .key(format!("check:{}", op.source))
+        .tab_index(-1);
     let half = || row().grow(1.0).flex_basis(0.0).min_w(0.0).gap(8.0).center_y();
     let old = text(old).font(k.ty.ui).color(k.c.text_muted).truncate_middle().shrink();
-    let line = row().w_full().h_full().gap(8.0).center_y().child(check).child(half().child(old));
+    let line = row().w_full().h_full().gap(8.0).center_y().child(check);
+    let line = line.child(files::thumbnail(app, k, &op.source)).child(half().child(old));
     let line = line.child(icon(&glyphs::ARROW_RIGHT, 14.0).color(k.c.icon_muted));
 
     if let Some(typed) = app.rename.typing.as_ref().filter(|typed| typed.path == op.source) {

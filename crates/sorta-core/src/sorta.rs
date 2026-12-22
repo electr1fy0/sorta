@@ -100,6 +100,9 @@ pub struct Request {
     pub anyway: bool,
     /// File names that someone typed instead of the proposed ones, by path.
     pub names: BTreeMap<String, String>,
+    /// Folders that someone chose instead of the proposed ones when sorting, by the path of the file. Files
+    /// that belong to it go along. An empty folder is the top one.
+    pub folders: BTreeMap<String, String>,
 }
 
 /// The rules in effect and where they came from.
@@ -310,7 +313,7 @@ impl Sorta {
         let mut draft = Draft::new(self, request, Mode::Sort, job)?;
         let files = std::mem::take(&mut draft.scan.files);
         let sorted = draft.sorted_files(request.max_depth, job)?;
-        let mut candidates = draft.sort_candidates(files, sorted, self, job)?;
+        let mut candidates = draft.sort_candidates(files, sorted, &request.folders, self, job)?;
         draft.name_candidates(&mut candidates, &self.details, job)?;
         draft.add(candidates, job)?;
         draft.finish()
@@ -451,11 +454,19 @@ impl Sorta {
 
 /// Checks a folder name from a rule.
 pub(crate) fn rule_folder(folder: &str) -> Result<String> {
-    let clean = paths::clean(folder);
-    let safe = paths::validate(&clean).is_ok() && !paths::is_reserved(&clean);
-    safe.then_some(clean).ok_or_else(|| {
+    inside(folder).ok_or_else(|| {
         Error::new("invalid_rule_folder", format!("a rule points to {folder:?}, which is not a folder inside this one"))
     })
+}
+
+/// Checks a folder that someone chose for one file.
+fn checked_folder(folder: &str) -> Result<String> {
+    inside(folder).ok_or_else(|| Error::new("invalid_folder", format!("{folder:?} is not a folder inside this one")))
+}
+
+fn inside(folder: &str) -> Option<String> {
+    let clean = paths::clean(folder);
+    (paths::validate(&clean).is_ok() && !paths::is_reserved(&clean)).then_some(clean)
 }
 
 /// A plan being made.
@@ -533,17 +544,29 @@ impl Draft {
 
     /// Where the rules want each file. Files that no rule wants go into `unmatched`.
     ///
-    /// Only a rule about age may take one of the `sorted` files out of its folder.
+    /// Only a rule about age may take one of the `sorted` files out of its folder. The `folders` that
+    /// someone chose come before every rule.
     pub fn sort_candidates(
         &mut self,
         mut files: Vec<FoundFile>,
         sorted: Vec<FoundFile>,
+        folders: &BTreeMap<String, String>,
         sorta: &Sorta,
         job: &Job,
     ) -> Result<Vec<Candidate>> {
         let asked = files.len();
         self.together.add(sorted.iter());
         files.extend(sorted);
+        // Whichever file of a set someone moved, the one that leads the others takes them along.
+        let mut by_hand: HashMap<&str, String> = HashMap::new();
+        for (rel, folder) in folders {
+            let folder = if folder.is_empty() { String::new() } else { checked_folder(folder)? };
+            match self.together.leader(rel) {
+                Some(leader) if folders.contains_key(leader) => {}
+                Some(leader) => _ = by_hand.insert(leader, folder),
+                None => _ = by_hand.insert(rel, folder),
+            }
+        }
         let rules = &self.config.rules;
         // A file that a rule named may not have the words of that rule in its name any more.
         let made: Vec<_> =
@@ -565,18 +588,26 @@ impl Draft {
         };
 
         let mut wanted = Vec::new();
+        let mut moved_by_hand = Vec::new();
         let mut with_rule = HashSet::new();
         for (i, (file, rule)) in files.into_iter().zip(chosen).enumerate() {
             let trash = rule.is_some_and(|rule| rules[rule].trash);
-            if let Some(leader) = self.together.leader(&file.rel).filter(|_| !trash) {
+            if let Some(leader) = self.together.leader(&file.rel)
+                && (!trash || by_hand.contains_key(leader.as_str()))
+            {
                 if rule.is_some() {
                     with_rule.insert(file.rel.clone());
                 }
                 self.following.push((file, leader.clone()));
                 continue;
             }
-            if rule.is_some() && self.scan.pages.contains(&file.rel) {
+            let folder = by_hand.get(file.rel.as_str());
+            if (rule.is_some() || folder.is_some()) && self.scan.pages.contains(&file.rel) {
                 self.skipped.push(Skipped { path: file.rel, reason: PAGE.into() });
+                continue;
+            }
+            if let Some(folder) = folder {
+                moved_by_hand.push((file, folder.clone(), rule.filter(|_| !trash)));
                 continue;
             }
             let by_age = rule.is_some_and(|rule| rules[rule].only_if.older_than.is_some());
@@ -606,6 +637,20 @@ impl Draft {
             wanted.iter().filter(|(_, rule)| rules[*rule].has_dates()).map(|(file, _)| file).collect();
         let mut dates = names::dates_of(&dated, &sorta.details, job)?.into_iter();
         let mut candidates = Vec::new();
+        for (file, folder, rule) in moved_by_hand {
+            let destination = paths::join(Some(folder.as_str()).filter(|f| !f.is_empty()), paths::name(&file.rel));
+            if paths::collision_key(&destination) != paths::collision_key(&file.rel) {
+                candidates.push(Candidate {
+                    file,
+                    destination,
+                    kind: Kind::Move,
+                    reason: "You chose this folder".into(),
+                    group_id: String::new(),
+                    rule,
+                    with: String::new(),
+                });
+            }
+        }
         let mut trashed = BTreeSet::new();
         for (file, index) in wanted {
             let rule = &rules[index];

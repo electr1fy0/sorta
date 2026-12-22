@@ -3,7 +3,7 @@
 use std::fs;
 use std::path::PathBuf;
 
-use rune::TextEdit;
+use rune::{PointerPress, TextEdit};
 use sorta_core::{Job, Request, Sorta};
 
 use crate::rename::Way;
@@ -63,10 +63,15 @@ pub fn first_launch() -> App {
         let seed = name.split([' ', '(']).next().unwrap_or(name).trim_end_matches(".jpg").trim_end_matches(".zip");
         let content: Vec<u8> = if seed == "beach" || seed == "photos-export" { seed } else { name }.bytes().collect();
         let mut content = content.repeat(size / content.len() + 1);
-        if name.ends_with(".HEIC") {
-            // Taken in Panjim. What a file holds counts, not its ending.
-            content.splice(0..0, *include_bytes!("scene-photo.jpg"));
-        }
+        // What a file holds counts, not its ending.
+        let picture: &[u8] = match name {
+            // Taken in Panjim.
+            _ if name.ends_with(".HEIC") => include_bytes!("scene-photo.jpg"),
+            _ if name.starts_with("beach") => include_bytes!("scene-beach.jpg"),
+            _ if name.starts_with("Screenshot") => include_bytes!("scene-window.jpg"),
+            _ => &[],
+        };
+        content.splice(0..0, picture.iter().copied());
         fs::write(downloads.join(name), content).expect("a temporary file");
     }
     fs::write(downloads.join("Documents/Reading list.md"), "an older one").expect("a temporary file");
@@ -86,6 +91,18 @@ pub fn open(app: &mut App) {
     let downloads = app.settings.folders[0].path.clone();
     app.open_folder(downloads);
     app.settle();
+    draw_pictures(app);
+}
+
+/// A snapshot is one frame, which would come before them.
+fn draw_pictures(app: &mut App) {
+    for (name, _) in FILES {
+        app.pictures.get(&app.place_of(name), &app.link);
+    }
+    while app.pictures.is_busy() {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+    }
+    app.receive();
 }
 
 fn setup(app: &mut App) {
@@ -122,6 +139,33 @@ fn sort(app: &mut App) {
     app.toggle_group("to:Documents");
     app.toggle_group("unmatched");
     app.check(&[0]);
+}
+
+/// A file is held over a folder that it wasn't going to.
+fn dragging(app: &mut App) {
+    open(app);
+    app.toggle_group("to:Images");
+    app.choose_folder("logo.sketch", "Images");
+    app.settle();
+    app.drag(Some("beach.jpg"));
+    app.drag_over("to:Documents", "Documents", true);
+}
+
+fn file_menu(app: &mut App) {
+    open(app);
+    app.toggle_group("to:Images");
+    app.open_file_menu("beach.jpg", PointerPress { x: 420.0, y: 260.0 });
+}
+
+fn look(app: &mut App) {
+    open(app);
+    app.toggle_group("to:Images");
+    app.show_look("beach.jpg");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.look.as_ref().is_some_and(|look| look.drawing) && std::time::Instant::now() < deadline {
+        app.receive();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
 
 fn moved(app: &mut App) {
@@ -407,6 +451,9 @@ pub const ALL: &[Scene] = &[
     ("setup-folder", setup_folder),
     ("welcome", welcome),
     ("sort", sort),
+    ("dragging", dragging),
+    ("file-menu", file_menu),
+    ("look", look),
     ("moved", moved),
     ("some-stayed", some_stayed),
     ("arrived", arrived),

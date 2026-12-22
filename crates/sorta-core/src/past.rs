@@ -1,7 +1,7 @@
 //! What became of the files that Sorta moved. People move, rename, edit and delete them, and Sorta only
 //! finds out by looking.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -338,7 +338,7 @@ impl Sorta {
         let set = |rel: &String| draft.together.leader(rel).unwrap_or(rel).clone();
         let sets: HashSet<String> = found.iter().flatten().map(set).collect();
         let files = files.into_iter().filter(|file| sets.contains(&set(&file.rel))).collect();
-        let mut candidates = draft.sort_candidates(files, Vec::new(), self, job)?;
+        let mut candidates = draft.sort_candidates(files, Vec::new(), &BTreeMap::new(), self, job)?;
         draft.name_candidates(&mut candidates, &self.details, job)?;
         draft.add(candidates, job)?;
         Ok((found, draft.finish()?))

@@ -143,7 +143,7 @@ impl Rule {
             .replace("{day}", &format!("{day:02}"))
     }
 
-    pub(crate) fn has_dates(&self) -> bool {
+    pub fn has_dates(&self) -> bool {
         self.folder.contains('{')
     }
 

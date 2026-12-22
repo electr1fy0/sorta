@@ -32,6 +32,7 @@ pub use error::{Error, Result};
 pub use hash::write_atomic;
 pub use past::{FileNow, Past, Place};
 pub use plan::{DuplicateGroup, Fingerprint, Kind, Mode, Operation, Plan, Progress, Skipped};
+pub use platform::is_here;
 pub use review::review_token;
 pub use sorta::{ConfigDocument, Job, Request, Rules, Sorta};
 pub use transactions::{Record, Status};

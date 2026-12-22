@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use jiff::Zoned;
 use jiff::tz::TimeZone;
-use rune::{TextEdit, Tx};
+use rune::{Pixels, PointerPress, TextEdit, Tx};
 use rune_kit::shell::PaneState;
 use rune_kit::{SelectState, SortableState};
 use sorta_core::conditions::Conditions;
@@ -23,8 +23,9 @@ use sorta_core::{
 use sorta_core::names::{Block, Pattern, Recipe};
 
 use crate::finished::Finished;
+use crate::pictures::{self, Pictures};
 use crate::rename::{Rename, insert_block};
-use crate::rows::{PastRow, Row, file_name, files, past_rows, rows, size};
+use crate::rows::{PastRow, Row, file_name, files, past_rows, rows, size, target};
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::skill::{self, Agents};
 use crate::system::{self, Trouble, Watched};
@@ -122,6 +123,18 @@ pub struct Folder {
     pub unchecked: HashSet<String>,
     /// The files of these, by path. They stay unticked when the folder is read again.
     pub left_out: HashSet<String>,
+    /// Folders that someone chose instead of the proposed ones, by the file that leads its set.
+    pub chosen: BTreeMap<String, String>,
+    /// What `chosen` was before each of these choices, so they can be taken back.
+    chosen_before: Vec<BTreeMap<String, String>>,
+    /// The last choice, until it is clear that the file can go there.
+    trying: Option<(String, String)>,
+    /// The key of the line that has the keyboard's attention, if it is about a file.
+    pub current: Option<String>,
+    /// The file that is being dragged, and the line and folder that it is over.
+    pub dragged: Option<String>,
+    pub over: Option<(String, String)>,
+    pub menu: Option<FileMenu>,
     pub toggled: HashSet<String>,
     pub keepers: BTreeMap<String, String>,
     pub work: Option<Work>,
@@ -139,6 +152,23 @@ impl Folder {
         let nothing = self.plan.is_none() && self.work.is_none() && self.closed.is_none();
         self.error.as_deref().filter(|_| nothing)
     }
+}
+
+/// What can be done with one file, next to its line.
+pub struct FileMenu {
+    pub file: String,
+    pub at: PointerPress,
+    /// Where it could go instead.
+    pub folders: Vec<String>,
+}
+
+/// One file, larger. On a Mac, Quick Look shows it instead.
+pub struct Look {
+    pub file: String,
+    pub size: Option<u64>,
+    pub picture: Option<Pixels>,
+    /// Whether the picture may still come.
+    pub drawing: bool,
 }
 
 pub struct RulesPage {
@@ -255,6 +285,8 @@ pub struct App {
     pub history_note: Option<String>,
     pub interrupted: Vec<Record>,
     pub deleting: Option<Record>,
+    pub pictures: Pictures,
+    pub look: Option<Look>,
     pub settings_note: Option<String>,
     pub open_at_login: Option<bool>,
     pub agents: Agents,
@@ -301,6 +333,8 @@ impl App {
             history_note: None,
             interrupted: Vec::new(),
             deleting: None,
+            pictures: Pictures::default(),
+            look: None,
             settings_note: None,
             open_at_login: None,
             agents: Agents::find(&home),
@@ -605,6 +639,7 @@ impl App {
             max_depth: if self.saved().subfolders { usize::MAX } else { 0 },
             keepers: self.folder.keepers.clone(),
             names: self.rename.names.clone(),
+            folders: self.folder.chosen.clone(),
             ..Request::default()
         };
         let cancel = self.start(label);
@@ -622,9 +657,14 @@ impl App {
                 }
                 app.folder.work = None;
                 match result {
+                    Ok(plan) if app.cannot_go(&plan) => {}
                     Ok(plan) => app.show(Some(plan)),
                     Err(e) if e.code == "cancelled" => {}
                     Err(e) if e.code == "invalid_regex" => app.rename_mistake(&e),
+                    Err(e) if e.code == "invalid_folder" && app.can_unchoose() => {
+                        app.notice = Some(sentence(&e));
+                        app.unchoose();
+                    }
                     Err(e) if e.code == "protected_folder" || e.code == "system_folder" => {
                         app.show(None);
                         app.folder.closed = Some((sentence(&e), e.code == "protected_folder"));
@@ -648,6 +688,7 @@ impl App {
         let unchecked = left_out.map(|op| op.id.clone()).collect();
         folder.unchecked = unchecked;
         folder.plan = plan;
+        self.pictures.look_again();
         self.redraw_rows();
     }
 
@@ -662,6 +703,175 @@ impl App {
             self.folder.toggled.insert(key.to_owned());
         }
         self.redraw_rows();
+    }
+
+    /// Where a file is now.
+    pub fn place_of(&self, file: &str) -> PathBuf {
+        self.folder.path.join(file)
+    }
+
+    // Choosing another folder
+
+    /// The folder that a file goes to as things are.
+    pub fn folder_of(&self, file: &str) -> Option<&str> {
+        let plan = self.folder.plan.as_ref()?;
+        plan.operations.iter().find(|op| op.source == file).and_then(target)
+    }
+
+    pub fn is_chosen(&self, op: &Operation) -> bool {
+        self.folder.chosen.contains_key(op.set(false))
+    }
+
+    /// Whether files can go to another folder than the proposed one now.
+    pub fn can_choose(&self) -> bool {
+        self.folder.tab == Tab::Sort && self.folder.plan.is_some() && !self.is_applying()
+    }
+
+    /// Lets a file go to another folder this one time, with the files that belong to it. An empty folder is
+    /// the one on screen. Nothing moves before the button is pressed.
+    pub fn choose_folder(&mut self, file: &str, to: &str) {
+        if !self.can_choose() || self.folder_of(file) == Some(to) {
+            return;
+        }
+        let folder = &mut self.folder;
+        let plan = folder.plan.iter().flat_map(|plan| &plan.operations);
+        let set = plan.clone().find(|op| op.source == file).map_or(file, |op| op.set(false)).to_owned();
+        for op in plan.filter(|op| op.set(false) == set) {
+            // Someone who puts a file somewhere wants it to go there.
+            folder.left_out.remove(&op.source);
+        }
+        folder.left_out.remove(file);
+        folder.chosen_before.push(folder.chosen.clone());
+        folder.chosen.insert(set.clone(), to.to_owned());
+        folder.trying = Some((set, to.to_owned()));
+        self.preview();
+    }
+
+    pub fn can_unchoose(&self) -> bool {
+        self.can_choose() && !self.folder.chosen_before.is_empty()
+    }
+
+    /// Takes back the last choice of a folder.
+    pub fn unchoose(&mut self) {
+        if let Some(before) = self.folder.chosen_before.pop() {
+            self.folder.chosen = before;
+            self.folder.trying = None;
+            self.preview();
+        }
+    }
+
+    /// Whether the file that was just given another folder can't go there. Then everything stays as it was.
+    fn cannot_go(&mut self, plan: &Plan) -> bool {
+        if self.folder.tab != Tab::Sort {
+            return false;
+        }
+        let Some((file, to)) = self.folder.trying.take() else { return false };
+        let Some(skipped) = plan.skipped.iter().find(|skipped| skipped.path == file) else { return false };
+        let to = if to.is_empty() { "this folder" } else { &to };
+        self.notice = Some(format!("{} can't go to {to}: {}.", file_name(&file), skipped.reason));
+        self.folder.chosen = self.folder.chosen_before.pop().unwrap_or_default();
+        true
+    }
+
+    /// Every folder on screen and in the rules that a file could go to instead.
+    fn other_folders(&self, file: &str) -> Vec<String> {
+        let plan = self.folder.plan.iter().flat_map(|plan| &plan.operations).filter_map(target);
+        let mut folders: BTreeMap<String, String> = BTreeMap::new();
+        let config = self.sorta.config(Some(&self.folder.path), &Rules::Automatic).map(|document| document.config);
+        // A rule with a date in its folder has no single one.
+        let rules = config.iter().flat_map(|config| &config.rules).filter(|rule| !rule.trash && !rule.has_dates());
+        for folder in plan.chain(rules.map(|rule| rule.folder.trim_matches('/'))) {
+            folders.entry(folder.to_lowercase()).or_insert_with(|| folder.to_owned());
+        }
+        let now = self.folder_of(file).unwrap_or_else(|| file.rsplit_once('/').map_or("", |(folder, _)| folder));
+        folders.remove(&now.to_lowercase());
+        folders.into_values().collect()
+    }
+
+    pub fn open_file_menu(&mut self, file: &str, at: PointerPress) {
+        let folders = if self.can_choose() { self.other_folders(file) } else { Vec::new() };
+        self.folder.menu = Some(FileMenu { file: file.to_owned(), at, folders });
+    }
+
+    /// The line that gets the keyboard's attention when this file's line goes to another group.
+    pub fn line_after(&self, file: &str) -> Option<String> {
+        let plan = self.folder.plan.as_ref()?;
+        let rows = &self.folder.rows;
+        let here = rows.iter().position(|row| row.file(plan) == Some(file))?;
+        let after = rows[here + 1..].iter().find(|row| row.file(plan).is_some());
+        let line = after.or_else(|| rows[..here].iter().rev().find(|row| row.file(plan).is_some()))?;
+        Some(line.key(plan))
+    }
+
+    /// `line` has the keyboard's attention now, or lost it.
+    pub fn focus_line(&mut self, line: &str, focused: bool) {
+        let current = &mut self.folder.current;
+        if focused {
+            *current = Some(line.to_owned());
+        } else if current.as_deref() == Some(line) {
+            *current = None;
+        }
+        self.folder.version += 1;
+    }
+
+    pub fn drag(&mut self, file: Option<&str>) {
+        self.folder.dragged = file.map(str::to_owned);
+        self.folder.over = None;
+        self.folder.version += 1;
+    }
+
+    /// The file being dragged is over a line of this folder, or left that line.
+    pub fn drag_over(&mut self, line: &str, folder: &str, here: bool) {
+        let over = &mut self.folder.over;
+        if here {
+            *over = Some((line.to_owned(), folder.to_owned()));
+        } else if over.as_ref().is_some_and(|(other, _)| other == line) {
+            *over = None;
+        }
+        self.folder.version += 1;
+    }
+
+    // Looking at a file
+
+    /// The file of the line that has the keyboard's attention.
+    pub fn current_file(&self) -> Option<&str> {
+        let (current, plan) = (self.folder.current.as_ref()?, self.folder.plan.as_ref()?);
+        let row = self.folder.rows.iter().find(|row| row.key(plan) == *current)?;
+        row.file(plan)
+    }
+
+    /// Shows what is in a file, without opening another program.
+    pub fn look_at(&mut self, file: &str, tx: &mut Tx) {
+        let path = self.place_of(file);
+        if path.is_dir() {
+            return;
+        }
+        if !sorta_core::is_here(&path) {
+            self.notice = Some(match path.try_exists() {
+                Ok(true) => format!("{} isn't on this computer, only in the cloud.", file_name(file)),
+                _ => format!("{} isn't there any more.", file_name(file)),
+            });
+            return;
+        }
+        if cfg!(target_os = "macos") && tx.quick_look_path(&path).is_ok() {
+            return;
+        }
+        self.show_look(file);
+    }
+
+    pub fn show_look(&mut self, file: &str) {
+        let path = self.place_of(file);
+        let size = path.metadata().ok().map(|meta| meta.len());
+        self.look = Some(Look { file: file.to_owned(), size, picture: None, drawing: true });
+        let file = file.to_owned();
+        self.run(move |_, link| {
+            let picture = pictures::draw(&path, pictures::LARGE);
+            link.send(move |app| {
+                if let Some(look) = app.look.as_mut().filter(|look| look.file == file) {
+                    (look.picture, look.drawing) = (picture, false);
+                }
+            });
+        });
     }
 
     /// Checks all of these changes, or unchecks them if they all were.
@@ -803,8 +1013,14 @@ impl App {
             true => "Stopped. Every file is back where it was.".to_owned(),
             false => sentence(e),
         });
-        if result.is_ok() {
+        if let Ok(record) = &result {
             self.rename.forget_files();
+            if record.mode == Mode::Sort {
+                // The choice was for this move. Files that are still here keep theirs.
+                let moved: HashSet<&str> = record.operations.iter().map(|op| op.source.as_str()).collect();
+                self.folder.chosen.retain(|file, _| !moved.contains(file.as_str()));
+                self.folder.chosen_before.clear();
+            }
         }
         self.preview();
         match result {
