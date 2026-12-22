@@ -67,6 +67,9 @@ fn closed(app: &mut App, tx: &mut Tx) {
 }
 
 fn main() {
+    // The setup program is this program with the app attached, and it also uninstalls.
+    #[cfg(windows)]
+    rune_update::win_install::cli::run_if_asked_with_product(|| None, || None);
     rune::set_app_id(system::APP_ID);
     if !rune::is_headless() && !rune::single_instance(system::APP_ID) {
         return;

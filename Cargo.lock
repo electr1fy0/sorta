@@ -1566,6 +1566,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-sha"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=b687979a634e95f9e10fe6a118adb9117ee73eeb#b687979a634e95f9e10fe6a118adb9117ee73eeb"
+
+[[package]]
 name = "rune-shape"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=b687979a634e95f9e10fe6a118adb9117ee73eeb#b687979a634e95f9e10fe6a118adb9117ee73eeb"
@@ -1746,6 +1751,18 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=b687979a634e95f9e10fe6a118adb9117ee73eeb#b687979a634e95f9e10fe6a118adb9117ee73eeb"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "rune-update"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=b687979a634e95f9e10fe6a118adb9117ee73eeb#b687979a634e95f9e10fe6a118adb9117ee73eeb"
+dependencies = [
+ "rune-core",
+ "rune-deflate",
+ "rune-json",
+ "rune-sha",
+ "rune-win32",
 ]
 
 [[package]]
@@ -2072,6 +2089,7 @@ dependencies = [
  "jiff",
  "rune",
  "rune-kit",
+ "rune-update",
  "serde",
  "serde_json",
  "sorta-core",

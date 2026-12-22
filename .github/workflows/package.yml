@@ -57,6 +57,8 @@ jobs:
           echo "$HOME/appimage" >> "$GITHUB_PATH"
 
       - run: scripts/package.sh ${{ matrix.target }}
+      - name: Install it and run the command inside
+        run: scripts/try-package.sh
       - uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.target }}

@@ -16,6 +16,7 @@ sorta-core = { path = "crates/sorta-core" }
 # Rune is pre-release. Every Rune line must use the same rev; upgrade in its own change.
 rune = { git = "https://github.com/anomalyco/rune", rev = "b687979a634e95f9e10fe6a118adb9117ee73eeb" }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "b687979a634e95f9e10fe6a118adb9117ee73eeb" }
+rune-update = { git = "https://github.com/anomalyco/rune", rev = "b687979a634e95f9e10fe6a118adb9117ee73eeb", default-features = false, features = ["win-install"] }
 
 [profile.release]
 lto = "thin"
