@@ -100,7 +100,6 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
         undo_of: None,
         undone_by: undone.then(|| line.id.clone()),
         arrivals: false,
-        partial: false,
         put_back: Vec::new(),
     })
 }

@@ -14,8 +14,15 @@ pub struct Fingerprint {
     pub size: u64,
     /// Nanoseconds since the Unix epoch.
     pub mod_time: i64,
+    /// The same, or 0 if the system didn't say. Versions before 0.9.2 didn't note it.
+    #[serde(default, skip_serializing_if = "is_zero")]
+    pub created: i64,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub sha256: String,
+}
+
+fn is_zero(number: &i64) -> bool {
+    *number == 0
 }
 
 impl Fingerprint {
@@ -36,6 +43,7 @@ impl From<&Stat> for Fingerprint {
             inode: stat.inode,
             size: stat.size,
             mod_time: stat.mod_time,
+            created: stat.created,
             sha256: String::new(),
         }
     }

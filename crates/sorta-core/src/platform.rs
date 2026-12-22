@@ -23,6 +23,8 @@ pub(crate) struct Stat {
     pub mod_time: i64,
     /// Changes whenever the file does, even if a program resets `mod_time`.
     pub change_time: i64,
+    /// 0 if the system doesn't say.
+    pub created: i64,
     /// The system hides it, apart from names that start with a dot.
     pub hidden: bool,
 }
@@ -48,11 +50,12 @@ impl Stat {
             FileKind::Other
         };
         let mod_time = meta.modified().map_or(0, nanoseconds);
-        Stat { kind, device, inode, size: meta.len(), mod_time, change_time, hidden }
+        let created = meta.created().map_or(0, nanoseconds);
+        Stat { kind, device, inode, size: meta.len(), mod_time, change_time, created, hidden }
     }
 }
 
-pub(crate) use imp::{downloaded_from, is_in_use, stat, stat_open, unsupported};
+pub(crate) use imp::{by_inode, downloaded_from, is_in_use, stat, stat_open, unsupported};
 
 /// When a file got to where it is, or last changed if that was later, in nanoseconds since the Unix
 /// epoch. A download or a file from an archive can say it last changed years ago.
@@ -118,6 +121,37 @@ mod imp {
     /// Only Windows says so. Elsewhere a file can move while a program writes it, and stays whole.
     pub fn is_in_use(_: &Path) -> bool {
         false
+    }
+
+    /// Finds a file on the disk of `root` by its number, wherever it is now.
+    #[cfg(target_os = "macos")]
+    pub fn by_inode(root: &Path, inode: u64) -> Option<Stat> {
+        let device = stat(root).ok()?.device;
+        stat(Path::new(&format!("/.vol/{device}/{inode}"))).ok()
+    }
+
+    /// Finds a file by its number. Linux can't look one up, so this looks through `root`, but not for long.
+    #[cfg(not(target_os = "macos"))]
+    pub fn by_inode(root: &Path, inode: u64) -> Option<Stat> {
+        use std::os::unix::fs::DirEntryExt;
+
+        let mut folders = vec![root.to_owned()];
+        let mut left = 50_000;
+        while let Some(folder) = folders.pop() {
+            for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+                left -= 1;
+                if left == 0 {
+                    return None;
+                }
+                if entry.ino() == inode {
+                    return stat(&entry.path()).ok();
+                }
+                if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                    folders.push(entry.path());
+                }
+            }
+        }
+        None
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]
@@ -229,13 +263,15 @@ mod imp {
     use std::fs::OpenOptions;
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
-    use std::os::windows::io::AsRawHandle;
+    use std::os::windows::io::{AsRawHandle, FromRawHandle};
 
+    use windows_sys::Win32::Foundation::INVALID_HANDLE_VALUE;
     use windows_sys::Win32::Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, FILE_ATTRIBUTE_HIDDEN, FILE_ATTRIBUTE_OFFLINE,
         FILE_ATTRIBUTE_RECALL_ON_DATA_ACCESS, FILE_ATTRIBUTE_RECALL_ON_OPEN, FILE_ATTRIBUTE_SYSTEM, FILE_BASIC_INFO,
-        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE,
-        FILE_SHARE_READ, FileBasicInfo, GetFileInformationByHandle, GetFileInformationByHandleEx, MoveFileExW,
+        FILE_FLAG_BACKUP_SEMANTICS, FILE_FLAG_OPEN_REPARSE_POINT, FILE_ID_DESCRIPTOR, FILE_ID_DESCRIPTOR_0,
+        FILE_READ_ATTRIBUTES, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FileBasicInfo, FileIdType,
+        GetFileInformationByHandle, GetFileInformationByHandleEx, MoveFileExW, OpenFileById,
     };
 
     use super::*;
@@ -274,6 +310,37 @@ mod imp {
         let hidden = meta.file_attributes() & (FILE_ATTRIBUTE_HIDDEN | FILE_ATTRIBUTE_SYSTEM) != 0;
         let index = u64::from(info.nFileIndexHigh) << 32 | u64::from(info.nFileIndexLow);
         Ok(Stat::new(&meta, info.dwVolumeSerialNumber.into(), index, basic.ChangeTime, hidden))
+    }
+
+    /// Finds a file on the disk of `root` by its number, wherever it is now.
+    pub fn by_inode(root: &Path, inode: u64) -> Option<Stat> {
+        let disk = OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(root)
+            .ok()?;
+        let id = FILE_ID_DESCRIPTOR {
+            dwSize: size_of::<FILE_ID_DESCRIPTOR>() as u32,
+            Type: FileIdType,
+            Anonymous: FILE_ID_DESCRIPTOR_0 { FileId: inode.cast_signed() },
+        };
+        // SAFETY: `disk` is open and `id` lives for the whole call, and the handle that comes back is owned
+        // by nothing else.
+        let file = unsafe {
+            let handle = OpenFileById(
+                disk.as_raw_handle(),
+                &id,
+                FILE_READ_ATTRIBUTES,
+                FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE,
+                std::ptr::null(),
+                FILE_FLAG_BACKUP_SEMANTICS | FILE_FLAG_OPEN_REPARSE_POINT,
+            );
+            if handle == INVALID_HANDLE_VALUE {
+                return None;
+            }
+            File::from_raw_handle(handle)
+        };
+        stat_open(&file).ok()
     }
 
     /// Whether a program has the file open to write to it, or keeps others out of it.

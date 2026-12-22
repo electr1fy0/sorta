@@ -15,6 +15,7 @@ pub mod ignore;
 mod legacy;
 pub mod names;
 mod notices;
+mod past;
 pub mod paths;
 mod plan;
 mod platform;
@@ -29,6 +30,7 @@ mod watch;
 
 pub use error::{Error, Result};
 pub use hash::write_atomic;
+pub use past::{FileNow, Past, Place};
 pub use plan::{DuplicateGroup, Fingerprint, Kind, Mode, Operation, Plan, Progress, Skipped};
 pub use review::review_token;
 pub use sorta::{ConfigDocument, Job, Request, Rules, Sorta};

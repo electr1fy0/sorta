@@ -17,7 +17,7 @@ use crate::compile::{blocked_parent, operation_id};
 use crate::hash::{hash_unchanged, write_atomic};
 use crate::platform::{rename_new, stat};
 use crate::sorta::{Job, Root, Sorta, summary};
-use crate::{Error, Fingerprint, Kind, Mode, Operation, Plan, Progress, Result, Skipped, paths, trash};
+use crate::{Error, Fingerprint, Kind, Mode, Operation, Plan, Progress, Result, Skipped, past, paths, trash};
 
 const LOCK_WAIT: Duration = Duration::from_secs(10);
 const STAGING: &str = ".sorta/staging";
@@ -60,10 +60,7 @@ pub struct Record {
     /// It moved files as they arrived in a watched folder.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub arrivals: bool,
-    /// It reversed only some of what `undo_of` did, so the rest can still be undone.
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub partial: bool,
-    /// Where files were that partial undos have already put back.
+    /// Where files were that were put back since. Until that is all of them, the rest can still be undone.
     #[serde(default, skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     pub put_back: Vec<String>,
 }
@@ -71,6 +68,11 @@ pub struct Record {
 impl Record {
     pub fn can_undo(&self) -> bool {
         self.status == Status::Done && self.undo_of.is_none() && self.undone_by.is_none() && !self.operations.is_empty()
+    }
+
+    /// Whether a file that this moved was put back. `destination` is where it had moved it.
+    pub fn is_put_back(&self, destination: &str) -> bool {
+        self.undone_by.is_some() || self.put_back.iter().any(|rel| rel == destination)
     }
 
     pub fn is_pending(&self) -> bool {
@@ -91,6 +93,11 @@ impl Record {
             Mode::Undo => format!("Put back {files}"),
         }
     }
+}
+
+pub(crate) fn find_in<'a>(records: &'a [Record], id: &str) -> Result<&'a Record> {
+    let found = records.iter().find(|record| record.id == id);
+    found.ok_or_else(|| Error::new("not_found", format!("there is no change with the id {id}")))
 }
 
 /// Only one copy of Sorta changes files at a time.
@@ -191,7 +198,6 @@ impl Sorta {
             paths::validate(&op.destination)?;
         }
 
-        let partial = plan.undo_of.is_some() && operations.len() < plan.operations.len();
         let mut skipped = Vec::new();
         let operations = keep_verified_duplicates(plan, &root.path, operations, &mut skipped, job)?;
         let mut record = Record {
@@ -208,7 +214,6 @@ impl Sorta {
             undo_of: plan.undo_of.clone(),
             undone_by: None,
             arrivals,
-            partial,
             put_back: Vec::new(),
         };
         self.save(&record)?;
@@ -348,39 +353,51 @@ impl Sorta {
                 .map_err(|e| Error::new("damaged_history", format!("{}: {e}", path.display())))?;
             records.push(record);
         }
-        let mut undone: HashMap<String, String> = HashMap::new();
-        let mut put_back: HashMap<String, Vec<String>> = HashMap::new();
+        records.sort_by_key(|record| std::cmp::Reverse(record.created_at));
+        // The last undo of each change, and every file that any of them put back.
+        let mut undone: HashMap<String, (String, Vec<String>)> = HashMap::new();
         for undo in records.iter().filter(|record| record.status == Status::Done && !record.operations.is_empty()) {
-            let Some(id) = undo.undo_of.clone() else { continue };
-            if undo.partial {
-                put_back.entry(id).or_default().extend(undo.operations.iter().map(|op| op.source.clone()));
-            } else {
-                undone.insert(id, undo.id.clone());
+            if let Some(id) = undo.undo_of.clone() {
+                let (_, put_back) = undone.entry(id).or_insert_with(|| (undo.id.clone(), Vec::new()));
+                put_back.extend(undo.operations.iter().map(|op| op.source.clone()));
             }
         }
         for record in &mut records {
-            if let Some(by) = undone.get(&record.id) {
-                record.undone_by = Some(by.clone());
+            let Some((by, put_back)) = undone.remove(&record.id) else { continue };
+            // Files that weren't where Sorta left them may come back, so they don't count as undone.
+            let is_back = |op: &Operation| put_back.contains(&op.destination);
+            if record.operations.iter().all(is_back) {
+                record.undone_by = Some(by);
             }
-            record.put_back = put_back.remove(&record.id).unwrap_or_default();
+            record.put_back = put_back;
         }
         if let Some(root) = root {
             records.retain(|record| record.root == root.text);
         }
-        records.sort_by_key(|record| std::cmp::Reverse(record.created_at));
         Ok(records)
     }
 
     pub fn find(&self, id: &str) -> Result<Record> {
-        self.records(None)?
-            .into_iter()
-            .find(|record| record.id == id)
-            .ok_or_else(|| Error::new("not_found", format!("there is no change with the id {id}")))
+        find_in(&self.records(None)?, id).cloned()
     }
 
-    /// Proposes moving files back. Files that were moved or deleted since are left out.
+    /// The last change to a folder with a file that can be put back now, or else the last one that can say why
+    /// it has none.
+    pub fn last_to_undo(&self, root: &Path) -> Result<Option<Record>> {
+        let records: Vec<_> = self.records(Some(root))?.into_iter().filter(Record::can_undo).collect();
+        for record in &records {
+            if !self.undo_plan(&record.id)?.operations.is_empty() {
+                return Ok(Some(record.clone()));
+            }
+        }
+        Ok(records.into_iter().next())
+    }
+
+    /// Proposes moving files back. Files that were moved or deleted since are left out, also if other files
+    /// have their names now.
     pub fn undo_plan(&self, id: &str) -> Result<Plan> {
-        let record = self.find(id)?;
+        let records = self.records(None)?;
+        let record = find_in(&records, id)?;
         if !record.can_undo() {
             let reason = if record.undone_by.is_some() { "it was already undone" } else { "it changed nothing" };
             return Err(Error::new("not_undoable", format!("cannot undo {id}: {reason}")));
@@ -389,7 +406,7 @@ impl Sorta {
         let plan_id = Uuid::new_v4().to_string();
         let mut operations = Vec::new();
         let mut skipped = Vec::new();
-        let left: Vec<_> = record.operations.iter().filter(|op| !record.put_back.contains(&op.destination)).collect();
+        let left: Vec<_> = record.operations.iter().filter(|op| !record.is_put_back(&op.destination)).collect();
         let moved = left.iter().filter(|op| op.kind != Kind::Trash);
         let leaving: HashSet<_> = moved.map(|op| paths::collision_key(&op.destination)).collect();
         for op in left {
@@ -401,6 +418,7 @@ impl Sorta {
                 && (op.trashed.is_empty()
                     || found.as_ref().is_err_and(|e| e.kind() == io::ErrorKind::PermissionDenied));
             let found = found.ok().filter(|stat| stat.is_file());
+            let other = found.as_ref().is_some_and(|found| !past::is_still(&records, record, op, &now_at, found));
             let taken = !leaving.contains(&paths::collision_key(&op.source))
                 && stat(&paths::on_disk(&root.path, &op.source)).is_ok();
             let mut skip =
@@ -409,6 +427,7 @@ impl Sorta {
                 None if hidden => skip("it is in the Trash, and only you can put it back from there"),
                 None if trashed => skip("it is no longer in the Trash"),
                 None => skip("it is no longer there"),
+                Some(_) if other => skip("another file is there now"),
                 Some(_) if taken => skip("another file now has its old name"),
                 // Editing a file after it moved is normal, so its new state is what goes back.
                 Some(stat) => operations.push(Operation {
