@@ -112,18 +112,13 @@ pub(crate) fn is_still(records: &[Record], record: &Record, op: &Operation, path
     if op.kind == Kind::Trash {
         return false;
     }
-    // A Mac and Windows keep this when an app saves a file.
-    if before.created != 0 && before.created == now.created {
-        return true;
-    }
-    let edited = now.mod_time >= moved;
     let is_other = |other: &Record| {
         other.id != record.id
             && other.root == record.root
             && other.mode != Mode::Undo
             && other.operations.iter().any(|op| same_number(&op.fingerprint, nanoseconds(other), &now))
     };
-    if !edited || records.iter().any(is_other) {
+    if records.iter().any(is_other) {
         return false;
     }
     let root = Path::new(&record.root);
@@ -134,7 +129,12 @@ pub(crate) fn is_still(records: &[Record], record: &Record, op: &Operation, path
             known && same_number(before, moved, &other)
         })
     };
-    is_backed_up(path, before.inode) || !elsewhere()
+    if !is_backed_up(path, before.inode) && elsewhere() {
+        return false;
+    }
+    // A Mac and Windows keep the first date when an app saves a file. This comes last, because Windows also gives
+    // it to any new file that takes the name of one that left within seconds.
+    before.created != 0 && before.created == now.created || now.mod_time >= moved
 }
 
 /// Whether the old file is next to the new one as `name~` or `name.bak`, which is how some editors save.

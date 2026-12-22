@@ -69,10 +69,10 @@ past changes are, whenever the app shows them.
 
 - Undo only takes the file that Sorta put there. The number that the disk gives a file says so, or its size
   and time where numbers change.
-- Many apps save a file as a new one with the same name. A Mac and Windows keep the date it was created. Without
-  that, the new file counts as an edit unless it is older than the move, Sorta put it there itself, or the first
-  file still exists elsewhere. Linux can only look for that one in the same folder tree, so a newer file with
-  the name of one that left the folder is taken for an edit there. The same goes for a deleted file anywhere.
+- Many apps save a file as a new one with the same name, so a new file there counts as an edit. It doesn't if it is
+  older than the move and wasn't created with the first one, if Sorta put it there itself, or if the first file
+  still exists elsewhere. Linux can only look for that one in the same folder tree, so a newer file with the name
+  of one that left the folder is taken for an edit there. The same goes for a deleted file anywhere.
 - **Sort again** hands a file back to the rules, with the files that belong to it. It is offered only if the file
   is still in the folder or its subfolders, and the rules would move it. In very large folders it only looks at
   the top.
