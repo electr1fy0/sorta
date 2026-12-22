@@ -8,12 +8,138 @@ set -eu
 
 releases=https://github.com/electr1fy0/sorta/releases
 
+# How it looks
+
+esc=$(printf '\033')
+pretty=
+if [ -t 1 ] && [ "${TERM:-dumb}" != dumb ]; then
+  # A Mac's terminal always shows these characters. Elsewhere the language settings say.
+  case $(uname -s)${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
+    Darwin* | *UTF-8* | *utf8* | *utf-8*) pretty=1 ;;
+  esac
+fi
+
+# Colours, by their number out of 256.
+fg() { [ -n "${NO_COLOR:-}" ] || printf '%s[38;5;%sm' "$esc" "$1"; }
+
+# The blues of the icon, from top to bottom: exact where the terminal can, or the nearest of 256.
+case ${COLORTERM:-} in
+  truecolor | 24bit) blues='2;83;160;252 2;69;142;246 2;56;125;240 2;42;107;233 2;28;89;227' ;;
+  *) blues='5;75 5;33 5;33 5;27 5;26' ;;
+esac
+blue() {
+  [ -n "${NO_COLOR:-}" ] || printf '%s[%s;%sm' "$esc" "$1" "$(echo "$blues" | cut -d ' ' -f "$2")"
+}
+bold=$([ -z "$pretty" ] || printf '%s[1m' "$esc")
+dim=$([ -z "$pretty" ] || fg 245)
+green=$([ -z "$pretty" ] || fg 41)
+red=$([ -z "$pretty" ] || fg 203)
+plain=$([ -z "$pretty" ] || printf '%s[0m' "$esc")
+
+# One line of the icon: which blue, the space before the white bar, the bar, the space after, and text.
+icon_line() {
+  printf '  %s%s%s%s%s%s   %s\n' "$(blue 48 "$1")" "$(fg 231)" "$2" "$3" "$4" "$plain" "$5"
+}
+
+welcome() {
+  if [ -z "$pretty" ]; then
+    echo "Installing Sorta $version"
+    return
+  fi
+  echo
+  if [ -n "${NO_COLOR:-}" ]; then
+    printf '  %sSorta%s %s\n  Tidy folders, without the surprises.\n\n' "$bold" "$plain" "$version"
+    return
+  fi
+  icon_line 1 '   ' '▄▄▄▄▄' '   ' ''
+  icon_line 2 '   ' '▄▄   ' '   ' "${bold}Sorta${plain} ${dim}$version${plain}"
+  icon_line 3 '   ' '▄▄▄▄▄' '   ' 'Tidy folders, without the surprises.'
+  icon_line 4 '   ' '   ▄▄' '   ' ''
+  icon_line 5 '   ' '▄▄▄▄▄' '   ' ''
+  printf '  %s▀▀▀▀▀▀▀▀▀▀▀%s\n\n' "$(blue 38 5)" "$plain"
+}
+
+# A finished step, such as "Command  ~/.local/bin/sorta".
+step() {
+  if [ -n "$pretty" ]; then
+    printf '  %s✓%s %-12s%s%s%s\n' "$green" "$plain" "$1" "$dim" "$(short "$2")" "$plain"
+  else
+    echo "$1: $(short "$2")"
+  fi
+}
+
+short() {
+  case $1 in
+    "$HOME"/*) printf '~%s' "${1#"$HOME"}" ;;
+    *) printf '%s' "$1" ;;
+  esac
+}
+
+# The line under the download, one character per step, prepared once because it is drawn often.
+prepare_bar() {
+  full='' i=1
+  while [ $i -le 5 ]; do
+    full="$full$(blue 38 $i)|━|━|━|━|━|━|"
+    i=$((i + 1))
+  done
+}
+
+# Draws how much has arrived, over the line that is there.
+bar() {
+  now=$1
+  [ "$now" -le "$2" ] || now=$2
+  awk -v full="$full" -v off="$(fg 238)" -v plain="$plain" -v dim="$dim" -v now="$now" -v total="$2" '
+    BEGIN {
+      parts = split(full, part, "|")
+      lit = int(30 * now / total)
+      for (i = 1; i <= parts; i++) {
+        if (part[i] != "━") { if (drawn < lit) line = line part[i] }
+        else if (drawn++ < lit) line = line part[i]
+        else line = line (off == "" ? " " : (drawn == lit + 1 ? off : "") "━")
+      }
+      printf "\r  %s%s  %3d%%  %s%d of %d MB%s", line, plain, 100 * now / total, dim, now / 1e6, total / 1e6, plain
+    }'
+}
+
+clear_line() { [ -z "$pretty" ] || printf '\r%s[K' "$esc"; }
+
 fail() {
-  echo "Sorta wasn't installed: $1" >&2
+  clear_line
+  if [ -n "$pretty" ]; then
+    printf '\n  %s✗ Sorta wasn'"'"'t installed.%s\n    %s\n\n' "$red" "$plain" "$1" >&2
+  else
+    echo "Sorta wasn't installed: $1" >&2
+  fi
   exit 1
 }
 
-fetch() { curl -fsSL --retry 3 -o "$2" "$1" || fail "couldn't download $1"; }
+# Installing
+
+fetch() { curl -fsSL --retry 3 -o "$2" "$1" || fail "Couldn't download $1"; }
+
+# The same, with a bar.
+fetch_big() {
+  if [ -z "$pretty" ]; then
+    fetch "$1" "$2"
+    return
+  fi
+  prepare_bar
+  printf '%s[?25l' "$esc"
+  : >"$2" >"$temp/headers"
+  curl -fsSL --retry 3 -D "$temp/headers" -o "$2" "$1" 2>/dev/null &
+  loading=$!
+  while kill -0 "$loading" 2>/dev/null; do
+    # Redirects come first, and have a size of their own.
+    total=$(tr -d '\r' 2>/dev/null <"$temp/headers" | awk '
+      /^HTTP/ { ok = $2 == 200 } ok && tolower($1) == "content-length:" { print $2 }') || total=
+    [ "${total:-0}" -eq 0 ] || bar "$(($(wc -c <"$2")))" "$total"
+    sleep 0.1
+  done
+  wait "$loading" || fail "Couldn't download $1"
+  loading=
+  clear_line
+  printf '%s[?25h' "$esc"
+}
 
 sha256() {
   if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
@@ -22,17 +148,17 @@ sha256() {
 # Downloads a file of the latest release and checks it.
 download() {
   file=$1
-  echo "Downloading Sorta $version..."
-  fetch "$releases/download/v$version/$file" "$temp/$file"
+  fetch_big "$releases/download/v$version/$file" "$temp/$file"
   fetch "$releases/download/v$version/sorta_${version}_checksums.txt" "$temp/sums"
   expected=$(awk -v file="$file" '$2 == file { print $1 }' "$temp/sums")
-  [ -n "$expected" ] && [ "$(sha256 "$temp/$file")" = "$expected" ] || fail "the download is damaged"
+  [ -n "$expected" ] && [ "$(sha256 "$temp/$file")" = "$expected" ] || fail "The download is damaged."
+  step Downloaded "$(($(wc -c <"$temp/$file") / 1000000)) MB, and checked"
 }
 
 install_mac() {
   download "sorta-app-macos-$arch.dmg"
   mkdir "$temp/disk"
-  hdiutil attach -quiet -nobrowse -readonly -mountpoint "$temp/disk" "$temp/$file" || fail "couldn't open the download"
+  hdiutil attach -quiet -nobrowse -readonly -mountpoint "$temp/disk" "$temp/$file" || fail "Couldn't open the download."
   mounted=$temp/disk
   apps=/Applications
   [ -w "$apps" ] || apps=$HOME/Applications
@@ -43,7 +169,9 @@ install_mac() {
   rm -rf "$apps/Sorta.app"
   mv "$apps/.Sorta.new" "$apps/Sorta.app"
   link "$apps/Sorta.app/Contents/Resources/bin/sorta" sorta
-  where="Open Sorta from $apps"
+  step App "$apps/Sorta.app"
+  step Command "$HOME/.local/bin/sorta"
+  open_it="open -a Sorta"
 }
 
 install_linux() {
@@ -51,9 +179,9 @@ install_linux() {
   download "sorta-app-linux-$arch.AppImage"
   # Unpacked, because running an AppImage needs FUSE, which many systems don't have.
   chmod +x "$temp/$file"
-  (cd "$temp" && "./$file" --appimage-extract >/dev/null) || fail "couldn't unpack the download"
+  (cd "$temp" && "./$file" --appimage-extract >/dev/null) || fail "Couldn't unpack the download."
   new=$temp/squashfs-root
-  [ -x "$new/usr/bin/sorta-app" ] || fail "the download has no app in it"
+  [ -x "$new/usr/bin/sorta-app" ] || fail "The download has no app in it."
   chmod -R u+rwX,go+rX "$new"
   mkdir -p "$data/applications" "$data/icons/hicolor/scalable/apps"
   rm -rf "$data/.sorta-app.new"
@@ -67,7 +195,9 @@ install_linux() {
     >"$data/applications/$id.desktop"
   link "$data/sorta-app/usr/share/sorta-app/bin/sorta" sorta
   link "$data/sorta-app/usr/bin/sorta-app" sorta-app
-  where="Open Sorta from your apps, or run sorta-app"
+  step App "$data/sorta-app"
+  step Command "$HOME/.local/bin/sorta"
+  open_it="sorta-app"
 }
 
 link() {
@@ -85,45 +215,52 @@ add_to_path() {
   esac
   if ! grep -qs '\.local/bin' "$profile"; then
     printf '\nexport PATH="$HOME/.local/bin:$PATH"\n' >>"$profile"
-    echo "Added ~/.local/bin to your PATH in $profile."
+    step PATH "$profile"
   fi
-  new_terminal="Open a new terminal, then "
+  new_terminal=1
 }
 
+hint() { printf '    %s%-24s%s%s%s%s\n' "$([ -z "$pretty" ] || fg 75)" "$1" "$plain" "$dim" "$2" "$plain"; }
+
 main() {
-  command -v curl >/dev/null || fail "it needs curl"
+  command -v curl >/dev/null || fail "It needs curl."
   case $(uname -m) in
     arm64 | aarch64) arch=aarch64 ;;
     x86_64 | amd64) arch=x86_64 ;;
-    *) fail "there is no version for $(uname -m) processors" ;;
+    *) fail "There is no version for $(uname -m) processors." ;;
   esac
   # A terminal that runs under Rosetta says x86_64 on Apple Silicon.
   [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ] || arch=aarch64
 
-  latest=$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' "$releases/latest") || fail "couldn't reach GitHub"
+  latest=$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' "$releases/latest") || fail "Couldn't reach GitHub."
   version=${latest##*/v}
-  case $version in [0-9]*) ;; *) fail "couldn't find the latest version" ;; esac
+  case $version in [0-9]*) ;; *) fail "Couldn't find the latest version." ;; esac
+
+  welcome
 
   temp=$(mktemp -d)
   mounted=
-  trap '[ -z "$mounted" ] || hdiutil detach -quiet -force "$mounted" || true; rm -rf "$temp"' EXIT
+  loading=
+  trap '[ -z "$loading" ] || kill "$loading" 2>/dev/null; [ -z "$pretty" ] || printf "%s[?25h" "$esc"; [ -z "$mounted" ] || hdiutil detach -quiet -force "$mounted" || true; rm -rf "$temp"' EXIT
   trap 'exit 1' INT TERM
 
   new_terminal=
   case $(uname -s) in
     Darwin) install_mac ;;
     Linux) install_linux ;;
-    *) fail "this is for macOS and Linux" ;;
+    *) fail "This is for macOS and Linux." ;;
   esac
   add_to_path
 
-  echo "Sorta $version is installed."
   if pgrep -x sorta-app >/dev/null 2>&1; then
-    echo "Sorta is running. Quit it and open it again to use this version."
+    printf '\n  %sSorta %s is ready.%s Quit the one that is open to switch to it.\n\n' "$bold" "$version" "$plain"
   else
-    echo "$where."
+    printf '\n  %sSorta is ready.%s\n\n' "$bold" "$plain"
   fi
-  echo "${new_terminal:-To use the command, }run: sorta --help"
+  [ -z "$new_terminal" ] || printf '  %sIn a new terminal:%s\n' "$dim" "$plain"
+  hint "$open_it" "Open the app"
+  hint "sorta sort ~/Downloads" "Tidy from here. It asks before moving anything"
+  echo
 }
 
 # Last, so nothing runs if the download of this script stops halfway.

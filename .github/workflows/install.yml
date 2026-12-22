@@ -23,8 +23,15 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - run: sh < install.sh
-      - name: Install over it
-        run: sh < install.sh
+      - name: Install over it, in a terminal
+        env:
+          TERM: xterm-256color
+        run: |
+          if [ "$RUNNER_OS" = macOS ]; then
+            script -q /dev/null sh -c 'sh < install.sh'
+          else
+            script -qec 'sh < install.sh' /dev/null
+          fi
       - run: ~/.local/bin/sorta version
       - name: Open the app
         if: runner.os == 'macOS'
