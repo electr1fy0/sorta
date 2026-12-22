@@ -5,7 +5,7 @@ members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-app"]
 default-members = ["crates/sorta-core", "crates/sorta-cli"]
 
 [workspace.package]
-version = "0.8.1"
+version = "0.9.0"
 edition = "2024"
 rust-version = "1.99"
 license = "MIT"

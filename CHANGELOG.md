@@ -1,5 +1,10 @@
 # Changes
 
+## 0.9.0
+
+- The first launch shows how Sorta works, and helps you pick a folder.
+- Sorta can add a skill to Claude Code, Codex, Cursor, Gemini CLI and OpenCode, so you can ask them to tidy a folder. The first launch offers it, and it is in Settings.
+
 ## 0.8.1
 
 - **Add folder…** and **Choose a folder…** open the folder picker.

@@ -2083,7 +2083,7 @@ checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "sorta-app"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "dunce",
  "jiff",
@@ -2098,7 +2098,7 @@ dependencies = [
 
 [[package]]
 name = "sorta-cli"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "clap",
  "flate2",
@@ -2117,7 +2117,7 @@ dependencies = [
 
 [[package]]
 name = "sorta-core"
-version = "0.8.1"
+version = "0.9.0"
 dependencies = [
  "caseless",
  "dunce",
