@@ -172,9 +172,6 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .plan { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 14px 0 12px; font-size: 13px; line-height: 1.35; text-align: center; color: var(--soft); }
 .plan svg { display: block; width: 100%; max-width: 74px; margin: 0 auto 6px; }
 .plan b { display: block; font-weight: 500; color: var(--ink); }
-.prompt { max-width: 540px; margin: 26px auto 0; }
-.prompt p { font-size: 14px; }
-.prompt .command code { text-align: left; font: 14px/1.45 Inter, system-ui, sans-serif; white-space: normal; mask: none; padding-right: 18px; }
 
 .last { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
 .last h2 { font-size: clamp(38px, 6.4vw, 62px); }
@@ -326,10 +323,6 @@ Put back 10 files.</span></pre>
       <div class="me">do it</div>
       <div class="used"><img src="assets/icon.svg" alt="" width="20" height="20">Moved 10 files<span>sorta apply</span></div>
       <div class="it">Done. If you want them back, just say undo.</div>
-    </div>
-    <div class="install prompt">
-      <p>Say this to yours:</p>
-      <div class="command"><code tabindex="0">Tidy my Downloads with sorta. Start with “sorta guide”.</code><button type="button" class="copy">Copy</button></div>
     </div>
   </section>
 
@@ -644,7 +637,7 @@ Put back 10 files.</span></pre>
     windows: "irm https://raw.githubusercontent.com/electr1fy0/sorta/main/install.ps1 | iex",
   };
   // The command is shown twice, and both follow the same choice.
-  const shown = document.querySelectorAll(".install:not(.prompt) code");
+  const shown = document.querySelectorAll(".command code");
   const systems = document.querySelectorAll("[data-system]");
   const choose = (system) => {
     for (const code of shown) { code.textContent = commands[system]; code.scrollLeft = 0; }
