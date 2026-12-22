@@ -7,6 +7,7 @@ use rune::{Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 use crate::scenes;
 use crate::shortcuts::{self, Command};
 use crate::state::{App, Page, Step, Tab};
+use crate::update::Status;
 use crate::view::{arrivals, view};
 
 const FRAME: f64 = 1.0 / 60.0;
@@ -469,6 +470,20 @@ fn every_control_has_a_name_for_screen_readers() {
             }
         }
     }
+}
+
+#[test]
+fn a_new_version_offers_a_restart() {
+    let mut ui = Ui::new();
+    ui.click("settings");
+    ui.click("update-automatically");
+    assert!(ui.app().settings.no_updates);
+    ui.click("update-automatically");
+    assert!(!ui.app().settings.no_updates && !ui.sees("restart-to-update"));
+
+    ui.rt.update(|app, _| app.updates.status = Status::Ready("99.0.0".into()));
+    ui.wait();
+    assert!(ui.sees("restart-to-update"));
 }
 
 #[test]

@@ -26,6 +26,7 @@ use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::skill::{self, Agents};
 use crate::system;
 use crate::tray::MenuBar;
+use crate::update::Updates;
 
 type Message = Box<dyn FnOnce(&mut App) + Send>;
 
@@ -254,6 +255,7 @@ pub struct App {
     /// Folders the watcher looks after. It reads this from its own thread.
     pub watched: Arc<Mutex<Vec<PathBuf>>>,
     pub menu_bar: MenuBar,
+    pub updates: Updates,
     pub link: Link,
     inbox: Receiver<Message>,
 }
@@ -282,6 +284,7 @@ impl App {
             home,
             watched: Arc::new(Mutex::new(settings.watched())),
             menu_bar: MenuBar::default(),
+            updates: Updates::default(),
             link: Link { messages, waker: Arc::default() },
             inbox,
             settings,
@@ -329,7 +332,7 @@ impl App {
         }
     }
 
-    fn save_settings(&mut self) {
+    pub fn save_settings(&mut self) {
         self.settings_note = self.settings.save(self.sorta.data_dir()).err().map(|e| e.to_string());
         if let Ok(mut watched) = self.watched.lock() {
             *watched = self.settings.watched();

@@ -4,6 +4,7 @@
 |---|---|
 | `sorta-core` | Rules, scanning, plans, moves, undo, crash recovery and watching. No interface. |
 | `sorta-cli` | The `sorta` command |
+| `sorta-update` | Finding, checking and installing new versions, for both programs |
 | `sorta-app` | The desktop app, built with [Rune](https://github.com/anomalyco/rune) |
 
 Both programs call `sorta-core` directly. The app does slow work on other threads and sends the
@@ -86,6 +87,30 @@ are checked again.
 `crates/sorta-app/src/skill.txt` is what the app adds to agents. Claude Code reads it from
 `~/.claude/skills`, and the others from `~/.agents/skills`. It is short and sends the agent to
 `sorta guide`, because a skill that was added is never changed by an update.
+
+## Updates
+
+The app asks GitHub for the latest release 15 seconds after it starts, and every six hours. It downloads
+the same file as the install scripts, over HTTPS only, and compares it with the checksum in the release.
+That is as safe as the install scripts: it trusts whoever can publish a release. Releases aren't signed
+with a key of their own.
+
+1. The new version is unpacked in a hidden folder next to the app and its command is run once, to see that
+   it works on this computer. `update.json`, with the app's settings, says that it is ready.
+2. The next time the app starts, it swaps the two folders before it opens anything, and goes on as the new
+   version. If that fails, the old one stays, and this version isn't tried again by itself.
+3. Windows can't replace a program that runs. There, a copy of the `sorta` command runs the setup program
+   and then starts the app again.
+
+The `sorta` command is replaced with the app, because it is part of it. Copies of it elsewhere follow the
+next time the app starts, or right away with `sorta update`. The `.deb` and builds from source don't
+update themselves.
+
+A Mac may ask again whether Sorta may open Downloads or Desktop after an update. Without an Apple
+certificate, it can't tell that both versions are the same app.
+
+`scripts/try-update.sh` does all this for real, on the three systems. Run it with the Update workflow
+before a release that changes how updates work: a broken updater can't be repaired by an update.
 
 ## Rune
 

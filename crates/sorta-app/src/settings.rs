@@ -13,6 +13,8 @@ pub struct Settings {
     pub paused: bool,
     /// Where the `sorta` command was installed from this app, and which version.
     pub command: Option<InstalledCommand>,
+    /// Don't look for new versions.
+    pub no_updates: bool,
     /// The first launch isn't finished yet.
     pub setup_due: bool,
 }

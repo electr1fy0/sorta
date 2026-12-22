@@ -9,6 +9,7 @@ use sorta_core::{Job, Request, Sorta};
 use crate::rename::Way;
 use crate::state::{App, Ask, Page, Step, Tab};
 use crate::tray;
+use crate::update::Status;
 use crate::view::arrivals;
 
 const FILES: [(&str, usize); 20] = [
@@ -260,6 +261,7 @@ fn today(app: &mut App) {
 
 fn nothing_today(app: &mut App) {
     *app = demo();
+    app.updates.status = Status::Ready("0.9.1".into());
     let downloads = app.settings.folders[0].path.clone();
     app.set_automatic(&downloads, true);
     rune::scene_window(tray::today((arrivals::WIDTH, arrivals::height(app)), None));
@@ -268,6 +270,11 @@ fn nothing_today(app: &mut App) {
 fn settings(app: &mut App) {
     *app = demo();
     app.page = Page::Settings;
+}
+
+fn update_ready(app: &mut App) {
+    settings(app);
+    app.updates.status = Status::Ready("0.9.1".into());
 }
 
 type Scene = (&'static str, fn(&mut App));
@@ -297,4 +304,5 @@ pub const ALL: &[Scene] = &[
     ("today", today),
     ("nothing-today", nothing_today),
     ("settings", settings),
+    ("update-ready", update_ready),
 ];

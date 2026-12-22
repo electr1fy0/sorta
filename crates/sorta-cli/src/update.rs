@@ -1,22 +1,16 @@
-//! Replaces this program with the latest release from GitHub.
+//! Installs the latest release: the app if this command came with it, or else only this program.
 
-use std::io::{Cursor, Read};
+use std::io::Read;
 use std::path::Path;
+use std::process::Command;
 
-use semver::Version;
-use serde_json::{Value, json};
-use sha2::{Digest, Sha256};
+use serde_json::json;
 use sorta_core::{Error, Result};
+use sorta_update::{App, Release};
 
 use crate::output::Output;
 
-const LATEST: &str = "https://api.github.com/repos/electr1fy0/sorta/releases/latest";
-const UPDATE_APP: &str = if cfg!(windows) {
-    "this command came with the Sorta app. To update both, run in PowerShell: irm https://raw.githubusercontent.com/electr1fy0/sorta/main/install.ps1 | iex"
-} else {
-    "this command came with the Sorta app. To update both, run: curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh"
-};
-const MAX_DOWNLOAD: u64 = 200 << 20;
+const MAX_PROGRAM: u64 = 200 << 20;
 
 fn failed(e: impl std::fmt::Display) -> Error {
     Error::new("update_failed", format!("could not update: {e}"))
@@ -24,55 +18,83 @@ fn failed(e: impl std::fmt::Display) -> Error {
 
 pub fn run(output: &Output) -> Result<()> {
     let program = std::env::current_exe().and_then(|path| path.canonicalize()).map_err(failed)?;
-    if let Some(reason) = managed_by(&program) {
+    let app = App::of_command(&program);
+    if app.is_none()
+        && let Some(reason) = managed_by(&program)
+    {
         return Err(Error::new("managed_install", reason));
     }
-    let release: Value = serde_json::from_slice(&download(LATEST)?).map_err(failed)?;
-    let tag = release["tag_name"].as_str().unwrap_or_default();
-    let latest = Version::parse(tag.trim_start_matches('v')).map_err(failed)?;
-    let current = Version::parse(env!("CARGO_PKG_VERSION")).map_err(failed)?;
-    if latest <= current {
+    let release = sorta_update::latest()?;
+    let latest = &release.version;
+    // The app may have been updated since this copy of the command was made, or the other way round.
+    let current = sorta_update::current();
+    let app_is_old = app.as_ref().and_then(App::version).is_some_and(|version| version < *latest);
+    if *latest <= current && !app_is_old {
         let value = json!({"updated": false, "version": current.to_string()});
         output.result(value, || format!("sorta {current} is the latest version."));
         return Ok(());
     }
-
-    let archive = archive_name(std::env::consts::OS, std::env::consts::ARCH);
-    let asset = |name: &str| {
-        let assets = release["assets"].as_array().into_iter().flatten();
-        let url = assets.clone().find(|asset| asset["name"] == name)?["browser_download_url"].as_str()?;
-        Some(url.to_owned())
-    };
-    let missing = |name: &str| failed(format!("version {latest} has no {name}"));
-    let sums = format!("sorta_{latest}_checksums.txt");
-    let sums = String::from_utf8(download(&asset(&sums).ok_or_else(|| missing(&sums))?)?).map_err(failed)?;
-    let data = download(&asset(&archive).ok_or_else(|| missing(&archive))?)?;
-    verify(&sums, &archive, &data)?;
-
-    let program_dir = program.parent().ok_or_else(|| failed("this program has no folder"))?;
-    let fresh = program_dir.join(format!(".sorta-update-{}", std::process::id()));
-    let result = std::fs::write(&fresh, unpack(&archive, &data)?).and_then(|()| {
-        #[cfg(unix)]
-        std::fs::set_permissions(&fresh, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
-        self_replace::self_replace(&fresh)
+    let mut note = "";
+    if let Some(app) = &app {
+        note = update_with_app(&program, app, &release)?;
+    } else {
+        update_alone(&release)?;
+    }
+    output.result(json!({"updated": true, "version": latest.to_string()}), || {
+        format!("Updated to sorta {latest}.{note}")
     });
-    let _ = std::fs::remove_file(&fresh);
-    result.map_err(failed)?;
-    output.result(json!({"updated": true, "version": latest.to_string()}), || format!("Updated to sorta {latest}."));
     Ok(())
 }
 
+fn update_with_app(program: &Path, app: &App, release: &Release) -> Result<&'static str> {
+    let is_copy = !program.starts_with(app.path().canonicalize().map_err(failed)?);
+    if cfg!(windows) && !is_copy {
+        let why = format!("Windows can't replace a program that runs. In PowerShell, run: {}", sorta_update::INSTALL);
+        return Err(Error::new("managed_install", why));
+    }
+    let was_open = cfg!(windows) && windows_app_is_open();
+    sorta_update::update_app(app, release)?;
+    if is_copy && let Some(command) = app.command() {
+        self_replace::self_replace(command).map_err(failed)?;
+    }
+    if !cfg!(windows) {
+        return Ok(" If the app is open, quit it and open it again.");
+    }
+    // The setup closed it.
+    if was_open {
+        Command::new(app.program()).arg("--background").spawn().map_err(failed)?;
+    }
+    Ok("")
+}
+
+fn windows_app_is_open() -> bool {
+    let list = Command::new("tasklist").args(["/NH", "/FI", "IMAGENAME eq sorta-app.exe"]).output();
+    list.is_ok_and(|list| String::from_utf8_lossy(&list.stdout).contains("sorta-app.exe"))
+}
+
+fn update_alone(release: &Release) -> Result<()> {
+    let name = archive_name(std::env::consts::OS, std::env::consts::ARCH);
+    let dir = tempfile::tempdir().map_err(failed)?;
+    let archive = dir.path().join(&name);
+    release.download(&name, &archive)?;
+    let fresh = dir.path().join("sorta-new");
+    std::fs::write(&fresh, unpack(&archive)?).map_err(failed)?;
+    #[cfg(unix)]
+    std::fs::set_permissions(&fresh, std::os::unix::fs::PermissionsExt::from_mode(0o755)).map_err(failed)?;
+    self_replace::self_replace(&fresh).map_err(failed)
+}
+
 /// Why something else has to update this copy, if so.
-fn managed_by(program: &Path) -> Option<&'static str> {
+fn managed_by(program: &Path) -> Option<String> {
     let text = program.to_string_lossy();
     let dir = program.parent()?;
     // Windows and AppImage packages keep the command in a folder next to the app.
     let app = if cfg!(windows) { "sorta-app.exe" } else { "sorta-app" };
     let with_app = dir.join(app).is_file() || dir.join("..").join(app).is_file();
-    if text.contains(".app/Contents/") || text.contains("/share/sorta-app/") || with_app {
-        Some(UPDATE_APP)
-    } else if text.starts_with("/usr/bin/") || text.starts_with("/nix/") {
-        Some("your package manager installed this command. Update it there instead")
+    if text.starts_with("/usr/bin/") || text.starts_with("/nix/") {
+        Some("your package manager installed this command. Update it there instead".into())
+    } else if text.contains(".app/Contents/") || text.contains("/share/sorta-app/") || with_app {
+        Some(format!("this command came with the Sorta app. To update both, run: {}", sorta_update::INSTALL))
     } else {
         None
     }
@@ -89,31 +111,20 @@ fn archive_name(os: &str, arch: &str) -> String {
     format!("sorta_{os}_{arch}.{extension}")
 }
 
-fn download(url: &str) -> Result<Vec<u8>> {
-    let mut response = ureq::get(url).header("User-Agent", "sorta").call().map_err(failed)?;
-    response.body_mut().with_config().limit(MAX_DOWNLOAD).read_to_vec().map_err(failed)
-}
-
-fn verify(sums: &str, name: &str, data: &[u8]) -> Result<()> {
-    let line = sums.lines().find_map(|line| line.split_once("  ").filter(|(_, file)| *file == name));
-    let (expected, _) = line.ok_or_else(|| failed(format!("no checksum for {name}")))?;
-    let actual: String = Sha256::digest(data).iter().map(|byte| format!("{byte:02x}")).collect();
-    if actual == expected { Ok(()) } else { Err(failed("the download is damaged")) }
-}
-
 /// Finds the program in a downloaded archive.
-fn unpack(name: &str, data: &[u8]) -> Result<Vec<u8>> {
+fn unpack(path: &Path) -> Result<Vec<u8>> {
+    let file = std::fs::File::open(path).map_err(failed)?;
     let mut program = Vec::new();
-    if name.ends_with(".zip") {
-        let mut archive = zip::ZipArchive::new(Cursor::new(data)).map_err(failed)?;
+    if path.extension().is_some_and(|extension| extension == "zip") {
+        let mut archive = zip::ZipArchive::new(file).map_err(failed)?;
         let file = archive.by_name("sorta.exe").map_err(failed)?;
-        file.take(MAX_DOWNLOAD).read_to_end(&mut program).map_err(failed)?;
+        file.take(MAX_PROGRAM).read_to_end(&mut program).map_err(failed)?;
     } else {
-        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(data));
+        let mut archive = tar::Archive::new(flate2::read::GzDecoder::new(file));
         for entry in archive.entries().map_err(failed)? {
             let entry = entry.map_err(failed)?;
             if entry.path().is_ok_and(|path| path == Path::new("sorta")) {
-                entry.take(MAX_DOWNLOAD).read_to_end(&mut program).map_err(failed)?;
+                entry.take(MAX_PROGRAM).read_to_end(&mut program).map_err(failed)?;
                 break;
             }
         }
@@ -133,20 +144,18 @@ mod tests {
     }
 
     #[test]
-    fn a_download_is_checked_and_unpacked() {
-        let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(Vec::new(), flate2::Compression::fast()));
+    fn the_program_is_found_in_an_archive() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a.tar.gz");
+        let file = std::fs::File::create(&path).unwrap();
+        let mut builder = tar::Builder::new(flate2::write::GzEncoder::new(file, flate2::Compression::fast()));
         for (name, text) in [("README.md", "hello"), ("sorta", "program")] {
             let mut header = tar::Header::new_gnu();
             header.set_size(text.len() as u64);
             header.set_cksum();
             builder.append_data(&mut header, name, text.as_bytes()).unwrap();
         }
-        let data = builder.into_inner().unwrap().finish().unwrap();
-        assert_eq!(unpack("a.tar.gz", &data).unwrap(), b"program");
-        let sum: String = Sha256::digest(&data).iter().map(|byte| format!("{byte:02x}")).collect();
-        let sums = format!("{}  other\n{sum}  a.tar.gz\n", "0".repeat(64));
-        assert!(verify(&sums, "a.tar.gz", &data).is_ok());
-        assert!(verify(&sums, "other", &data).is_err());
-        assert!(verify(&sums, "missing", &data).is_err());
+        builder.into_inner().unwrap().finish().unwrap();
+        assert_eq!(unpack(&path).unwrap(), b"program");
     }
 }

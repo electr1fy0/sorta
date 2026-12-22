@@ -176,8 +176,17 @@ enum Command {
     },
     /// Explain this tool to an agent
     Guide,
-    /// Install the latest version
+    /// Install the latest version, also of the app if this came with it
     Update,
+    /// The app runs this on Windows to replace itself
+    #[command(hide = true)]
+    FinishUpdate {
+        app: PathBuf,
+        setup: PathBuf,
+        version: semver::Version,
+        #[arg(last = true)]
+        args: Vec<std::ffi::OsString>,
+    },
     /// Print the version
     Version,
 }

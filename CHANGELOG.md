@@ -17,6 +17,8 @@
 - A rule can move files to the Trash, such as installers older than 30 days. You can undo it. If your Mac keeps Sorta out of the Trash, put the file back from there yourself.
 - A rule's folder can have the file's date in it: `Archive/{year}-{month}` makes a folder for each month.
 - Keyboard shortcuts: open a folder, switch tabs, move the files, undo, add a rule and more. Settings lists them, and so do the menus on a Mac and on Windows.
+- Sorta updates itself, and the `sorta` command with it. New versions download in the background, and Sorta switches to them the next time it starts, or when you choose **Restart to update**. You can turn this off in Settings. To get this version, run the install command once more.
+- `sorta update` also updates the app that the command came with.
 
 ## 0.8.1
 

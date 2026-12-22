@@ -18,6 +18,7 @@ mod system;
 #[cfg(test)]
 mod tests;
 mod tray;
+mod update;
 mod view;
 
 use std::sync::Arc;
@@ -28,10 +29,12 @@ use sorta_core::Sorta;
 use crate::state::App;
 use crate::tray::HANDLE;
 
+fn sorta() -> Sorta {
+    Sorta::from_env().unwrap_or_else(|_| Sorta::new(std::env::temp_dir().join("sorta")))
+}
+
 fn init() -> App {
-    let home = std::env::home_dir();
-    let sorta = Sorta::from_env().unwrap_or_else(|_| Sorta::new(std::env::temp_dir().join("sorta")));
-    App::new(sorta, home)
+    App::new(sorta(), std::env::home_dir())
 }
 
 fn setup(app: &mut App, waker: rune::Waker) {
@@ -51,6 +54,7 @@ fn setup(app: &mut App, waker: rune::Waker) {
     }));
     app.load_history();
     system::refresh_command(app.settings.command.clone(), app.link.clone());
+    update::look_for_updates(app);
     system::look_after(app.sorta.clone(), app.watched.clone(), app.link.clone());
 }
 
@@ -74,7 +78,7 @@ fn main() {
     #[cfg(windows)]
     rune_update::win_install::cli::run_if_asked_with_product(|| None, || None);
     rune::set_app_id(system::APP_ID);
-    if !rune::is_headless() && !rune::single_instance(system::APP_ID) {
+    if !rune::is_headless() && (!rune::single_instance(system::APP_ID) || update::switch()) {
         return;
     }
     let spec = AppSpec {

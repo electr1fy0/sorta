@@ -71,7 +71,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(divider(&k))
         .child(watching(app, &k))
         .child(divider(&k))
-        .child(footer(&k))
+        .child(footer(app, &k))
 }
 
 fn nothing(app: &App, k: &Kit) -> El {
@@ -179,7 +179,11 @@ fn watching(app: &App, k: &Kit) -> El {
     col().w_full().h(watching_height(app)).py(PADDING).child(line(title, all)).child(folders)
 }
 
-fn footer(k: &Kit) -> El {
+fn footer(app: &App, k: &Kit) -> El {
+    let restart = app.updates.is_ready().then(|| {
+        let restart = Button::new("Restart to update").on_press(|app: &mut App| app.restart_to_update());
+        restart.build(k).key("restart-to-update").mr(8.0)
+    });
     let open = Button::new("Open Sorta")
         .on_press(|_: &mut App, tx: &mut Tx| {
             tx.close_window();
@@ -192,5 +196,5 @@ fn footer(k: &Kit) -> El {
         .on_press(|_: &mut App, tx: &mut Tx| tx.quit())
         .build(k)
         .key("quit");
-    row().w_full().h(BAR).pl(4.0).pr(14.0).center_y().child(quit).child(row().grow(1.0)).child(open)
+    row().w_full().h(BAR).pl(4.0).pr(14.0).center_y().child(quit).child(row().grow(1.0)).child_if(restart).child(open)
 }

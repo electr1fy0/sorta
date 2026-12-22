@@ -22,7 +22,8 @@ Windows, in PowerShell:
 irm https://raw.githubusercontent.com/electr1fy0/sorta/main/install.ps1 | iex
 ```
 
-This installs the app and the `sorta` command, for your user only. Run it again to update.
+This installs the app and the `sorta` command, for your user only. Both update
+themselves after that. You can turn that off in Settings, and update with `sorta update` instead.
 
 <details>
 <summary>Other ways</summary>

@@ -193,6 +193,8 @@ const WATCHING: &str = if cfg!(target_os = "macos") {
     "So folders you watch are sorted. Sorta stays in the system tray after you close its window."
 };
 
+const UPDATING: &str = "New versions download by themselves. Sorta switches to them the next time it starts.";
+
 fn shortcuts(k: &Kit) -> El {
     let title = text("Keyboard shortcuts").font(k.ty.ui_medium).color(k.c.text_base);
     let lines = Command::ALL.map(|command| {
@@ -224,6 +226,18 @@ pub fn settings(app: &App, k: &Kit) -> El {
         .on_press(move |app: &mut App| if ready { app.remove_skill() } else { app.add_skill() })
         .build(k)
         .key("skill");
+    let automatic = !app.settings.no_updates;
+    let updates = Checkbox::new(automatic)
+        .label("Update automatically")
+        .hide_label()
+        .on_toggle(move |app: &mut App| app.set_updates(!automatic))
+        .build(k)
+        .key("update-automatically");
+    let check = if app.updates.is_ready() {
+        Button::new("Restart to update").on_press(|app: &mut App| app.restart_to_update())
+    } else {
+        Button::new("Check now").disabled(app.updates.is_busy()).on_press(|app: &mut App| app.check_for_updates())
+    };
     let about_skill = format!("Teaches {} to tidy with Sorta when you ask.", app.agents.list());
     let note = app.settings_note.as_ref().map(|note| {
         let callout = Callout::neutral().title(note.clone());
@@ -238,8 +252,15 @@ pub fn settings(app: &App, k: &Kit) -> El {
             .child(divider(k))
             .child(setting(k, "Skill for AI agents", &about_skill, skill))
             .child(divider(k))
-            .child(shortcuts(k))
+            .child(setting(k, "Update automatically", UPDATING, updates))
             .child(divider(k))
-            .child(small(k, format!("Sorta {}", env!("CARGO_PKG_VERSION")))),
+            .child(setting(
+                k,
+                &format!("Sorta {}", env!("CARGO_PKG_VERSION")),
+                &app.updates.describe(),
+                check.build(k).key("check-for-updates"),
+            ))
+            .child(divider(k))
+            .child(shortcuts(k)),
     )
 }

@@ -11,6 +11,12 @@ static SLIDERS: Icon = Icon {
     body: r#"<path d="M2.5 5H13.5M2.5 11H13.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round"/><circle cx="6" cy="5" r="1.75" fill="currentColor"/><circle cx="10.5" cy="11" r="1.75" fill="currentColor"/>"#,
 };
 
+static UPDATE: Icon = Icon {
+    name: "sorta-update",
+    view: 16.0,
+    body: r#"<path d="M8 2.5V10.5M4.5 7L8 10.5L11.5 7M2.5 13.5H13.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 pub fn pick_folder(_: &mut App, tx: &mut Tx) {
     let options = FileDialogOptions { title: "Choose a folder to tidy".into(), ..Default::default() };
     tx.open_folder(options, |app: &mut App, answer, _| match answer {
@@ -44,6 +50,11 @@ pub fn view(app: &App, k: &Kit) -> El {
 
     let page =
         |name: &str, symbol, page: Page| SidebarRow::new(name.to_owned()).icon(symbol).selected(app.page == page);
+    if app.updates.is_ready() {
+        let restart =
+            SidebarRow::new("Restart to update").icon(&UPDATE).on_select(|app: &mut App, _| app.restart_to_update());
+        sidebar = sidebar.footer(restart.build(k).key("restart-to-update"));
+    }
     sidebar
         .footer(
             page("Rules", &glyphs::FILE_TEXT, Page::Rules)

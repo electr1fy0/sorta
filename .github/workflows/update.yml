@@ -1,0 +1,78 @@
+name: Update
+
+# Updates an installed Sorta to a pretend new version, for real.
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - crates/sorta-update/**
+      - crates/sorta-app/src/update.rs
+      - crates/sorta-app/src/main.rs
+      - crates/sorta-cli/src/update.rs
+      - scripts/package.sh
+      - scripts/try-update.sh
+      - .github/workflows/update.yml
+
+concurrency:
+  group: update-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  RUNE_REV: b687979a634e95f9e10fe6a118adb9117ee73eeb
+
+jobs:
+  update:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    defaults:
+      run:
+        shell: bash
+    env:
+      APPIMAGE_EXTRACT_AND_RUN: 1
+      # These builds look for updates on this machine.
+      SORTA_RELEASES: http://127.0.0.1:8765
+    steps:
+      - uses: actions/checkout@v6
+      - uses: Swatinem/rust-cache@v2
+      - name: Restore Rune's command line tool
+        id: rune
+        uses: actions/cache@v4
+        with:
+          path: ~/rune-cli
+          key: rune-cli-${{ matrix.os }}-${{ env.RUNE_REV }}
+      - name: Build Rune's command line tool
+        if: steps.rune.outputs.cache-hit != 'true'
+        run: cargo install --locked --git https://github.com/anomalyco/rune --rev "$RUNE_REV" --root ~/rune-cli rune-cli
+      - run: echo "$HOME/rune-cli/bin" >> "$GITHUB_PATH"
+      - name: Get appimagetool
+        if: runner.os == 'Linux'
+        run: |
+          mkdir -p ~/appimage
+          curl -fsSL -o ~/appimage/appimagetool \
+            https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage
+          chmod +x ~/appimage/appimagetool
+          echo "$HOME/appimage" >> "$GITHUB_PATH"
+          sudo apt-get update -q
+          sudo apt-get install -y -q xvfb libxkbcommon-x11-0
+      - name: Build this version
+        run: scripts/package.sh && mv dist old
+      - name: Build a new version
+        run: |
+          sed -i.bak '1,/^version = /s/^version = .*/version = "99.0.0"/' Cargo.toml
+          cargo metadata --format-version 1 >/dev/null
+          scripts/package.sh && mv dist new
+      - name: Update from one to the other
+        timeout-minutes: 10
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            xvfb-run -a scripts/try-update.sh old new
+          else
+            scripts/try-update.sh old new
+          fi
