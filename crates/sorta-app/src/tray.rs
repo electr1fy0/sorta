@@ -113,17 +113,18 @@ pub fn show(handle: &AppHandle<App>) {
     handle.open();
 }
 
-/// A folder in one colour, which the system tints.
+/// The S of the app icon, made of five rows, in one colour that the system tints. Every edge is on
+/// an even pixel, so the rows stay sharp on screens that show it at half this size.
 fn picture() -> TrayIcon {
     const SIZE: usize = 36;
+    const ROWS: [(usize, usize); 5] = [(6, 30), (6, 16), (6, 30), (20, 30), (6, 30)];
     let mut pixels = vec![0; SIZE * SIZE * 4];
-    for y in 0..SIZE {
-        for x in 0..SIZE {
-            let tab = (4..16).contains(&x) && (7..12).contains(&y);
-            let body = (4..32).contains(&x) && (11..29).contains(&y);
-            let fold = (4..32).contains(&x) && (15..17).contains(&y);
-            if (tab || body) && !fold {
-                pixels[(y * SIZE + x) * 4 + 3] = 255;
+    for (row, (left, right)) in ROWS.into_iter().enumerate() {
+        let top = 4 + row * 6;
+        for y in top..top + 4 {
+            for x in left..right {
+                let corner = (x == left || x == right - 1) && (y == top || y == top + 3);
+                pixels[(y * SIZE + x) * 4 + 3] = if corner { 110 } else { 255 };
             }
         }
     }
