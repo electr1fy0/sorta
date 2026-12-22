@@ -277,6 +277,7 @@ pub(crate) struct Draft {
     pub skipped: Vec<Skipped>,
     pub warnings: Vec<String>,
     pub summary: Option<String>,
+    pub questions: Vec<String>,
 }
 
 impl Draft {
@@ -295,6 +296,7 @@ impl Draft {
             skipped: std::mem::take(&mut scan.skipped),
             warnings: document.warnings,
             summary: None,
+            questions: Vec::new(),
             scan,
         })
     }
@@ -321,6 +323,7 @@ impl Draft {
                 skipped: self.skipped,
                 warnings: self.warnings,
                 duplicate_groups: self.groups,
+                questions: self.questions,
                 undo_of: None,
             })
         } else {

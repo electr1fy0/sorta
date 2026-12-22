@@ -3,6 +3,7 @@
 //! Start with [`Sorta::plan`]. It reads a folder and proposes changes without making any.
 //! [`Sorta::apply`] makes them, and [`Sorta::undo_plan`] proposes the way back.
 
+pub mod ai;
 pub mod case;
 mod compile;
 pub mod config;

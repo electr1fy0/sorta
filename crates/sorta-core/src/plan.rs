@@ -128,6 +128,9 @@ pub struct Plan {
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub duplicate_groups: Vec<DuplicateGroup>,
     pub summary: String,
+    /// What the AI needs to know before it can propose anything.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub questions: Vec<String>,
     /// The transaction this plan reverses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo_of: Option<String>,

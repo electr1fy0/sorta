@@ -371,6 +371,7 @@ impl Sorta {
             skipped,
             warnings: Vec::new(),
             duplicate_groups: Vec::new(),
+            questions: Vec::new(),
             undo_of: Some(id.to_owned()),
         })
     }
@@ -406,7 +407,9 @@ fn keep_verified_duplicates(
     if total == 0 {
         return Ok(operations);
     }
-    let leaving: HashSet<String> = operations.iter().map(|op| op.source.clone()).collect();
+    // The keeper itself may move: that happens later and doesn't change what is in it.
+    let leaving: HashSet<String> =
+        operations.iter().filter(|op| op.kind == Kind::Dedupe).map(|op| op.source.clone()).collect();
     let intact = |rel: &str, expected: &Fingerprint| -> Result<bool> {
         match hash_unchanged(&paths::on_disk(root, rel), rel, expected, u64::MAX, job) {
             Ok(hash) => Ok(!hash.is_empty() && hash == expected.sha256),
