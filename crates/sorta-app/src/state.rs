@@ -10,7 +10,7 @@ use std::time::{Duration, Instant};
 
 use jiff::Zoned;
 use jiff::tz::TimeZone;
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
 use rune_kit::shell::PaneState;
 use sorta_core::conditions::Conditions;
 use sorta_core::config::{Config, Matcher, Rule};
@@ -782,6 +782,11 @@ impl App {
             Err(_) => self.folder.error = self.history_note.clone(),
         }
         self.load_history();
+    }
+
+    /// Lets the toast go when it had its time. Nobody sees it on another page.
+    pub fn tick(&mut self, tx: &mut Tx) -> bool {
+        self.page == Page::Folder && self.folder.finished.as_mut().is_some_and(|done| done.tick(tx))
     }
 
     /// The watcher moved new files.

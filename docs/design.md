@@ -136,15 +136,18 @@ normal window, and the icon also has a short menu.
 
 ## Messages
 
-`crates/sorta-app/src/view/messages.rs` has everything the app says, in one place: a line at the bottom of the
-page, above the buttons, without a box. `finished.rs` puts what just happened into words.
+`crates/sorta-app/src/view/messages.rs` has everything the app says, in one place. `finished.rs` puts what
+just happened into words.
 
-- The bottom has one row for the action: the button before, the progress during, and the result after. What
-  holds for the folder, such as watching it, is at the top next to the tabs.
-- A result stays until the next change, or until another tab or folder is opened, so **Undo** never runs away.
-  For a minute, news from watching doesn't replace it either.
-- Its folders catch their files once, when it appears. With reduced motion they don't move.
-- Problems have an icon and what helps. If there is nothing else to show, they are in the middle of the page.
+- A result is a toast over the list, so nothing moves for it. It goes after 8 seconds, but not while the
+  pointer or the keyboard is on it. ⌘Z still undoes the change after that, and so does History.
+- A toast with something to read or decide stays until it is closed: a file that stayed, copies that were set
+  aside, or an error.
+- For a minute, news from watching doesn't replace a result, so its **Undo** doesn't change under the pointer.
+- Files drop into its folder once, when it appears. With reduced motion they don't move.
+- Problems that last, such as a folder that can't be watched, are lines above the bottom row, with what helps.
+  If there is nothing else to show, they are in the middle of the page.
+- The bottom row has the choices for the folder and the button, or the progress. It doesn't change for a message.
 
 ## The keyboard
 

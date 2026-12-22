@@ -4,9 +4,13 @@ use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
 
+use rune::Tx;
 use sorta_core::{Kind, Mode, Operation, Record};
 
 use crate::rows::{file_name, files, size};
+
+/// How long a toast stays, in seconds.
+const SHOWN: f64 = 8.0;
 
 /// Where files went.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
@@ -25,13 +29,6 @@ impl Place {
                 Some((folder, _)) => folder.to_owned(),
                 None => file_name(&record.root).to_owned(),
             })),
-        }
-    }
-
-    pub fn name(&self) -> &str {
-        match self {
-            Place::Folder(name) => name,
-            Place::Trash => "Trash",
         }
     }
 }
@@ -64,6 +61,8 @@ pub struct Finished {
     pub detail: Option<String>,
     /// Where the files went and how many, the most first.
     pub places: Vec<(Place, usize)>,
+    /// The word before the places.
+    to: &'static str,
     pub stayed: Option<Stayed>,
     pub undo: Option<String>,
     /// Extra copies that can be deleted for good.
@@ -71,6 +70,11 @@ pub struct Finished {
     /// Another one each time, so that its files land once.
     pub number: u64,
     at: Instant,
+    /// The toast is gone. The shortcut for Undo still works.
+    pub hidden: bool,
+    /// The pointer or the focus is on it, so it stays.
+    pub held: bool,
+    closes: Option<f64>,
 }
 
 impl Finished {
@@ -80,11 +84,15 @@ impl Finished {
             title: title.into(),
             detail: None,
             places: Vec::new(),
+            to: "to",
             stayed: None,
             undo: None,
             set_aside: None,
             number: NEXT.fetch_add(1, Ordering::Relaxed),
             at: Instant::now(),
+            hidden: false,
+            held: false,
+            closes: None,
         }
     }
 
@@ -105,6 +113,9 @@ impl Finished {
         let detail = set_aside.then(|| format!("They take up {} until you delete them.", size(bytes)));
         let mut done =
             Finished { detail, undo: record.can_undo().then(|| record.id.clone()), ..Finished::of(title, &record) };
+        if record.mode == Mode::Undo {
+            done.to = "in";
+        }
         done.set_aside = set_aside.then_some(record);
         done
     }
@@ -115,7 +126,7 @@ impl Finished {
             [one] => format!("Sorted {}", file_name(&one.destination)),
             several => format!("Sorted {} new files", several.len()),
         };
-        Finished { undo: record.can_undo().then(|| record.id.clone()), ..Finished::of(title, record) }
+        Finished { undo: record.can_undo().then(|| record.id.clone()), to: "into", ..Finished::of(title, record) }
     }
 
     fn of(title: String, record: &Record) -> Self {
@@ -138,21 +149,59 @@ impl Finished {
         self.undo.is_some() && self.at.elapsed() < Duration::from_secs(60)
     }
 
-    /// All of it for a screen reader, with this many places by name.
-    pub fn sentence(&self, most: usize) -> String {
-        let mut names: Vec<_> = self.places.iter().take(most).map(|(place, _)| place.name().to_owned()).collect();
-        if self.places.len() > most {
-            names.push(format!("{} more", self.places.len() - most));
+    /// Whether the toast may go by itself. One with something to read or decide stays until it is closed.
+    fn fades(&self) -> bool {
+        self.stayed.is_none() && self.set_aside.is_none()
+    }
+
+    /// Hides the toast when it had its time, and asks to be called again until then. The time starts over
+    /// after someone had the pointer or the focus on it.
+    pub fn tick(&mut self, tx: &mut Tx) -> bool {
+        if self.hidden || !self.fades() {
+            return false;
         }
-        let last = names.pop();
-        let places = match last {
-            None => String::new(),
-            Some(last) if names.is_empty() => format!(" to {last}"),
-            Some(last) => format!(" to {} and {last}", names.join(", ")),
-        };
-        let stayed = self.stayed.as_ref().map(|stayed| format!(" {}", stayed.sentence())).unwrap_or_default();
-        let detail = self.detail.as_ref().map(|detail| format!(" {detail}")).unwrap_or_default();
-        let dot = if self.title.ends_with('.') { "" } else { "." };
-        format!("{}{places}{dot}{detail}{stayed}", self.title)
+        if self.held {
+            self.closes = None;
+            return false;
+        }
+        let closes = *self.closes.get_or_insert(tx.clock() + SHOWN);
+        if tx.clock() < closes {
+            tx.wake_at(closes);
+            return false;
+        }
+        self.hidden = true;
+        tx.animated();
+        true
+    }
+
+    /// Where the files went, after the title.
+    pub fn whereto(&self) -> Option<String> {
+        let folders = self.places.iter().filter(|(place, _)| *place != Place::Trash).count();
+        let trash = folders < self.places.len();
+        let to = self.to;
+        Some(match self.places.as_slice() {
+            [] => return None,
+            [(Place::Folder(name), _)] => format!("{to} {name}"),
+            [(Place::Trash, _)] => format!("{to} the Trash"),
+            _ => {
+                let folders = if folders == 1 { "1 folder".into() } else { format!("{folders} folders") };
+                format!("{to} {folders}{}", if trash { " and the Trash" } else { "" })
+            }
+        })
+    }
+
+    /// All of it for a screen reader.
+    pub fn sentence(&self) -> String {
+        let mut text = self.title.clone();
+        if let Some(whereto) = self.whereto() {
+            text += &format!(" {whereto}");
+        }
+        if !text.ends_with('.') {
+            text.push('.');
+        }
+        for more in self.detail.iter().cloned().chain(self.stayed.as_ref().map(Stayed::sentence)) {
+            text += &format!(" {more}");
+        }
+        text
     }
 }

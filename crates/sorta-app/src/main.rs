@@ -59,8 +59,8 @@ fn setup(app: &mut App, waker: rune::Waker) {
     app.watched.start(app.sorta.clone(), app.link.clone());
 }
 
-fn poll(app: &mut App, _: f64, _: &mut Tx) -> bool {
-    let changed = app.receive();
+fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+    let changed = app.receive() | app.tick(tx);
     tray::sync(app);
     changed
 }

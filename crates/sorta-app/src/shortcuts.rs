@@ -101,7 +101,7 @@ impl Command {
         }
     }
 
-    /// The change that the Undo button on screen is about.
+    /// The change that was just made, also after its toast is gone.
     fn undoes(self, app: &App) -> Option<String> {
         let shown = app.page == Page::Folder && !app.is_applying();
         app.folder.finished.as_ref().filter(|_| shown)?.undo.clone()

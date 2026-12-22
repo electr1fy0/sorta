@@ -184,9 +184,8 @@ fn a_result_says_what_stayed_and_what_was_unticked_stays_unticked() {
     std::fs::remove_dir_all(home).unwrap();
     ui.downloads = ui.app().folder.path.clone();
     ui.wait();
-    let said = ui.app().folder.finished.as_ref().unwrap().sentence(3);
-    assert!(said.starts_with("Moved 14 files to Images, Documents, Archives and 3 more"), "{said}");
-    assert!(said.ends_with(". Budget 2026.xlsx stayed: it changed after the preview."), "{said}");
+    let said = ui.app().folder.finished.as_ref().unwrap().sentence();
+    assert_eq!(said, "Moved 14 files to 6 folders. Budget 2026.xlsx stayed: it changed after the preview.");
     assert!(ui.sees("done") && ui.sees("stayed") && ui.has("beach.jpg"));
     // What stayed for no reason of the user's is ticked, to try again.
     let app = ui.app();
@@ -736,22 +735,52 @@ fn every_shortcut_is_its_own() {
 }
 
 #[test]
-fn the_folder_options_never_touch_the_tabs() {
-    for width in [680.0, 880.0, 881.0, 940.0] {
-        for tab in [Tab::Sort, Tab::Duplicates, Tab::Rename] {
-            let mut app = scenes::demo();
-            scenes::open(&mut app);
-            app.set_tab(tab);
-            app.settle();
-            let home = app.settings.folders[0].path.parent().unwrap().to_path_buf();
-            let mut rt = Runtime::new(app, view, (width, 460.0), Env { system_dark: false, scale: 1.0 });
-            rt.frame(0.0);
-            let (tabs, options) = (rt.find("tab:rename").unwrap(), rt.find("subfolders").unwrap());
-            // These are the middles. A tab is 90 wide and the shorter option 142.
-            assert!(options.1 - tabs.1 > 30.0 || options.0 - tabs.0 > 116.0, "{width} {tab:?}: {tabs:?} {options:?}");
-            let last = rt.find("automatic").map_or(0.0, |(x, _)| x + 73.0);
-            assert!(last <= width - 30.0, "{width}: it ends at {last}");
-            std::fs::remove_dir_all(home).ok();
-        }
-    }
+fn a_toast_goes_by_itself_and_undo_still_works() {
+    let mut ui = Ui::open();
+    let pass = |ui: &mut Ui, seconds: f64| {
+        ui.rt.update(|app, tx| {
+            app.tick(tx);
+        });
+        ui.rt.frame(seconds);
+        ui.rt.update(|app, tx| {
+            app.tick(tx);
+        });
+        ui.wait();
+    };
+    ui.click("apply");
+    pass(&mut ui, 5.0);
+    let list = ui.rt.find("open:unmatched").unwrap();
+    assert!(ui.sees("undo"));
+    // It stays under the pointer, and the time starts over after that.
+    let (x, y) = ui.rt.find("done").unwrap();
+    ui.rt.pointer_move(x, y);
+    pass(&mut ui, 20.0);
+    assert!(ui.sees("undo"));
+    ui.rt.pointer_move(5.0, 5.0);
+    ui.wait();
+    pass(&mut ui, 5.0);
+    assert!(ui.sees("undo"));
+    pass(&mut ui, 5.0);
+    assert!(!ui.sees("undo") && !ui.sees("done"));
+    assert_eq!(ui.rt.find("open:unmatched").unwrap(), list, "it never moved the list");
+    ui.shortcut(Key::Command('z'));
+    assert!(ui.has("beach.jpg") && ui.sees("done"));
+}
+
+#[test]
+fn a_toast_with_something_to_read_stays_until_it_is_closed() {
+    let mut ui = Ui::open();
+    ui.click("tab:duplicates");
+    ui.click("apply");
+    ui.rt.update(|app, tx| {
+        app.tick(tx);
+    });
+    ui.rt.frame(60.0);
+    ui.rt.update(|app, tx| {
+        app.tick(tx);
+    });
+    ui.wait();
+    assert!(ui.sees("delete"));
+    ui.click("close-message");
+    assert!(!ui.sees("delete") && !ui.sees("done"));
 }

@@ -34,7 +34,7 @@ pub fn reveal_button(app: &App, k: &Kit) -> El {
         .key("reveal")
 }
 
-pub fn page(app: &App, wide: bool, k: &Kit) -> El {
+pub fn page(app: &App, k: &Kit) -> El {
     let folder = &app.folder;
     let shown = TABS.iter().position(|tab| *tab == folder.tab);
     // Rune gives a tab under the pointer the same ink as the chosen one. Here only the chosen one is
@@ -64,10 +64,6 @@ pub fn page(app: &App, wide: bool, k: &Kit) -> El {
         .scrolls(false)
         .on_pick(|app: &mut App, i, _| app.set_tab(TABS[i]))
         .build(k);
-    // Side by side they need about 610 points.
-    let top = if wide { row().center_y() } else { col() }.w_full().gap(12.0).child(row().child(tabs));
-    let top = top.child_if(wide.then(|| row().grow(1.0)));
-    let top = top.child_if(folder.closed.is_none().then(|| options(app, k)));
     let panel = col().w_full().grow(1.0).min_h(0.0).key("tab-panel").role("tabpanel").label(LABELS[shown.unwrap_or(0)]);
     let panel = panel.child(content(app, k).grow(1.0).min_h(0.0));
     col()
@@ -79,7 +75,7 @@ pub fn page(app: &App, wide: bool, k: &Kit) -> El {
                 .pt(12.0)
                 .pb(12.0)
                 .gap(12.0)
-                .child(top)
+                .child(row().w_full().child(tabs))
                 .child_if((folder.tab == Tab::Rename).then(|| rename::options(app, k))),
         )
         .child(panel)
@@ -280,7 +276,7 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
     }
 }
 
-/// What holds for the folder, whatever the tab. In a narrow window it goes below the tabs.
+/// What holds for the folder, whatever is done with its files.
 fn options(app: &App, k: &Kit) -> El {
     let subfolders = Checkbox::new(app.saved().subfolders)
         .label("Include subfolders")
@@ -301,13 +297,14 @@ fn options(app: &App, k: &Kit) -> El {
     row().gap(16.0).center_y().child(subfolders).child_if(automatic)
 }
 
-/// One row below the list: the button that changes files, how far it is, or what it did. Only a `wide`
-/// window has room for more than one name of a folder.
-pub fn action(app: &App, wide: bool, k: &Kit) -> Option<El> {
+/// Below the list: the choices for the folder and the button that changes files, or how far it is.
+pub fn footer(app: &App, k: &Kit) -> Option<El> {
     let folder = &app.folder;
+    if folder.closed.is_some() {
+        return None;
+    }
     let bar = row().w_full().min_h(BAR).px(24.0).py(12.0).gap(16.0).center_y();
-    // Reading the folder again after a change must not hide the way back from it.
-    let shown = |work: &&Work| app.is_applying() || folder.finished.is_none() && work.is_slow();
+    let shown = |work: &&Work| app.is_applying() || work.is_slow();
     if let Some(work) = folder.work.as_ref().filter(|_| folder.plan.is_some()).filter(shown) {
         let part = (work.total > 0).then(|| work.completed as f32 / work.total as f32);
         let stop = Button::new("Stop").on_press(|app: &mut App| app.cancel()).build(k).key("stop");
@@ -316,10 +313,6 @@ pub fn action(app: &App, wide: bool, k: &Kit) -> Option<El> {
             .child(Progress::new(part).label(work.label.clone()).build(k).grow(1.0))
             .child(stop);
         return Some(bar);
-    }
-    let result = folder.finished.as_ref().map(|done| messages::result(app, done, wide, k));
-    if result.is_none() && folder.plan.as_ref().is_none_or(|plan| plan.operations.is_empty()) {
-        return None;
     }
     let ready = app.selected() > 0;
     let go = ready.then(|| {
@@ -338,6 +331,7 @@ pub fn action(app: &App, wide: bool, k: &Kit) -> Option<El> {
             .build(k)
             .key("trash-copies")
     });
-    let (words, buttons) = result.unwrap_or_else(|| (row(), row().gap(8.0)));
-    Some(bar.child(messages::line(words, buttons.child_if(trash).child_if(go), None)))
+    let buttons = row().gap(8.0).center_y().child_if(trash).child_if(go);
+    // In a narrow window the buttons go below the choices.
+    Some(bar.flex_wrap().child(options(app, k).grow(1.0)).child(buttons.grow(1.0).justify_end()))
 }

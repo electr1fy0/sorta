@@ -2,10 +2,9 @@
 
 ## Next
 
-- Messages have no coloured boxes any more. What just happened is a line at the bottom, next to the buttons: how many files moved, the folders they dropped into, and **Undo**. The list no longer jumps down for it.
+- Messages have no coloured boxes any more. What just happened is a small note over the list, with **Undo**, and it goes away by itself after a few seconds. The list no longer jumps down for it. <kbd>⌘</kbd><kbd>Z</kbd> (Ctrl+Z on Windows and Linux) still undoes it afterwards, and so does **History**.
 - The **Tidy** tab is now called **Sort**, like the command.
-- **Include subfolders** and **Watch for new files** are at the top, next to the tabs.
-- If a file stays, Sorta says which one and why.
+- If a file stays, Sorta says which one and why, until you close the note.
 - Files you unticked stay unticked after the others have moved.
 - A folder that can't be opened says so in the middle of the page, in plain words.
 - When a new file is sorted right after you moved files, the **Undo** for your own files stays.
