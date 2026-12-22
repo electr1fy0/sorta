@@ -118,11 +118,11 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .chips button:hover { background: #ffffff30; }
 .chips [aria-pressed=true] { background: #fff; color: #15161a; }
 
-/* Rules: each file ending decides whether its photo goes in the folder. */
+/* Rules: each one brings its own file into the folder. */
 .rules .chips { left: 0; right: 0; top: 24px; justify-content: center; }
-.rules .thing { left: 50%; bottom: 74px; margin-left: -42px; transform: translate(calc(var(--n) * 38px), 0) rotate(calc(var(--n) * 9deg)); }
-.card:hover .rules .thing { transform: translate(calc(var(--n) * 44px), -14px) rotate(calc(var(--n) * 13deg)); }
-.card .rules .thing.out { transform: translate(var(--ox), var(--oy)) rotate(var(--or)) scale(.8); }
+.rules .thing { left: 50%; bottom: 74px; margin-left: -42px; transform: translate(calc(var(--n) * 26px), 0) rotate(calc(var(--n) * 7deg)) scale(var(--s, 1)); transform-origin: 50% 80%; }
+.card:hover .rules .thing { transform: translate(calc(var(--n) * 31px), -14px) rotate(calc(var(--n) * 10deg)) scale(var(--s, 1)); }
+.card .rules .thing.out { transform: translate(calc(var(--side) * min(138px, 32vw)), var(--oy)) rotate(var(--or)) scale(calc(.76 * var(--s, 1))); }
 
 /* Duplicates: the copies slide out from behind the one that stays. */
 .twins { cursor: pointer; }
@@ -251,14 +251,15 @@ footer div { display: flex; gap: 28px; }
   <section class="features" aria-label="What Sorta does">
     <div class="card">
       <div class="art rules">
-        <div class="chips" role="group" aria-label="File endings that go in Images"><button type="button" aria-pressed="true">.jpg</button><button type="button" aria-pressed="true">.png</button><button type="button" aria-pressed="true">.heic</button></div>
+        <div class="chips" role="group" aria-label="What goes in the folder"><button type="button" aria-pressed="true">Photos</button><button type="button" aria-pressed="true">Invoices</button><button type="button" aria-pressed="true">Old</button><button type="button" aria-pressed="true">Huge</button></div>
         <div class="box"><svg viewBox="0 0 160 120"><use href="#back"/></svg></div>
-        <div class="thing" data-art="beach (3).jpg" style="--n:-1;--ox:-138px;--oy:36px;--or:-14deg"></div>
-        <div class="thing" data-art="asdf.png" style="--n:0;--ox:134px;--oy:-26px;--or:12deg"></div>
-        <div class="thing" data-art="IMG_2041.HEIC" style="--n:1;--ox:138px;--oy:62px;--or:-7deg"></div>
+        <div class="thing" data-art="Demo day.mov" data-rule="Huge" style="--n:.3;--s:1.4;--side:1;--oy:56px;--or:-7deg"></div>
+        <div class="thing" data-art="old" data-rule="Old" style="--n:1.4;--side:1;--oy:-14px;--or:12deg"></div>
+        <div class="thing" data-art="beach (3).jpg" data-rule="Photos" style="--n:-1.4;--side:-1;--oy:62px;--or:-14deg"></div>
+        <div class="thing" data-art="invoice" data-rule="Invoices" style="--n:0;--side:-1;--oy:-14px;--or:-8deg"></div>
         <div class="box"><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg></div>
       </div>
-      <div><h3>Sort by your rules</h3><p>You decide what goes where. Sorta does the moving.</p></div>
+      <div><h3>Sort by your rules</h3><p>Go by kind, name, age or size. You decide what goes where, and Sorta does the moving.</p></div>
     </div>
     <div class="card">
       <div class="art twins" aria-hidden="true">
@@ -266,7 +267,7 @@ footer div { display: flex; gap: 28px; }
         <div class="thing" data-art="asdf.png"></div>
         <div class="thing" data-art="asdf.png"><span class="badge"><svg viewBox="0 0 10 10"><use href="#check"/></svg></span></div>
       </div>
-      <div><h3>Set duplicates aside</h3><p>Sorta finds identical files and moves the extra copies out of the way. The app never deletes them.</p></div>
+      <div><h3>Set duplicates aside</h3><p>Sorta finds identical files and moves the extra copies out of the way.</p></div>
     </div>
     <div class="card">
       <div class="art names">
@@ -282,7 +283,7 @@ footer div { display: flex; gap: 28px; }
         <div class="home" style="--at:0"><svg viewBox="0 0 160 120"><use href="#back"/></svg><div class="thing" data-art="Untitled 7.docx" style="--r:5deg"></div><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg></div>
         <div class="home" style="--at:1"><svg viewBox="0 0 160 120"><use href="#back"/></svg><div class="thing" data-art="New Recording 12.m4a" style="--r:-4deg"></div><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg></div>
       </div>
-      <div><h3>Keep it tidy</h3><p>New files find their place as they arrive, so the mess stays gone.</p></div>
+      <div><h3>Keep it tidy</h3><p>New files automatically find their place as they arrive, so the mess stays gone.</p></div>
     </div>
   </section>
 
@@ -361,10 +362,14 @@ Put back 10 files.</span></pre>
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
-  // The cards further down use the same drawings.
+  // The cards further down use the same drawings, and two of their own.
+  const extras = {
+    invoice: page(`<text x="13" y="31" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#1f6fe5">Invoice</text>${lines("#b9b8b2", 54, 48, 54, 30)}`),
+    old: page(`<path d="M2 60q14 8 10 38H8a6 6 0 0 1-6-6zM40 2q6 14 18 12V2z" fill="#8a6a3a55"/><circle cx="56" cy="72" r="13" fill="none" stroke="#8a6a3a66" stroke-width="3"/><rect x="14" y="22" width="30" height="6" rx="2" fill="#7d6238"/>${lines("#a78a5c", 54, 48, 40)}`, "#dcc598"),
+  };
   const draw = (drawing, id) => `<svg viewBox="0 0 84 100">${drawing.replaceAll("#p)", `#${id})`).replace('id="p"', `id="${id}"`)}</svg>`;
   document.querySelectorAll("[data-art]").forEach((slot, n) => {
-    slot.insertAdjacentHTML("afterbegin", draw(files.find(([name]) => name === slot.dataset.art)[2], `art${n}`));
+    slot.insertAdjacentHTML("afterbegin", draw(extras[slot.dataset.art] ?? files.find(([name]) => name === slot.dataset.art)[2], `art${n}`));
   });
 
   const cards = files.map(([name, home, drawing, side, out, down, tilt], i) => {
@@ -575,12 +580,10 @@ Put back 10 files.</span></pre>
     });
   }
 
-  const chips = document.querySelectorAll(".rules button");
-  const photos = document.querySelectorAll(".rules .thing");
-  chips.forEach((chip, n) => chip.addEventListener("click", () => {
+  document.querySelectorAll(".rules button").forEach((chip) => chip.addEventListener("click", () => {
     const on = chip.ariaPressed !== "true";
     chip.ariaPressed = String(on);
-    photos[n].classList.toggle("out", !on);
+    document.querySelector(`.rules [data-rule="${chip.textContent}"]`).classList.toggle("out", !on);
   }));
 
   // New files fall in from above, each in a curve to its own folder.
