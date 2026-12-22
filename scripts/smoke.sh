@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
 # Opens the real app with a throwaway home and checks that it sorts a file that arrives.
+# On a Mac it also checks that the folder picker opens.
 # Leaves a picture of the screen in dist/ where the system can take one.
 set -euo pipefail
 cd "$(dirname "$0")/.."
@@ -22,8 +23,6 @@ done
 
 case $(uname) in
   Darwin)
-    windows() { osascript -e 'tell application "System Events" to count windows of process "sorta-app"'; }
-    before=$(windows)
     osascript -e 'tell application "System Events"
       set frontmost of process "sorta-app" to true
       delay 1
@@ -31,10 +30,8 @@ case $(uname) in
     end tell'
     sleep 4
     screencapture -x dist/screen.png
-    sips -Z 1100 -s format jpeg -s formatOptions 50 dist/screen.png --out dist/screen.jpg >/dev/null
-    echo "SCREEN $(base64 <dist/screen.jpg | tr -d '\n')"
-    after=$(windows)
-    echo "windows: $before, then $after"
+    pickers=$(osascript -e 'tell application "System Events" to count sheets of window 1 of process "sorta-app"')
+    [ "$pickers" = 1 ] || { echo "the folder picker didn't open" >&2; exit 1; }
     ;;
   MINGW* | MSYS*)
     powershell -NoProfile -Command '
