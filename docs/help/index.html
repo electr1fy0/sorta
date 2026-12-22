@@ -1,0 +1,717 @@
+<!doctype html>
+<!-- Describes Sorta 0.9.1. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sorta help</title>
+<meta name="description" content="How to use Sorta: installing it, sorting files, duplicates, renaming, rules, undo, the sorta command, and fixes for common problems.">
+<meta name="theme-color" content="#070708">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://electr1fy0.github.io/sorta/help/">
+<meta property="og:type" content="website">
+<meta property="og:title" content="Sorta help">
+<meta property="og:description" content="Everything Sorta does, and how to use it.">
+<meta property="og:url" content="https://electr1fy0.github.io/sorta/help/">
+<meta property="og:image" content="https://electr1fy0.github.io/sorta/assets/social.png">
+<link rel="icon" href="../assets/icon.svg" type="image/svg+xml">
+<link rel="preload" href="../assets/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../assets/inter.woff2" as="font" type="font/woff2" crossorigin>
+<style>
+@font-face { font-family: Inter; src: url(../assets/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Fraunces; src: url(../assets/fraunces.woff2) format("woff2"); font-display: swap; }
+:root { color-scheme: dark; --bg: #070708; --panel: #0e0f10; --raised: #17181a; --line: #1f2023; --ink: #f2f2f4; --soft: #a0a1a8; --blue: #4a9bff; }
+* { box-sizing: border-box; min-width: 0; margin: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.6 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+.wrap { width: min(820px, 100% - 40px); margin-inline: auto; }
+a { color: inherit; text-decoration: none; }
+:is(a, button, input, pre):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+[hidden] { display: none !important; }
+
+header { display: flex; align-items: center; justify-content: space-between; padding-block: clamp(8px, 1.4svh, 18px); }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; padding-block: 8px; }
+.brand img { width: 24px; height: 24px; }
+nav { font-size: 15px; color: var(--soft); }
+nav a, footer a { padding-block: 10px; transition: color .15s; }
+nav a:hover, footer a:hover { color: var(--ink); }
+
+h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 400; letter-spacing: -.02em; line-height: 1.08; text-wrap: balance; }
+h1 { font-size: clamp(44px, 9vw, 72px); letter-spacing: -.03em; line-height: 1; text-align: center; padding-top: clamp(28px, 7vw, 64px); }
+
+.search { position: relative; max-width: 440px; margin: 28px auto 0; }
+.search svg { position: absolute; left: 16px; top: 15px; width: 18px; height: 18px; fill: none; stroke: var(--soft); stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
+.search input { width: 100%; height: 48px; padding: 0 16px 0 44px; font: 16px Inter, system-ui, sans-serif; color: var(--ink); background: var(--raised); border: 1px solid #ffffff1f; border-radius: 12px; appearance: none; -webkit-appearance: none; }
+.search input::placeholder { color: var(--soft); opacity: 1; }
+.search input:focus-visible { outline-offset: 0; border-radius: 12px; }
+
+/* The contents, as folders to open. */
+.shelf { display: grid; grid-template-columns: repeat(8, minmax(0, 1fr)); gap: 28px 14px; margin-top: 44px; }
+.shelf a { display: block; text-align: center; font-size: 14px; line-height: 1.35; color: var(--soft); transition: color .15s; -webkit-tap-highlight-color: transparent; }
+.shelf a:hover { color: var(--ink); }
+.shelf i { position: relative; display: block; width: 78px; max-width: 100%; margin: 0 auto 8px; aspect-ratio: 4 / 3; }
+.shelf svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.shelf .page { transition: transform .3s cubic-bezier(.3, 1.5, .5, 1); transform: translateY(16%); }
+.shelf .lid { transform-origin: 50% 100%; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
+.shelf a:is(:hover, :focus-visible) .page { transform: translateY(-6%); }
+.shelf a:is(:hover, :focus-visible) .lid { transform: perspective(300px) rotateX(-26deg); }
+
+.guide { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 56px; margin-top: clamp(64px, 9vw, 96px); }
+.side { position: sticky; top: 24px; align-self: start; max-height: calc(100svh - 48px); overflow-y: auto; scrollbar-width: none; font-size: 14px; color: var(--soft); }
+.side a { display: block; padding: 5px 0; transition: color .15s; }
+.side a:hover, .side a.here { color: var(--ink); }
+.side a.here { font-weight: 500; }
+.searching .guide { grid-template-columns: minmax(0, 1fr); margin-top: 48px; }
+.searching :is(.shelf, .side) { display: none; }
+.none { text-align: center; color: var(--soft); margin-top: 48px; }
+
+section { scroll-margin-top: 24px; }
+section + section { margin-top: clamp(64px, 9vw, 88px); }
+.searching section + section { margin-top: 48px; }
+h2 { font-size: clamp(32px, 5vw, 40px); margin-bottom: 20px; }
+article { scroll-margin-top: 24px; }
+article + article { margin-top: 34px; }
+h3 { font-size: 17px; font-weight: 600; line-height: 1.4; margin-bottom: 6px; }
+article :is(p, ul, ol) { color: var(--soft); text-wrap: pretty; }
+article > * + * { margin-top: 12px; }
+article > h3 + * { margin-top: 0; }
+:is(ul, ol) { padding-left: 20px; }
+li + li { margin-top: 6px; }
+li::marker { color: #6f7077; }
+b { font-weight: 500; color: var(--ink); }
+:is(p, li, dd, td) a { color: var(--ink); text-decoration: underline; text-decoration-color: #5a5b61; text-underline-offset: 3px; }
+:is(p, li, dd, td) a:hover { text-decoration-color: currentColor; }
+code, pre { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink); }
+code { font-size: .87em; overflow-wrap: anywhere; }
+kbd { display: inline-block; min-width: 24px; padding: 1px 7px; font: 500 13px/20px Inter, system-ui, sans-serif; text-align: center; color: var(--ink); background: var(--raised); border-radius: 6px; box-shadow: inset 0 0 0 1px #ffffff1a; white-space: nowrap; }
+
+.command { position: relative; background: var(--panel); border-radius: 12px; box-shadow: inset 0 0 0 1px #ffffff14; }
+.command pre { padding: 13px 76px 13px 16px; font-size: 13px; line-height: 1.7; overflow-x: auto; scrollbar-width: none; mask: linear-gradient(90deg, #000 calc(100% - 100px), transparent calc(100% - 66px)); }
+.command button { position: absolute; right: 4px; top: 3px; height: 40px; padding: 0 12px; font: 500 13px Inter, system-ui, sans-serif; color: var(--soft); background: none; border: 0; cursor: pointer; transition: color .15s; }
+.command button:hover { color: var(--ink); }
+.label { font-size: 14px; }
+.label + .command { margin-top: 6px; }
+
+/* Names before and after. */
+.names { display: grid; grid-template-columns: minmax(0, 1fr) 16px minmax(0, 1fr); gap: 8px 12px; padding: 16px; font-size: 14px; line-height: 1.45; background: var(--panel); border-radius: 12px; box-shadow: inset 0 0 0 1px #ffffff14; overflow-wrap: anywhere; }
+.names s { text-decoration: none; color: var(--soft); }
+.names i { color: #6f7077; font-style: normal; }
+
+dl { display: grid; grid-template-columns: 170px minmax(0, 1fr); font-size: 15px; }
+dt, dd { padding: 10px 0; border-top: 1px solid var(--line); }
+dt { padding-right: 16px; }
+dd { color: var(--soft); }
+dl > :is(dt:first-of-type, dd:first-of-type) { border-top: 0; }
+table { width: 100%; border-collapse: collapse; font-size: 15px; }
+td, th { padding: 9px 12px 9px 0; border-top: 1px solid var(--line); text-align: left; }
+th { font-weight: 400; font-size: 14px; color: var(--soft); border-top: 0; }
+td { color: var(--soft); }
+:is(td, th):last-child { padding-right: 0; }
+::highlight(found) { background: #2a5da5; color: #fff; }
+
+.up { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); display: none; padding: 10px 18px; font-size: 14px; font-weight: 500; background: #222327; border-radius: 99px; box-shadow: inset 0 0 0 1px #ffffff24, 0 8px 24px #000a; }
+footer { margin-top: clamp(80px, 12vw, 128px); padding-bottom: 40px; font-size: 14px; color: var(--soft); }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 28px; }
+
+@media (max-width: 760px) {
+  .shelf { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 22px 8px; margin-top: 36px; }
+  .shelf a { font-size: 13px; }
+  .shelf i { width: 62px; }
+  .guide { display: block; }
+  .side { display: none; }
+  .up.on { display: block; }
+  .searching .up { display: none; }
+  dl { display: block; }
+  dt { padding: 12px 0 0; }
+  dd { padding: 2px 0 12px; border-top: 0; }
+  dl > dd:first-of-type { border-top: 0; }
+  footer { padding-bottom: 84px; }
+}
+@media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="../"><img src="../assets/icon.svg" alt="">Sorta</a>
+  <nav><a href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
+</header>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+  <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5aa9ff"/><stop offset="1" stop-color="#1f6fe5"/></linearGradient>
+  <symbol id="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></symbol>
+  <symbol id="page" viewBox="0 0 160 120"><rect x="32" y="14" width="96" height="72" rx="7" fill="#f4f4f6"/><path d="M46 30h52M46 42h68" stroke="#b9bac2" stroke-width="5" stroke-linecap="round"/></symbol>
+  <symbol id="lid" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></symbol>
+</svg>
+
+<main class="wrap" id="top">
+  <h1>Help</h1>
+  <div class="search" role="search">
+    <svg viewBox="0 0 18 18" aria-hidden="true"><circle cx="7.5" cy="7.5" r="5"/><path d="m11.5 11.5 4 4"/></svg>
+    <input id="search" type="search" placeholder="Search" aria-label="Search the help" autocomplete="off" spellcheck="false">
+  </div>
+  <nav class="shelf" aria-label="Contents"></nav>
+  <p class="none" role="status" hidden>Nothing found. Try another word.</p>
+
+  <div class="guide">
+    <nav class="side" aria-label="Sections"></nav>
+    <div class="text">
+
+<section id="install" data-name="Install">
+  <h2>Install</h2>
+  <article>
+    <h3>With one command</h3>
+    <p>This installs the app and the <code>sorta</code> command, for your user only.</p>
+    <p class="label">macOS and Linux, in a terminal:</p>
+    <pre>curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh</pre>
+    <p class="label">Windows, in PowerShell:</p>
+    <pre>irm https://raw.githubusercontent.com/electr1fy0/sorta/main/install.ps1 | iex</pre>
+    <p>Then open Sorta like any other app.</p>
+  </article>
+  <article>
+    <h3>By download</h3>
+    <p>The <a href="https://github.com/electr1fy0/sorta/releases/latest">latest release</a> has the same app as a <code>.dmg</code> for macOS, a setup program for Windows, and a <code>.deb</code> and an <code>.AppImage</code> for Linux. A Mac <a href="#mac-warning">blocks it the first time</a>.</p>
+    <p>The <code>.deb</code> has the command in it. With the others, add it in <b class="ui">Settings</b>: choose <b class="ui">Install</b> next to <b class="ui">The sorta command</b>.</p>
+  </article>
+</section>
+
+<section id="first-steps" data-name="First steps">
+  <h2>First steps</h2>
+  <article>
+    <h3>Tidy your first folder</h3>
+    <ol>
+      <li>Pick a folder on the left. Downloads and Desktop are already there. For another one, choose <b class="ui">Add folder…</b> or drop it on the window.</li>
+      <li>Look at the list. It shows which folder each file will go to. Nothing has moved yet.</li>
+      <li>Untick what should stay. Click a folder in the list to see its files.</li>
+      <li>Press <b class="ui">Move files</b>. The button says how many.</li>
+    </ol>
+    <p>Not what you wanted? Press <b class="ui">Undo</b>, and everything goes back.</p>
+  </article>
+  <article>
+    <h3>What the tabs do</h3>
+    <dl>
+      <dt><b class="ui">Tidy</b></dt><dd>Moves files into folders, by your <a href="#rules">rules</a>.</dd>
+      <dt><b class="ui">Duplicates</b></dt><dd>Finds identical files and clears away the extra copies.</dd>
+      <dt><b class="ui">Rename</b></dt><dd>Gives files better names.</dd>
+    </dl>
+  </article>
+</section>
+
+<section id="sort" data-name="Sort files">
+  <h2>Sort files</h2>
+  <article>
+    <h3>Where files go</h3>
+    <p>To begin with, Sorta sorts by kind: Documents, Images, Videos, Music, Archives and Installers. It makes these folders inside the folder you picked. You can change all of this in <a href="#rules">Rules</a>.</p>
+  </article>
+  <article>
+    <h3>Files under “No rule yet”</h3>
+    <p>No rule fits these files, so they stay where they are. Choose <b class="ui">Add a rule…</b> next to one to give its kind a place.</p>
+  </article>
+  <article id="subfolders">
+    <h3>Folders inside the folder</h3>
+    <p>Sorta only looks at files lying loose in the folder you picked. The folders in it stay as they are.</p>
+    <p>Tick <b class="ui">Include subfolders</b> to sort their files too. Those files leave their subfolder, so look through the list first.</p>
+  </article>
+  <article>
+    <h3>If a name is taken</h3>
+    <p>Sorta never replaces a file. If the folder already has a file with that name, yours stays put and is listed under <b class="ui">Left alone</b>, with the reason.</p>
+  </article>
+  <article>
+    <h3>Files that belong together</h3>
+    <p>A Live Photo and its video move together. So do a RAW photo and its JPEG, and a film and its subtitles.</p>
+  </article>
+</section>
+
+<section id="duplicates" data-name="Duplicates">
+  <h2>Duplicates</h2>
+  <article>
+    <h3>Find extra copies</h3>
+    <p>Open the <b class="ui">Duplicates</b> tab. Sorta compares what is inside the files, not their names, so only files that are exactly the same count.</p>
+    <p>One copy always stays. Sorta keeps the one with the shortest name. To keep another, choose <b class="ui">Keep this one</b>.</p>
+    <p>Copies can also be in subfolders. Tick <b class="ui">Include subfolders</b> to find those.</p>
+  </article>
+  <article>
+    <h3>Trash or set aside</h3>
+    <dl>
+      <dt><b class="ui">Move to Trash</b></dt><dd>The copies go to your system’s Trash or Recycle Bin.</dd>
+      <dt><b class="ui">Set aside</b></dt><dd>The copies go to a hidden folder, <code>.sorta/duplicates</code>, inside the folder you picked. They still take up space there.</dd>
+    </dl>
+    <p>You can undo both. After setting copies aside, you can also choose <b class="ui">Delete for good…</b> to free the space. That is the one thing in the app you can’t undo.</p>
+  </article>
+</section>
+
+<section id="rename" data-name="Rename">
+  <h2>Rename</h2>
+  <article>
+    <h3>Rename many files at once</h3>
+    <p>Open the <b class="ui">Rename</b> tab and pick a way. You see every new name before anything changes. The end of a name, such as <code>.pdf</code>, always stays.</p>
+    <dl>
+      <dt><b class="ui">Clean up</b></dt><dd>Takes out leftovers such as “copy” and “final_v3”, and writes dates one way.</dd>
+      <dt><b class="ui">Photos</b></dt><dd>Uses when and where a photo or video was taken.</dd>
+      <dt><b class="ui">Music</b></dt><dd>Uses the artist and title.</dd>
+      <dt><b class="ui">Documents</b></dt><dd>Uses the date, and the title inside a PDF.</dd>
+      <dt><b class="ui">Any files</b></dt><dd>Builds names your way, from blocks.</dd>
+      <dt><b class="ui">Find and replace</b></dt><dd>Changes a word in every name.</dd>
+      <dt><b class="ui">Letter case</b></dt><dd>Such as “my file”, “My File” or “my-file”.</dd>
+    </dl>
+    <div class="names">
+      <s>essay_final_v3.docx</s><i>→</i><b>essay.docx</b>
+      <s>IMG_2041.jpg</s><i>→</i><b>2026-08-14 Lisbon.jpg</b>
+      <s>Invoice 22 Dec 2026.pdf</s><i>→</i><b>Invoice 2026-12-22.pdf</b>
+    </div>
+  </article>
+  <article>
+    <h3>Type a name yourself</h3>
+    <p>Click the pencil next to a file, type, and press Return. Press Escape to leave it as it was.</p>
+  </article>
+  <article id="blocks">
+    <h3>Building names from blocks</h3>
+    <p>A block is a word in braces that Sorta fills in for each file. <code>{date} {name}</code> turns <code>Taxes.pdf</code> into <code>2026-12-22 Taxes.pdf</code>. Use the buttons under the field, or type them.</p>
+    <dl>
+      <dt><code>{name}</code></dt><dd>The name it has now.</dd>
+      <dt><code>{number}</code></dt><dd>Counts 001, 002, 003. <code>{number:2}</code> counts 01, 02, 03.</dd>
+      <dt><code>{date}</code> <code>{time}</code></dt><dd>When a photo was taken. For other files, the date in the name, then the date in a PDF, then the last change.</dd>
+      <dt><code>{year}</code> <code>{month}</code> <code>{day}</code></dt><dd>Parts of that date.</dd>
+      <dt><code>{folder}</code></dt><dd>The folder it is in.</dd>
+      <dt><code>{place}</code> <code>{region}</code> <code>{country}</code></dt><dd>Where a photo or video was taken.</dd>
+      <dt><code>{camera}</code></dt><dd>What it was taken with.</dd>
+      <dt><code>{artist}</code> <code>{album}</code> <code>{title}</code> <code>{track}</code></dt><dd>From music. PDFs can have a title too.</dd>
+      <dt><code>{author}</code></dt><dd>From a PDF.</dd>
+    </dl>
+    <p><code>{place|name}</code> means the place, or the name if there is no place. If a file has nothing for a block, it keeps its old name.</p>
+  </article>
+</section>
+
+<section id="rules" data-name="Rules">
+  <h2>Rules</h2>
+  <article>
+    <h3>Make a rule</h3>
+    <p>A rule says which files go to which folder. Open <b class="ui">Rules</b> and choose <b class="ui">Add a rule…</b>.</p>
+    <ol>
+      <li>Type what the names have in them, with commas between: <code>invoice, receipt, .pdf</code>. One of them is enough. Capitals don’t matter.</li>
+      <li>Type the folder, such as <code>Invoices</code>.</li>
+      <li>Choose <b class="ui">Save</b>.</li>
+    </ol>
+    <p>While you type, Sorta shows which files on screen the rule fits. To change a rule, click it.</p>
+  </article>
+  <article>
+    <h3>When two rules fit</h3>
+    <p>The lower one in the list wins. So put general rules first and special ones after them.</p>
+    <p>A rule for <code>*</code> takes everything that no other rule fits.</p>
+  </article>
+  <article id="conditions">
+    <h3>More than a name</h3>
+    <p>Under <b class="ui">Only if</b>, add what else a file has to be. It must meet all of them. Leave the names empty to take files with any name.</p>
+    <dl>
+      <dt><b class="ui">Age</b></dt><dd>Such as <code>30 days</code> or <code>6 months</code>, since the file arrived or last changed.</dd>
+      <dt><b class="ui">Larger</b>, <b class="ui">Smaller</b></dt><dd>Such as <code>100 MB</code>.</dd>
+      <dt><b class="ui">Website</b></dt><dd>Where it was downloaded from, such as <code>example.com</code>. Few browsers on Linux note this.</dd>
+      <dt><b class="ui">PDF text</b></dt><dd>Words in the first 20 pages, such as <code>account statement</code>. Scans have no text to find.</dd>
+    </dl>
+  </article>
+  <article>
+    <h3>A folder for each month</h3>
+    <p>Put the date in the folder’s name. <code>Archive/{year}-{month}</code> fills folders such as <code>Archive/2026-12</code>.</p>
+  </article>
+  <article>
+    <h3>Send files to the Trash</h3>
+    <p>Tick <b class="ui">Move them to the Trash instead</b>. With an age, this can clear out installers older than 30 days. You can undo it as long as the Trash hasn’t been emptied. If your Mac doesn’t let Sorta do that, put the file back from the Trash yourself.</p>
+  </article>
+  <article>
+    <h3>Rename files as they move</h3>
+    <p>Fill in <b class="ui">Give them new names</b> with <a href="#blocks">blocks</a>, or tick <b class="ui">Clean up their names</b>.</p>
+  </article>
+  <article>
+    <h3>Files to never touch</h3>
+    <p>List them under <b class="ui">Never touch</b>, at the bottom of <b class="ui">Rules</b>. <code>*</code> stands for anything, so <code>*.tmp</code> covers every file that ends in <code>.tmp</code>.</p>
+  </article>
+  <article>
+    <h3>Rules for one folder only</h3>
+    <p>Rules count for every folder. To give one its own, go there in a terminal. This copies your rules to that folder and opens them in your editor:</p>
+    <pre>cd ~/Photos
+sorta config init .
+sorta config edit</pre>
+    <p>From then on, that folder only follows its own rules. <b class="ui">Rules</b> in the sidebar still shows the ones for all other folders.</p>
+  </article>
+</section>
+
+<section id="watch" data-name="New files">
+  <h2>New files</h2>
+  <article>
+    <h3>Sort files as they arrive</h3>
+    <p>Open a folder and tick <b class="ui">Watch for new files</b>. A finished download is sorted after about a second. Other new files wait until they haven’t changed for five seconds.</p>
+    <p>Files that were already there stay put. So does a file you put back yourself.</p>
+  </article>
+  <article>
+    <h3>Keep Sorta running</h3>
+    <p>Watching works while Sorta is open. You can close its window: Sorta stays in the menu bar, or in the system tray on Windows and Linux. To start it with your computer, turn on <b class="ui">Open at login</b> in <b class="ui">Settings</b>.</p>
+    <p>To really quit, click the icon and choose <b class="ui">Quit</b>. Files that arrive after that stay where they are.</p>
+  </article>
+  <article id="menu-bar">
+    <h3>See what arrived today</h3>
+    <p>Click Sorta’s icon in the menu bar or tray. On Linux, choose <b class="ui">Today’s Files</b> in its menu. You see each new file and where it went, with an <b class="ui">Undo</b> next to it. Click a file to show it in its folder.</p>
+    <p>The switches below turn watching on or off, for one folder or for all.</p>
+  </article>
+</section>
+
+<section id="undo" data-name="Undo">
+  <h2>Undo</h2>
+  <article>
+    <h3>Put files back</h3>
+    <p>Right after a change, press <b class="ui">Undo</b>. For anything older, open <b class="ui">History</b> and choose <b class="ui">Undo</b> next to the change. It doesn’t matter how long ago it was.</p>
+  </article>
+  <article>
+    <h3>When a file can’t go back</h3>
+    <p>Sorta leaves a file alone if you moved or changed it since, or if another file has taken its old place. It puts back the rest and tells you.</p>
+    <p>Two things are gone for good: files you removed with <b class="ui">Delete for good</b>, and files in a Trash that was emptied.</p>
+  </article>
+  <article>
+    <h3>If Sorta was interrupted</h3>
+    <p>If your computer turned off in the middle of a change, Sorta says so when you open it. Choose <b class="ui">Put files back</b> or <b class="ui">Leave them</b>.</p>
+  </article>
+</section>
+
+<section id="protected" data-name="Left alone">
+  <h2>What Sorta leaves alone</h2>
+  <article>
+    <h3>Things that only work in one piece</h3>
+    <p>Sorta never takes files out of these when they are inside your folder:</p>
+    <ul>
+      <li>Code projects</li>
+      <li>Apps, games and virtual machines</li>
+      <li>Photo, music and video libraries</li>
+      <li>The folder a browser saves next to a web page</li>
+    </ul>
+    <p>If you open one of them yourself, Sorta says why it stays as it is. Choose <b class="ui">Tidy it anyway</b> if you are sure.</p>
+  </article>
+  <article>
+    <h3>Always off limits</h3>
+    <p>Sorta never moves files in folders that belong to your system.</p>
+  </article>
+  <article>
+    <h3>Also skipped</h3>
+    <ul>
+      <li>Hidden files</li>
+      <li>Downloads that aren’t finished</li>
+      <li>Files that are only in the cloud, until you download them</li>
+      <li>Shortcuts to files that are somewhere else</li>
+    </ul>
+  </article>
+</section>
+
+<section id="shortcuts" data-name="Shortcuts">
+  <h2>Shortcuts</h2>
+  <article>
+    <h3>On the keyboard</h3>
+    <table>
+      <thead><tr><th>To</th><th>Mac</th><th>Windows, Linux</th></tr></thead>
+      <tbody>
+        <tr><td>Open a folder</td><td><kbd>⌘ O</kbd></td><td><kbd>Ctrl O</kbd></td></tr>
+        <tr><td>Move or rename the ticked files</td><td><kbd>⌘ Return</kbd></td><td><kbd>Ctrl Enter</kbd></td></tr>
+        <tr><td>Undo the change you just made</td><td><kbd>⌘ Z</kbd></td><td><kbd>Ctrl Z</kbd></td></tr>
+        <tr><td><b class="ui">Tidy</b></td><td><kbd>⌘ 1</kbd></td><td><kbd>Ctrl 1</kbd></td></tr>
+        <tr><td><b class="ui">Duplicates</b></td><td><kbd>⌘ 2</kbd></td><td><kbd>Ctrl 2</kbd></td></tr>
+        <tr><td><b class="ui">Rename</b></td><td><kbd>⌘ 3</kbd></td><td><kbd>Ctrl 3</kbd></td></tr>
+        <tr><td><b class="ui">Rules</b></td><td><kbd>⌘ 4</kbd></td><td><kbd>Ctrl 4</kbd></td></tr>
+        <tr><td><b class="ui">History</b></td><td><kbd>⌘ 5</kbd></td><td><kbd>Ctrl 5</kbd></td></tr>
+        <tr><td>Add a rule</td><td><kbd>⌘ N</kbd></td><td><kbd>Ctrl N</kbd></td></tr>
+        <tr><td><b class="ui">Settings</b></td><td><kbd>⌘ ,</kbd></td><td><kbd>Ctrl ,</kbd></td></tr>
+        <tr><td>Show or hide the sidebar</td><td><kbd>⌘ Shift B</kbd></td><td><kbd>Ctrl Shift B</kbd></td></tr>
+        <tr><td>Close the window and keep running</td><td><kbd>⌘ Q</kbd></td><td><kbd>Ctrl Q</kbd></td></tr>
+      </tbody>
+    </table>
+  </article>
+</section>
+
+<section id="command" data-name="Command">
+  <h2>The sorta command</h2>
+  <article>
+    <h3>The basics</h3>
+    <p>It does what the app does, from a terminal. It shows what will change and asks before it goes ahead.</p>
+    <pre>sorta sort ~/Downloads</pre>
+    <pre>sorta undo ~/Downloads</pre>
+    <p>The app and the command share the same rules and history, so you can undo in one what you did in the other.</p>
+  </article>
+  <article>
+    <h3>All commands</h3>
+    <dl>
+      <dt><code>sort</code></dt><dd>Move files into folders by rule.</dd>
+      <dt><code>duplicates</code></dt><dd>Set extra copies aside. Add <code>--trash</code> to move them to the Trash. <code>--nuke</code> deletes them for good.</dd>
+      <dt><code>rename</code></dt><dd>Give files new names.</dd>
+      <dt><code>undo</code></dt><dd>Undo the last change to a folder.</dd>
+      <dt><code>history</code></dt><dd>List past changes.</dd>
+      <dt><code>config</code></dt><dd>Show and change the rules.</dd>
+      <dt><code>large</code></dt><dd>List the largest files.</dd>
+      <dt><code>move</code></dt><dd>Move and rename the files in a list.</dd>
+      <dt><code>apply</code></dt><dd>Go ahead with a preview from before.</dd>
+      <dt><code>check-ignore</code></dt><dd>Say why a file is left alone.</dd>
+      <dt><code>recover</code></dt><dd>Put files back after a crash.</dd>
+      <dt><code>update</code></dt><dd>Get the latest version.</dd>
+      <dt><code>guide</code></dt><dd>Explain everything on one page, for agents.</dd>
+    </dl>
+    <p>Add <code>--help</code> to any of them for its options.</p>
+  </article>
+  <article>
+    <h3>Options for every command</h3>
+    <dl>
+      <dt><code>--dry-run</code></dt><dd>Only show what would change.</dd>
+      <dt><code>--yes</code></dt><dd>Go ahead without asking.</dd>
+      <dt><code>--recursive</code></dt><dd>Look into subfolders too.</dd>
+      <dt><code>--anyway</code></dt><dd>Go ahead in a project or an app.</dd>
+      <dt><code>--json</code></dt><dd>Print one line for scripts, and never ask.</dd>
+    </dl>
+  </article>
+  <article>
+    <h3>Rename from a terminal</h3>
+    <p class="label">Clean up names:</p>
+    <pre>sorta rename ~/Downloads --clean</pre>
+    <p class="label">Use the date and place of photos:</p>
+    <pre>sorta rename ~/Photos --preset photos</pre>
+    <p class="label">Build names from <a href="#blocks">blocks</a>:</p>
+    <pre>sorta rename ~/Photos --pattern "{date} {place|name}"</pre>
+    <p class="label">Replace a word:</p>
+    <pre>sorta rename ~/Downloads --find holiday --replace trip</pre>
+    <p class="label">Change the letter case:</p>
+    <pre>sorta rename ~/Downloads --case kebab</pre>
+  </article>
+  <article>
+    <h3>Rules from a terminal</h3>
+    <p class="label">Add a rule, and see them all:</p>
+    <pre>sorta config add "Invoices = invoice, receipt"
+sorta config list</pre>
+    <p class="label">Add <a href="#conditions">conditions</a>:</p>
+    <pre>sorta config add ".dmg, .pkg" --older-than "30 days" --trash
+sorta config add "Bank =" --text "account statement"
+sorta config add "Work =" --from example.com
+sorta config add "Big files =" --larger-than "1 GB"</pre>
+    <p class="label">Rename the files that a rule moves:</p>
+    <pre>sorta config add "Invoices = invoice" --rename "{year}-{month} {name}"</pre>
+    <p class="label">Leave files alone:</p>
+    <pre>sorta config add '!*.iso'</pre>
+    <p class="label">Remove a rule, or open them all in your editor:</p>
+    <pre>sorta config remove Invoices
+sorta config edit</pre>
+  </article>
+</section>
+
+<section id="agents" data-name="AI agents">
+  <h2>AI agents</h2>
+  <article>
+    <h3>Let your agent tidy</h3>
+    <p>Sorta has no AI of its own. If you use an AI agent, it can work with Sorta for you, and you can still undo what it did.</p>
+    <p>In <b class="ui">Settings</b>, choose <b class="ui">Add</b> next to <b class="ui">Skill for AI agents</b>. This works with Claude Code, Codex, Cursor, Gemini CLI and OpenCode. Then just ask, for example: “Tidy my Downloads, and give the screenshots names that say what’s in them.”</p>
+  </article>
+  <article>
+    <h3>Other agents</h3>
+    <p>Any agent that can use a terminal will do. Tell it to run this first:</p>
+    <pre>sorta guide</pre>
+  </article>
+</section>
+
+<section id="updates" data-name="Updates">
+  <h2>Updates</h2>
+  <article>
+    <h3>Sorta updates itself</h3>
+    <p>New versions download in the background. Sorta switches to them the next time it starts, or when you choose <b class="ui">Restart to update</b>. The <code>sorta</code> command is updated with it.</p>
+    <p>To look for one now, choose <b class="ui">Check now</b> in <b class="ui">Settings</b>. You can turn updates off there too.</p>
+  </article>
+  <article>
+    <h3>Update by hand</h3>
+    <p>Run this, or the <a href="#install">install command</a> again. Your rules and history stay.</p>
+    <pre>sorta update</pre>
+    <p>The <code>.deb</code> doesn’t update itself. Download the new one instead. Versions before 0.9.0 need the install command once.</p>
+  </article>
+</section>
+
+<section id="privacy" data-name="Privacy">
+  <h2>Privacy</h2>
+  <article>
+    <h3>Your files stay on your computer</h3>
+    <p>There is no account, and nothing about your files is sent anywhere. Even the places in photo names are looked up on your computer.</p>
+    <p>Sorta only goes online to look for updates on GitHub.</p>
+  </article>
+  <article>
+    <h3>What Sorta keeps</h3>
+    <p>Your rules, history and settings are in a hidden folder called <code>.sorta</code> in your home folder.</p>
+  </article>
+</section>
+
+<section id="uninstall" data-name="Uninstall">
+  <h2>Uninstall</h2>
+  <article>
+    <h3>Before you remove it</h3>
+    <ul>
+      <li>In <b class="ui">Settings</b>, turn off <b class="ui">Open at login</b>, and remove the skill for AI agents if you added it.</li>
+      <li>If you set duplicates aside, they are still in <code>.sorta/duplicates</code> inside that folder. Undo that, or delete them.</li>
+      <li>Click Sorta’s icon and choose <b class="ui">Quit</b>.</li>
+    </ul>
+    <p>Your sorted files stay where they are.</p>
+  </article>
+  <article>
+    <h3>macOS</h3>
+    <p>Move Sorta from Applications to the Trash. Then remove the command:</p>
+    <pre>rm ~/.local/bin/sorta</pre>
+  </article>
+  <article>
+    <h3>Windows</h3>
+    <p>Uninstall Sorta in Windows Settings, under Apps. Then remove the command, in PowerShell:</p>
+    <pre>Remove-Item "$env:LOCALAPPDATA\Microsoft\WindowsApps\sorta.exe"</pre>
+  </article>
+  <article>
+    <h3>Linux</h3>
+    <p>If you used the install command:</p>
+    <pre>rm -r ~/.local/share/sorta-app
+rm ~/.local/bin/sorta ~/.local/bin/sorta-app
+rm ~/.local/share/applications/io.github.electr1fy0.sorta.desktop
+rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pre>
+  </article>
+  <article>
+    <h3>Rules and history</h3>
+    <p>These stay, in case you come back. To remove them too, delete the <code>.sorta</code> folder in your home folder. After that, you can’t undo old changes.</p>
+  </article>
+</section>
+
+<section id="problems" data-name="Problems">
+  <h2>Problems</h2>
+  <article id="mac-warning">
+    <h3>My Mac won’t open Sorta</h3>
+    <p>This happens the first time with a copy downloaded in a browser, because Sorta has no Apple certificate yet. The <a href="#install">install command</a> avoids it.</p>
+    <p>To allow your copy, try to open it once. Then go to System Settings, Privacy &amp; Security, scroll down and choose <b>Open Anyway</b>.</p>
+  </article>
+  <article id="folder-access">
+    <h3>My Mac keeps Sorta out of a folder</h3>
+    <p>macOS asks before an app may open Downloads, Desktop or Documents. If you said no, go to System Settings, Privacy &amp; Security, Files &amp; Folders, and turn the folder on for Sorta.</p>
+    <p>If it is already on, turn it off and on again. macOS may ask once more after an update.</p>
+  </article>
+  <article>
+    <h3>New files aren’t sorted</h3>
+    <ul>
+      <li>Is <b class="ui">Watch for new files</b> ticked for that folder, and is Sorta’s icon in the menu bar or tray?</li>
+      <li>Was the file there before you turned it on? Those stay put. Move them in the <b class="ui">Tidy</b> tab.</li>
+      <li>Does a rule fit the file? If not, it is listed under <b class="ui">No rule yet</b>.</li>
+      <li>Does its folder already have a file with that name? Then the new one waits outside.</li>
+      <li>Did it land in a subfolder? Only files directly in the folder are sorted as they arrive.</li>
+    </ul>
+  </article>
+  <article>
+    <h3>A file went to the wrong folder</h3>
+    <p>Undo it, then look at <b class="ui">Rules</b>. If two rules fit a file, the lower one wins. Words also match inside longer words, so <code>art</code> also fits <code>party.jpg</code>.</p>
+  </article>
+  <article>
+    <h3>A file is left alone</h3>
+    <p>Look under <b class="ui">Left alone</b> in the list for the reason. In a terminal, this says which pattern keeps Sorta away from a file:</p>
+    <pre>sorta check-ignore ~/Downloads/draft.tmp</pre>
+  </article>
+  <article>
+    <h3>I can’t find the duplicates I set aside</h3>
+    <p>They are in <code>.sorta/duplicates</code> inside the folder, which is hidden. In Finder, press <kbd>⌘ Shift .</kbd> to see hidden folders. Or undo the change in <b class="ui">History</b>.</p>
+  </article>
+  <article>
+    <h3>The terminal can’t find sorta</h3>
+    <p>Open a new terminal window first. If that doesn’t help, choose <b class="ui">Install</b> next to <b class="ui">The sorta command</b> in <b class="ui">Settings</b>.</p>
+  </article>
+  <article id="contact">
+    <h3>Something else</h3>
+    <p>Tell us on <a href="https://github.com/electr1fy0/sorta/issues">GitHub</a>. Say what you did, what happened, and which version you have. It is at the bottom of <b class="ui">Settings</b>.</p>
+  </article>
+</section>
+
+    </div>
+  </div>
+</main>
+
+<a class="up" href="#top">Contents</a>
+
+<footer><div class="wrap"><a href="../">Sorta</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div></footer>
+
+<script>
+{
+  const sections = [...document.querySelectorAll("section")];
+  const shelf = document.querySelector(".shelf"), side = document.querySelector(".side"), up = document.querySelector(".up");
+
+  // Both lists of contents come from the sections.
+  const layer = (name) => `<svg class="${name}" viewBox="0 0 160 120"><use href="#${name}"/></svg>`;
+  for (const { id, dataset } of sections) {
+    const link = `<a href="#${id}">`;
+    side.insertAdjacentHTML("beforeend", `${link}${dataset.name}</a>`);
+    shelf.insertAdjacentHTML("beforeend", `${link}<i aria-hidden="true">${["back", "page", "lid"].map(layer).join("")}</i>${dataset.name}</a>`);
+  }
+
+  for (const pre of document.querySelectorAll("pre")) {
+    const box = document.createElement("div"), copy = document.createElement("button");
+    box.className = "command";
+    copy.type = "button";
+    copy.textContent = "Copy";
+    pre.tabIndex = 0;
+    pre.replaceWith(box);
+    box.append(pre, copy);
+    copy.addEventListener("click", async () => {
+      try {
+        await navigator.clipboard.writeText(pre.textContent);
+        copy.textContent = "Copied";
+        setTimeout(() => { copy.textContent = "Copy"; }, 1600);
+      } catch {
+        getSelection().selectAllChildren(pre);
+      }
+    });
+  }
+
+  // Marks the section on screen.
+  const mark = () => {
+    const last = innerHeight + scrollY >= document.documentElement.scrollHeight - 4;
+    const here = last ? sections.at(-1) : sections.findLast((section) => section.getBoundingClientRect().top < innerHeight * .3);
+    for (const link of side.children) {
+      const on = link.hash === `#${here?.id}`;
+      link.classList.toggle("here", on);
+      if (on) link.setAttribute("aria-current", "true"); else link.removeAttribute("aria-current");
+    }
+    up.classList.toggle("on", shelf.getBoundingClientRect().bottom < 0);
+  };
+  addEventListener("scroll", mark, { passive: true });
+  addEventListener("resize", mark);
+
+  // Search keeps the parts that have every word, in their text or in the title of their section.
+  const field = document.getElementById("search"), none = document.querySelector(".none");
+  const plain = (text) => text.toLowerCase().replaceAll("’", "'");
+  const parts = [...document.querySelectorAll("article")].map((article) => {
+    const section = article.closest("section");
+    return { article, text: plain(`${section.dataset.name} ${section.querySelector("h2").textContent} ${article.textContent}`) };
+  });
+  const search = () => {
+    const words = plain(field.value).split(/\s+/).filter(Boolean);
+    document.body.classList.toggle("searching", words.length > 0);
+    for (const { article, text } of parts) article.hidden = !words.every((word) => text.includes(word));
+    for (const section of sections) section.hidden = !section.querySelector("article:not([hidden])");
+    none.hidden = sections.some((section) => !section.hidden);
+    if (window.Highlight) {
+      const found = new Highlight();
+      if (words.length) for (const { article } of parts.filter(({ article }) => !article.hidden)) {
+        const nodes = document.createTreeWalker(article, NodeFilter.SHOW_TEXT);
+        while (nodes.nextNode()) {
+          const text = plain(nodes.currentNode.data);
+          for (const word of words) for (let at = text.indexOf(word); at >= 0; at = text.indexOf(word, at + word.length)) {
+            found.add(new StaticRange({ startContainer: nodes.currentNode, startOffset: at, endContainer: nodes.currentNode, endOffset: at + word.length }));
+          }
+        }
+      }
+      CSS.highlights.set("found", found);
+    }
+    mark();
+  };
+  const clear = () => { field.value = ""; search(); };
+  field.addEventListener("input", search);
+  addEventListener("keydown", (event) => {
+    if (event.key === "Escape" && field.value) clear();
+    if (event.key === "/" && document.activeElement !== field && !event.metaKey && !event.ctrlKey) { event.preventDefault(); field.focus(); }
+  });
+  // A link can lead to a part that the search hides.
+  document.addEventListener("click", (event) => {
+    if (field.value && event.target.closest('a[href^="#"]')) clear();
+  });
+
+  // The contents grow above the part that a link asked for, so go there again.
+  if (location.hash) document.getElementById(location.hash.slice(1))?.scrollIntoView({ behavior: "instant" });
+  search();
+}
+</script>
+</body>
+</html>
