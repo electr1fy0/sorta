@@ -241,7 +241,7 @@ main() {
   temp=$(mktemp -d)
   mounted=
   loading=
-  trap '[ -z "$loading" ] || kill "$loading" 2>/dev/null; [ -z "$pretty" ] || printf "%s[?25h" "$esc"; [ -z "$mounted" ] || hdiutil detach -quiet -force "$mounted" || true; rm -rf "$temp"' EXIT
+  trap '[ -z "$loading" ] || kill "$loading" 2>/dev/null || true; [ -z "$pretty" ] || printf "%s[?25h" "$esc"; [ -z "$mounted" ] || hdiutil detach -quiet -force "$mounted" || true; rm -rf "$temp"' EXIT
   trap 'exit 1' INT TERM
 
   new_terminal=
