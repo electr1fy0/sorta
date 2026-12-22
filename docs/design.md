@@ -84,6 +84,7 @@ gets a new name. A plan has all of them or none.
 
 - A `.mov` follows a `.jpg` only if a camera named them, because any film can have a poster of that name.
 - A rule that trashes JPEGs takes only the JPEG, and leaves the RAW photo and its notes. Other pairs go together.
+- While watching, none of them moves until all that are there are complete.
 - `sorta move` does exactly what the list says.
 
 ## Watching

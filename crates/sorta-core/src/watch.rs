@@ -3,7 +3,7 @@
 //! The system says when something changed, and a slower check of the folder's own time finds what the
 //! system missed, such as on a network drive.
 
-use std::collections::{BTreeSet, HashMap};
+use std::collections::{BTreeMap, BTreeSet, HashMap};
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
@@ -12,6 +12,7 @@ use crate::notices::{News, Notices};
 use crate::platform::{Stat, is_in_use, stat};
 use crate::scan::FoundFile;
 use crate::sorta::{Draft, Job, Request, Root, Sorta};
+use crate::together::Together;
 use crate::{Error, Kind, Mode, Record, Result, paths};
 
 /// How long things take. Tests are in a hurry.
@@ -85,6 +86,8 @@ pub struct Watch {
 #[derive(Debug, Clone)]
 struct Arrival {
     stat: Stat,
+    /// The file it goes with, or its own name. They wait for each other.
+    set: String,
     /// When it was last seen to change.
     since: Instant,
     /// It has just got its final name.
@@ -94,6 +97,16 @@ struct Arrival {
     tried: Option<Instant>,
     /// How often that failed. After 0 times, no rule wanted it.
     failures: u32,
+}
+
+/// New files that belong together, or a single one.
+#[derive(Default)]
+struct Set {
+    files: Vec<FoundFile>,
+    /// One of them isn't complete or due.
+    is_held: bool,
+    failures: u32,
+    tried: Option<Instant>,
 }
 
 impl Arrival {
@@ -239,10 +252,14 @@ impl Sorta {
         let sorted = draft.sorted_files(request.max_depth, job)?;
         watch.forget_missing(files.iter().chain(&sorted).map(|file| file.rel.as_str()).collect());
 
-        let wanted =
-            |file: &FoundFile| !watch.known.contains(&file.rel) && draft.config.fits(&file.rel).next().is_some();
+        // The rules decide for a whole set by its leader. If that one was here before, the others stay with it.
+        let wanted = |file: &FoundFile| {
+            let leader = draft.together.leader(&file.rel).unwrap_or(&file.rel);
+            let known = watch.known.contains(&file.rel) || watch.known.contains(leader);
+            !known && draft.config.fits(leader).next().is_some()
+        };
         let new: Vec<_> = files.into_iter().filter(wanted).collect();
-        let (settled, trying_again) = watch.settled(new, &news);
+        let (settled, trying_again) = watch.settled(new, &news, &draft.together);
         let batch: Vec<String> = settled.iter().map(|file| file.rel.clone()).collect();
 
         // Of the files in the folders that rules fill, only those that Sorta put there are its business.
@@ -280,7 +297,8 @@ impl Sorta {
 
         // Rules looked at these and don't want them.
         let taken: BTreeSet<&str> = ready.iter().map(|item| item.file.rel.as_str()).collect();
-        for name in batch.iter().filter(|name| !taken.contains(name.as_str())) {
+        let is_taken = |name: &String| taken.contains(draft.together.leader(name).unwrap_or(name).as_str());
+        for name in batch.iter().filter(|name| !is_taken(name)) {
             if let Some(arrival) = watch.waiting.get_mut(name) {
                 arrival.failures = 0;
             }
@@ -396,19 +414,21 @@ impl Watch {
     }
 
     /// The files that are complete and due, and whether that is one that failed before. Those are
-    /// tried one at a time, so that one bad file doesn't keep back the rest.
-    fn settled(&mut self, files: Vec<FoundFile>, news: &News) -> (Vec<FoundFile>, bool) {
+    /// tried one at a time, so that one bad file doesn't keep back the rest. Files that belong together
+    /// count as one, which is complete when all of them are.
+    fn settled(&mut self, files: Vec<FoundFile>, news: &News, together: &Together) -> (Vec<FoundFile>, bool) {
         let now = Instant::now();
         let mut before = std::mem::take(&mut self.waiting);
-        let mut ready = Vec::new();
+        let mut sets: BTreeMap<String, Set> = BTreeMap::new();
         for file in files {
+            let set = together.leader(&file.rel).unwrap_or(&file.rel).clone();
             let Ok(stat) = stat(&file.path) else { continue };
             let unfinished = is_unfinished(&file.path, &file.rel, stat.size);
             let named = news.whole.contains(&file.rel);
             let old = before.remove(&file.rel);
             let same = old.as_ref().is_some_and(|old| old.stat == stat && old.unfinished == unfinished);
             let arrival = match old {
-                Some(old) if same => Arrival { whole: old.whole || named, ..old },
+                Some(old) if same => Arrival { whole: old.whole || named, set: set.clone(), ..old },
                 old => {
                     // Notes about a file, such as where it came from, leave its content alone.
                     let noted = old.is_some_and(|old| {
@@ -416,34 +436,52 @@ impl Watch {
                             && (old.stat.inode, old.stat.size, old.stat.mod_time)
                                 == (stat.inode, stat.size, stat.mod_time)
                     });
-                    Arrival { stat, since: now, whole: named || noted, unfinished, tried: None, failures: 0 }
+                    Arrival {
+                        stat,
+                        set: set.clone(),
+                        since: now,
+                        whole: named || noted,
+                        unfinished,
+                        tried: None,
+                        failures: 0,
+                    }
                 }
             };
-            if same && !unfinished && now >= arrival.next(now, &self.pace) {
-                ready.push((file.clone(), arrival.failures, arrival.tried));
-            }
-            self.waiting.insert(file.rel, arrival);
+            let set = sets.entry(set).or_default();
+            set.is_held |= !same || unfinished || now < arrival.next(now, &self.pace);
+            set.failures = set.failures.max(arrival.failures);
+            set.tried = set.tried.max(arrival.tried);
+            self.waiting.insert(file.rel.clone(), arrival);
+            set.files.push(file);
         }
 
-        let trying_again = !ready.is_empty() && ready.iter().all(|(_, failures, _)| *failures > 0);
+        let mut ready: Vec<Set> = sets.into_values().filter(|set| !set.is_held).collect();
+        let trying_again = !ready.is_empty() && ready.iter().all(|set| set.failures > 0);
         if trying_again {
-            ready.sort_by_key(|(.., tried)| *tried);
+            ready.sort_by_key(|set| set.tried);
             ready.truncate(1);
         } else {
-            ready.retain(|(_, failures, _)| *failures == 0);
+            ready.retain(|set| set.failures == 0);
         }
         // Counted before trying, so that a crash counts too.
-        for (file, ..) in &ready {
+        for file in ready.iter().flat_map(|set| &set.files) {
             if let Some(arrival) = self.waiting.get_mut(&file.rel) {
                 arrival.tried = Some(now);
                 arrival.failures += 1;
             }
         }
-        (ready.into_iter().map(|(file, ..)| file).filter(|file| !is_in_use(&file.path)).collect(), trying_again)
+        ready.retain(|set| !set.files.iter().any(|file| is_in_use(&file.path)));
+        (ready.into_iter().flat_map(|set| set.files).collect(), trying_again)
     }
 
     fn plan_next(&mut self, now: Instant) {
-        let arrivals = self.waiting.values().map(|arrival| arrival.next(now, &self.pace));
+        // A set is due when the last of its files is.
+        let mut sets: HashMap<&str, Instant> = HashMap::new();
+        for arrival in self.waiting.values() {
+            let next = arrival.next(now, &self.pace);
+            sets.entry(&arrival.set).and_modify(|due| *due = next.max(*due)).or_insert(next);
+        }
+        let arrivals = sets.into_values();
         let gone = self.gone.values().map(|since| *since + self.pace.settle);
         self.due = arrivals.chain(gone).fold(now + self.pace.look_again, Instant::min);
     }
@@ -546,6 +584,33 @@ mod tests {
         assert_eq!(t.look(), 1);
         assert!(t.root.join("Documents/new.pdf").exists());
         assert!(t.root.join("old.pdf").exists());
+    }
+
+    #[test]
+    fn files_that_belong_together_wait_for_each_other() {
+        let mut t = setup();
+        fs::write(t.root.join("IMG_2041.HEIC"), "photo").unwrap();
+        // It is still arriving.
+        fs::write(t.root.join("IMG_2041.MOV"), "").unwrap();
+        fs::write(t.root.join("other.pdf"), "nothing to do with it").unwrap();
+        assert_eq!(t.look() + t.look(), 1);
+        assert_eq!(t.look(), 0, "the photo waits");
+        fs::write(t.root.join("IMG_2041.MOV"), "video").unwrap();
+        fs::write(t.root.join("IMG_2041.AAE"), "edits").unwrap();
+        assert_eq!(t.look() + t.look(), 3);
+        for name in ["IMG_2041.HEIC", "IMG_2041.MOV", "IMG_2041.AAE"] {
+            assert!(t.root.join("Images").join(name).exists(), "{name}");
+        }
+        let record = t.sorta.records(None).unwrap().remove(0);
+        t.sorta.apply(&t.sorta.undo_plan(&record.id).unwrap(), None, &Job::default()).unwrap();
+        assert_eq!(t.look() + t.look() + t.look(), 0, "they were put back");
+        assert!(t.root.join("IMG_2041.HEIC").exists() && t.root.join("IMG_2041.MOV").exists());
+
+        // What goes with an old file stays with it.
+        t.watch.known.insert("IMG_1111.HEIC".into());
+        fs::write(t.root.join("IMG_1111.HEIC"), "old photo").unwrap();
+        fs::write(t.root.join("IMG_1111.MOV"), "its video").unwrap();
+        assert_eq!(t.look() + t.look(), 0);
     }
 
     #[test]
