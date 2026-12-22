@@ -159,8 +159,7 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .agent > p { max-width: 31em; margin: 14px auto 0; font-size: 17px; }
 .chat { display: flex; flex-direction: column; align-items: flex-start; gap: 10px; max-width: 540px; margin: 40px auto 0; text-align: left; }
 .chat > * { max-width: 88%; }
-.me, .it { text-wrap: balance; }
-.me { align-self: flex-end; padding: 11px 18px; border-radius: 22px 22px 6px 22px; background: linear-gradient(#3b87f5, #2068dc); color: #fff; }
+.chat .me { align-self: flex-end; max-width: min(88%, 314px); padding: 11px 18px; border-radius: 22px 22px 6px 22px; background: linear-gradient(#3b87f5, #2068dc); color: #fff; }
 .it { padding: 14px 18px; border-radius: 22px 22px 22px 6px; background: var(--raised); color: var(--ink); }
 .ran { display: flex; align-items: center; gap: 9px; padding-left: 6px; font-size: 13px; color: var(--soft); }
 .ran svg { flex: none; width: 15px; height: 15px; padding: 3px; border-radius: 50%; background: #2f9e63; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
@@ -317,7 +316,7 @@ Put back 10 files.</span></pre>
       <div class="me">my downloads folder is a disaster, can you sort it out with sorta?</div>
       <div class="ran"><svg viewBox="0 0 10 10" aria-hidden="true"><use href="#check"/></svg><code>sorta guide</code></div>
       <div class="ran"><svg viewBox="0 0 10 10" aria-hidden="true"><use href="#check"/></svg><code>sorta sort ~/Downloads --json</code></div>
-      <div class="it">Nothing has moved yet. Here’s where the 10 files would go:
+      <div class="it">Nothing has moved yet. Here’s the plan for 10 files:
         <div class="plan"><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Images</b>3 files</div><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Documents</b>3 files</div><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Music</b>2 files</div><div><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><use href="#lid"/></svg><b>Videos</b>2 files</div></div>
         Shall I go ahead?</div>
       <div class="me">do it</div>
