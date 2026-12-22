@@ -180,6 +180,12 @@ fn setting(k: &Kit, title: &str, detail: &str, control: El) -> El {
     row().w_full().gap(24.0).center_y().child(words).child(control)
 }
 
+const WATCHING: &str = if cfg!(target_os = "macos") {
+    "So folders you watch are sorted. Sorta stays in the menu bar after you close its window."
+} else {
+    "So folders you watch are sorted. Sorta stays in the system tray after you close its window."
+};
+
 pub fn settings(app: &App, k: &Kit) -> El {
     let key = if app.settings.has_key {
         let remove = Button::new("Remove key").on_press(|app: &mut App| app.remove_key()).build(k).key("remove-key");
@@ -222,12 +228,7 @@ pub fn settings(app: &App, k: &Kit) -> El {
             .child_if(note)
             .child(key)
             .child(divider(k))
-            .child(setting(
-                k,
-                "Open at login",
-                "Folders that sort new files automatically only do so while Sorta is open.",
-                login,
-            ))
+            .child(setting(k, "Open at login", WATCHING, login))
             .child(divider(k))
             .child(setting(
                 k,

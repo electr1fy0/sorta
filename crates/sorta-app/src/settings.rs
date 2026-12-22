@@ -9,6 +9,8 @@ use sorta_core::{Error, Result, write_atomic};
 #[serde(default)]
 pub struct Settings {
     pub folders: Vec<SavedFolder>,
+    /// Watching is switched off for every folder, without forgetting which ones were watched.
+    pub paused: bool,
     /// Whether an API key is in the system's credential store. Asking the store itself can show a prompt.
     pub has_key: bool,
     /// Where the `sorta` command was installed from this app, and which version.
@@ -59,7 +61,11 @@ impl Settings {
         self.folders.iter_mut().find(|folder| folder.path == path)
     }
 
-    pub fn automatic(&self) -> Vec<PathBuf> {
+    /// The folders to watch now.
+    pub fn watched(&self) -> Vec<PathBuf> {
+        if self.paused {
+            return Vec::new();
+        }
         self.folders.iter().filter(|folder| folder.automatic).map(|folder| folder.path.clone()).collect()
     }
 }

@@ -18,6 +18,7 @@ use sorta_core::{ConfigDocument, Error, Job, Kind, Mode, Plan, Progress, Record,
 use crate::rows::{Row, file_name, files, rows, size};
 use crate::settings::{SavedFolder, Settings};
 use crate::system;
+use crate::tray::MenuBar;
 
 type Message = Box<dyn FnOnce(&mut App) + Send>;
 
@@ -132,7 +133,7 @@ pub struct App {
     pub open_at_login: Option<bool>,
     /// Folders the watcher looks after. It reads this from its own thread.
     pub watched: Arc<Mutex<Vec<PathBuf>>>,
-    pub tray: Option<rune::Tray>,
+    pub menu_bar: MenuBar,
     /// Stands in for the AI server in tests.
     pub model: Option<Arc<dyn Model>>,
     pub link: Link,
@@ -156,8 +157,8 @@ impl App {
             key: TextEdit::new(""),
             settings_note: None,
             open_at_login: None,
-            watched: Arc::new(Mutex::new(settings.automatic())),
-            tray: None,
+            watched: Arc::new(Mutex::new(settings.watched())),
+            menu_bar: MenuBar::default(),
             model: None,
             link: Link { messages, waker: Arc::default() },
             inbox,
@@ -208,7 +209,7 @@ impl App {
     fn save_settings(&mut self) {
         self.settings_note = self.settings.save(self.sorta.data_dir()).err().map(|e| e.to_string());
         if let Ok(mut watched) = self.watched.lock() {
-            *watched = self.settings.automatic();
+            *watched = self.settings.watched();
         }
     }
 
@@ -255,15 +256,34 @@ impl App {
         self.preview();
     }
 
-    pub fn set_automatic(&mut self, on: bool) {
+    /// Turns watching on or off for one folder. Turning it on also ends a pause.
+    pub fn set_automatic(&mut self, path: &Path, on: bool) {
+        if on && self.settings.paused {
+            self.settings.folders.iter_mut().for_each(|folder| folder.automatic = false);
+            self.settings.paused = false;
+        }
         if on {
             // Files that are here now are for the user to look through.
-            self.sorta.stop_watching(&self.folder.path);
+            self.sorta.stop_watching(path);
         }
-        if let Some(folder) = self.settings.folder_mut(&self.folder.path) {
+        if let Some(folder) = self.settings.folder_mut(path) {
             folder.automatic = on;
         }
         self.save_settings();
+    }
+
+    /// Stops watching every folder until it is turned on again. Files that arrive in between stay.
+    pub fn set_paused(&mut self, paused: bool) {
+        self.settings.paused = paused;
+        for path in self.settings.watched() {
+            self.sorta.stop_watching(&path);
+        }
+        self.save_settings();
+    }
+
+    /// Whether new files in the folder on screen are sorted now.
+    pub fn is_watched(&self) -> bool {
+        self.settings.watched().contains(&self.folder.path)
     }
 
     pub fn set_tab(&mut self, tab: Tab) {

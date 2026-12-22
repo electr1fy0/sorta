@@ -32,7 +32,7 @@ pub fn view(app: &App, k: &Kit) -> El {
             .on_select(move |app: &mut App, _| app.open_folder(open.clone()))
             .on_close(move |app: &mut App, _| app.remove_folder(&remove));
         if folder.automatic {
-            row = row.detail("Auto");
+            row = row.detail(if app.settings.paused { "Paused" } else { "Watching" });
         }
         if app.folder.path == folder.path && app.folder.work.is_some() {
             row = row.status(RowStatus::Busy);

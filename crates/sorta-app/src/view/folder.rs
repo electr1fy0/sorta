@@ -347,12 +347,15 @@ fn footer(app: &App, k: &Kit) -> El {
         .build(k)
         .key("subfolders");
     let automatic = (folder.tab == Tab::Tidy && folder.asked.is_none()).then(|| {
-        Checkbox::new(saved.automatic)
-            .label("Sort new files automatically")
-            .on_toggle(|app: &mut App| app.set_automatic(!app.saved().automatic))
+        Checkbox::new(app.is_watched())
+            .label("Watch for new files")
+            .on_toggle(|app: &mut App| {
+                let path = app.folder.path.clone();
+                app.set_automatic(&path, !app.is_watched());
+            })
             .build(k)
             .key("automatic")
-            .help("Files that arrive while Sorta is open are sorted by your rules. You can undo each move.")
+            .help("New files here are sorted by your rules, also while this window is closed. You can undo each move.")
     });
     let ready = folder.plan.as_ref().is_some_and(|plan| !plan.operations.is_empty());
     let go = ready.then(|| {

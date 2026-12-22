@@ -14,6 +14,8 @@ use sorta_core::{Job, Sorta, Watch};
 use crate::settings::InstalledCommand;
 use crate::state::Link;
 
+/// Starts without a window. A Mac can't pass this at login, so there the window opens.
+pub const BACKGROUND: &str = "--background";
 pub const APP_ID: &str = "io.github.electr1fy0.sorta";
 const KEY_SERVICE: &str = "io.github.electr1fy0.sorta.ai";
 const VERSION: &str = env!("CARGO_PKG_VERSION");
@@ -39,7 +41,7 @@ pub fn save_key(key: Option<&str>) -> Result<(), String> {
 }
 
 fn login_options() -> LoginItemOptions {
-    LoginItemOptions::new().app_id(APP_ID).display_name("Sorta")
+    LoginItemOptions::new().app_id(APP_ID).display_name("Sorta").arg(BACKGROUND)
 }
 
 pub fn opens_at_login() -> bool {
@@ -57,7 +59,8 @@ const COMMAND: &str = if cfg!(windows) { "sorta.exe" } else { "sorta" };
 fn bundled_command() -> Option<PathBuf> {
     let program = std::env::current_exe().ok()?.canonicalize().ok()?;
     let dir = program.parent()?;
-    let places = [dir.join(COMMAND), dir.join("bin").join(COMMAND), dir.join("../Resources/bin").join(COMMAND)];
+    // Next to the app after a Linux package, or in Windows, Mac and AppImage bundles.
+    let places = ["", "bin", "../Resources/bin", "../share/sorta-app/bin"].map(|place| dir.join(place).join(COMMAND));
     // `sorta` and `Sorta` are the same file on disks that ignore case.
     places.into_iter().find(|path| path.is_file() && path.canonicalize().is_ok_and(|path| path != program))
 }
@@ -74,6 +77,9 @@ fn command_dir(home: &Path) -> PathBuf {
 /// Copies the command to a place where terminals find it.
 pub fn install_command() -> Result<(InstalledCommand, String), String> {
     let source = bundled_command().ok_or("This copy of the app didn't come with the command.")?;
+    if source.starts_with("/usr/bin") {
+        return Err("It is already installed. Open a terminal and type: sorta guide".into());
+    }
     let home = std::env::home_dir().ok_or("Couldn't find your home folder.")?;
     let dir = command_dir(&home);
     let command = copy_command(&source, &dir)?;
@@ -97,7 +103,14 @@ fn copy_command(source: &Path, dir: &Path) -> Result<InstalledCommand, String> {
     let failed = |e: std::io::Error| format!("Couldn't write {}: {e}", path.display());
     std::fs::create_dir_all(dir).map_err(failed)?;
     let new = dir.join(format!(".{COMMAND}.new"));
-    std::fs::copy(source, &new).and_then(|_| std::fs::rename(&new, &path)).map_err(|e| {
+    let copy = || {
+        std::fs::copy(source, &new)?;
+        // Some packages don't keep this permission.
+        #[cfg(unix)]
+        std::fs::set_permissions(&new, std::os::unix::fs::PermissionsExt::from_mode(0o755))?;
+        std::fs::rename(&new, &path)
+    };
+    copy().map_err(|e| {
         std::fs::remove_file(&new).ok();
         failed(e)
     })?;
