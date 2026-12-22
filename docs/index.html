@@ -77,8 +77,7 @@ h1 { font-size: clamp(46px, 8.4vw, 76px); letter-spacing: -.03em; line-height: .
 .lights { position: absolute; z-index: 1; left: 2.1%; top: 2.9%; width: 5.4%; display: flex; justify-content: space-between; }
 .lights i { width: 22%; aspect-ratio: 1; border-radius: 50%; background: #3a3b3f; }
 
-section { padding-top: clamp(80px, 12vw, 128px); }
-.features { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.features { padding-top: clamp(80px, 12vw, 128px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
 .card > div:last-child { padding: 0 22px 22px; }
 .card p { margin-top: 4px; font-size: 15px; line-height: 1.55; }
@@ -99,11 +98,23 @@ section { padding-top: clamp(80px, 12vw, 128px); }
 @keyframes aside { 0%, 15% { transform: translate(-26px, -44px); opacity: 0; } 30%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
 @keyframes arrive { 0%, 8% { transform: translateY(-10px); opacity: 0; } 18%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
 
-.split { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 6fr); gap: 48px; align-items: center; }
-.split p { margin-top: 14px; }
+/* One big folder, with a terminal tucked in it like the files at the top. */
+.big { position: relative; margin-top: clamp(80px, 12vw, 128px); padding-top: 34px; }
+.big .tab { position: absolute; left: 1.5%; top: 0; width: 250px; height: 60px; }
+.big::before { content: ""; position: absolute; inset: 34px 1.5% 40px; background: #174a99; border-radius: 0 26px 26px 26px; }
+.terminal { position: relative; width: 80%; margin: 0 auto -34px; top: -8px; background: #0b0c0e; border-radius: 14px; box-shadow: 0 0 0 1px #ffffff1f, 0 24px 50px #0008; transform: rotate(-1.6deg); transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
+.big:hover .terminal { transform: translateY(-12px) rotate(-.6deg); }
+.bar { display: flex; gap: 8px; padding: 15px 18px 0; }
+.bar i { width: 11px; height: 11px; border-radius: 50%; background: #3a3b3f; }
+.front-text { position: relative; padding: clamp(32px, 5vw, 52px) 24px clamp(36px, 5.4vw, 56px); text-align: center; }
+.front-text::before { content: ""; position: absolute; inset: 0; background: linear-gradient(#2d77e8, #1652b8); border-radius: 26px; box-shadow: inset 0 1.5px 0 #ffffff73, 0 -10px 30px #0005; transform: perspective(1200px) rotateX(-7deg); transform-origin: 50% 100%; }
+.front-text > * { position: relative; }
+.big h2 { font-size: clamp(32px, 5.4vw, 50px); }
+.big p { max-width: 30em; margin: 14px auto 0; color: #e6efff; font-size: clamp(16px, 2vw, 17px); }
+.big p code { color: #fff; background: #0a2f7099; border-radius: 6px; padding: 2px 7px; white-space: nowrap; }
 code, pre { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; }
 code { font-size: .88em; color: var(--ink); }
-pre { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 20px 22px; font-size: 13px; line-height: 1.75; color: var(--soft); overflow-x: auto; }
+pre { padding: 14px 22px 62px; font-size: clamp(10px, 3vw, 15px); line-height: 1.75; color: var(--soft); overflow-x: auto; }
 pre b { font-weight: 500; color: var(--ink); }
 pre i { font-style: normal; color: var(--blue); }
 
@@ -112,11 +123,11 @@ footer div { display: flex; gap: 28px; }
 
 @media (max-width: 1040px) { .file span { display: none; } }
 @media (max-width: 760px) {
-  .features, .split { grid-template-columns: minmax(0, 1fr); }
+  .features { grid-template-columns: minmax(0, 1fr); }
   .pile { height: 220px; }
-  .split { gap: 32px; }
+  .terminal { width: 90%; }
+  pre { padding-inline: 16px; }
   nav { gap: 20px; }
-  pre { font-size: 13px; padding: 20px; }
 }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
@@ -192,24 +203,21 @@ footer div { display: flex; gap: 28px; }
     </div>
   </section>
 
-  <section class="split">
-    <div>
-      <h2>Also a command</h2>
-      <p>The app comes with <code>sorta</code> for your terminal and scripts. It shows the same preview and has the same undo.</p>
-      <p>Using an AI agent? Tell it to run <code>sorta guide</code>.</p>
-    </div>
-<pre tabindex="0" aria-label="Example of the sorta command"><i>$</i> <b>sorta sort ~/Downloads</b>
-Documents (2)
-  Invoice April.pdf
-  Invoice March.pdf
-Images (2)
-  IMG_2041.HEIC
-  IMG_2042.HEIC
-<i>&gt;</i> Move 4 files? <i>Yes</i>
-Moved 4 files.
+  <section class="big">
+    <svg class="tab" viewBox="0 0 250 60" aria-hidden="true"><path d="M0 60V24C0 9 9 0 24 0h142c9 0 15 3 21 9l25 25h38v26z" fill="#174a99"/></svg>
+    <div class="terminal">
+      <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
+<pre tabindex="0" aria-label="Example of the sorta command"><i>$</i> <b>sorta sort ~/Downloads --yes</b>
+Moved 10 files.
+To put them back: sorta undo ~/Downloads
 
 <i>$</i> <b>sorta undo ~/Downloads --yes</b>
-Put back 4 files.</pre>
+Put back 10 files.</pre>
+    </div>
+    <div class="front-text">
+      <h2>Or just type it.</h2>
+      <p>The same sorting and the same undo, in your terminal and scripts. Using an AI agent? Tell it to run <code>sorta guide</code>.</p>
+    </div>
   </section>
 </main>
 
