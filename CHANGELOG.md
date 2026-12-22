@@ -1,0 +1,30 @@
+# Changes
+
+## 0.8.0
+
+Sorta is now a desktop app for macOS, Windows and Linux, and the `sorta` command comes with it. Both are new, and written in Rust.
+
+**The app**
+
+- See where every file will go, untick what should stay, and move the rest. Undo any change later.
+- Watch folders and sort new files as they arrive. Sorta stays in the menu bar or system tray, where you can turn watching on and off.
+- Set aside duplicates, clean up file names, and edit your rules without opening a file.
+- Ask in plain words, with your own Groq key.
+
+**The command**
+
+- `--json` prints one line and never asks anything, and `sorta guide` explains the tool to AI agents.
+- `sorta apply` does exactly what a preview showed.
+- `sorta recover` puts files back after a crash.
+
+**If you used 0.7.0**
+
+- Only files directly in the folder are touched. Add `--recursive` for subfolders.
+- Scripts need `--yes`. Sending `y` to the command no longer works.
+- Duplicates are set aside in `.sorta/duplicates` inside the folder.
+- The default rules are new. Your own rules and history still work.
+- `go install` no longer works. Use the downloads below, `sorta update`, or `cargo install --git https://github.com/electr1fy0/sorta sorta-cli`.
+
+**On a Mac**
+
+The app isn't signed with an Apple certificate yet, so macOS blocks it the first time. Allow it under System Settings > Privacy & Security.

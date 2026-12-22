@@ -12,8 +12,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v6
-      - name: The tag must match the version in Cargo.toml
-        run: grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+      - name: The tag must match Cargo.toml and have notes in CHANGELOG.md
+        run: |
+          grep -qx "version = \"${GITHUB_REF_NAME#v}\"" Cargo.toml
+          grep -qx "## ${GITHUB_REF_NAME#v}" CHANGELOG.md
 
   package:
     needs: version
@@ -26,14 +28,16 @@ jobs:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
     steps:
+      - uses: actions/checkout@v6
       - uses: actions/download-artifact@v4
         with:
           path: dist
           merge-multiple: true
       - name: Publish
         run: |
+          sed "1,/^## ${GITHUB_REF_NAME#v}\$/d; /^## /,\$d" CHANGELOG.md > notes.md
           cd dist
           sums="sorta_${GITHUB_REF_NAME#v}_checksums.txt"
           sha256sum -- * > "../$sums"
           mv "../$sums" .
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes -- *
+          gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --notes-file ../notes.md -- *

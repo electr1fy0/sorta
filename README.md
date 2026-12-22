@@ -89,8 +89,8 @@ cargo test --workspace
 scripts/package.sh                  # installers for this system, in dist/
 ```
 
-[docs/design.md](docs/design.md) explains how it works. To release, set the version in `Cargo.toml`
-and push a matching tag, such as `v0.8.0`.
+[docs/design.md](docs/design.md) explains how it works. To release, set the version in `Cargo.toml`,
+add its notes to `CHANGELOG.md` and push a matching tag, such as `v0.8.0`.
 
 ## License
 
