@@ -92,34 +92,72 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .lights i { width: 22%; aspect-ratio: 1; border-radius: 50%; background: #3a3b3f; }
 
 .features { padding-top: clamp(80px, 12vw, 128px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
-.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; }
-.card { transition: border-color .25s, background .25s; }
-.card:hover { border-color: #33353a; background: #111214; }
-.card > div:last-child { padding: 0 22px 22px; }
-.card p { margin-top: 4px; font-size: 15px; line-height: 1.55; }
-.art { height: 176px; padding: 0 22px; display: flex; flex-direction: column; justify-content: center; gap: 8px; font-size: 13px; color: var(--soft); white-space: nowrap; }
-.art svg { flex: none; width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
-.row { display: flex; align-items: center; gap: 9px; height: 36px; padding: 0 12px; background: var(--raised); border: 1px solid #ffffff0f; border-radius: 9px; }
-.row b { font-weight: 500; color: var(--ink); }
-.row em { font-style: normal; margin-left: auto; }
-.tick { flex: none; display: grid; place-items: center; width: 16px; height: 16px; border-radius: 4px; background: var(--blue); color: #fff; }
-.tick svg { width: 10px; height: 10px; stroke-width: 2; }
-.copy { margin-inline: 26px -6px; border-style: dashed; border-color: #ffffff1f; background: none; animation: aside 6s ease-in-out infinite; }
-.was { text-decoration: line-through; text-decoration-color: #ffffff40; }
-.down { align-self: center; color: #5b5c63; }
-.row button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
-.row button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
-.row .switch { position: relative; flex: none; width: 30px; height: 18px; margin-left: auto; padding: 2px; border-radius: 9px; background: #3a3b40; transition: background .2s; }
-.switch::before, .case::before { content: ""; position: absolute; inset: -13px; }
-.switch::after { content: ""; display: block; width: 14px; height: 14px; border-radius: 50%; background: #fff; transition: transform .2s; }
+.card { position: relative; border-radius: 22px; overflow: hidden; background: linear-gradient(var(--from), var(--to)); box-shadow: inset 0 0 0 1px #ffffff12; }
+.card h3 { font: 400 26px/1.15 Fraunces, Georgia, serif; letter-spacing: -.02em; }
+.card p { margin-top: 8px; font-size: 15px; line-height: 1.5; color: #ffffffb8; }
+.card > div:last-child { position: relative; padding: 0 26px 26px; }
+.card:nth-child(1) { --from: #14376f; --to: #0b1c3c; }
+.card:nth-child(2) { --from: #6b2a17; --to: #30120b; }
+.card:nth-child(3) { --from: #3a2b7c; --to: #1a133c; }
+.card:nth-child(4) { --from: #1c5240; --to: #0b251d; }
+.art { position: relative; height: 252px; }
+.art button { font: 500 13px Inter, system-ui, sans-serif; color: #fff; cursor: pointer; border: 0; }
+.art button:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+.thing { position: absolute; width: 84px; height: 100px; filter: drop-shadow(0 10px 14px #0006); transition: transform .6s cubic-bezier(.3, 1.35, .5, 1), opacity .3s; }
+.thing svg { display: block; width: 100%; height: 100%; }
+.box { position: absolute; left: 50%; bottom: 30px; width: 164px; margin-left: -82px; aspect-ratio: 4 / 3; }
+.box svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.box .lid { transform-origin: 50% 100%; transition: transform .35s cubic-bezier(.2, .8, .2, 1); }
+.card:hover .lid { transform: perspective(500px) rotateX(-20deg); }
+.chips { position: absolute; z-index: 2; display: flex; gap: 6px; }
+.chips button { min-height: 34px; padding: 0 13px; border-radius: 99px; background: #ffffff1c; transition: background .15s, color .15s; }
+.chips button:hover { background: #ffffff30; }
+.chips [aria-pressed=true] { background: #fff; color: #15161a; }
+
+/* Rules: each file ending decides whether its photo goes in the folder. */
+.rules .chips { left: 0; right: 0; top: 24px; justify-content: center; }
+.rules .thing { left: 50%; bottom: 74px; margin-left: -42px; transform: translate(calc(var(--n) * 38px), 0) rotate(calc(var(--n) * 9deg)); }
+.card:hover .rules .thing { transform: translate(calc(var(--n) * 44px), -14px) rotate(calc(var(--n) * 13deg)); }
+.card .rules .thing.out { transform: translate(var(--ox), var(--oy)) rotate(var(--or)) scale(.8); }
+
+/* Duplicates: the copies slide out from behind the one that stays. */
+.twins { cursor: pointer; }
+.twins .thing { left: 50%; top: 66px; width: 112px; height: 133px; margin-left: -56px; }
+.twins .thing:nth-child(-n+2) svg { opacity: .5; }
+.twins .thing:nth-child(1) { transform: translateX(-98px) rotate(-13deg) scale(.86); }
+.twins .thing:nth-child(2) { transform: translateX(98px) rotate(13deg) scale(.86); }
+.twins.shut .thing:nth-child(1) { transform: rotate(-4deg); }
+.twins.shut .thing:nth-child(2) { transform: rotate(4deg); }
+.badge { position: absolute; z-index: 1; right: -10px; top: 0; display: grid; place-items: center; width: 32px; height: 32px; border-radius: 50%; background: var(--blue); color: #fff; box-shadow: 0 4px 10px #0006; transition: scale .3s cubic-bezier(.3, 1.6, .5, 1) .25s; }
+.badge svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.twins.shut .badge { scale: 0; transition-delay: 0s; }
+
+/* Names */
+.names { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; padding-top: 22px; text-align: center; }
+.names s { font-size: 14px; color: #ffffff80; }
+.names b { font-weight: 600; font-size: clamp(19px, 5.4vw, 23px); letter-spacing: -.02em; line-height: 1.3; white-space: nowrap; }
+.names b i { display: inline-block; font-style: normal; white-space: pre; }
+.names .chips { position: static; margin-top: 14px; }
+
+/* Watching: while it is on, files keep dropping into the folder. */
+.watching .thing { left: 50%; top: 0; width: 66px; height: 79px; margin-left: -33px; animation: drop 5.4s linear infinite; animation-delay: calc(var(--n) * 1.8s - 5.4s); }
+@keyframes drop {
+  0% { transform: translate(var(--dx), -90px) rotate(var(--dr)); animation-timing-function: cubic-bezier(.4, 0, .8, .6); }
+  30% { transform: translate(0, 124px) rotate(0); }
+  31%, 100% { transform: translate(0, 150px) scale(.9); visibility: hidden; }
+}
+.watching.off .thing { animation: none; transform: translate(calc(var(--n) * 96px - 96px), var(--rest)) rotate(var(--dr)); }
+.switch { position: absolute; z-index: 2; right: 22px; top: 22px; width: 46px; height: 28px; padding: 3px; border-radius: 14px; background: #ffffff30; transition: background .2s; }
+.switch::before { content: ""; position: absolute; inset: -8px; }
+.switch::after { content: ""; display: block; width: 22px; height: 22px; border-radius: 50%; background: #fff; transition: transform .2s; }
 .switch[aria-checked=true] { background: var(--blue); }
-.switch[aria-checked=true]::after { transform: translateX(12px); }
-.row .case { position: relative; margin-left: auto; padding: 3px 9px; border-radius: 6px; background: #ffffff12; color: var(--ink); font-size: 12px; transition: background .15s; }
-.row .case:hover { background: #ffffff20; }
-.arrive { transition: opacity .3s, transform .4s cubic-bezier(.2, .8, .2, 1); }
-.arrive:nth-child(3) { transition-delay: .12s; }
-.off .arrive { opacity: 0; transform: translateY(-14px); }
-@keyframes aside { 0%, 15% { transform: translate(-26px, -44px); opacity: 0; } 30%, 92% { transform: none; opacity: 1; } 100% { opacity: 0; } }
+.switch[aria-checked=true]::after { transform: translateX(18px); }
+
+.last { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
+.last h2 { font-size: clamp(38px, 6.4vw, 62px); }
+.last .install { margin-top: 26px; }
+.last p { margin-top: 18px; font-size: 14px; }
+.last p a { color: var(--ink); text-decoration: underline; text-decoration-color: #5a5b61; text-underline-offset: 4px; }
 
 /* One big folder, with a terminal tucked in it like the files at the top. */
 .big { position: relative; margin-top: clamp(80px, 12vw, 128px); padding-top: 34px; }
@@ -155,7 +193,8 @@ footer div { display: flex; gap: 28px; }
   pre { padding-inline: 16px; }
   nav { gap: 20px; }
 }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; }
+  .watching .thing { transform: translate(calc(var(--n) * 96px - 96px), var(--rest)) rotate(var(--dr)); } }
 </style>
 </head>
 <body>
@@ -168,10 +207,9 @@ footer div { display: flex; gap: 28px; }
   <linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5aa9ff"/><stop offset="1" stop-color="#1f6fe5"/></linearGradient>
   <linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#38306b"/><stop offset=".55" stop-color="#d9667b"/><stop offset="1" stop-color="#ffc47d"/></linearGradient>
   <linearGradient id="day" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6fb7e8"/><stop offset="1" stop-color="#d8eef5"/></linearGradient>
-  <symbol id="folder" viewBox="0 0 16 16"><path d="M1.5 4c0-.6.4-1 1-1h3.4l1.6 1.8h6c.6 0 1 .4 1 1V12c0 .6-.4 1-1 1h-11c-.6 0-1-.4-1-1z"/></symbol>
-  <symbol id="file" viewBox="0 0 16 16"><path d="M9 1.5H4c-.6 0-1 .4-1 1v11c0 .6.4 1 1 1h8c.6 0 1-.4 1-1v-8zM9 1.5v4h4"/></symbol>
+  <symbol id="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></symbol>
+  <symbol id="lid" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></symbol>
   <symbol id="check" viewBox="0 0 10 10"><path d="M2 5.3 4.2 7.4 8 2.8"/></symbol>
-  <symbol id="down" viewBox="0 0 16 16"><path d="M8 3v10M4 9l4 4 4-4"/></symbol>
 </svg>
 
 <main class="wrap">
@@ -180,15 +218,15 @@ footer div { display: flex; gap: 28px; }
     <p>Sorta puts files where they belong. You see every change before it happens, and you can undo it after.</p>
     <div class="install">
       <div class="systems" role="group" aria-label="Your system"><button type="button" data-system="unix" aria-pressed="true">macOS and Linux</button><button type="button" data-system="windows" aria-pressed="false">Windows</button></div>
-      <div class="command"><code id="command" tabindex="0">curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh</code><button type="button" id="copy">Copy</button></div>
+      <div class="command"><code tabindex="0">curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh</code><button type="button" class="copy">Copy</button></div>
     </div>
     <small>Installs the app and the <code>sorta</code> command.<span> Free and open source.</span></small>
     <div class="pile"></div>
     <div class="folders" aria-hidden="true">
-      <div class="folder"><svg class="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></svg><svg class="front" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></svg><span>Images</span></div>
-      <div class="folder"><svg class="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></svg><svg class="front" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></svg><span>Documents</span></div>
-      <div class="folder"><svg class="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></svg><svg class="front" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></svg><span>Music</span></div>
-      <div class="folder"><svg class="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></svg><svg class="front" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></svg><span>Videos</span></div>
+      <div class="folder"><svg class="back" viewBox="0 0 160 120"><use href="#back"/></svg><svg class="front" viewBox="0 0 160 120"><use href="#lid"/></svg><span>Images</span></div>
+      <div class="folder"><svg class="back" viewBox="0 0 160 120"><use href="#back"/></svg><svg class="front" viewBox="0 0 160 120"><use href="#lid"/></svg><span>Documents</span></div>
+      <div class="folder"><svg class="back" viewBox="0 0 160 120"><use href="#back"/></svg><svg class="front" viewBox="0 0 160 120"><use href="#lid"/></svg><span>Music</span></div>
+      <div class="folder"><svg class="back" viewBox="0 0 160 120"><use href="#back"/></svg><svg class="front" viewBox="0 0 160 120"><use href="#lid"/></svg><span>Videos</span></div>
     </div>
     <button class="play" id="play" type="button">Tidy up</button>
   </div>
@@ -197,33 +235,40 @@ footer div { display: flex; gap: 28px; }
 
   <section class="features" aria-label="What Sorta does">
     <div class="card">
-      <div class="art" aria-hidden="true">
-        <div class="row"><span class="tick"><svg><use href="#check"/></svg></span><svg><use href="#folder"/></svg><b>Invoices</b><em>invoice, receipt</em></div>
-        <div class="row"><span class="tick"><svg><use href="#check"/></svg></span><svg><use href="#folder"/></svg><b>Images</b><em>.jpg, .png, .heic</em></div>
-        <div class="row"><span class="tick"><svg><use href="#check"/></svg></span><svg><use href="#folder"/></svg><b>Others</b><em>*</em></div>
+      <div class="art rules">
+        <div class="chips" role="group" aria-label="File endings that go in Images"><button type="button" aria-pressed="true">.jpg</button><button type="button" aria-pressed="true">.png</button><button type="button" aria-pressed="true">.heic</button></div>
+        <div class="box"><svg viewBox="0 0 160 120"><use href="#back"/></svg></div>
+        <div class="thing" data-art="beach (3).jpg" style="--n:-1;--ox:-138px;--oy:36px;--or:-14deg"></div>
+        <div class="thing" data-art="asdf.png" style="--n:0;--ox:134px;--oy:-26px;--or:12deg"></div>
+        <div class="thing" data-art="IMG_2041.HEIC" style="--n:1;--ox:138px;--oy:62px;--or:-7deg"></div>
+        <div class="box"><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg></div>
       </div>
       <div><h3>Sort by your rules</h3><p>A rule is a folder and what goes in it. Or ask in plain words, like “put screenshots together”, with your own Groq key.</p></div>
     </div>
     <div class="card">
-      <div class="art" aria-hidden="true">
-        <div class="row"><svg><use href="#file"/></svg><b>photos-export.zip</b><em>Keep</em></div>
-        <div class="row copy"><svg><use href="#file"/></svg>photos-export (1).zip<em>Set aside</em></div>
+      <div class="art twins" aria-hidden="true">
+        <div class="thing" data-art="asdf.png"></div>
+        <div class="thing" data-art="asdf.png"></div>
+        <div class="thing" data-art="asdf.png"><span class="badge"><svg viewBox="0 0 10 10"><use href="#check"/></svg></span></div>
       </div>
       <div><h3>Set duplicates aside</h3><p>Sorta finds identical files and moves the extra copies out of the way. The app never deletes them.</p></div>
     </div>
     <div class="card">
-      <div class="art">
-        <div class="row"><svg><use href="#file"/></svg><span class="was">Meeting Notes FINAL.docx</span></div>
-        <span class="down"><svg><use href="#down"/></svg></span>
-        <div class="row"><svg><use href="#file"/></svg><b id="named">meeting-notes-final.docx</b><button class="case" id="case" type="button" aria-label="Try another letter case">kebab</button></div>
+      <div class="art names">
+        <s>Meeting Notes FINAL.docx</s>
+        <b id="named" aria-live="polite">meeting-notes-final.docx</b>
+        <div class="chips" id="cases" role="group" aria-label="Letter case"><button type="button" aria-pressed="true">kebab</button><button type="button" aria-pressed="false">snake</button><button type="button" aria-pressed="false">title</button><button type="button" aria-pressed="false">camel</button></div>
       </div>
       <div><h3>Clean up names</h3><p>Give every file the same letter case, or let AI suggest clearer names. It sees file names, never what is inside.</p></div>
     </div>
     <div class="card">
-      <div class="art">
-        <div class="row"><b>Watch for new files</b><button class="switch" id="watch" type="button" role="switch" aria-checked="true" aria-label="Watch for new files"></button></div>
-        <div class="row arrive"><svg><use href="#file"/></svg>Lease agreement.docx<em>Documents</em></div>
-        <div class="row arrive"><svg><use href="#file"/></svg>IMG_2043.HEIC<em>Images</em></div>
+      <div class="art watching">
+        <button class="switch" id="watch" type="button" role="switch" aria-checked="true" aria-label="Watch for new files"></button>
+        <div class="box"><svg viewBox="0 0 160 120"><use href="#back"/></svg></div>
+        <div class="thing" data-art="final_FINAL_v3.pdf" style="--n:0;--dx:-70px;--dr:-24deg;--rest:58px"></div>
+        <div class="thing" data-art="Untitled 7.docx" style="--n:1;--dx:50px;--dr:16deg;--rest:26px"></div>
+        <div class="thing" data-art="taxes??.xlsx" style="--n:2;--dx:-20px;--dr:30deg;--rest:74px"></div>
+        <div class="box"><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg></div>
       </div>
       <div><h3>Keep it tidy</h3><p>Watch a folder and new files are sorted as they arrive. Turn it on or off from the menu bar or system tray.</p></div>
     </div>
@@ -244,6 +289,15 @@ Put back 10 files.</span></pre>
       <h2>Or just type it.</h2>
       <p>The same sorting and the same undo, in your terminal and scripts. Using an AI agent? Tell it to run <code>sorta guide</code>.</p>
     </div>
+  </section>
+
+  <section class="last">
+    <h2>Your desktop is next.</h2>
+    <div class="install">
+      <div class="systems" role="group" aria-label="Your system"><button type="button" data-system="unix" aria-pressed="true">macOS and Linux</button><button type="button" data-system="windows" aria-pressed="false">Windows</button></div>
+      <div class="command"><code tabindex="0">curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh</code><button type="button" class="copy">Copy</button></div>
+    </div>
+    <p>Then run it, or look around <a href="https://github.com/electr1fy0/sorta">on GitHub</a> first.</p>
   </section>
 </main>
 
@@ -280,13 +334,19 @@ Put back 10 files.</span></pre>
   const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
+  // The cards further down use the same drawings.
+  const draw = (drawing, id) => `<svg viewBox="0 0 84 100">${drawing.replaceAll("#p)", `#${id})`).replace('id="p"', `id="${id}"`)}</svg>`;
+  document.querySelectorAll("[data-art]").forEach((slot, n) => {
+    slot.insertAdjacentHTML("afterbegin", draw(files.find(([name]) => name === slot.dataset.art)[2], `art${n}`));
+  });
+
   const cards = files.map(([name, home, drawing, side, out, down, tilt], i) => {
     const el = document.createElement("div");
     el.className = "file";
     el.ariaHidden = "true";
     el.style.setProperty("--far", 5 + (i * 7) % 11);
     el.style.setProperty("--slow", `${2.6 + (i % 4) * .5}s`);
-    el.innerHTML = `<div><svg viewBox="0 0 84 100">${drawing.replaceAll("#p)", `#p${i})`).replace('id="p"', `id="p${i}"`)}</svg><span>${name}</span></div>`;
+    el.innerHTML = `<div>${draw(drawing, `p${i}`)}<span>${name}</span></div>`;
     hero.append(el);
     return { el, i, home, side, out, down, tilt, filed: still, dropped: null };
   });
@@ -486,38 +546,59 @@ Put back 10 files.</span></pre>
     watch.closest(".art").classList.toggle("off", !on);
   });
 
-  const cases = [["kebab", "meeting-notes-final.docx"], ["snake", "meeting_notes_final.docx"], ["title", "Meeting Notes Final.docx"], ["camel", "meetingNotesFinal.docx"]];
-  const button = document.getElementById("case");
-  let turn = 0;
-  button.addEventListener("click", () => {
-    const [kind, name] = cases[++turn % cases.length];
-    button.textContent = kind;
-    document.getElementById("named").textContent = name;
+  const chips = document.querySelectorAll(".rules button");
+  const photos = document.querySelectorAll(".rules .thing");
+  chips.forEach((chip, n) => chip.addEventListener("click", () => {
+    const on = chip.ariaPressed !== "true";
+    chip.ariaPressed = String(on);
+    photos[n].classList.toggle("out", !on);
+  }));
+
+  const twins = document.querySelector(".twins");
+  twins.addEventListener("click", () => twins.classList.toggle("shut"));
+  if (!still) {
+    twins.classList.add("shut");
+    seen(twins, () => setTimeout(() => twins.classList.remove("shut"), 700));
+  }
+
+  const names = { kebab: "meeting-notes-final.docx", snake: "meeting_notes_final.docx", title: "Meeting Notes Final.docx", camel: "meetingNotesFinal.docx" };
+  const named = document.getElementById("named");
+  const kinds = document.querySelectorAll("#cases button");
+  for (const kind of kinds) kind.addEventListener("click", () => {
+    for (const other of kinds) other.ariaPressed = String(other === kind);
+    const name = names[kind.textContent];
+    named.textContent = name;
+    if (still) return;
+    named.replaceChildren(...[...name].map((letter, n) => {
+      const el = document.createElement("i");
+      el.textContent = letter;
+      el.animate([{ opacity: 0, transform: "translateY(.5em) rotate(12deg)" }, { opacity: 1, transform: "none" }], { duration: 320, delay: n * 14, easing: "cubic-bezier(.2,.8,.2,1)", fill: "backwards" });
+      return el;
+    }));
   });
 
   const commands = {
     unix: "curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh",
     windows: "irm https://raw.githubusercontent.com/electr1fy0/sorta/main/install.ps1 | iex",
   };
-  const command = document.getElementById("command");
-  const copy = document.getElementById("copy");
+  // The command is shown twice, and both follow the same choice.
+  const shown = document.querySelectorAll(".command code");
   const systems = document.querySelectorAll("[data-system]");
   const choose = (system) => {
-    command.textContent = commands[system];
-    command.scrollLeft = 0;
-    copy.textContent = "Copy";
+    for (const code of shown) { code.textContent = commands[system]; code.scrollLeft = 0; }
     for (const button of systems) button.ariaPressed = String(button.dataset.system === system);
   };
   for (const button of systems) button.addEventListener("click", () => choose(button.dataset.system));
   if (/Windows/.test(navigator.userAgent)) choose("windows");
 
-  copy.addEventListener("click", async () => {
+  for (const copy of document.querySelectorAll(".command .copy")) copy.addEventListener("click", async () => {
+    const code = copy.previousElementSibling;
     try {
-      await navigator.clipboard.writeText(command.textContent);
+      await navigator.clipboard.writeText(code.textContent);
       copy.textContent = "Copied";
       setTimeout(() => { copy.textContent = "Copy"; }, 1600);
     } catch {
-      getSelection().selectAllChildren(command);
+      getSelection().selectAllChildren(code);
     }
   });
 }
