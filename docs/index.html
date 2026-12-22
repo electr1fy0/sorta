@@ -143,15 +143,29 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .names b i { display: inline-block; font-style: normal; white-space: pre; }
 .names .chips { position: static; margin-top: 14px; }
 
-/* Arriving: each new file finds its own folder. A click drops in one more. */
+/* Downloads: each one finishes in the pill, then files itself. A click hurries it along. */
 .inbox { container-type: inline-size; cursor: pointer; }
-.home { position: absolute; left: calc(50% + var(--at) * min(31cqw, 126px)); bottom: 34px; width: min(27cqw, 108px); margin-left: calc(min(27cqw, 108px) / -2); aspect-ratio: 4 / 3; }
+.pill { position: absolute; z-index: 5; left: 50%; top: 24px; translate: -50%; display: flex; align-items: center; gap: 8px; height: 36px; padding: 0 16px 0 12px; border-radius: 99px; overflow: hidden; white-space: nowrap; font-size: 13px; font-weight: 500; background: #123d2f; box-shadow: inset 0 0 0 1px #ffffff1f, 0 6px 16px #0003; color: #fff; transition: background .25s, color .25s; }
+.pill i { position: absolute; inset: 0; background: #ffffff2b; transform: scaleX(0); transform-origin: 0 50%; transition: opacity .25s; }
+.pill svg, .pill b { position: relative; }
+.pill b { font-weight: 500; }
+.pill svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.pill path { transition: opacity .15s, scale .35s cubic-bezier(.3, 1.8, .5, 1); transform-origin: 8px 8px; }
+.pill .tick, .pill.done .arrow { opacity: 0; scale: .3; }
+.pill.done { background: #fff; color: #15161a; }
+.pill.done i { opacity: 0; }
+.pill.done .tick { opacity: 1; scale: 1; }
+.home { position: absolute; left: calc(50% + var(--at) * min(31cqw, 126px)); bottom: 46px; width: min(27cqw, 108px); margin-left: calc(min(27cqw, 108px) / -2); aspect-ratio: 4 / 3; }
 .home > svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .home .lid { z-index: 3; transform-origin: 50% 100%; transition: transform .3s cubic-bezier(.2, .8, .2, 1); }
 .card:hover .home .lid { transform: none; }
 .card .home.open .lid { transform: perspective(300px) rotateX(-32deg); }
-.home .thing { z-index: 1; left: 50%; top: -10%; width: 50%; height: auto; aspect-ratio: 84 / 100; margin-left: -25%; transform: rotate(var(--r)); }
-.inbox > .thing { z-index: 2; left: 0; top: 0; width: 60px; height: 71px; margin: -36px 0 0 -30px; transition: none; will-change: transform; }
+.home .thing { z-index: 1; left: 37%; top: -10%; width: 50%; height: auto; aspect-ratio: 84 / 100; margin-left: -25%; transform: rotate(var(--r)); }
+.home .new { z-index: 2; left: 65%; transition: none; }
+.home span { position: absolute; left: 50%; top: 100%; translate: -50%; margin-top: 2px; font-size: 13px; line-height: 1.4; color: #ffffff85; transition: color .3s; }
+.home b { position: absolute; z-index: 4; right: -9px; top: 21%; display: grid; place-items: center; min-width: 30px; height: 24px; padding: 0 6px; border-radius: 12px; background: #fff; color: #15161a; font-size: 13px; font-weight: 600; box-shadow: 0 3px 8px #0005; scale: 0; opacity: 0; transition: scale .2s, opacity .2s; }
+.home.got span { color: #fff; }
+.home.got b { scale: 1; opacity: 1; transition: scale .45s cubic-bezier(.3, 1.9, .5, 1), opacity .1s; }
 
 /* Undo: the slider takes the files back to where they were, and into their folders again. */
 .back-again { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
@@ -324,11 +338,12 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
     </div>
     <div class="card">
       <div class="art inbox" aria-hidden="true">
-        <div class="home" style="--at:-1"><svg viewBox="0 0 160 120"><use href="#back"/></svg><div class="thing" data-art="IMG_2041.HEIC" style="--r:-6deg"></div><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg></div>
-        <div class="home" style="--at:0"><svg viewBox="0 0 160 120"><use href="#back"/></svg><div class="thing" data-art="Untitled 7.docx" style="--r:5deg"></div><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg></div>
-        <div class="home" style="--at:1"><svg viewBox="0 0 160 120"><use href="#back"/></svg><div class="thing" data-art="New Recording 12.m4a" style="--r:-4deg"></div><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg></div>
+        <div class="pill"><i></i><svg viewBox="0 0 16 16"><path class="arrow" d="M8 2.5v8M4.5 7.5 8 11l3.5-3.5M3.5 13.8h9"/><path class="tick" d="m3.5 8.5 3 3 6-6.5"/></svg><b></b></div>
+        <div class="home" style="--at:-1"><svg viewBox="0 0 160 120"><use href="#back"/></svg><div class="thing" data-art="IMG_2041.HEIC" style="--r:-6deg"></div><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg><b>+1</b><span>Images</span></div>
+        <div class="home" style="--at:0"><svg viewBox="0 0 160 120"><use href="#back"/></svg><div class="thing" data-art="Untitled 7.docx" style="--r:5deg"></div><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg><b>+1</b><span>Documents</span></div>
+        <div class="home" style="--at:1"><svg viewBox="0 0 160 120"><use href="#back"/></svg><div class="thing" data-art="New Recording 12.m4a" style="--r:-4deg"></div><svg class="lid" viewBox="0 0 160 120"><use href="#lid"/></svg><b>+1</b><span>Music</span></div>
       </div>
-      <div><h3>Keep it tidy</h3><p>New files automatically find their place as they arrive, so the mess stays gone.</p></div>
+      <div><h3>New files sort themselves</h3><p>New files automatically find their place as they arrive, so the mess stays gone.</p></div>
     </div>
   </section>
 
@@ -755,46 +770,73 @@ Put back 10 files.</span></pre>
     document.querySelector(`.rules [data-rule="${chip.textContent}"]`).classList.toggle("out", !on);
   }));
 
-  // New files fall in from above, each in a curve to its own folder.
+  // A download fills the pill, then its file flies to its folder.
   const inbox = document.querySelector(".inbox");
+  const pill = inbox.querySelector(".pill");
   const homes = [...inbox.querySelectorAll(".home")];
-  const incoming = files.filter(([, home]) => home < 3);
-  let next = 3;
-  const land = (from) => {
-    const [, home, drawing] = incoming[next++ * 4 % incoming.length];
-    const box = homes[home];
-    const x = box.getBoundingClientRect().left - inbox.getBoundingClientRect().left + box.offsetWidth / 2, y = box.offsetTop + box.offsetHeight * .62;
-    const start = from ?? { x: inbox.clientWidth * (.25 + Math.random() * .5), y: -50 };
-    const tilt = (Math.random() - .5) * 70;
+  const downloads = [["Boarding pass.pdf", 1, "final_FINAL_v3.pdf"], ["Beach day.jpg", 0, "beach (3).jpg"], ["Rain sounds.mp3", 2, "Rain sounds.mp3"], ["Budget.xlsx", 1, "taxes??.xlsx"], ["Smile.png", 0, "asdf.png"], ["Voice memo.m4a", 2, "New Recording 12.m4a"]];
+  let count = 0;
+  // The new file lies in its folder, next to the one that was there.
+  const arrive = ([, home, art]) => {
     const el = document.createElement("div");
-    el.className = "thing";
-    el.innerHTML = draw(drawing, `in${next}`);
-    inbox.append(el);
-    const dip = Math.min(start.y + 90, y - 90);
+    el.className = "thing new";
+    el.style.setProperty("--r", "9deg");
+    el.innerHTML = draw(files.find(([name]) => name === art)[2], `in${count++}`);
+    homes[home].querySelector(".lid").before(el);
+    return el;
+  };
+  const deliver = async (file) => {
+    const home = homes[file[1]], lid = home.querySelector(".lid"), before = home.querySelector(".new");
+    const el = arrive(file);
+    const from = pill.getBoundingClientRect(), box = home.getBoundingClientRect();
+    const x = from.left + from.width / 2 - box.left - el.offsetLeft - el.offsetWidth / 2;
+    const y = from.top + from.height / 2 - box.top - el.offsetTop - el.offsetHeight / 2;
+    // Out to the side and over. The folder right below gets its arc from a swing to the right.
+    const bend = { x: Math.abs(x) < 60 ? 110 : x * .12, y: y - 22 };
     const steps = Array.from({ length: 31 }, (_, n) => {
       const t = n / 30, e = t < .5 ? 2 * t * t : 1 - 2 * (1 - t) ** 2, u = 1 - e;
-      const px = u ** 3 * start.x + 3 * u * u * e * start.x + 3 * u * e * e * x + e ** 3 * x;
-      const py = u ** 3 * start.y + 3 * u * u * e * dip + 3 * u * e * e * (y - 130) + e ** 3 * y;
-      return { transform: `translate(${px}px, ${py}px) rotate(${tilt * u}deg) scale(${1 - .3 * e})` };
+      const px = u * u * x + 2 * u * e * bend.x, py = u * u * y + 2 * u * e * bend.y;
+      return { transform: `translate(${px}px, ${py}px) rotate(${9 + (x > 0 ? 1 : -1) * 50 * Math.sin(Math.PI * e)}deg) scale(${Math.min(1, .3 + e * 3) + .25 * Math.sin(Math.PI * e)})` };
     });
-    const time = 1500;
-    setTimeout(() => box.classList.add("open"), time * .5);
-    el.animate(steps, { duration: time, fill: "both" }).onfinish = () => {
-      el.remove();
-      box.classList.remove("open");
-      box.animate([{ scale: "1 1" }, { scale: "1.04 .93" }, { scale: "1 1.02" }, { scale: "1 1" }], { duration: 320, easing: "ease-out" });
-    };
+    setTimeout(() => home.classList.add("open"), 380);
+    before?.animate([{}, { transform: "translateY(30%) scale(.8)", opacity: 0 }], { duration: 300, delay: 420, fill: "both" });
+    await el.animate(steps, { duration: 950, fill: "backwards" }).finished;
+    before?.remove();
+    home.classList.remove("open");
+    lid.animate([{ scale: "1 1" }, { scale: "1.05 .88" }, { scale: "1 1.03" }, { scale: "1 1" }], { duration: 380, easing: "ease-out" });
+    home.classList.add("got");
   };
-  if (!still) {
-    let timer = 0;
+  if (still) {
+    pill.lastElementChild.textContent = downloads[0][0];
+    pill.classList.add("done");
+    arrive(downloads[0]);
+    homes[1].classList.add("got");
+  } else {
+    let near = false, begin = () => {}, bar;
+    pill.lastElementChild.textContent = downloads[0][0];
     new IntersectionObserver(([entry]) => {
-      clearInterval(timer);
-      if (entry.isIntersecting) timer = setInterval(() => { if (!document.hidden) land(); }, 1250);
+      near = entry.isIntersecting;
+      if (near) begin();
     }, { threshold: .4 }).observe(inbox);
-    inbox.addEventListener("click", (event) => {
-      const box = inbox.getBoundingClientRect();
-      land({ x: event.clientX - box.left, y: event.clientY - box.top });
-    });
+    inbox.addEventListener("click", () => bar?.finish());
+    (async () => {
+      for (let n = 0; ; n = (n + 1) % downloads.length) {
+        if (!near) await new Promise((go) => { begin = go; });
+        pill.lastElementChild.textContent = downloads[n][0];
+        pill.classList.remove("done");
+        pill.animate([{ opacity: 0, transform: "translateY(-10px) scale(.94)" }, { opacity: 1, transform: "none" }], { duration: 300, easing: "cubic-bezier(.2,.8,.2,1)" });
+        bar = pill.firstElementChild.animate([{ transform: "scaleX(0)" }, { transform: "scaleX(.3)", offset: .3 }, { transform: "scaleX(.42)", offset: .5 }, { transform: "scaleX(.85)", offset: .8 }, { transform: "scaleX(1)" }], { duration: 1500, delay: 250, fill: "both" });
+        await bar.finished;
+        pill.classList.add("done");
+        for (const home of homes) home.classList.remove("got");
+        await wait(450);
+        await deliver(downloads[n]);
+        await wait(1300);
+        await pill.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, fill: "forwards" }).finished.then((fade) => { pill.style.opacity = 0; fade.cancel(); });
+        bar.cancel();
+        pill.style.opacity = "";
+      }
+    })();
   }
 
   const twins = document.querySelector(".twins");
