@@ -4,6 +4,7 @@
 
 - **Add folder…** and **Choose a folder…** open the folder picker.
 - On a Mac, the window's buttons line up with the rest of the toolbar.
+- It is clearer which of **Tidy**, **Duplicates** and **Rename** is chosen, also with the pointer on another one.
 - The built-in AI is gone, and with it the Groq key, `sorta agent` and AI names. Let your own agent use the `sorta` command instead: `sorta guide` tells it how.
 - `sorta move` takes a list of moves and new names, with the same preview and undo as everything else.
 - History leaves out old changes that can't be undone, instead of saying "0 files".

@@ -1,9 +1,9 @@
 use std::borrow::Cow;
 
-use rune::{El, GrowthSpec, ScrollSpec, Tx, col, icon, row, text};
+use rune::{Color, El, GrowthSpec, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{
-    Button, ButtonVariant, Callout, Checkbox, IconButton, IconButtonVariant, Kit, Progress, SegmentedControl, Spinner,
-    glyphs,
+    Button, ButtonVariant, Callout, Checkbox, IconButton, IconButtonVariant, Kit, Progress, SegmentedControl,
+    SegmentedLook, Spinner, glyphs,
 };
 use sorta_core::Mode;
 use sorta_core::case::Case;
@@ -14,6 +14,7 @@ use crate::state::{App, Folder, Tab};
 
 const ROW_HEIGHT: f32 = 36.0;
 const TABS: [Tab; 3] = [Tab::Tidy, Tab::Duplicates, Tab::Rename];
+const LABELS: [&str; 3] = ["Tidy", "Duplicates", "Rename"];
 const CASES: [(Case, &str); 7] = [
     (Case::Lower, "my file"),
     (Case::Title, "My File"),
@@ -41,15 +42,32 @@ pub fn reveal_button(app: &App, k: &Kit) -> El {
 pub fn page(app: &App, k: &Kit) -> El {
     let folder = &app.folder;
     let shown = TABS.iter().position(|tab| *tab == folder.tab);
-    let tabs = SegmentedControl::new(&["Tidy", "Duplicates", "Rename"], shown)
+    // Rune gives a tab under the pointer the same ink as the chosen one. Here only the chosen one is
+    // that bright, on a pill that also stands out in the dark.
+    let look = SegmentedLook { active_ink: k.c.text_base.alpha(0.75), ..SegmentedLook::kit(k) };
+    let tabs = SegmentedControl::new(&LABELS, shown)
         .label("What to do")
+        .as_tabs()
+        .look(look)
+        .segment_active_tint(
+            shown.unwrap_or(0),
+            if k.dark { Color::WHITE.alpha(0.14) } else { k.c.bg_base },
+            k.c.text_base,
+        )
         .key("tabs")
         .segment_key(0, "tab:tidy")
         .segment_key(1, "tab:duplicates")
         .segment_key(2, "tab:rename")
+        .controls(0, "tab-panel")
+        .controls(1, "tab-panel")
+        .controls(2, "tab-panel")
         .fit()
+        // The scroller would cut off the pill's outline, and three words always fit.
+        .scrolls(false)
         .on_pick(|app: &mut App, i, _| app.set_tab(TABS[i]))
         .build(k);
+    let panel = col().w_full().grow(1.0).min_h(0.0).key("tab-panel").role("tabpanel").label(LABELS[shown.unwrap_or(0)]);
+    let panel = panel.child(content(app, k).grow(1.0).min_h(0.0));
     col()
         .w_full()
         .child(
@@ -63,7 +81,7 @@ pub fn page(app: &App, k: &Kit) -> El {
                 .child_if((folder.tab == Tab::Rename).then(|| case_picker(folder, k)))
                 .child_if(notice(app, k)),
         )
-        .child(content(app, k).grow(1.0).min_h(0.0))
+        .child(panel)
         .child(divider(k))
         .child(footer(app, k))
 }

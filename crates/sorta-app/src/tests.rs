@@ -158,6 +158,15 @@ fn names_change_to_the_chosen_style() {
 }
 
 #[test]
+fn tidy_duplicates_and_rename_are_tabs() {
+    use rune::a11y::Role;
+    let ui = Ui::open();
+    let tree = ui.rt.accessibility_tree();
+    let count = |role| tree.nodes.iter().filter(|(_, node)| node.role() == role).count();
+    assert_eq!((count(Role::TabList), count(Role::Tab), count(Role::TabPanel)), (1, 3, 1));
+}
+
+#[test]
 fn a_file_without_a_rule_gets_one() {
     let mut ui = Ui::open();
     ui.rt.update(|app, _| app.new_rule(Some("poster-draft.psd")));
