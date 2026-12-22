@@ -1,142 +1,96 @@
-# sorta
+# Sorta
 
-sorta is a rule based CLI file organization tool that combines rule-based sorting with agentic capabilities. It categorizes files, renames them, and removes duplicates.
+Sorta tidies a folder. It puts files in the right place by simple rules, sets aside duplicates and
+cleans up file names. You see every change first, and you can undo it.
 
-## Features
+It is a desktop app for macOS, Windows and Linux, and a `sorta` command for terminals, scripts and
+AI agents. The app comes with the command.
 
-- **Rule-based Sorting:** Categorize files based on keywords, extensions, or regex patterns.
-- **Agentic Renaming:** Use LLMs (via Groq) to rename files based on their current titles.
-- **Natural Language Goals:** Describe a directory organization goal in natural language; sorta plans and executes it.
-- **Deduplication:** Remove duplicate files using content hashing.
-- **Safety:**
-  - **Dry Run:** Preview changes before application.
-  - **Interactive TUI:** Selectively approve operations.
-  - **Undo:** Revert the last operation.
-  - **History:** Log of all operations.
-- **Configuration:** Support for global (~/.sorta/config), local (./.sorta/config), and inline rules.
-- **Utilities:** Largest file listing, ignore-rule debugging, and config management.
+![Sorta showing where the files in Downloads will go](assets/screenshot.png)
 
-## Installation
+## Install
+
+Get the app from [Releases](https://github.com/electr1fy0/sorta/releases):
+
+- **macOS:** open the `.dmg` and drag Sorta to Applications. The app isn't signed with an Apple
+  certificate yet, so the first time, macOS blocks it. Allow it under System Settings > Privacy &
+  Security.
+- **Windows:** run the setup program, or unpack the `.zip`.
+- **Linux:** install the `.deb`, which also adds the `sorta` command, or run the `.AppImage`.
+
+To use the command from the macOS or Windows app, or the AppImage, open Settings in Sorta and choose
+**Install**. To get only the command, download the `sorta_…` archive for your system, or build it:
 
 ```bash
-go install github.com/electr1fy0/sorta@latest
+cargo install --git https://github.com/electr1fy0/sorta sorta-cli
 ```
 
-## Setup
+## The app
 
-1. Initialize sorta in a directory to use local configuration:
-   ```bash
-   sorta config init .
-   ```
+Pick a folder. Sorta shows where each file would go. Untick what should stay, then move the rest.
 
-2. For agentic features (rename and goal), you need a Groq API key:
-   ```bash
-   export GROQ_API_KEY=your_api_key_here
-   ```
+- **Tidy** follows your rules, or a request in plain words such as "put screenshots together".
+- **Duplicates** finds identical files and sets the extra copies aside. It never deletes them.
+- **Rename** gives files one letter case, or lets AI choose clearer names.
+- **Watch for new files** sorts files as they arrive. Sorta stays in the menu bar or system tray
+  after you close its window, and you can turn watching on and off there.
+- **History** undoes any change.
 
-## Usage
+## The command
 
-### Global Flags
-- `--dry-run`: Preview changes without applying them.
-- `--config-path <path>`: Specify a custom config file path.
-- `--recurse-level <int>`: Set directory recursion depth (default: 1024).
-
-### Rule-based Sorting
-Organize a directory based on configuration rules:
 ```bash
-sorta sort ./Downloads
+sorta sort ~/Downloads                          # preview, then ask
+sorta duplicates ~/Photos
+sorta rename ~/Screenshots --case kebab
+sorta agent ~/Projects "group these by client"
+sorta undo ~/Downloads
 ```
-Use inline rules:
+
+Only files directly in the folder are touched, unless you add `--recursive`. `sorta --help` lists
+everything.
+
+### For scripts and agents
+
+Tell your agent to run `sorta guide`. It explains the whole tool on one page. With `--json`, each
+command prints one line and never asks anything:
+
 ```bash
-sorta sort ./Downloads --inline "Images = jpg, png; Docs = pdf, docx"
+sorta sort ~/Downloads --json       # a preview with a token
+sorta apply TOKEN --json            # do exactly that
+sorta undo ~/Downloads --yes --json
 ```
 
-### Agentic Renaming
-Let the agent rename files to be more descriptive:
-```bash
-sorta rename ./Screenshots --model "openai/gpt-oss-20b"
-```
+## Rules
 
-### Natural Language Goals
-Execute organization tasks using natural language:
-```bash
-sorta goal ./Projects "Group by project and file type and deduplicate the folder"
-```
+A rule is a folder and what belongs in it: file endings, or words in the name. The first match wins.
+Edit rules in the app, or with `sorta config`. They live in `~/.sorta/config`, and
+`sorta config init DIR` gives a folder its own.
 
-### Deduplication
-Find and handle duplicate files:
-```bash
-sorta duplicates ./Photos
-sorta duplicates ./Photos --nuke
-```
-
-### Safety and History
-```bash
-sorta undo ./Downloads
-sorta history --oneline
-```
-
-### Configuration Management
-- `sorta config list`: Show active rules and ignore patterns.
-- `sorta config edit`: Open config in default editor.
-- `sorta config add "Folder = key1, key2"`: Append a rule to the config.
-- `sorta config remove Folder`: Remove a rule by folder name.
-- `sorta config path`: Show the path to the active config file.
-
-### Utility Commands
-- `sorta large <dir>`: Show the top 5 largest files.
-- `sorta check-ignore <path>`: Debug ignore rules for a path.
-- `sorta version`: Show version and build info.
-
-## Configuration
-
-Sorting rules are defined in a simple format: FolderName = keyword1, keyword2, extension.
-
-Example ~/.sorta/config:
 ```text
-Finance = invoice, bill, .pdf
-Music = track, song, .mp3
-Images = .jpg, .png, .gif
-Archive = .zip, .tar.gz
+Invoices = invoice, receipt
+Images = .jpg, .png, .heic
 Others = *
-!node_modules
 !*.tmp
 ```
-- `*` matches any file not caught by other rules.
-- `!` prefixes ignore patterns (supports .gitignore style globbing).
 
-## Architecture
+`*` matches everything else. `!` leaves files alone, with the same patterns as `.gitignore`.
 
-sorta uses a modular architecture to separate file discovery, operation planning, and execution.
+## AI
 
-### Core Components
+Requests in plain words and AI names use [Groq](https://console.groq.com). Add a key in the app's
+settings, or set `GROQ_API_KEY` for the command. Sorta sends file names, never what is inside.
 
-- **Discovery & Ignore Engine:** Recursively scans directories while respecting `.gitignore`, `.sortaignore`, and config-defined patterns.
-- **Sorter Interface:** Pluggable logic for determining file actions. Implementations include `ConfigSorter` (rule-based), `Renamer` (LLM-based), and `DuplicateFinder` (hash-based).
-- **Planner:** Aggregates potential operations and handles conflict resolution (e.g., naming collisions).
-- **Worker Pool:** Orchestrates concurrent I/O operations. Uses a dynamically sized pool of workers (up to 16) to parallelize hashing and AI batch processing.
-- **Executor & Transaction Log:** Applies file system changes. Every operation is recorded in a local JSON-line history file to enable undos.
+## Development
 
-Each operation is stored as a JSON object:
-```json
-{
-  "id": "uuid",
-  "type": "move",
-  "source": "/path/to/old",
-  "dest": "/path/to/new",
-  "timestamp": "..."
-}
+```bash
+cargo run -p sorta-app              # the app
+cargo run -p sorta-cli -- --help    # the command
+cargo test --workspace
+scripts/package.sh                  # installers for this system, in dist/
 ```
-The `undo` command reads the last transaction and executes the inverse operations (e.g., moving files back to their source paths).
 
-### Agentic Goal Execution
-
-The `goal` command uses a feedback loop:
-1. **Instruction:** User provides a goal.
-2. **Analysis:** Agent examines the directory structure.
-3. **Plan:** Agent generates a sequence of operations.
-4. **Validation:** User reviews the plan.
-5. **Execution:** Executor applies the plan.
+[docs/design.md](docs/design.md) explains how it works. To release, set the version in `Cargo.toml`
+and push a matching tag, such as `v0.8.0`.
 
 ## License
 
