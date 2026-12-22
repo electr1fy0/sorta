@@ -72,6 +72,13 @@ A click on the menu bar icon lists today's arrivals, each with its own undo. The
 history: records of watched files say `arrivals`. Linux doesn't tell an app where its icon is, so
 there the list is a normal window.
 
+## The keyboard
+
+`crates/sorta-app/src/shortcuts.rs` has every shortcut in one place. The menus and the list in Settings
+are made from it. Shortcuts do nothing while a dialog is open, and undo is left to a text field that
+has the focus. Holding the keys down counts once, because after a move the files that were left out
+are checked again.
+
 ## The skill for agents
 
 `crates/sorta-app/src/skill.txt` is what the app adds to agents. Claude Code reads it from

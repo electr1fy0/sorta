@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use rune::{Env, Key, KeyEvent, Mods, Runtime, TextEdit};
 
 use crate::scenes;
+use crate::shortcuts::{self, Command};
 use crate::state::{App, Page, Step, Tab};
 use crate::view::{arrivals, view};
 
@@ -27,6 +28,7 @@ impl Ui {
     fn showing(app: App, view: fn(&App, &mut rune::Cx<App>) -> rune::El) -> Self {
         let downloads = app.settings.folders[0].path.clone();
         let mut rt = Runtime::new(app, view, (940.0, 1000.0), Env { system_dark: false, scale: 1.0 });
+        rt.hooks.on_key_capture = Some(shortcuts::on_key);
         rt.frame(0.0);
         Ui { rt, downloads }
     }
@@ -74,6 +76,12 @@ impl Ui {
 
     fn press(&mut self, key: Key) {
         self.rt.key(KeyEvent { key, mods: Mods::default() });
+        self.wait();
+    }
+
+    /// Presses a key with Command on a Mac, or Ctrl elsewhere.
+    fn shortcut(&mut self, key: Key) {
+        self.rt.key(KeyEvent { key, mods: Mods { cmd: true, ctrl: cfg!(not(target_os = "macos")), ..Mods::NONE } });
         self.wait();
     }
 
@@ -438,4 +446,77 @@ fn every_control_has_a_name_for_screen_readers() {
             }
         }
     }
+}
+
+#[test]
+fn the_keyboard_does_what_the_buttons_do() {
+    let mut ui = Ui::open();
+    ui.shortcut(Key::Command('3'));
+    assert_eq!(ui.app().folder.tab, Tab::Rename);
+    ui.shortcut(Key::Command('5'));
+    assert_eq!(ui.app().page, Page::History);
+    ui.shortcut(Key::Command(','));
+    assert!(ui.app().page == Page::Settings && ui.sees("shortcuts"));
+    ui.shortcut(Key::Command('4'));
+    ui.type_in("ignore", "*.sketch");
+    ui.shortcut(Key::Command('1'));
+    assert_eq!((ui.app().page, ui.app().folder.tab), (Page::Folder, Tab::Tidy));
+    assert_eq!(
+        ui.app().rules.document.as_ref().unwrap().config.ignore.last().unwrap(),
+        "*.crdownload*.sketch",
+        "typing isn't lost"
+    );
+
+    let open = ui.app().sidebar.is_open();
+    ui.rt.key(KeyEvent {
+        key: Key::Command('b'),
+        mods: Mods { cmd: true, ctrl: cfg!(not(target_os = "macos")), shift: true, ..Mods::NONE },
+    });
+    ui.wait();
+    assert_ne!(ui.app().sidebar.is_open(), open);
+
+    ui.shortcut(Key::Enter);
+    assert!(!ui.has("beach.jpg") && ui.sees("undo"));
+    ui.shortcut(Key::Command('z'));
+    assert!(ui.has("beach.jpg"));
+}
+
+#[test]
+fn shortcuts_stay_out_of_dialogs_and_text() {
+    let mut ui = Ui::open();
+    ui.shortcut(Key::Command('n'));
+    assert!(ui.sees("rule-save") && ui.app().page == Page::Folder);
+    ui.shortcut(Key::Enter);
+    ui.shortcut(Key::Command('5'));
+    assert!(ui.has("beach.jpg") && ui.app().page == Page::Folder, "the dialog comes first");
+    ui.press(Key::Escape);
+    assert!(!ui.sees("rule-save"));
+
+    ui.click("tab:rename");
+    ui.click("way:replace");
+    ui.type_in("find", "Invoice");
+    ui.type_in("replace-with", "Bill");
+    ui.shortcut(Key::Enter);
+    assert!(ui.has("Bill March.pdf"), "right from the field");
+    ui.click("find");
+    for _ in 0..5 {
+        ui.shortcut(Key::Command('z'));
+    }
+    assert!(ui.has("Bill March.pdf"), "that was about the text");
+}
+
+#[test]
+fn the_first_launch_has_no_way_around_it() {
+    let mut ui = Ui::with(scenes::first_launch());
+    for key in ['1', '4', '5', 'n', ','] {
+        ui.shortcut(Key::Command(key));
+    }
+    assert!(matches!(ui.app().page, Page::Setup(_)) && !ui.sees("rule-save"));
+}
+
+#[test]
+fn every_shortcut_is_its_own() {
+    let labels: std::collections::HashSet<_> = Command::ALL.map(Command::label).into_iter().collect();
+    assert_eq!(labels.len(), Command::ALL.len());
+    assert!(!shortcuts::menu().is_empty());
 }

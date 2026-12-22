@@ -11,6 +11,7 @@ mod rows;
 #[cfg(any(test, debug_assertions))]
 mod scenes;
 mod settings;
+mod shortcuts;
 mod skill;
 mod state;
 mod system;
@@ -21,7 +22,7 @@ mod view;
 
 use std::sync::Arc;
 
-use rune::{AppSpec, Chrome, Shortcut, Tx};
+use rune::{AppSpec, Chrome, Tx};
 use sorta_core::Sorta;
 
 use crate::state::App;
@@ -88,6 +89,7 @@ fn main() {
     let chrome = Chrome { full_size_content: true, traffic_lights: Some((16.0, 17.0)), drag_regions: true };
     let mut app = rune::App::new(spec)
         .chrome(chrome)
+        .on_key_capture(shortcuts::on_key)
         .keep_running()
         .on_close(closed)
         .on_reopen(|_, _, _| {
@@ -98,12 +100,10 @@ fn main() {
             if let Some(path) = paths.first() {
                 app.open_folder(path.clone());
             }
-        })
-        .menu_item(
-            rune::MenuItem::new("Open Folder…", view::pick_folder)
-                .menu("File")
-                .key_equivalent("mod+o".parse::<Shortcut>().expect("a valid shortcut")),
-        );
+        });
+    for item in shortcuts::menu() {
+        app = app.menu_item(item);
+    }
     if std::env::args().any(|arg| arg == system::BACKGROUND) {
         app = app.windowless().args([]);
     }

@@ -778,6 +778,11 @@ impl App {
 
     // History
 
+    pub fn open_history(&mut self) {
+        self.page = Page::History;
+        self.load_history();
+    }
+
     pub fn load_history(&mut self) {
         self.run(|sorta, link| {
             let records = sorta.records(None);
@@ -864,6 +869,10 @@ impl App {
             let word = name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()).map(|(_, end)| format!(".{end}"));
             self.edit_rule(None, "", &word.unwrap_or_else(|| name.to_owned()));
         } else {
+            // From another page, it is for the folder on screen, if there is one.
+            if self.page != Page::Rules {
+                self.load_rules((self.page == Page::Folder).then(|| self.folder.path.clone()));
+            }
             self.edit_rule(None, "", "");
         }
         self.try_rule();

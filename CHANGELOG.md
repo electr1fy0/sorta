@@ -15,6 +15,7 @@
 - Rules can ask for more than a name: how old a file is, its size, the website it was downloaded from, and the text in a PDF. So a bank statement goes to Bank even when it is called `document(4).pdf`.
 - A rule can move files to the Trash, such as installers older than 30 days. You can undo it. If your Mac keeps Sorta out of the Trash, put the file back from there yourself.
 - A rule's folder can have the file's date in it: `Archive/{year}-{month}` makes a folder for each month.
+- Keyboard shortcuts: open a folder, switch tabs, move the files, undo, add a rule and more. Settings lists them, and so do the menus on a Mac and on Windows.
 
 ## 0.8.1
 

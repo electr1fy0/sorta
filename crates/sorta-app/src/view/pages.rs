@@ -7,6 +7,7 @@ use sorta_core::{Record, Status};
 use super::sidebar::pick_folder;
 use super::{ChildIf, centered, divider, heading, label, muted, small};
 use crate::rows::file_name;
+use crate::shortcuts::Command;
 use crate::state::{App, rule_question};
 
 /// A page that scrolls, with a comfortable line length.
@@ -20,6 +21,7 @@ fn scrolling(content: El) -> El {
 
 pub fn welcome(k: &Kit) -> El {
     let choose = Button::new("Choose a folder…")
+        .shortcut(Command::Open.keys())
         .variant(ButtonVariant::Contrast)
         .on_press(pick_folder)
         .build(k)
@@ -82,6 +84,7 @@ pub fn rules(app: &App, k: &Kit) -> El {
     }
     let add = Button::new("Add a rule…")
         .icon(&glyphs::PLUS)
+        .shortcut(Command::NewRule.keys())
         .on_press(|app: &mut App| app.new_rule(None))
         .build(k)
         .key("add-rule");
@@ -190,6 +193,19 @@ const WATCHING: &str = if cfg!(target_os = "macos") {
     "So folders you watch are sorted. Sorta stays in the system tray after you close its window."
 };
 
+fn shortcuts(k: &Kit) -> El {
+    let title = text("Keyboard shortcuts").font(k.ty.ui_medium).color(k.c.text_base);
+    let lines = Command::ALL.map(|command| {
+        row()
+            .w_full()
+            .gap(24.0)
+            .center_y()
+            .child(row().grow(1.0).child(small(k, command.name())))
+            .child(small(k, command.label()))
+    });
+    col().key("shortcuts").w_full().gap(8.0).child(title).children(lines)
+}
+
 pub fn settings(app: &App, k: &Kit) -> El {
     let on = app.open_at_login == Some(true);
     let login = Checkbox::new(on)
@@ -221,6 +237,8 @@ pub fn settings(app: &App, k: &Kit) -> El {
             .child(setting(k, "The sorta command", "Do the same things from a terminal or a script.", install))
             .child(divider(k))
             .child(setting(k, "Skill for AI agents", &about_skill, skill))
+            .child(divider(k))
+            .child(shortcuts(k))
             .child(divider(k))
             .child(small(k, format!("Sorta {}", env!("CARGO_PKG_VERSION")))),
     )

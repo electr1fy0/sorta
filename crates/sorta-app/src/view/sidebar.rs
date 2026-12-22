@@ -53,10 +53,7 @@ pub fn view(app: &App, k: &Kit) -> El {
         )
         .footer(
             page("History", &glyphs::CLOCK, Page::History)
-                .on_select(|app: &mut App, _| {
-                    app.page = Page::History;
-                    app.load_history();
-                })
+                .on_select(|app: &mut App, _| app.open_history())
                 .build(k)
                 .key("history"),
         )

@@ -10,6 +10,7 @@ use sorta_core::Mode;
 use super::{ChildIf, centered, divider, label, muted, rename, small};
 use crate::rename::Way;
 use crate::rows::{GroupIcon, Row, describe, file_name};
+use crate::shortcuts::Command;
 use crate::state::{App, Tab};
 
 const ROW_HEIGHT: f32 = 36.0;
@@ -53,6 +54,9 @@ pub fn page(app: &App, k: &Kit) -> El {
         .controls(1, "tab-panel")
         .controls(2, "tab-panel")
         .fit()
+        .shortcut(0, Command::Show(Tab::Tidy).keys())
+        .shortcut(1, Command::Show(Tab::Duplicates).keys())
+        .shortcut(2, Command::Show(Tab::Rename).keys())
         // The scroller would cut off the pill's outline, and three words always fit.
         .scrolls(false)
         .on_pick(|app: &mut App, i, _| app.set_tab(TABS[i]))
@@ -88,7 +92,7 @@ fn notice(app: &App, k: &Kit) -> Option<El> {
     if let Some(done) = &folder.finished {
         let mut buttons = row().gap(8.0);
         if let Some(id) = done.undo.clone() {
-            let undo = Button::new("Undo").disabled(folder.work.is_some());
+            let undo = Button::new("Undo").shortcut(Command::Undo.keys()).disabled(folder.work.is_some());
             buttons = buttons.child(undo.on_press(move |app: &mut App| app.undo(&id)).build(k).key("undo"));
         }
         if let Some(record) = done.set_aside.clone() {
@@ -310,6 +314,7 @@ fn footer(app: &App, k: &Kit) -> El {
     let go = ready.then(|| {
         Button::new(app.action())
             .variant(ButtonVariant::Contrast)
+            .shortcut(Command::Apply.keys())
             .disabled(!app.is_ready())
             .on_press(|app: &mut App| app.apply())
             .build(k)
