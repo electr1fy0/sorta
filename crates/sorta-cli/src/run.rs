@@ -27,6 +27,7 @@ pub fn review(sorta: &Sorta, plan: &Plan, global: &Global, output: &Output) -> R
         "summary": plan.summary,
         "changes": changes(&plan.operations),
         "skipped": plan.skipped,
+        "unmatched": plan.unmatched,
         "warnings": plan.warnings,
         "questions": plan.questions,
         "duplicate_groups": plan.duplicate_groups.iter().map(|group| {
@@ -143,6 +144,9 @@ fn describe(plan: &Plan) -> String {
         text += &format!("The extra copies take up {}.\n", size(bytes));
     }
     text += &skipped(&plan.skipped);
+    if !plan.unmatched.is_empty() {
+        text += &format!("No rule for these ({})\n{}", plan.unmatched.len(), list(&plan.unmatched));
+    }
     for warning in &plan.warnings {
         text += &format!("Note: {warning}\n");
     }

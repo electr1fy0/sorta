@@ -201,22 +201,7 @@ impl Sorta {
     /// Proposes moving files into folders by rule.
     pub fn plan_sort(&self, request: &Request, job: &Job) -> Result<Plan> {
         let mut draft = Draft::new(self, request, Mode::Sort, job)?;
-        let mut candidates = Vec::new();
-        for file in &draft.scan.files {
-            let name = paths::name(&file.rel);
-            let Some(folder) = draft.config.categorize(name) else { continue };
-            let folder = rule_folder(folder)?;
-            let destination = format!("{folder}/{name}");
-            if destination != file.rel {
-                candidates.push(Candidate {
-                    file: file.clone(),
-                    destination,
-                    kind: Kind::Move,
-                    reason: format!("Matches your {folder} rule"),
-                    group_id: String::new(),
-                });
-            }
-        }
+        let candidates = draft.sort_candidates()?;
         draft.add(candidates, job)?;
         draft.finish()
     }
@@ -286,6 +271,7 @@ pub(crate) struct Draft {
     pub operations: Vec<Operation>,
     pub groups: Vec<DuplicateGroup>,
     pub skipped: Vec<Skipped>,
+    pub unmatched: Vec<String>,
     pub warnings: Vec<String>,
     pub summary: Option<String>,
     pub questions: Vec<String>,
@@ -305,11 +291,36 @@ impl Draft {
             operations: Vec::new(),
             groups: Vec::new(),
             skipped: std::mem::take(&mut scan.skipped),
+            unmatched: Vec::new(),
             warnings: document.warnings,
             summary: None,
             questions: Vec::new(),
             scan,
         })
+    }
+
+    /// Where the rules want each file. Files that no rule wants go into `unmatched`.
+    pub fn sort_candidates(&mut self) -> Result<Vec<Candidate>> {
+        let mut candidates = Vec::new();
+        for file in &self.scan.files {
+            let name = paths::name(&file.rel);
+            let Some(folder) = self.config.categorize(name) else {
+                self.unmatched.push(file.rel.clone());
+                continue;
+            };
+            let folder = rule_folder(folder)?;
+            let destination = format!("{folder}/{name}");
+            if destination != file.rel {
+                candidates.push(Candidate {
+                    file: file.clone(),
+                    destination,
+                    kind: Kind::Move,
+                    reason: format!("Matches your {folder} rule"),
+                    group_id: String::new(),
+                });
+            }
+        }
+        Ok(candidates)
     }
 
     pub fn add(&mut self, candidates: Vec<Candidate>, job: &Job) -> Result<()> {
@@ -332,6 +343,7 @@ impl Draft {
                 created_at: Timestamp::now(),
                 operations: self.operations,
                 skipped: self.skipped,
+                unmatched: self.unmatched,
                 warnings: self.warnings,
                 duplicate_groups: self.groups,
                 questions: self.questions,

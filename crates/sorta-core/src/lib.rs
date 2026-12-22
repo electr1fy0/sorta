@@ -20,9 +20,12 @@ mod review;
 mod scan;
 mod sorta;
 mod transactions;
+mod watch;
 
 pub use error::{Error, Result};
+pub use hash::write_atomic;
 pub use plan::{DuplicateGroup, Fingerprint, Kind, Mode, Operation, Plan, Progress, Skipped};
 pub use review::review_token;
 pub use sorta::{ConfigDocument, Job, Request, Rules, Sorta};
 pub use transactions::{Record, Status};
+pub use watch::Watch;

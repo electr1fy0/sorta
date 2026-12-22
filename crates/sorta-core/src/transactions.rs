@@ -369,6 +369,7 @@ impl Sorta {
             summary: summary(Mode::Undo, operations.len()),
             operations,
             skipped,
+            unmatched: Vec::new(),
             warnings: Vec::new(),
             duplicate_groups: Vec::new(),
             questions: Vec::new(),

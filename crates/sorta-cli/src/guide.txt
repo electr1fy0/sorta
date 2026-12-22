@@ -32,7 +32,7 @@ Output with --json is one line on stdout:
   {"ok":false,"error":{"code":"...","message":"...","recovery_action":"..."}}
 
   Preview  status "preview", token, summary, changes [{id, kind, from, to, size, reason}],
-           skipped [{path, reason}], warnings, questions, duplicate_groups
+           skipped [{path, reason}], unmatched [path], warnings, questions, duplicate_groups
   Applied  status "applied", id, summary, changes, skipped
 
 Paths in results are relative to "root" and use "/". The exit code is 0 for success, 1 for an error
