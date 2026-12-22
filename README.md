@@ -5,8 +5,8 @@ and CLI share folder rules, previews, history, and undo. Build the app with
 `./scripts/build-macos.sh` and open `dist/macos/Sorta.app`. See the
 [Mac guide](docs/macos-development.md) for installation and testing.
 
-For the proposed Rust and Rune rewrite, start with the [illustrated architecture
-guide](docs/rust/guide.md) or go straight to the [implementation plan](docs/rust/README.md).
+Sorta is being rewritten in Rust and Rune for macOS, Windows and Linux. See the
+[rewrite plan](docs/rust-plan.md).
 
 ## Automation and AI assistants
 

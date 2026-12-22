@@ -5,12 +5,10 @@ a.out
 learn.go
 cmd/watch.go
 *.md
-!docs/macos-app-plan.md
 !docs/macos-development.md
+!docs/rust-plan.md
 .env
 macos/.build/
 macos/.swiftpm/
 .DS_Store
 __pycache__/
-
-!docs/rust/**/*.md
