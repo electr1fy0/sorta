@@ -1,4 +1,5 @@
-# The Windows part of smoke.sh: puts a file back from the list at the system tray icon.
+# The Windows part of smoke.sh: puts a file back from the window at the system tray icon, and turns
+# watching off there.
 param([string]$downloads)
 $ErrorActionPreference = "Stop"
 Add-Type -AssemblyName UIAutomationClient, UIAutomationTypes, System.Windows.Forms, System.Drawing
@@ -14,10 +15,10 @@ function Find($name) {
   foreach ($part in $all) { if ($part.Current.Name -like $name) { return $part } }
 }
 
-function Click($part) {
+function Click($part, $kinds = (2, 4)) {
   $box = $part.Current.BoundingRectangle
   [void][Smoke.Mouse]::SetCursorPos($box.X + $box.Width / 2, $box.Y + $box.Height / 2)
-  foreach ($kind in 2, 4) { Start-Sleep -Milliseconds 100; [Smoke.Mouse]::mouse_event($kind, 0, 0, 0, 0) }
+  foreach ($kind in $kinds) { Start-Sleep -Milliseconds 100; [Smoke.Mouse]::mouse_event($kind, 0, 0, 0, 0) }
   Start-Sleep 3
 }
 
@@ -35,4 +36,9 @@ $undo = Find "Undo Bill.pdf"
 if (-not $undo) { throw "the list of today's files didn't open" }
 Click $undo
 if (-not (Test-Path "$downloads/Bill.pdf")) { throw "the system tray didn't put the file back" }
+Click (Find "Show Hidden Icons*")
+Click (Find "Sorta is watching*") (8, 16)
 Picture "screen"
+$switch = Find "Watch Downloads"
+if (-not $switch) { throw "a right click didn't open the list" }
+Click $switch

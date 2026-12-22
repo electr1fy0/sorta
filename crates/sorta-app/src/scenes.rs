@@ -255,14 +255,14 @@ pub fn watched() -> App {
 /// Draw these with `--window today`.
 fn today(app: &mut App) {
     *app = watched();
-    rune::scene_window(tray::today((arrivals::WIDTH, arrivals::height(app.arrivals().len())), None));
+    rune::scene_window(tray::today((arrivals::WIDTH, arrivals::height(app)), None));
 }
 
 fn nothing_today(app: &mut App) {
     *app = demo();
     let downloads = app.settings.folders[0].path.clone();
     app.set_automatic(&downloads, true);
-    rune::scene_window(tray::today((arrivals::WIDTH, arrivals::height(0)), None));
+    rune::scene_window(tray::today((arrivals::WIDTH, arrivals::height(app)), None));
 }
 
 fn settings(app: &mut App) {

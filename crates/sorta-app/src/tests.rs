@@ -216,9 +216,32 @@ fn todays_files_are_put_back_one_by_one() {
     std::fs::remove_file(ui.downloads.join("Documents/Bills/Invoice April paid.pdf")).unwrap();
     ui.click(&undo("Documents/Bills/Invoice April paid.pdf"));
     assert!(ui.sees("arrivals-note"), "it says that the file is gone");
+}
 
+#[test]
+fn folders_are_watched_from_the_menu_bar() {
+    let mut ui = Ui::showing(scenes::demo(), arrivals::view);
+    let folders: Vec<_> = ui.app().settings.folders.iter().map(|folder| folder.path.clone()).collect();
+    let switch = |i: usize| format!("watch:{}", folders[i].display());
+    let watched = |ui: &Ui| ui.app().settings.watched();
     ui.click("watch");
-    assert!(ui.app().settings.paused);
+    assert!(watched(&ui).is_empty(), "there is nothing to turn on yet");
+
+    ui.click(&switch(0));
+    assert_eq!(watched(&ui), folders[..1]);
+    ui.click(&switch(1));
+    assert_eq!(watched(&ui), folders[..2]);
+    ui.click(&switch(1));
+    assert_eq!(watched(&ui), folders[..1]);
+
+    // The folder is remembered, and turning it on again also ends the pause.
+    ui.click("watch");
+    assert!(watched(&ui).is_empty());
+    ui.click("watch");
+    assert_eq!(watched(&ui), folders[..1]);
+    ui.click("watch");
+    ui.click(&switch(0));
+    assert_eq!(watched(&ui), folders[..1]);
 }
 
 #[test]

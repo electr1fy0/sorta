@@ -1,8 +1,9 @@
-//! The small window at the menu bar icon: what arrived today, where it went, and a way back.
+//! The small window at the menu bar icon: what arrived today, where it went, a way back, and which
+//! folders are watched.
 
 use jiff::tz::TimeZone;
-use rune::{Cx, El, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, Kit, glyphs};
+use rune::{Cx, El, ScrollSpec, SystemMaterial, Tx, col, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Kit, Switch, glyphs};
 
 use super::{ChildIf, divider, muted, small, theme};
 use crate::rows::{file_name, files};
@@ -12,14 +13,24 @@ use crate::tray;
 pub const WIDTH: f32 = 360.0;
 const BAR: f32 = 44.0;
 const LINE: f32 = 52.0;
+const FOLDER: f32 = 32.0;
+const PADDING: f32 = 6.0;
+/// The corners of the window, which the glass follows.
+pub const RADIUS: f32 = 12.0;
 
-/// Tall enough for a handful of files. The rest scroll.
-pub fn height(files: usize) -> f32 {
-    2.0 * BAR + LINE * files.clamp(3, 8) as f32
+/// Tall enough for a handful of files and folders. The rest scroll.
+pub fn height(app: &App) -> f32 {
+    2.0 * BAR + LINE * app.arrivals().len().clamp(3, 7) as f32 + watching_height(app)
+}
+
+fn watching_height(app: &App) -> f32 {
+    FOLDER * (1 + app.settings.folders.len().min(5)) as f32 + 2.0 * PADDING
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
-    let k = theme(cx.system_dark());
+    let mut k = theme(cx.system_dark());
+    // Switches that are off, which the kit draws white on white.
+    k.c.layer_04 = k.c.text_muted.alpha(0.4);
     let arrivals = app.arrivals();
     let count = (!arrivals.is_empty()).then(|| small(&k, files(arrivals.len())));
     let header = row()
@@ -46,16 +57,21 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let note = app.history_note.as_ref().map(|note| {
         row().key("arrivals-note").w_full().px(14.0).py(8.0).child(small(&k, note.clone()).wrap().shrink())
     });
+    // Only a see-through window shows the glass, in place of the fill. That is the one on a Mac.
     col()
         .w_full()
         .h_full()
+        .radius(RADIUS)
         .fill(k.c.bg_base)
+        .system_material(SystemMaterial::Glass)
         .child(header)
         .child(divider(&k))
         .child(list.grow(1.0).min_h(0.0))
         .child_if(note)
         .child(divider(&k))
-        .child(footer(app, &k))
+        .child(watching(app, &k))
+        .child(divider(&k))
+        .child(footer(&k))
 }
 
 fn nothing(app: &App, k: &Kit) -> El {
@@ -130,14 +146,40 @@ fn line(arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El {
     row().w_full().h(LINE).px(14.0).gap(10.0).center_y().hover_fill(k.c.hover).child(open).child(side)
 }
 
-fn footer(app: &App, k: &Kit) -> El {
-    let watching = !app.settings.watched().is_empty();
-    let watch = Checkbox::new(watching)
+/// A switch for everything, and one for each folder.
+fn watching(app: &App, k: &Kit) -> El {
+    let watched = app.settings.watched();
+    let on = !watched.is_empty();
+    let all = Switch::new(on)
         .label("Watch for new files")
+        .hide_label()
         .disabled(!app.settings.can_watch())
-        .on_toggle(move |app: &mut App| app.set_paused(watching))
+        .on_toggle(move |app: &mut App| app.set_paused(on))
         .build(k)
         .key("watch");
+    let title = text("Watch for new files").font(k.ty.ui_medium).color(k.c.text_base);
+    let line = |label: El, switch: El| {
+        row().w_full().h(FOLDER).px(14.0).gap(10.0).center_y().child(label.grow(1.0).min_w(0.0)).child(switch)
+    };
+    let mut folders = col().w_full();
+    for folder in &app.settings.folders {
+        let path = folder.path.clone();
+        let on = watched.contains(&path);
+        let name = file_name(&path.to_string_lossy()).to_owned();
+        let switch = Switch::new(on)
+            .label(format!("Watch {name}"))
+            .hide_label()
+            .on_toggle(move |app: &mut App| app.set_automatic(&path, !on))
+            .build(k)
+            .key(format!("watch:{}", folder.path.display()));
+        folders = folders.child(line(text(name).font(k.ty.ui).color(k.c.text_base).truncate(), switch));
+    }
+    let folders =
+        col().key("folders").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false }).child(folders);
+    col().w_full().h(watching_height(app)).py(PADDING).child(line(title, all)).child(folders)
+}
+
+fn footer(k: &Kit) -> El {
     let open = Button::new("Open Sorta")
         .on_press(|_: &mut App, tx: &mut Tx| {
             tx.close_window();
@@ -150,5 +192,5 @@ fn footer(app: &App, k: &Kit) -> El {
         .on_press(|_: &mut App, tx: &mut Tx| tx.quit())
         .build(k)
         .key("quit");
-    row().w_full().h(BAR).px(14.0).gap(4.0).center_y().child(watch).child(row().grow(1.0)).child(quit).child(open)
+    row().w_full().h(BAR).pl(4.0).pr(14.0).center_y().child(quit).child(row().grow(1.0)).child(open)
 }

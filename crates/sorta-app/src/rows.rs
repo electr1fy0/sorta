@@ -46,8 +46,9 @@ impl Row {
     }
 }
 
-pub fn file_name(rel: &str) -> &str {
-    rel.rsplit('/').next().unwrap_or(rel)
+/// The last part of a path, also of one with the backslashes that Windows uses.
+pub fn file_name(path: &str) -> &str {
+    path.rsplit(std::path::is_separator).next().unwrap_or(path)
 }
 
 pub fn files(count: usize) -> String {

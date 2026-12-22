@@ -68,9 +68,11 @@ files are left alone too.
 Every ten minutes it also looks for files that became old enough for a rule. In the folders that rules
 fill, it only touches files that Sorta put there.
 
-A click on the menu bar icon lists today's arrivals, each with its own undo. They come from the
-history: records of watched files say `arrivals`. Linux doesn't tell an app where its icon is, so
-there the list is a normal window.
+A click on the menu bar icon, with either button, opens a window with today's arrivals, each with its
+own undo, and a switch for each folder. The arrivals come from the history: records of watched files
+say `arrivals`. On a Mac the window is Liquid Glass, or the older see-through material before macOS
+26. It is solid on Windows and Linux. Linux doesn't tell an app where its icon is, so there it is a
+normal window, and the icon also has a short menu.
 
 ## The keyboard
 

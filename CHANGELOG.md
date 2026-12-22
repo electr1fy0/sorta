@@ -10,7 +10,8 @@
   - Find and replace text, also with regular expressions.
   - Type a name yourself for any file in the list.
 - `sorta rename` has the same options, and `sorta guide` explains them to agents.
-- Click Sorta in the menu bar or system tray to see the files that arrived today and where each one went, with an **Undo** for each. The menu with your folders is now on a right click.
+- Click Sorta in the menu bar or system tray to see the files that arrived today and where each one went, with an **Undo** for each. The switches for your folders are in the same window, which is made of glass on a Mac.
+- On Windows, folders are shown by their name instead of their whole path.
 - A rule can name the files it moves, also as they arrive in a watched folder.
 - Rules can ask for more than a name: how old a file is, its size, the website it was downloaded from, and the text in a PDF. So a bank statement goes to Bank even when it is called `document(4).pdf`.
 - A rule can move files to the Trash, such as installers older than 30 days. You can undo it. If your Mac keeps Sorta out of the Trash, put the file back from there yourself.
