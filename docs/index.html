@@ -198,6 +198,22 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .last p { margin-top: 18px; font-size: 14px; }
 .last p a { color: var(--ink); text-decoration: underline; text-decoration-color: #5a5b61; text-underline-offset: 4px; }
 
+/* A folder with a star in it, which links to GitHub. */
+.leave { position: relative; display: block; width: 236px; aspect-ratio: 4 / 3; margin: clamp(120px, 16vw, 168px) auto 0; text-align: center; -webkit-tap-highlight-color: transparent; }
+.leave::before { content: ""; position: absolute; inset: -46% -30% 20%; background: radial-gradient(closest-side, #ffbe3a2e, transparent); transition: opacity .4s, scale .5s; opacity: .7; }
+.leave svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.leave .prize { inset: auto; left: 50%; top: -29%; width: 136px; height: 136px; margin-left: -68px; rotate: -9deg; filter: drop-shadow(0 6px 10px #0006); transition: translate .5s cubic-bezier(.3, 1.7, .5, 1), rotate .6s cubic-bezier(.3, 1.7, .5, 1), scale .5s cubic-bezier(.3, 1.7, .5, 1); }
+.leave .cover { position: absolute; inset: 0; transform-origin: 50% 98%; transition: transform .45s cubic-bezier(.2, .9, .2, 1); }
+.leave .cover svg { filter: drop-shadow(0 -3px 8px #06204a59); }
+.leave .cover span { position: absolute; inset: 35% 0 3%; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 400 27px/1.1 Fraunces, Georgia, serif; letter-spacing: -.02em; color: #fff; text-shadow: 0 1px 2px #0b3a8a80; }
+.leave .cover small { margin-top: 5px; font: 500 13px/1.3 Inter, system-ui, sans-serif; letter-spacing: 0; color: #dbe9ff; }
+.leave:is(:hover, :focus-visible)::before { opacity: 1; scale: 1.15; }
+.leave:is(:hover, :focus-visible) .prize { translate: calc(var(--lean, 0) * 8px) -19px; rotate: calc(6deg + var(--lean, 0) * 10deg); scale: 1.08; }
+.leave:is(:hover, :focus-visible) .cover { transform: perspective(700px) rotateX(-24deg); }
+.leave:active .prize { translate: 0 -6px; scale: .98; }
+.leave:focus-visible { outline: 2px solid var(--blue); outline-offset: 14px; border-radius: 18px; }
+.leave .spark { inset: auto; left: 50%; top: 4%; width: 26px; height: 26px; margin: -13px; pointer-events: none; }
+
 /* One big folder, with a terminal tucked in it like the files at the top. */
 .big { position: relative; margin-top: clamp(80px, 12vw, 128px); padding-top: 34px; }
 .big .tab { position: absolute; left: 1.5%; top: 0; width: 250px; height: 60px; }
@@ -223,13 +239,7 @@ pre i { font-style: normal; color: var(--blue); }
 /* The name, spelled with little files. They scatter under the pointer and tidy themselves up. */
 footer { margin-top: clamp(80px, 12vw, 128px); font-size: 14px; color: var(--soft); overflow: hidden; }
 footer nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 0 clamp(14px, 4vw, 28px); font-size: 14px; }
-.name { position: relative; margin-top: 28px; }
-.word { display: block; width: 100%; touch-action: pan-y; }
-.leave { position: absolute; right: var(--right, 20px); top: 0; display: flex; flex-direction: column; align-items: flex-end; gap: 8px; line-height: 24px; color: var(--ink); transition: opacity .6s; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; }
-.leave span { padding: 0 8px; margin-right: -8px; border-radius: 12px; background: var(--bg); }
-.leave svg { touch-action: none; width: var(--star, 48px); height: var(--star, 48px); margin-right: var(--in, 0); overflow: visible; fill: #ffd34e00; stroke: #8a8b92; stroke-width: .55; stroke-linejoin: round; transition: fill .25s, stroke .25s, rotate .6s cubic-bezier(.3, 1.6, .5, 1), scale .35s cubic-bezier(.3, 1.6, .5, 1), translate .6s cubic-bezier(.3, 1.4, .5, 1); cursor: grab; }
-.leave:hover svg, .leave:focus-visible svg, .leave.held svg { fill: #ffd34e; stroke: #ffd34e; rotate: 72deg; scale: 1.12; }
-.leave.held svg { cursor: grabbing; transition: fill .25s, stroke .25s, rotate .6s, scale .35s; }
+.word { display: block; width: 100%; margin-top: 12px; touch-action: pan-y; }
 footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
 
 @media (max-width: 1040px) { .file span { display: none; } }
@@ -256,6 +266,9 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
   <linearGradient id="day" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6fb7e8"/><stop offset="1" stop-color="#d8eef5"/></linearGradient>
   <symbol id="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></symbol>
   <symbol id="lid" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></symbol>
+  <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffe58a"/><stop offset=".5" stop-color="#ffc233"/><stop offset="1" stop-color="#ee8d12"/></linearGradient>
+  <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff6cf"/><stop offset=".6" stop-color="#ffd55c"/><stop offset="1" stop-color="#ffb52a"/></linearGradient>
+  <symbol id="star" viewBox="0 0 120 120"><path d="M60.0 18.0L73.8 43.0L101.8 48.4L82.3 69.3L85.9 97.6L60.0 85.5L34.1 97.6L37.7 69.3L18.2 48.4L46.2 43.0z" fill="url(#gold)" stroke="url(#gold)" stroke-width="15" stroke-linejoin="round"/><path d="M60.0 29.0L70.3 47.8L91.4 51.8L76.6 67.4L79.4 88.7L60.0 79.5L40.6 88.7L43.4 67.4L28.6 51.8L49.7 47.8z" fill="url(#shine)" stroke="url(#shine)" stroke-width="13" stroke-linejoin="round"/><path d="M57 26q-3 8-7 14M42 46q-4 .3-8 1.2" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="5.5" stroke-linecap="round"/></symbol>
   <symbol id="check" viewBox="0 0 10 10"><path d="M2 5.3 4.2 7.4 8 2.8"/></symbol>
 </svg>
 
@@ -366,6 +379,12 @@ Put back 10 files.</span></pre>
     </div>
     <p>Then run it, or look around <a href="https://github.com/electr1fy0/sorta">on GitHub</a> first.</p>
   </section>
+
+  <a class="leave" href="https://github.com/electr1fy0/sorta" target="_blank" rel="noopener">
+    <svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/></svg>
+    <svg class="prize" aria-hidden="true"><use href="#star"/></svg>
+    <span class="cover"><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#lid"/></svg><span>Leave a star<small>on GitHub</small></span></span>
+  </a>
 </main>
 
 <footer>
@@ -373,10 +392,7 @@ Put back 10 files.</span></pre>
     <a href="https://github.com/electr1fy0/sorta/blob/main/LICENSE">MIT License</a>
     <div><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
   </nav>
-  <div class="name">
-    <canvas class="word" aria-hidden="true"></canvas>
-    <a class="leave" href="https://github.com/electr1fy0/sorta" target="_blank" rel="noopener" draggable="false"><span>Leave a star on GitHub</span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg></a>
-  </div>
+  <canvas class="word" aria-hidden="true"></canvas>
 </footer>
 
 <script>
@@ -846,9 +862,38 @@ Put back 10 files.</span></pre>
   });
 
   {
-    // The name at the bottom. Each letter is made of one kind of file.
+    // The star hops out of its folder when you get there, leans towards the pointer, and bursts on a click.
+  const leave = document.querySelector(".leave");
+  if (!still) {
+    const prize = leave.querySelector(".prize");
+    seen(leave, () => prize.animate(
+      [{ transform: "translateY(74px) rotate(-30deg) scale(.7)" }, { transform: "translateY(-34px) rotate(12deg)", offset: .5 }, { transform: "translateY(5px) rotate(-3deg)", offset: .78 }, { transform: "none" }],
+      { duration: 950, delay: 200, easing: "ease-out", fill: "backwards" },
+    ));
+    leave.addEventListener("pointermove", ({ clientX }) => {
+      const box = leave.getBoundingClientRect();
+      leave.style.setProperty("--lean", ((clientX - box.left) / box.width * 2 - 1).toFixed(2));
+    });
+    leave.addEventListener("click", () => {
+      prize.animate(
+        [{ transform: "none" }, { transform: "translateY(-70px) rotate(200deg) scale(1.15)", offset: .45, easing: "ease-in" }, { transform: "rotate(360deg)" }],
+        { duration: 1000, easing: "cubic-bezier(.2, .8, .3, 1)" },
+      );
+      for (let n = 0; n < 16; n++) {
+        const angle = (n + Math.random() * .7) / 16 * Math.PI * 2, far = 100 + Math.random() * 90, size = .4 + Math.random() * .8;
+        prize.insertAdjacentHTML("beforebegin", '<svg class="spark" aria-hidden="true"><use href="#star"/></svg>');
+        const spark = prize.previousElementSibling;
+        const x = Math.cos(angle) * far, y = Math.sin(angle) * far - 40;
+        spark.animate(
+          [{ transform: "scale(0)" }, { transform: `translate(${x}px, ${y}px) rotate(${angle * 90}deg) scale(${size})`, opacity: 1, offset: .55 }, { transform: `translate(${x * 1.1}px, ${y + 60}px) rotate(${angle * 140}deg) scale(0)`, opacity: 0 }],
+          { duration: 900 + Math.random() * 400, easing: "cubic-bezier(.1, .8, .3, 1)", fill: "both" },
+        ).onfinish = () => spark.remove();
+      }
+    });
+  }
+
+  // The name at the bottom. Each letter is made of one kind of file.
     const word = document.querySelector(".word");
-    const leave = document.querySelector(".leave");
     const ink = word.getContext("2d");
     const paper = (color, inside) => (c) => {
       c.fillStyle = color;
@@ -904,10 +949,7 @@ Put back 10 files.</span></pre>
     const build = () => {
       const w = word.clientWidth, sharp = Math.min(2, devicePixelRatio || 1);
       const tall = Math.min(420, (w - 32) / 2.42);
-      // Above the last letter there is room for the star and its label.
-      const star = Math.max(46, tall * .19);
-      const head = Math.max(16, star + 40 - tall * .24);
-      const base = head + tall * .74;
+      const base = 20 + tall * .74;
       room = { w, h: Math.round(base + tall * .03 + 28) };
       word.style.height = `${room.h}px`;
       word.width = w * sharp;
@@ -950,10 +992,6 @@ Put back 10 files.</span></pre>
           }
         }
       });
-      const last = plan.measureText("a").width;
-      leave.style.setProperty("--star", `${star}px`);
-      leave.style.setProperty("--right", `${w - x}px`);
-      leave.style.setProperty("--in", `${(last - star) / 2}px`);
       // A mix of drawing order, so no letter always lies on top.
       bits.sort(() => Math.random() - .5);
       show();
@@ -1031,13 +1069,11 @@ Put back 10 files.</span></pre>
         build();
       }).observe(word);
       if (still) return;
-      leave.style.opacity = 0;
       // They lie in a mess until you get there, then sort themselves from left to right.
       new IntersectionObserver(([entry], watcher) => {
         if (!entry.isIntersecting) return;
         watcher.disconnect();
         tidy = true;
-        wait(1500).then(() => { leave.style.opacity = ""; });
         for (const bit of bits) bit.free = .25 + bit.home.x / room.w * .9 + Math.random() * .25;
         wake();
       }, { threshold: .5 }).observe(word);
@@ -1050,47 +1086,7 @@ Put back 10 files.</span></pre>
         hand = { x, y };
       });
       word.addEventListener("pointerleave", () => { hand = null; });
-      const burst = (x, y, much = 1) => { if (tidy) knock(x, y, room.h * .75 * much, 0, 0, room.h * 3.6 * much); };
-      word.addEventListener("pointerdown", ({ offsetX: x, offsetY: y }) => burst(x, y));
-
-      // The star is a link. It can also be picked up to stir the files, and then goes back to its place.
-      const star = leave.querySelector("svg");
-      const middle = () => {
-        const from = word.getBoundingClientRect(), box = star.getBoundingClientRect();
-        return [box.left + box.width / 2 - from.left, box.top + box.height / 2 - from.top];
-      };
-      let carried = false;
-      leave.addEventListener("pointerdown", (event) => {
-        if (event.button) return;
-        carried = false;
-        let at = event;
-        const carry = (e) => {
-          const dx = e.clientX - event.clientX, dy = e.clientY - event.clientY;
-          if (!carried && Math.hypot(dx, dy) < 6) return;
-          if (!carried) leave.setPointerCapture(event.pointerId);
-          carried = true;
-          leave.classList.add("held");
-          star.style.translate = `${dx}px ${dy}px`;
-          const mx = e.clientX - at.clientX, my = e.clientY - at.clientY;
-          if (tidy) knock(...middle(), room.h * .3, mx * 7, my * 7, Math.hypot(mx, my) * 7);
-          at = e;
-        };
-        const letGo = () => {
-          removeEventListener("pointermove", carry);
-          leave.classList.remove("held");
-          star.style.translate = "";
-        };
-        addEventListener("pointermove", carry);
-        addEventListener("pointerup", letGo, { once: true });
-        addEventListener("pointercancel", letGo, { once: true });
-      });
-      leave.addEventListener("focus", () => { leave.style.opacity = ""; });
-      leave.addEventListener("dragstart", (event) => event.preventDefault());
-      leave.addEventListener("click", (event) => {
-        if (carried && event.detail) event.preventDefault();
-        else burst(...middle(), 1.6);
-        carried = false;
-      });
+      word.addEventListener("pointerdown", ({ offsetX: x, offsetY: y }) => { if (tidy) knock(x, y, room.h * .75, 0, 0, room.h * 3.6); });
     });
   }
 }
