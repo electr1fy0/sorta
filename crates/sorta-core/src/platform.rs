@@ -118,7 +118,13 @@ mod imp {
     #[cfg(any(target_os = "macos", target_os = "linux"))]
     pub fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
         use rustix::fs::{CWD, RenameFlags, renameat_with};
-        Ok(renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE)?)
+        use rustix::io::Errno;
+
+        renameat_with(CWD, from, CWD, to, RenameFlags::NOREPLACE).map_err(|e| {
+            // Rust has no kind for what a Mac says about exFAT and network drives.
+            let unsupported = [Errno::NOTSUP, Errno::OPNOTSUPP, Errno::NOSYS, Errno::INVAL].contains(&e);
+            if unsupported { io::ErrorKind::Unsupported.into() } else { e.into() }
+        })
     }
 
     #[cfg(not(any(target_os = "macos", target_os = "linux")))]

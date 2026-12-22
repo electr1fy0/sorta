@@ -13,6 +13,7 @@
 - One file that can't be opened no longer stops the search for duplicates. Empty files don't count as duplicates.
 - Files that are in iCloud and also on your Mac are no longer taken for files that are only in the cloud.
 - Files in `images` stay there when a rule says `Images`.
+- On a Mac, files on exFAT disks, such as most USB sticks and camera cards, can be moved. Before, every one of them was skipped.
 - Long paths on network drives work on Windows, and a file with a name that Windows doesn't allow no longer stops everything else.
 
 ## 0.9.0
