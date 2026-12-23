@@ -103,7 +103,7 @@ fn hello(app: &App, k: &Kit) -> El {
 
 fn agents(app: &App, k: &Kit) -> El {
     let on = |app: &mut App| app.set_step(Step::Folder);
-    let detail = "Paste a prompt into any agent, and it adds the Sorta skill. Then just ask:";
+    let detail = "Paste a prompt into any agent to add the Sorta skill. Then just ask:";
     let ask = card(k)
         .px(16.0)
         .py(14.0)
