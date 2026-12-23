@@ -142,7 +142,14 @@ impl Finished {
             others: record.skipped.len() - 1,
             reason: first.reason.clone(),
         });
-        Finished { places, stayed, ..Finished::new(title) }
+        let detail = record.notes.first().map(|first| {
+            let more = match record.notes.len() - 1 {
+                0 => String::new(),
+                others => format!(" And {others} more."),
+            };
+            format!("{}: {}.{more}", file_name(&first.path), first.reason)
+        });
+        Finished { places, stayed, detail, ..Finished::new(title) }
     }
 
     /// Whether the user has hardly had time to use its Undo.
@@ -152,7 +159,7 @@ impl Finished {
 
     /// Whether the toast may go by itself. One with something to read or decide stays until it is closed.
     fn fades(&self) -> bool {
-        self.stayed.is_none() && self.set_aside.is_none()
+        self.stayed.is_none() && self.set_aside.is_none() && self.detail.is_none()
     }
 
     /// Hides the toast when it had its time, and asks to be called again until then. The time starts over

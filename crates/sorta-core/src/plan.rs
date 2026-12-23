@@ -3,6 +3,7 @@ use std::collections::{BTreeMap, BTreeSet};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
+use crate::actions::Made;
 use crate::platform::Stat;
 use crate::{is_elsewhere, sorta, trash};
 
@@ -113,6 +114,21 @@ pub struct Operation {
     /// Where the file is in the system's Trash. `destination` only says that it went there.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub trashed: String,
+    /// Also put a copy of the file here.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub copy: String,
+    /// The copy that was made. Undo takes it back if it didn't change.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub copied: Option<Made>,
+    /// Unzip the file into a folder next to it. See [`crate::config::Rule::also`].
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub unzip: bool,
+    /// The command to run on the file once it moved.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub run: String,
+    /// The folder that unzipping made. Undo takes it back if nothing in it changed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub made: Option<Made>,
 }
 
 impl Operation {
@@ -123,7 +139,7 @@ impl Operation {
 
     /// Whether it takes a file out of the plan's folder, or brings it back.
     pub fn goes_elsewhere(&self) -> bool {
-        is_elsewhere(&self.source) || is_elsewhere(&self.destination)
+        is_elsewhere(&self.source) || is_elsewhere(&self.destination) || is_elsewhere(&self.copy)
     }
 
     /// The same for files that belong together, also when this is part of an undo.

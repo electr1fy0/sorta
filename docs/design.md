@@ -137,6 +137,24 @@ be read, the plan says what to install. What was read is kept while the program 
 A name can take `{found date}`, the first date written in the file, and `{after:WORDS}`
 (`names/found.rs`). Dates that could be two days, such as 03-04-2026, are not guessed.
 
+## What a rule does besides moving
+
+A rule always moves its files or trashes them. It can also keep a copy elsewhere (`copy_to`), unzip a `.zip`
+(`unzip`) and run a command (`run`). Each hangs off a move in the plan, so the preview, the checks and undo work
+as before. Files that only go along with another one get none of it.
+
+- The order is: move, copy, unzip, Trash, and then commands. A file for the Trash stays if its copy or
+  unzipping fails.
+- A copy and an unzipped folder never replace anything. Undo sends them to the Trash if they haven't changed.
+- `crates/sorta-core/src/actions/unzip.rs` refuses names that would land outside the new folder, skips links,
+  stops at 100,000 files or 20 GB, and keeps the download's quarantine note on what it unzips.
+- A command gets the file in `SORTA_FILE`, never as part of its text. It runs without the lock, for five
+  minutes at most. Undo can't take back what it did.
+- **A command runs only if this exact text was allowed on this computer** (`commands.json` in Sorta's data).
+  Rules files can come from anywhere, also inside a downloaded folder. Typing a command into the editor or at a
+  terminal allows it.
+- Importing puts the rules of a file on top and leaves out those that are there already.
+
 ## Files that people move themselves
 
 People win: Sorta doesn't follow a file to undo its move. `sorta-core/src/past.rs` looks at where the files of

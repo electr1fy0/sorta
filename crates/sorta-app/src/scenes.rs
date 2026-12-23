@@ -391,6 +391,30 @@ fn conditions(app: &mut App) {
 }
 
 /// Waits for what the rule would do.
+/// A rule with everything it can do besides moving.
+fn rule_also(app: &mut App) {
+    open(app);
+    app.new_rule(None);
+    app.rule.lines[0].edit = TextEdit::new(".zip");
+    app.rule.folder = TextEdit::new("Archives");
+    app.rule.copy_to = Some(TextEdit::new("~/Backup"));
+    app.rule.unzip = true;
+    app.rule.run = Some(TextEdit::new(r#"chmod a-w "$1""#));
+    wait_for_rule(app);
+}
+
+/// Rules that came with commands nobody has allowed yet.
+fn rules_waiting(app: &mut App) {
+    open(app);
+    let rules = "top_rule_wins: true\nrules:\n  - {folder: Scans, keywords: [scan], run: 'ocrmypdf \"$1\" \"$1\"'}\n  \
+                 - {folder: Archives, keywords: [.zip], unzip: true, copy_to: '~/Backup'}\n";
+    let folder = app.settings.folders[0].path.join(".sorta");
+    fs::create_dir_all(&folder).expect("a temporary folder");
+    fs::write(folder.join("config"), rules).expect("rules");
+    app.open_rules(None);
+    app.settle();
+}
+
 fn wait_for_rule(app: &mut App) {
     app.try_rule();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -683,6 +707,8 @@ pub const ALL: &[Scene] = &[
     ("rename-replace", rename_replace),
     ("rename-unchanged", rename_unchanged),
     ("rules", rules),
+    ("rule-also", rule_also),
+    ("rules-waiting", rules_waiting),
     ("rules-picker", rules_picker),
     ("templates", templates),
     ("changed-template", changed_template),

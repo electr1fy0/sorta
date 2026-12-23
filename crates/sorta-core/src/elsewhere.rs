@@ -153,6 +153,15 @@ fn part(to: &Path) -> PathBuf {
 
 /// Moves a file to another disk. The original goes only when the copy is complete.
 pub(crate) fn move_across(from: &Path, to: &Path) -> io::Result<()> {
+    copy_new(from, to)?;
+    // Two copies would be left if the original can't go, so the new one does.
+    std::fs::remove_file(from).inspect_err(|_| {
+        let _ = std::fs::remove_file(to);
+    })
+}
+
+/// Copies a file to a name that nothing has. It has that name only once it is complete.
+pub(crate) fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
     let before = stat(from)?;
     if !before.is_file() {
         return Err(io::Error::other("it is not a file"));
@@ -173,10 +182,6 @@ pub(crate) fn move_across(from: &Path, to: &Path) -> io::Result<()> {
     };
     copy().inspect_err(|_| {
         let _ = std::fs::remove_file(&part);
-    })?;
-    // Two copies would be left if the original can't go, so the new one does.
-    std::fs::remove_file(from).inspect_err(|_| {
-        let _ = std::fs::remove_file(to);
     })
 }
 
@@ -211,7 +216,7 @@ pub(crate) fn clear_copy(from: &Path, to: &Path) {
     }
 }
 
-fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
+pub(crate) fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
     let (mut a, mut b) = (BufReader::new(File::open(a)?), BufReader::new(File::open(b)?));
     loop {
         let (left, right) = (a.fill_buf()?, b.fill_buf()?);

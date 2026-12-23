@@ -60,9 +60,13 @@ pub fn apply(sorta: &Sorta, plan: &Plan, selected: Option<&HashSet<String>>, out
         "summary": record.summary(),
         "changes": changes(&record.operations),
         "skipped": record.skipped,
+        "notes": record.notes,
     });
     output.result(value, || {
         let mut text = format!("{}.\n{}", record.summary(), skipped(&record.skipped));
+        for note in &record.notes {
+            text += &format!("Note: {}: {}\n", note.path, note.reason);
+        }
         if record.can_undo() {
             text += &format!("To put them back: sorta undo {}\n", quoted(&record.root));
         }

@@ -132,6 +132,7 @@ impl Sorta {
             warnings: document.warnings,
             together,
             following: Vec::new(),
+            copies: Default::default(),
         };
         let files = std::mem::take(&mut draft.scan.files);
         let mut candidates = draft.sort_candidates(files, Vec::new(), &BTreeMap::new(), self, job)?;

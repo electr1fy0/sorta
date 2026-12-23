@@ -3,13 +3,16 @@ use std::path::{Path, PathBuf};
 use clap::Subcommand;
 use serde_json::json;
 use sorta_core::conditions::{Age, Conditions, Size};
-use sorta_core::config::{Matcher, Rule};
+use sorta_core::config::{Config, Matcher, Rule};
 use sorta_core::names::{Pattern, Recipe};
-use sorta_core::{ConfigDocument, Error, Result, Rules, Sorta};
+use sorta_core::{ConfigDocument, Error, Extras, Result, Rules, Sorta};
 
+use crate::Global;
 use crate::output::Output;
 
 #[derive(Subcommand)]
+// Read once from the command line, so its size doesn't matter.
+#[allow(clippy::large_enum_variant)]
 pub enum Command {
     /// Show the rules in use
     #[command(visible_aliases = ["ls", "show"])]
@@ -39,6 +42,15 @@ pub enum Command {
         /// Clean up the names of the files it moves
         #[arg(long)]
         clean: bool,
+        /// Also put a copy into this folder
+        #[arg(long, value_name = "FOLDER")]
+        copy_to: Option<String>,
+        /// Also unzip each .zip into a folder next to it
+        #[arg(long)]
+        unzip: bool,
+        /// Then run this on each file, which is in $SORTA_FILE
+        #[arg(long, value_name = "COMMAND", conflicts_with = "trash")]
+        run: Option<String>,
     },
     /// Remove the rules with a name, for a folder or for "Trash", or an ignore pattern such as "!*.tmp"
     #[command(visible_aliases = ["rm", "del", "delete"])]
@@ -49,6 +61,12 @@ pub enum Command {
     On { folder: String },
     /// Check a rules file for mistakes
     Check { file: PathBuf },
+    /// Save the rules to a file, to keep or to give to someone
+    Export { file: PathBuf },
+    /// Add the rules from a file on top of yours. Commands in it don't run until you allow them
+    Import { file: PathBuf },
+    /// See the commands that rules run, and allow them to run on this computer
+    Allow,
     /// Print where the rules are
     Path,
     /// Give a folder its own copy of the rules that it goes by now
@@ -86,12 +104,12 @@ impl From<OnlyIf> for Conditions {
     }
 }
 
-pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, output: &Output) -> Result<()> {
+pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, global: &Global, output: &Output) -> Result<()> {
     let current = || sorta.config(Some(dir), rules);
     match command {
-        Command::List => show(&current()?, output),
-        Command::Check { file } => show(&sorta.config(None, &Rules::File(file))?, output),
-        Command::Add { rule, name, and, only_if, trash, rename, clean } => {
+        Command::List => show(&current()?, sorta, output),
+        Command::Check { file } => show(&sorta.config(None, &Rules::File(file))?, sorta, output),
+        Command::Add { rule, name, and, only_if, trash, rename, clean, copy_to, unzip, run } => {
             let document = current()?;
             let mut config = document.config.clone();
             if let Some(pattern) = rule.trim().strip_prefix('!') {
@@ -100,6 +118,9 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, output: &
                     || name.is_some()
                     || !and.is_empty()
                     || rename.is_some()
+                    || copy_to.is_some()
+                    || unzip
+                    || run.is_some()
                     || Conditions::from(*only_if) != Conditions::default()
                 {
                     return Err(Error::new("usage", "a pattern for files to leave alone takes no options"));
@@ -119,9 +140,17 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, output: &
                     words: words.collect::<Result<_>>()?,
                     only_if: (*only_if).into(),
                     names: Recipe { clean, pattern: rename, ..Recipe::default() },
+                    also: Extras { copy_to, unzip, run },
                     ..Rule::default()
                 };
-                config.add(rule.checked()?);
+                let rule = rule.checked()?;
+                // Typing a command at a terminal is allowing it. A script or an agent has to say so.
+                if let Some(command) = &rule.also.run
+                    && output.can_ask()
+                {
+                    sorta.allow_command(command, true)?;
+                }
+                config.add(rule);
             }
             saved(&sorta.save_rules(&document, &config)?, output);
         }
@@ -143,6 +172,39 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, output: &
         }
         Command::Off { folder } => switch(&current()?, &folder, true, sorta, output)?,
         Command::On { folder } => switch(&current()?, &folder, false, sorta, output)?,
+        Command::Export { file } => {
+            if file.exists() && !global.yes {
+                return Err(Error::new("file_exists", format!("{} exists. Add --yes to replace it", file.display())));
+            }
+            let config = current()?.config;
+            sorta_core::write_atomic(&file, config.to_yaml().as_bytes()).map_err(|e| Error::io(&file, &e))?;
+            output.result(json!({"path": file}), || format!("Saved {}", file.display()));
+        }
+        Command::Import { file } => {
+            let from = sorta.config(None, &Rules::File(file))?;
+            let document = current()?;
+            let mut config = document.config.clone();
+            let added = config.import(from.config.clone());
+            let waiting: Vec<_> = from.config.commands().into_iter().filter(|c| !sorta.command_allowed(c)).collect();
+            if added > 0 && !global.dry_run {
+                sorta.save_rules(&document, &config)?;
+            }
+            let value = json!({"added": added, "commands_to_allow": waiting, "warnings": from.warnings});
+            output.result(value, || {
+                let done = if global.dry_run { "Would add" } else { "Added" };
+                let mut text = format!("{done} {added} from the file.\n");
+                for warning in &from.warnings {
+                    text += &format!("Note: {warning}\n");
+                }
+                if !waiting.is_empty() {
+                    text += "These commands came with it and don't run yet:\n";
+                    text += &waiting.iter().map(|command| format!("  {}\n", visible(command))).collect::<String>();
+                    text += "Read them, then allow the ones you trust with: sorta config allow\n";
+                }
+                text
+            });
+        }
+        Command::Allow => allow(&current()?.config, sorta, global, output)?,
         Command::Path => {
             let document = current()?;
             let value = json!({"path": document.path, "exists": document.path.is_some()});
@@ -163,7 +225,7 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, output: &
             };
             let path = document.path.ok_or_else(|| Error::new("usage", "these rules are not in a file"))?;
             edit(&path)?;
-            show(&sorta.config(None, &Rules::File(path))?, output);
+            show(&sorta.config(None, &Rules::File(path))?, sorta, output);
         }
     }
     Ok(())
@@ -190,6 +252,42 @@ fn switch(document: &ConfigDocument, folder: &str, off: bool, sorta: &Sorta, out
     Ok(())
 }
 
+fn allow(config: &Config, sorta: &Sorta, global: &Global, output: &Output) -> Result<()> {
+    let waiting: Vec<_> = config.commands().into_iter().filter(|command| !sorta.command_allowed(command)).collect();
+    let mut allowed = Vec::new();
+    for command in &waiting {
+        if !global.yes {
+            if !output.can_ask() {
+                let message = "there is no terminal to ask in. Show the person the commands, then add --yes";
+                return Err(Error::new("not_interactive", message));
+            }
+            eprint!("Rules run this on your files:\n  {}\nAllow it? [y/N] ", visible(command));
+            let mut answer = String::new();
+            let read = std::io::stdin().read_line(&mut answer);
+            if read.is_err() || !answer.trim().eq_ignore_ascii_case("y") {
+                continue;
+            }
+        }
+        if !global.dry_run {
+            sorta.allow_command(command, true)?;
+        }
+        allowed.push(*command);
+    }
+    output.result(json!({"allowed": allowed, "waiting": waiting.len() - allowed.len()}), || match waiting.len() {
+        0 => "No command is waiting to be allowed.".to_owned(),
+        total => format!("Allowed {} of {total}.", allowed.len()),
+    });
+    Ok(())
+}
+
+/// Shows every character of a command, so that none can hide a part of it on the screen.
+fn visible(command: &str) -> String {
+    let hidden = |c: char| {
+        c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
+    command.chars().map(|c| if hidden(c) { c.escape_default().to_string() } else { c.to_string() }).collect()
+}
+
 fn no_rule(folder: &str) -> Error {
     Error::new("rule_not_found", format!("there is no rule for {folder:?}"))
 }
@@ -205,7 +303,8 @@ fn edit(path: &Path) -> Result<()> {
     if status.success() { Ok(()) } else { Err(Error::new("editor_failed", format!("{program} stopped with an error"))) }
 }
 
-fn show(document: &ConfigDocument, output: &Output) {
+fn show(document: &ConfigDocument, sorta: &Sorta, output: &Output) {
+    let sorta_allows = |command: &str| sorta.command_allowed(command);
     let all_of = |rule: &Rule| -> Vec<Vec<String>> {
         rule.words.iter().map(|words| words.iter().map(Matcher::text).collect()).collect()
     };
@@ -213,7 +312,7 @@ fn show(document: &ConfigDocument, output: &Output) {
         json!({
             "name": rule.name, "folder": rule.folder, "trash": rule.trash, "words": all_of(rule).concat(), "all_of": all_of(rule), "only_if": rule.only_if.describe(), "off": rule.off,
             "match": if rule.words.len() > 1 { "all" } else { "any" },
-            "clean": rule.names.clean, "rename": rule.names.pattern.as_ref().map(|pattern| pattern.as_str()),
+            "clean": rule.names.clean, "copy_to": rule.also.copy_to, "unzip": rule.also.unzip, "run": rule.also.run, "rename": rule.names.pattern.as_ref().map(|pattern| pattern.as_str()),
         })
     });
     let value = json!({
@@ -237,8 +336,16 @@ fn show(document: &ConfigDocument, output: &Output) {
                 _ => String::new(),
             };
             let to = rule.name.as_ref().map(|_| format!("  (to {})", rule.place())).unwrap_or_default();
-            text +=
-                &format!("  {:<width$}  {what}{to}{names}{}\n", rule.title(), if rule.off { "  (off)" } else { "" });
+            let mut also = if rule.also.unzip { "  (unzipped)".to_owned() } else { String::new() };
+            if let Some(folder) = &rule.also.copy_to {
+                also += &format!("  (copy to {folder})");
+            }
+            if let Some(command) = &rule.also.run {
+                let waits = if sorta_allows(command) { "" } else { ", not allowed yet" };
+                also += &format!("  (runs {}{waits})", visible(command));
+            }
+            let off = if rule.off { "  (off)" } else { "" };
+            text += &format!("  {:<width$}  {what}{to}{names}{also}{off}\n", rule.title());
         }
         if !document.config.ignore.is_empty() {
             text += &format!("Left alone: {}\n", document.config.ignore.join(", "));

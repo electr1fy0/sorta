@@ -5,11 +5,13 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
 
+use jiff::civil::Date;
 use jiff::{Timestamp, Zoned};
 use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
+use crate::actions::{Extras, can_unzip};
 use crate::compile::{Candidate, compile, number_taken};
 use crate::config::{self, Config, Rule, TRASH};
 use crate::hash::write_atomic;
@@ -659,6 +661,8 @@ pub(crate) struct Draft {
     pub together: Together,
     /// Files that go where another one goes, with its path.
     pub following: Vec<(FoundFile, String)>,
+    /// The folders for the copies that rules ask for, by the file.
+    pub copies: HashMap<String, String>,
 }
 
 /// Why pictures and scans can't be read on this computer, if they can't.
@@ -689,6 +693,7 @@ impl Draft {
         Ok(Draft {
             together,
             following: Vec::new(),
+            copies: HashMap::new(),
             id: Uuid::new_v4().to_string(),
             mode,
             root,
@@ -826,84 +831,119 @@ impl Draft {
         }
         self.unmatched.sort();
 
-        let dated: Vec<&FoundFile> =
-            wanted.iter().filter(|(_, rule)| rules[*rule].has_dates()).map(|(file, _)| file).collect();
-        let mut dates = names::dates_of(&dated, &sorta.details, job)?.into_iter();
+        let needs_date = |rule: usize| rules[rule].needs_date();
+        let dated: Vec<&FoundFile> = wanted
+            .iter()
+            .map(|(file, rule)| (file, Some(*rule)))
+            .chain(moved_by_hand.iter().map(|(file, _, rule)| (file, *rule)))
+            .filter(|(_, rule)| rule.is_some_and(needs_date))
+            .map(|(file, _)| file)
+            .collect();
+        let found = names::dates_of(&dated, &sorta.details, job)?;
+        let dates: HashMap<String, Date> = dated.iter().map(|file| file.rel.clone()).zip(found).collect();
+        let date_of = |file: &FoundFile| dates.get(&file.rel).copied().unwrap_or_default();
+
+        // Files that have to stay because a folder of their rule can't be used.
+        let mut stay = HashSet::new();
         let mut candidates = Vec::new();
         for (file, folder, rule) in moved_by_hand {
             let destination = paths::join(Some(folder.as_str()).filter(|f| !f.is_empty()), paths::name(&file.rel));
-            if paths::collision_key(&destination) != paths::collision_key(&file.rel) {
-                candidates.push(Candidate {
-                    file,
-                    destination,
-                    kind: Kind::Move,
-                    reason: "You chose this folder".into(),
-                    group_id: String::new(),
-                    rule,
-                    with: String::new(),
-                });
+            if paths::collision_key(&destination) == paths::collision_key(&file.rel) {
+                continue;
             }
+            match rule.map_or(Ok(None), |rule| self.copy_folder(sorta, &self.config.rules[rule], date_of(&file))) {
+                Ok(copy) => self.copies.extend(copy.map(|copy| (file.rel.clone(), copy))),
+                Err(reason) => {
+                    self.skipped.push(Skipped { path: file.rel.clone(), reason });
+                    stay.insert(file.rel);
+                    continue;
+                }
+            }
+            candidates.push(Candidate {
+                file,
+                destination,
+                kind: Kind::Move,
+                reason: "You chose this folder".into(),
+                group_id: String::new(),
+                rule,
+                with: String::new(),
+            });
         }
         let mut trashed = BTreeSet::new();
-        // Files that have to stay because their folder can't be used.
-        let mut stay = HashMap::new();
         for (file, index) in wanted {
-            let rule = &rules[index];
+            let rule = &self.config.rules[index];
             let name = paths::name(&file.rel);
-            let (destination, kind, reason) = if rule.trash {
-                (trash::plan_path(&file.rel, &mut trashed), Kind::Trash, format!("Matches your {TRASH} rule"))
+            let date = date_of(&file);
+            let placed = if rule.trash {
+                Ok((trash::plan_path(&file.rel, &mut trashed), Kind::Trash, format!("Matches your {TRASH} rule")))
             } else {
                 rule_folder(&rule.folder)?;
-                let folder = if rule.has_dates() {
-                    rule.folder_on(dates.next().unwrap_or_default())
-                } else {
-                    rule.folder.clone()
-                };
+                let folder = if rule.has_dates() { rule.folder_on(date) } else { rule.folder.clone() };
                 let folder = rule_folder(&folder)?;
-                let into = Some(self.into.as_str()).filter(|into| !into.is_empty());
-                let destination = if crate::is_elsewhere(&folder) {
-                    let sorted =
-                        into.map_or_else(|| self.root.path.clone(), |into| paths::on_disk(&self.root.path, into));
-                    match elsewhere::find(&sorted, &sorta.data_dir, &rule.folder, &folder) {
-                        // It is inside after all.
-                        Ok(found) if !crate::is_elsewhere(&found) => {
-                            let found = Some(found.as_str()).filter(|found| !found.is_empty());
-                            found.map_or_else(
-                                || paths::join(into, name),
-                                |found| format!("{}/{name}", paths::join(into, found)),
-                            )
-                        }
-                        Ok(found) => format!("{}/{name}", found.trim_end_matches('/')),
-                        Err(reason) => {
-                            self.skipped.push(Skipped { path: file.rel.clone(), reason: reason.clone() });
-                            stay.insert(file.rel.clone(), reason);
-                            continue;
-                        }
-                    }
-                } else {
-                    format!("{}/{name}", paths::join(into, &folder))
-                };
-                (destination, Kind::Move, format!("Matches your {folder} rule"))
+                self.folder_for(sorta, &rule.folder, &folder).map(|place| {
+                    let destination = if place.is_empty() {
+                        name.to_owned()
+                    } else {
+                        format!("{}/{name}", place.trim_end_matches('/'))
+                    };
+                    (destination, Kind::Move, format!("Matches your {folder} rule"))
+                })
             };
             // On most disks `images` and `Images` are the same folder, and on others one of them is enough.
-            let there = paths::collision_key(&destination) == paths::collision_key(&file.rel);
-            if kind == Kind::Trash || !there {
-                candidates.push(Candidate {
-                    file,
-                    destination,
-                    kind,
-                    reason,
-                    group_id: String::new(),
-                    rule: Some(index),
-                    with: String::new(),
-                });
+            let there = matches!(&placed, Ok((destination, Kind::Move, _))
+                if paths::collision_key(destination) == paths::collision_key(&file.rel));
+            if there {
+                continue;
+            }
+            let placed = placed.and_then(|placed| Ok((placed, self.copy_folder(sorta, rule, date)?)));
+            match placed {
+                Ok(((destination, kind, reason), copy)) => {
+                    self.copies.extend(copy.map(|copy| (file.rel.clone(), copy)));
+                    candidates.push(Candidate {
+                        file,
+                        destination,
+                        kind,
+                        reason,
+                        group_id: String::new(),
+                        rule: Some(index),
+                        with: String::new(),
+                    });
+                }
+                Err(reason) => {
+                    self.skipped.push(Skipped { path: file.rel.clone(), reason });
+                    stay.insert(file.rel);
+                }
             }
         }
-        for (file, _) in self.following.extract_if(.., |(_, leader)| stay.contains_key(leader)) {
+        for (file, _) in self.following.extract_if(.., |(_, leader)| stay.contains(leader)) {
             let reason = "a file that belongs with it can't move".to_owned();
             self.skipped.push(Skipped { path: file.rel, reason });
         }
         Ok(candidates)
+    }
+
+    /// The start of a destination for a folder of a rule, from the root of the plan or in full. `template` is
+    /// the folder before dates were put into it. Fails with the reason for the file to stay.
+    fn folder_for(&self, sorta: &Sorta, template: &str, folder: &str) -> std::result::Result<String, String> {
+        let into = Some(self.into.as_str()).filter(|into| !into.is_empty());
+        if !crate::is_elsewhere(folder) {
+            return Ok(paths::join(into, folder));
+        }
+        let sorted = into.map_or_else(|| self.root.path.clone(), |into| paths::on_disk(&self.root.path, into));
+        let found = elsewhere::find(&sorted, &sorta.data_dir, template, folder)?;
+        Ok(match found {
+            full if crate::is_elsewhere(&full) => full,
+            // It is inside after all.
+            found if found.is_empty() => into.unwrap_or_default().to_owned(),
+            found => paths::join(into, &found),
+        })
+    }
+
+    fn copy_folder(&self, sorta: &Sorta, rule: &Rule, date: Date) -> std::result::Result<Option<String>, String> {
+        let Some(template) = &rule.also.copy_to else { return Ok(None) };
+        let folder = rule.copy_folder_on(date).unwrap_or_default();
+        let folder = rule_folder(&folder).map_err(|e| e.message)?;
+        self.folder_for(sorta, template, &folder).map(Some)
     }
 
     /// Gives files the names that their rules want. A file that can't have one still moves.
@@ -935,7 +975,35 @@ impl Draft {
         if self.mode == Mode::Sort {
             number_taken(&self.root.path, &mut candidates, job)?;
         }
-        let (operations, skipped) = compile(&self.root.path, &self.id, candidates, job)?;
+        // What a rule does besides moving is for the file it chose, not for those that only go along.
+        let also: HashMap<String, Extras> = candidates
+            .iter()
+            .filter(|item| item.with.is_empty())
+            .filter_map(|item| Some((item.file.rel.clone(), self.config.rules[item.rule?].also.clone())))
+            .filter(|(_, also)| *also != Extras::default())
+            .collect();
+        let (mut operations, skipped) = compile(&self.root.path, &self.id, candidates, job)?;
+        for op in &mut operations {
+            if let Some(folder) = self.copies.get(&op.source).filter(|_| op.with.is_empty()) {
+                let kept = if op.kind == Kind::Trash { &op.source } else { &op.destination };
+                let name = paths::name(kept);
+                op.copy = if folder.is_empty() {
+                    name.to_owned()
+                } else {
+                    format!("{}/{name}", folder.trim_end_matches('/'))
+                };
+                op.reason += ", with a copy";
+            }
+            let Some(also) = also.get(&op.source) else { continue };
+            if also.unzip && can_unzip(&op.source) {
+                op.unzip = true;
+                op.reason += ", then unzipped";
+            }
+            if let Some(command) = also.run.as_ref().filter(|_| op.kind != Kind::Trash) {
+                op.run.clone_from(command);
+                op.reason += ", then your command runs";
+            }
+        }
         self.operations = operations;
         self.skipped.extend(skipped);
         Ok(())

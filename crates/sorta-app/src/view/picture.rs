@@ -5,7 +5,9 @@ use rune_kit::{Kit, glyphs};
 use sorta_core::config::Rule;
 
 use super::ChildIf;
-use crate::rule::{Naming, Need, files_in_list, folders, names_like, needs, place_of, rule_sentence, title_of};
+use crate::rule::{
+    Naming, Need, also_words, files_in_list, folders, names_like, needs, place_of, rule_sentence, title_of,
+};
 use crate::state::App;
 
 /// How many words of one line are shown.
@@ -81,7 +83,7 @@ fn new_name(app: &App, k: &Kit) -> Option<El> {
     }
 }
 
-fn folder(app: &App, k: &Kit) -> El {
+fn folder(app: &App, k: &Kit, rule: Option<&Rule>) -> El {
     let front = col().w_full().px(14.0).py(12.0).gap(7.0).radius(10.0).mt(-OVERLAP);
     let [top, bottom, _] = colors(app.rule.trash);
     let front = front.gradient(top, bottom);
@@ -101,7 +103,12 @@ fn folder(app: &App, k: &Kit) -> El {
     });
     let name = new_name(app, k)
         .map(|name| col().w_full().gap(9.0).child(row().w_full().h(1.0).fill(WHITE.alpha(0.25))).child(name));
-    front.children(steps).child_if(name)
+    let also = rule.map(also_words).unwrap_or_default();
+    let also = (!also.is_empty()).then(|| {
+        let lines = also.into_iter().map(|words| quiet(k, words, WHITE));
+        col().w_full().gap(4.0).child(row().w_full().h(1.0).mb(3.0).fill(WHITE.alpha(0.25))).children(lines)
+    });
+    front.children(steps).child_if(name).child_if(also)
 }
 
 /// The two colors of the front of a folder, and the one of its back.
@@ -120,7 +127,8 @@ pub fn card(k: &Kit, rule: &Rule) -> El {
     let names = names_like(rule).map(|name| format!("Named like {name}"));
     let names = names.or_else(|| rule.names.clean.then(|| "Names cleaned up".to_owned()));
     let to = rule.name.as_ref().map(|_| format!("To {}", place_of(rule)));
-    let names = [to, names].into_iter().flatten().reduce(|to, names| format!("{to}. {names}"));
+    let names: Vec<String> = to.into_iter().chain(names).chain(also_words(rule)).collect();
+    let names = (!names.is_empty()).then(|| names.join(" · "));
     let names = text(names.unwrap_or_else(|| " ".into())).font(k.ty.small).color(WHITE.alpha(0.85)).truncate().shrink();
     let front = col().w_full().px(12.0).py(9.0).gap(2.0).radius(9.0).mt(-OVERLAP).gradient(top, bottom);
     let front = front.child(text(title_of(rule)).font(k.ty.ui_medium).color(WHITE).truncate().shrink()).child(names);
@@ -132,7 +140,7 @@ pub fn picture(app: &App, k: &Kit, rule: Option<&Rule>) -> El {
     let [_, _, color] = colors(app.rule.trash);
     let back = col().pin(Some(0.0), Some(20.0), Some(0.0), Some(0.0)).radius(10.0).fill(color);
     let sheet = row().w_full().px(10.0).child(sheet(k, rule));
-    let all = col().w_full().key("rule-picture").child(back).child(sheet).child(folder(app, k));
+    let all = col().w_full().key("rule-picture").child(back).child(sheet).child(folder(app, k, rule));
     match rule {
         Some(rule) => all.role("group").label(rule_sentence(rule)),
         None => all,

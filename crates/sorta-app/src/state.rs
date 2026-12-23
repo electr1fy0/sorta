@@ -1476,6 +1476,31 @@ impl App {
         Ok(())
     }
 
+    /// Puts the rules of a file on top of the ones on screen.
+    pub fn import_rules(&mut self, file: &Path) {
+        let from = self.sorta.config(None, &Rules::File(file.to_owned()));
+        let mut added = 0;
+        let result = from.and_then(|from| self.save_rules(|config| added = config.import(from.config)));
+        self.notice = Some(match result {
+            Ok(()) if added == 0 => "You already have everything in that file.".into(),
+            Ok(()) => format!("Added {added} from that file, on top of yours."),
+            Err(e) => sentence(&e),
+        });
+    }
+
+    pub fn export_rules(&mut self, file: &Path) {
+        let Some(document) = &self.rules.document else { return };
+        if let Err(e) = sorta_core::write_atomic(file, document.config.to_yaml().as_bytes()) {
+            self.notice = Some(sentence(&Error::io(file, &e)));
+        }
+    }
+
+    pub fn allow_command(&mut self, command: &str) {
+        if let Err(e) = self.sorta.allow_command(command, true) {
+            self.notice = Some(sentence(&e));
+        }
+    }
+
     /// Puts a rule in another place. When two fit a file, the upper one wins.
     pub fn move_rule(&mut self, from: usize, to: usize) {
         if let Err(e) = self.save_rules(|config| config.move_rule(from, to)) {

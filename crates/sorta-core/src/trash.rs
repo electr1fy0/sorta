@@ -195,7 +195,8 @@ mod tests {
 
     /// A folder next to the one being tested, so tests leave nothing in anyone's real Trash.
     pub fn put(path: &Path) -> io::Result<Option<PathBuf>> {
-        let root = path.ancestors().find(|dir| dir.ends_with("root") || dir.ends_with("inbox")).unwrap();
+        let marked = path.ancestors().find(|dir| dir.ends_with("root") || dir.ends_with("inbox"));
+        let root = marked.unwrap_or_else(|| path.parent().unwrap());
         let trash = root.with_file_name("trash").join(uuid::Uuid::new_v4().to_string());
         std::fs::create_dir_all(&trash)?;
         let trashed = trash.join(path.file_name().unwrap());

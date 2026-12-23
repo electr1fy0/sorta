@@ -7,6 +7,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use jiff::Zoned;
 use rune::TextEdit;
 use rune_kit::SelectState;
+use sorta_core::Extras;
 use sorta_core::conditions::Conditions;
 use sorta_core::config::{Config, Matcher, Pattern as Word, Rule, kind, name_types, split_words};
 use sorta_core::names::{Block, Pattern, Recipe};
@@ -194,6 +195,12 @@ pub struct RuleEditor {
     pub name: NameField,
     /// Also clean up the current name that a built one uses.
     pub clean: bool,
+    /// The folder that also gets a copy, if the rule has one.
+    pub copy_to: Option<TextEdit>,
+    /// Also unzip each .zip.
+    pub unzip: bool,
+    /// The command to run on each file, if the rule has one.
+    pub run: Option<TextEdit>,
     pub preview: Option<Preview>,
     /// The files of the preview are listed.
     pub listing: bool,
@@ -224,6 +231,9 @@ impl Default for RuleEditor {
             naming: Naming::default(),
             name: NameField::new("{date} {name}", Kind::All),
             clean: false,
+            copy_to: None,
+            unzip: false,
+            run: None,
             preview: None,
             listing: false,
             search: Arc::default(),
@@ -267,6 +277,9 @@ impl RuleEditor {
         editor.title = TextEdit::new(rule.name.clone().unwrap_or_default());
         editor.trash = rule.trash;
         editor.clean = rule.names.clean;
+        editor.copy_to = rule.also.copy_to.as_deref().map(TextEdit::new);
+        editor.unzip = rule.also.unzip;
+        editor.run = rule.also.run.as_deref().map(TextEdit::new);
         editor.naming = match &rule.names.pattern {
             Some(pattern) => {
                 editor.name = NameField::new(pattern.as_str(), editor.kind());
@@ -368,7 +381,10 @@ impl RuleEditor {
             return Err(Error::new("invalid_config", "choose a folder for these files"));
         }
         let name = Some(self.title.text.clone()).filter(|name| name.trim() != self.usual_title());
-        let rule = Rule { name, folder, trash: self.trash, off, words, only_if, names: self.names()? };
+        let run = self.run.as_ref().filter(|_| !self.trash).map(|edit| edit.text.trim().to_owned());
+        let copy_to = self.copy_to.as_ref().map(|edit| edit.text.trim().to_owned());
+        let also = Extras { copy_to, unzip: self.unzip, run };
+        let rule = Rule { name, folder, trash: self.trash, off, words, only_if, names: self.names()?, also };
         rule.checked()
     }
 
@@ -445,7 +461,14 @@ impl App {
             return;
         }
         let old = index.and_then(|i| self.rules.document.as_ref()?.config.rules.get(i));
-        let result = self.rule.rule("", old.is_some_and(|old| old.off)).and_then(|rule| {
+        let (off, command) = (old.is_some_and(|old| old.off), old.and_then(|old| old.also.run.clone()));
+        let result = self.rule.rule("", off).and_then(|rule| {
+            // Someone who typed a command here wants it to run. One that was only saved again keeps waiting.
+            if let Some(new) = &rule.also.run
+                && command.as_ref() != Some(new)
+            {
+                self.sorta.allow_command(new, true)?;
+            }
             self.save_rules(|config| match index {
                 Some(index) => config.replace(index, rule),
                 None => config.add(rule),
@@ -738,6 +761,16 @@ pub fn title_of(rule: &Rule) -> String {
     rule.name.clone().unwrap_or_else(|| place_of(rule))
 }
 
+/// What else the rule does, in a few words each, so that nobody is surprised by a copy or a command.
+pub fn also_words(rule: &Rule) -> Vec<String> {
+    let also = [
+        rule.also.copy_to.as_ref().map(|folder| format!("Copy in {folder}")),
+        rule.also.unzip.then(|| "Unzipped".to_owned()),
+        rule.also.run.as_ref().map(|_| "Runs a command".to_owned()),
+    ];
+    also.into_iter().flatten().collect()
+}
+
 /// The whole rule in one sentence.
 pub fn rule_sentence(rule: &Rule) -> String {
     let files = files_of(rule);
@@ -757,7 +790,14 @@ pub fn rule_sentence(rule: &Rule) -> String {
         _ => "",
     };
     let comma = if files.contains(',') { "," } else { "" };
-    format!("Move {files}{comma} to {to}{each}{names}.")
+    let copy = rule.also.copy_to.as_ref().map(|folder| format!(", with a copy in {folder}")).unwrap_or_default();
+    let then = match (rule.also.unzip, rule.also.run.is_some()) {
+        (true, true) => ", then unzip them and run a command",
+        (true, false) => ", then unzip them",
+        (false, true) => ", then run a command on them",
+        (false, false) => "",
+    };
+    format!("Move {files}{comma} to {to}{each}{names}{copy}{then}.")
 }
 
 /// The words that a name must have, as someone could write them.

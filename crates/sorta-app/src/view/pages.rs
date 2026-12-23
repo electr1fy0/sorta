@@ -1,7 +1,7 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use rune::{Cursor, El, ScrollSpec, col, icon, row, text};
+use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Placement, Select, SelectOption, SortableItem,
     SortableList, Switch, TextInput, glyphs, watch_scroll_viewport,
@@ -13,7 +13,7 @@ use super::sidebar::pick_folder;
 use super::{ChildIf, divider, heading, muted, rule as editor, small};
 use crate::right_click;
 use crate::rows::file_name;
-use crate::rule::{exact_words, files_in_list, names_like, place_of, title_of, verdict_words};
+use crate::rule::{also_words, exact_words, files_in_list, names_like, place_of, title_of, verdict_words};
 use crate::settings::SavedFolder;
 use crate::shortcuts::Command;
 use crate::state::{App, Step};
@@ -76,6 +76,9 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
         Some(name) => Some(format!("Named like {name}")),
         None => rule.names.clean.then(|| "Names cleaned up".to_owned()),
     };
+    let also = if verdict.is_none() { also_words(rule) } else { Vec::new() };
+    let names: Vec<String> = names.into_iter().chain(also).collect();
+    let names = (!names.is_empty()).then(|| names.join(" · "));
     let remove = IconButton::new(&glyphs::CLOSE)
         .variant(IconButtonVariant::GhostMuted)
         .help(format!("Delete the {} rule", title_of(rule)))
@@ -245,9 +248,11 @@ pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
                 .child(add)
                 .child(templates)
                 .child(editor::try_button(k))
+                .children(file_buttons(k))
                 .child(row().grow(1.0))
                 .child(again),
         )
+        .child_if(page.document.as_ref().and_then(|document| not_allowed(app, k, &document.config)))
         .child(
             col()
                 .w_full()
@@ -258,6 +263,67 @@ pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
                 .child(small(k, "Files and folders to leave alone, with commas between them. * stands for anything.")),
         );
     watch_scroll_viewport(scrolling(content).key(PAGE), RULES)
+}
+
+/// The commands of these rules that haven't been allowed on this computer, each with the button that does.
+fn not_allowed(app: &App, k: &Kit, config: &Config) -> Option<El> {
+    let waiting: Vec<_> = config.commands().into_iter().filter(|command| !app.sorta.command_allowed(command)).collect();
+    if waiting.is_empty() {
+        return None;
+    }
+    let title = text("Commands that don't run yet").font(k.ty.ui_medium).color(k.c.text_base).role("heading");
+    let lead = "They came with these rules. Allow one only if you know what it does, because it can change or \
+                delete any of your files.";
+    let lines = waiting.into_iter().enumerate().map(|(n, command)| {
+        let shown = command.to_owned();
+        let allow = Button::new("Allow")
+            .variant(ButtonVariant::Outline)
+            .on_press(move |app: &mut App| app.allow_command(&shown))
+            .build(k)
+            .key(format!("allow-command:{n}"));
+        let command = text(visible(command)).font(k.ty.mono).color(k.c.text_base).wrap();
+        row().w_full().gap(12.0).center_y().child(command.grow(1.0).min_w(0.0)).child(allow)
+    });
+    let lines: Vec<El> = lines.collect();
+    Some(col().w_full().gap(8.0).mt(8.0).child(title).child(small(k, lead).wrap()).children(lines))
+}
+
+/// Shows every character of a command, so that none can hide a part of it on the screen.
+fn visible(command: &str) -> String {
+    let hidden = |c: char| {
+        c.is_control() && c != '\n'
+            || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
+    };
+    command.chars().map(|c| if hidden(c) { c.escape_default().to_string() } else { c.to_string() }).collect()
+}
+
+fn file_buttons(k: &Kit) -> [El; 2] {
+    let button = |name: &str, key: &str, act: fn(&mut App, &mut Tx)| {
+        Button::new(name.to_owned()).variant(ButtonVariant::GhostMuted).on_press(act).build(k).key(key.to_owned())
+    };
+    [button("Import…", "import-rules", pick_import), button("Export…", "export-rules", pick_export)]
+}
+
+fn pick_import(_: &mut App, tx: &mut Tx) {
+    let options = FileDialogOptions { title: "Choose a rules file".into(), ..Default::default() };
+    tx.open_file(options, |app: &mut App, answer, _| match answer {
+        Ok(Some(path)) => app.import_rules(&path),
+        Ok(None) => {}
+        Err(e) => app.notice = Some(format!("Couldn't open the file picker: {e}")),
+    });
+}
+
+fn pick_export(_: &mut App, tx: &mut Tx) {
+    let options = FileDialogOptions {
+        title: "Save the rules".into(),
+        file_name: Some("sorta-rules.yaml".into()),
+        ..Default::default()
+    };
+    tx.save_file(options, |app: &mut App, answer, _| match answer {
+        Ok(Some(path)) => app.export_rules(&path),
+        Ok(None) => {}
+        Err(e) => app.notice = Some(format!("Couldn't open the file picker: {e}")),
+    });
 }
 
 fn setting(k: &Kit, title: &str, detail: &str, control: El) -> El {

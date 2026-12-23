@@ -160,6 +160,11 @@ pub(crate) fn compile(
         group_id: item.group_id,
         with: item.with,
         trashed: String::new(),
+        unzip: false,
+        run: String::new(),
+        made: None,
+        copy: String::new(),
+        copied: None,
     });
     Ok((operations.collect(), skipped))
 }

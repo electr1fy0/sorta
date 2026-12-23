@@ -32,6 +32,9 @@
 - An undo no longer adds a line of its own to **History**. The change it undid says so instead, such as "1 put back". Files that Sorta moved again later are listed with the later change only.
 - Find a file in **History** by its name. Sorta says where it is now, also if you moved it or gave it another name. <kbd>⌘</kbd><kbd>F</kbd> (Ctrl+F on Windows and Linux) goes there from anywhere in the app.
 - The files of a change are listed below the folders they went to. **Undo** for a single file shows when you point at it.
+- A rule can also keep a copy of its files in another folder, unzip `.zip` files and run a command on each file. **Undo** takes back the copies and unzipped folders. It can't take back what a command did.
+- A command runs only after you allow it on this computer, also when it comes with rules that someone gave you.
+- **Export** and **Import** on the Rules page save a folder's rules to a file and add those from one. So do `sorta config export` and `import`.
 
 ## 0.10.0
 

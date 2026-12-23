@@ -1,6 +1,6 @@
 //! The rule editor: which files, where they go and what they are called, with what that does next to it.
 
-use rune::{El, FileDialogOptions, ScrollSpec, TextStyle, Tx, col, icon, row, text};
+use rune::{El, FileDialogOptions, ScrollSpec, TextEdit, TextStyle, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, Dialog, IconButton, IconButtonVariant, Kit, Select, SelectAppearance,
     SelectOption, TextInput, glyphs,
@@ -92,6 +92,70 @@ fn which_files(app: &App, k: &Kit) -> El {
         .child(small(k, "They have to fit every line. A comma means \u{201c}or\u{201d}.").wrap())
         .children(lines)
         .child(more)
+}
+
+/// What a rule can do besides moving.
+fn also(app: &App, k: &Kit) -> El {
+    let rule = &app.rule;
+    let unzip = rename::choice("Unzip", rule.unzip).on_press(|app: &mut App| {
+        app.rule.unzip = !app.rule.unzip;
+        app.try_rule();
+    });
+    let copy = rename::choice("Keep a copy", rule.copy_to.is_some()).on_press(|app: &mut App, tx: &mut Tx| {
+        app.rule.copy_to = match app.rule.copy_to {
+            Some(_) => None,
+            None => {
+                tx.focus("rule-copy".to_owned(), true);
+                Some(TextEdit::default())
+            }
+        };
+        app.try_rule();
+    });
+    let choices = row().w_full().gap(6.0).flex_wrap().child(copy.build(k).key("also-copy"));
+    let mut choices = choices.child(unzip.build(k).key("also-unzip"));
+    if !rule.trash {
+        let run = rename::choice("Run a command", rule.run.is_some()).on_press(|app: &mut App, tx: &mut Tx| {
+            app.rule.run = match app.rule.run {
+                Some(_) => None,
+                None => {
+                    tx.focus("rule-command".to_owned(), true);
+                    Some(TextEdit::default())
+                }
+            };
+            app.try_rule();
+        });
+        choices = choices.child(run.build(k).key("also-run"));
+    }
+    let mut section = section(k, "Also").child(choices);
+    if let Some(folder) = &rule.copy_to {
+        let input = TextInput::new(folder)
+            .label("Copy to")
+            .placeholder("~/Backup")
+            .width(None)
+            .on_edit(|app: &mut App| app.rule.copy_to.get_or_insert_default())
+            .on_change(|app: &mut App, _| app.try_rule())
+            .on_submit(|app: &mut App, _| app.save_rule())
+            .build(k)
+            .key("rule-copy");
+        section = section.child(line(k, "Copy to", input, None));
+    }
+    let section = section.child_if(rule.unzip.then(|| {
+        small(k, "Each .zip file is unzipped into a new folder next to it, and the file itself is kept.").wrap()
+    }));
+    let Some(command) = rule.run.as_ref().filter(|_| !rule.trash) else { return section };
+    let input = TextInput::new(command)
+        .label("Command")
+        .placeholder(if cfg!(windows) { "magick $env:SORTA_FILE out.png" } else { "ocrmypdf \"$1\" \"$1\"" })
+        .width(None)
+        .on_edit(|app: &mut App| app.rule.run.get_or_insert_default())
+        .on_change(|app: &mut App, _| app.try_rule())
+        .on_submit(|app: &mut App, _| app.save_rule())
+        .build(k)
+        .key("rule-command");
+    let file = if cfg!(windows) { "$env:SORTA_FILE" } else { "$1" };
+    let note =
+        format!("It runs on each file after the move, and {file} is the file. Undo can't take back what it did.");
+    section.child(line(k, "Command", input, None)).child(small(k, note).wrap())
 }
 
 fn split_select(app: &App) -> Select {
@@ -342,7 +406,7 @@ pub fn editor(app: &App, k: &Kit, layer: &mut Vec<El>) {
             .child(button("Cancel", ButtonVariant::Ghost, "rule-cancel", App::close_rule))
             .child(button("Save", ButtonVariant::Contrast, "rule-save", App::save_rule));
     let form = col().w_full().px(16.0).pb(16.0).gap(20.0).child(which_files(app, k)).child(where_to(app, k));
-    let form = form.child_if((!rule.trash).then(|| names(app, k)));
+    let form = form.child_if((!rule.trash).then(|| names(app, k))).child(also(app, k));
     let scroll = || ScrollSpec { stick_bottom: false };
     let form = col().key("rule-form").grow(1.0).flex_basis(0.0).min_w(0.0).h_full().scroll(scroll()).child(form);
     let side = col().key("rule-outcome").w(300.0).min_w(230.0).h_full().fill(k.c.text_base.alpha(0.03));

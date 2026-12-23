@@ -79,6 +79,11 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
             group_id: String::new(),
             with: String::new(),
             trashed: String::new(),
+            unzip: false,
+            run: String::new(),
+            made: None,
+            copy: String::new(),
+            copied: None,
         });
     }
     // Deleted files can't be put back, and v0.7.0 didn't always say what it had deleted.
@@ -102,6 +107,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
         arrivals: false,
         dropped: false,
         into: String::new(),
+        notes: Vec::new(),
         put_back: Vec::new(),
     })
 }

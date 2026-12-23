@@ -82,6 +82,21 @@ one it goes by its folder. "config remove", "off" and "on" take a name or a fold
 "config off Bills" turns off the rules for a folder, and "config on Bills" turns them on again. A rule
 that is off keeps its place and takes no files, so the next one that fits does. In a file it has "priority: -1".
 
+Besides moving
+A rule can also do these. In a rules file they are "copy_to: ...", "unzip: true" and "run: ...".
+
+  --copy-to FOLDER             Also put a copy there. Written like the rule's folder, such as ~/Backup.
+  --unzip                      Unzip each .zip into a new folder next to where it ends up.
+  --run 'COMMAND'              Then run it on each file: /bin/sh, or PowerShell on Windows. The file is in
+                               $SORTA_FILE ($env:SORTA_FILE), and in $1 except on Windows. Not with --trash.
+
+Undo takes copies and unzipped folders back if nothing in them changed. It can't undo what a command did, so say
+that before you add one. A command only runs once it is allowed on this computer, in exactly this text.
+"config allow" asks the person about each. Never run "config allow --yes" for a command that the person
+hasn't read and agreed to. What didn't work is in "notes" of the result.
+
+"config export FILE" saves the rules, and "config import FILE" adds those from a file on top.
+
 Renaming
 Use one or more of these. They happen in this order, and the file's ending never changes:
 

@@ -8,6 +8,7 @@ use regex::Regex;
 use serde::Deserialize;
 use serde_json::Value;
 
+use crate::actions::Extras;
 use crate::conditions::Conditions;
 use crate::names::{Pattern as NamePattern, Recipe};
 use crate::{Error, Result, paths};
@@ -49,6 +50,8 @@ pub struct Rule {
     pub only_if: Conditions,
     /// How to name the files it moves. Rules use only `clean` and `pattern`.
     pub names: Recipe,
+    /// What else it does with them.
+    pub also: Extras,
 }
 
 #[derive(Debug, Clone, Default)]
@@ -197,6 +200,15 @@ impl Rule {
         let name = self.name.take().map(|name| name.trim().to_owned());
         self.name = name.filter(|name| !name.is_empty() && name != self.place());
         self.words.retain(|words| !words.is_empty());
+        self.also.run = self.also.run.take().filter(|command| !command.trim().is_empty());
+        if let Some(folder) = self.also.copy_to.take().filter(|folder| !folder.trim().is_empty()) {
+            let folder = crate::sorta::rule_folder(folder.trim())?;
+            check_dates(&folder).map_err(|e| Error::new("invalid_config", e))?;
+            self.also.copy_to = Some(folder);
+        }
+        if self.trash && self.also.run.is_some() {
+            return Err(Error::new("invalid_config", "a rule for the Trash can't run a command"));
+        }
         if self.words.is_empty() && self.only_if.is_empty() {
             let name = self.title();
             return Err(Error::new("invalid_config", format!("{name} needs at least one word or condition")));
@@ -220,18 +232,23 @@ impl Rule {
         if self.trash { TRASH } else { &self.folder }
     }
 
+    /// The folder for the copy of a file from this date.
+    pub(crate) fn copy_folder_on(&self, date: Date) -> Option<String> {
+        self.also.copy_to.as_deref().map(|folder| dated(folder, date))
+    }
+
     /// The folder for a file from this date.
     pub fn folder_on(&self, date: Date) -> String {
-        let (year, month, day) = (date.year(), date.month(), date.day());
-        self.folder
-            .replace("{date}", &date.to_string())
-            .replace("{year}", &format!("{year:04}"))
-            .replace("{month}", &format!("{month:02}"))
-            .replace("{day}", &format!("{day:02}"))
+        dated(&self.folder, date)
     }
 
     pub fn has_dates(&self) -> bool {
         self.folder.contains('{')
+    }
+
+    /// Whether a file's date is needed, for the folder or for that of the copy.
+    pub(crate) fn needs_date(&self) -> bool {
+        self.has_dates() || self.also.copy_to.as_ref().is_some_and(|folder| folder.contains('{'))
     }
 
     /// Whether files with this rule go into `folder`, for some date.
@@ -292,6 +309,32 @@ impl Config {
         Ok(config)
     }
 
+    /// Puts the rules and ignore patterns from someone else's file on top of these, where they win. Returns how
+    /// many were new. Their commands don't run until they are allowed, see [`crate::Sorta::allow_command`].
+    pub fn import(&mut self, other: Config) -> usize {
+        let new: Vec<Rule> =
+            other.rules.into_iter().filter(|rule| !self.rules.iter().any(|known| known.same_as(rule))).collect();
+        let mut added = new.len();
+        for rule in new.into_iter().rev() {
+            self.add(rule);
+        }
+        for pattern in other.ignore {
+            if !self.ignore.contains(&pattern) {
+                self.ignore.push(pattern);
+                added += 1;
+            }
+        }
+        added
+    }
+
+    /// The commands that rules run, each once.
+    pub fn commands(&self) -> Vec<&str> {
+        let mut commands: Vec<&str> = self.rules.iter().filter_map(|rule| rule.also.run.as_deref()).collect();
+        commands.sort_unstable();
+        commands.dedup();
+        commands
+    }
+
     /// Writes the rules as YAML. Comments and unknown fields from the original file are lost.
     pub fn to_yaml(&self) -> String {
         let list = |items: Vec<String>| items.iter().map(|item| scalar(item)).collect::<Vec<_>>().join(", ");
@@ -340,6 +383,15 @@ impl Config {
             }
             if let Some(pattern) = &rule.names.pattern {
                 out += &format!("    rename: {}\n", scalar(pattern.as_str()));
+            }
+            if let Some(folder) = &rule.also.copy_to {
+                out += &format!("    copy_to: {}\n", scalar(folder));
+            }
+            if rule.also.unzip {
+                out += "    unzip: true\n";
+            }
+            if let Some(command) = &rule.also.run {
+                out += &format!("    run: {}\n", scalar(command));
             }
             if rule.off {
                 out += "    priority: -1\n";
@@ -422,6 +474,15 @@ impl Config {
     }
 }
 
+fn dated(folder: &str, date: Date) -> String {
+    let (year, month, day) = (date.year(), date.month(), date.day());
+    folder
+        .replace("{date}", &date.to_string())
+        .replace("{year}", &format!("{year:04}"))
+        .replace("{month}", &format!("{month:02}"))
+        .replace("{day}", &format!("{day:02}"))
+}
+
 /// The field that says how to read the order of the rules. Without it, the lower rule wins.
 const TOP_RULE_WINS: &str = "top_rule_wins";
 
@@ -497,6 +558,12 @@ struct YamlRule {
     #[serde(default)]
     rename: Option<String>,
     #[serde(default)]
+    copy_to: Option<String>,
+    #[serde(default)]
+    unzip: Option<bool>,
+    #[serde(default)]
+    run: Option<String>,
+    #[serde(default)]
     trash: Option<bool>,
     #[serde(default)]
     older_than: Option<Value>,
@@ -518,7 +585,7 @@ enum Words {
     Many(Vec<Option<String>>),
 }
 
-const RULE_FIELDS: [&str; 16] = [
+const RULE_FIELDS: [&str; 19] = [
     "name",
     "folder",
     "keywords",
@@ -529,6 +596,9 @@ const RULE_FIELDS: [&str; 16] = [
     "catch_all",
     "clean",
     "rename",
+    "copy_to",
+    "unzip",
+    "run",
     "trash",
     "older_than",
     "larger_than",
@@ -656,7 +726,18 @@ fn parse_yaml(text: &str) -> Result<Config> {
         let names = Recipe { clean: rule.clean.unwrap_or_default(), pattern, ..Default::default() };
         let priority = rule.priority.unwrap_or_default();
         let name = rule.name.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty());
-        rules.push((priority, Rule { name, folder, trash, off: priority < 0, words, only_if, names }));
+        let mut run = rule.run.filter(|command| !command.trim().is_empty());
+        if trash && run.take().is_some() {
+            config.warnings.push(format!("rule {n}: a rule for the Trash can't run a command"));
+        }
+        let copy_to = rule.copy_to.filter(|folder| !folder.trim().is_empty());
+        // Without its copy a rule must not run, least of all one for the Trash.
+        if let Some(Err(e)) = copy_to.as_deref().map(check_dates) {
+            config.warnings.push(format!("rule {n}: {e}, skipping"));
+            continue;
+        }
+        let also = Extras { copy_to, unzip: rule.unzip.unwrap_or_default(), run };
+        rules.push((priority, Rule { name, folder, trash, off: priority < 0, words, only_if, names, also }));
     }
     config.arrange(rules, yaml.top_rule_wins.unwrap_or_default());
     config.ignore = texts(yaml.ignore).collect();
@@ -745,6 +826,23 @@ mod tests {
 
     fn folder<'a>(config: &'a Config, name: &str) -> &'a str {
         config.rule_for(name, |_| false).map_or("-", |i| &config.rules[i].folder)
+    }
+
+    #[test]
+    fn extras_are_written_and_read_again_and_imported_on_top() {
+        let text = "top_rule_wins: true\n\nrules:\n  - folder: Zips\n    keywords: [.zip]\n    unzip: true\n    \
+                    run: \"say \\\"hi\\\"\\nsay: bye #1\"\n\n  - trash: true\n    keywords: [.dmg]\n    run: rm\n";
+        let config = Config::parse(text).unwrap();
+        assert_eq!(config.commands(), ["say \"hi\"\nsay: bye #1"]);
+        assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
+        let again = Config::parse(&config.to_yaml()).unwrap();
+        assert_eq!(again.rules[0].also, config.rules[0].also);
+
+        let mut mine = Config::parse(DEFAULT).unwrap();
+        let before = mine.rules.len();
+        assert_eq!(mine.import(config.clone()), 2);
+        assert_eq!((mine.rules[0].folder.as_str(), mine.rules.len()), ("Zips", before + 2));
+        assert_eq!(mine.import(config), 0);
     }
 
     #[test]
