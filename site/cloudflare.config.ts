@@ -9,6 +9,6 @@ export default defineConfig({
     compatibilityDate: "2026-12-01",
     assets: { runWorkerFirst: ["/assets/*.mp4"] },
     env: { ASSETS: bindings.assets() },
-    workersDev: true,
+    domains: ["trysorta.app"],
   },
 });

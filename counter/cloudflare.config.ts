@@ -6,6 +6,6 @@ export default defineConfig({
     name: "sorta-get",
     entrypoint,
     compatibilityDate: "2026-12-01",
-    domains: ["get.trysorta.app"],
+    domains: ["get.trysorta.app", "www.trysorta.app"],
   },
 });

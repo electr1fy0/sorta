@@ -3,6 +3,8 @@
 //   /                 install.sh or install.ps1, by who asks. Browsers go to the website.
 //   /0.10.0/<file>    counts one install, then sends the installer on to that file on GitHub.
 //
+// It also sends www.trysorta.app to trysorta.app.
+//
 // The app updates itself straight from GitHub, so updates aren't counted. Umami gets the system,
 // processor and version, and nothing about the person: no IP address and no browser.
 //
@@ -44,7 +46,8 @@ async function script(request) {
 export default {
   async fetch(request, env, context) {
     if (request.method !== "GET" && request.method !== "HEAD") return new Response(null, { status: 405 });
-    const { pathname } = new URL(request.url);
+    const { hostname, pathname, search } = new URL(request.url);
+    if (hostname.startsWith("www.")) return Response.redirect(`https://trysorta.app${pathname}${search}`, 301);
     if (pathname === "/") return script(request);
     const [, version, file, system, processor] = pathname.match(download) ?? [];
     if (!file) return new Response("Not found\n", { status: 404 });
