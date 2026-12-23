@@ -111,6 +111,9 @@ Others = *
 
 `*` matches everything else. `!` leaves files alone, with the same patterns as `.gitignore`.
 
+A rule's folder can also be anywhere else, such as `~/Pictures` or an external disk. Write it in full.
+Undo brings the files back.
+
 A folder can have its own rules, which it then follows instead of the others. Choose the folder at the top
 of **Rules**, or run `sorta config init DIR`.
 

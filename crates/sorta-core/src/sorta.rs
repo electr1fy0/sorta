@@ -19,7 +19,8 @@ use crate::platform::stat;
 use crate::scan::{FoundFile, Scan, scan, scan_folder};
 use crate::together::{Together, follow};
 use crate::{
-    DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, duplicates, guard, paths, trash,
+    DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, duplicates, elsewhere, guard, paths,
+    trash,
 };
 
 const MAX_CONFIG_BYTES: u64 = 1 << 20;
@@ -475,8 +476,11 @@ impl Sorta {
 
 /// Checks a folder name from a rule.
 pub(crate) fn rule_folder(folder: &str) -> Result<String> {
-    inside(folder).ok_or_else(|| {
-        Error::new("invalid_rule_folder", format!("a rule points to {folder:?}, which is not a folder inside this one"))
+    let found = if crate::is_elsewhere(folder) { elsewhere::tidy(folder) } else { inside(folder) };
+    found.ok_or_else(|| {
+        let message =
+            format!("a rule points to {folder:?}. Name a folder inside this one, or one in full, as in ~/Pictures");
+        Error::new("invalid_rule_folder", message)
     })
 }
 
@@ -579,7 +583,16 @@ impl Draft {
         // Whichever file of a set someone moved, the one that leads the others takes them along.
         let mut by_hand: HashMap<&str, String> = HashMap::new();
         for (rel, folder) in folders {
-            let folder = if folder.is_empty() { String::new() } else { checked_folder(folder)? };
+            let folder = match folder.as_str() {
+                "" => String::new(),
+                // It can be the group of a rule that sends files elsewhere.
+                full if crate::is_elsewhere(full) => {
+                    let full = rule_folder(full)?;
+                    elsewhere::find(&self.root.path, &sorta.data_dir, &full, &full)
+                        .map_err(|reason| Error::new("invalid_folder", reason))?
+                }
+                inside => checked_folder(inside)?,
+            };
             match self.together.leader(rel) {
                 Some(leader) if folders.contains_key(leader) => {}
                 Some(leader) => _ = by_hand.insert(leader, folder),
@@ -674,6 +687,8 @@ impl Draft {
             }
         }
         let mut trashed = BTreeSet::new();
+        // Files that have to stay because their folder can't be used.
+        let mut stay = HashMap::new();
         for (file, index) in wanted {
             let rule = &rules[index];
             let name = paths::name(&file.rel);
@@ -688,7 +703,29 @@ impl Draft {
                 };
                 let folder = rule_folder(&folder)?;
                 let into = Some(self.into.as_str()).filter(|into| !into.is_empty());
-                (format!("{}/{name}", paths::join(into, &folder)), Kind::Move, format!("Matches your {folder} rule"))
+                let destination = if crate::is_elsewhere(&folder) {
+                    let sorted =
+                        into.map_or_else(|| self.root.path.clone(), |into| paths::on_disk(&self.root.path, into));
+                    match elsewhere::find(&sorted, &sorta.data_dir, &rule.folder, &folder) {
+                        // It is inside after all.
+                        Ok(found) if !crate::is_elsewhere(&found) => {
+                            let found = Some(found.as_str()).filter(|found| !found.is_empty());
+                            found.map_or_else(
+                                || paths::join(into, name),
+                                |found| format!("{}/{name}", paths::join(into, found)),
+                            )
+                        }
+                        Ok(found) => format!("{}/{name}", found.trim_end_matches('/')),
+                        Err(reason) => {
+                            self.skipped.push(Skipped { path: file.rel.clone(), reason: reason.clone() });
+                            stay.insert(file.rel.clone(), reason);
+                            continue;
+                        }
+                    }
+                } else {
+                    format!("{}/{name}", paths::join(into, &folder))
+                };
+                (destination, Kind::Move, format!("Matches your {folder} rule"))
             };
             // On most disks `images` and `Images` are the same folder, and on others one of them is enough.
             let there = paths::collision_key(&destination) == paths::collision_key(&file.rel);
@@ -703,6 +740,10 @@ impl Draft {
                     with: String::new(),
                 });
             }
+        }
+        for (file, _) in self.following.extract_if(.., |(_, leader)| stay.contains_key(leader)) {
+            let reason = "a file that belongs with it can't move".to_owned();
+            self.skipped.push(Skipped { path: file.rel, reason });
         }
         Ok(candidates)
     }

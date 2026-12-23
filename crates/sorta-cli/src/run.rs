@@ -131,7 +131,7 @@ fn describe(plan: &Plan) -> String {
         folders.entry(heading).or_default().push(line);
     }
     for (folder, files) in folders {
-        text += &format!("{folder} ({})\n", files.len());
+        text += &format!("{} ({})\n", sorta_core::shown(folder), files.len());
         text += &list(&files);
     }
     let bytes: u64 = plan.operations.iter().filter(|op| op.is_extra_copy()).map(|op| op.size).sum();

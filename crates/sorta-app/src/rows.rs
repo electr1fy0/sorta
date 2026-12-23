@@ -131,7 +131,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
         for ((kind, folder), operations) in groups {
             let (key, title, icon) = match (kind, folder) {
                 (0, "") => (folder_key(folder), "This folder".to_owned(), GroupIcon::Folder),
-                (0, folder) => (folder_key(folder), folder.to_owned(), GroupIcon::Folder),
+                (0, folder) => (folder_key(folder), sorta_core::shown(folder), GroupIcon::Folder),
                 (2, _) => ("trash:".to_owned(), "Trash".to_owned(), GroupIcon::Trash),
                 _ => ("renamed:".to_owned(), "New names".to_owned(), GroupIcon::Rename),
             };
@@ -226,7 +226,9 @@ pub fn whereabouts(past: &Past, file: usize, folder: impl Fn(&str) -> String) ->
 
 /// The folder of a file in a change, as people know it. Of a folder elsewhere, only the name.
 pub fn folder_of(record: &Record, rel: &str) -> String {
-    match (record.inside(rel), rel.rsplit_once('/')) {
+    // A full path is never inside the folder of a change.
+    let inside = record.inside(rel).filter(|rel| !sorta_core::is_elsewhere(rel));
+    match (inside, rel.rsplit_once('/')) {
         (Some(rel), _) => rel.rsplit_once('/').map_or(file_name(&record.folder()), |(folder, _)| folder).to_owned(),
         (None, Some((folder, _))) => file_name(folder).to_owned(),
         (None, None) => file_name(&record.root).to_owned(),

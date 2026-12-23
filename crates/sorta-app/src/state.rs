@@ -1119,8 +1119,10 @@ impl App {
     /// The files of a plan or of a change that would be in its show.
     fn cast<'a>(&self, ops: impl Iterator<Item = &'a Operation>) -> Vec<show::Group> {
         let root = file_name(&self.folder.path.to_string_lossy()).to_owned();
-        let moves =
-            ops.filter_map(|op| target(op).map(|to| (op.source.as_str(), if to.is_empty() { &root } else { to })));
+        // A folder elsewhere goes by its own name.
+        let name = |to| if sorta_core::is_elsewhere(to) { file_name(to) } else { to };
+        let moves = ops
+            .filter_map(|op| target(op).map(|to| (op.source.as_str(), if to.is_empty() { &root } else { name(to) })));
         show::cast(moves, !self.settings.seen_show)
     }
 

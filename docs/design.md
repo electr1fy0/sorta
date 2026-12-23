@@ -64,6 +64,18 @@ puts them in that order (`Config::arrange`):
   same. A rule below zero is off, and stays off.
 - A new rule goes to the top. Rules for everything else stay below the ones that can be dragged.
 
+A rule's folder is inside the sorted one, or written in full, such as `~/Pictures` or `/Volumes/Backup`
+(`sorta-core/src/elsewhere.rs`):
+
+- A plan's paths are from its folder, except the ones that go elsewhere, which are full paths.
+- Outside the home folder the folder has to exist, up to the first date in it. So nothing is made where a
+  disk that isn't connected would be, and files stay until it is.
+- System folders, apps, libraries and Sorta's own folders are refused.
+- Across disks a file is copied under a hidden name, renamed into place and only then removed. Recovery
+  clears a half-made or extra copy.
+- While watching, a rule may not send a file back to a folder that Sorta once moved it out of, so two
+  watched folders can't pass it back and forth.
+
 A folder with its own rules follows only those. They start as a copy. When it goes back to the rules for all
 folders, its own stay next to where they were, as `config.backup`.
 

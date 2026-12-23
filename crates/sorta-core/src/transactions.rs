@@ -19,6 +19,7 @@ use crate::hash::{hash_unchanged, write_atomic};
 use crate::platform::{rename_new, stat};
 use crate::sorta::{Job, Root, Sorta, count_files, summary};
 use crate::{Error, Fingerprint, Kind, Mode, Operation, Plan, Progress, Result, Skipped, past, paths, trash};
+use crate::{elsewhere, is_elsewhere};
 
 const LOCK_WAIT: Duration = Duration::from_secs(10);
 const STAGING: &str = ".sorta/staging";
@@ -220,8 +221,8 @@ impl Sorta {
             return Err(Error::new("empty_selection", "nothing to change"));
         }
         for op in &operations {
-            paths::validate(&op.source)?;
-            paths::validate(&op.destination)?;
+            validate(&op.source)?;
+            validate(&op.destination)?;
         }
 
         let mut skipped = Vec::new();
@@ -299,6 +300,20 @@ impl Sorta {
                 continue;
             }
             let stage = stage_path(&record.id, n);
+            if op.goes_elsewhere() {
+                elsewhere::clear_copy(&paths::on_disk(&root, &op.source), &paths::on_disk(&root, &op.destination));
+                match locate(&root, op, &stage) {
+                    Place::Source => {}
+                    // Straight back, without a stop in between that would copy it twice.
+                    Place::Destination | Place::Stage => {
+                        if let Err(e) = move_file(&root, &op.destination, &op.source) {
+                            record.warnings.push(format!("{} is still at {}: {e}", op.source, op.destination));
+                        }
+                    }
+                    Place::Lost => record.warnings.push(format!("{} could not be found", op.source)),
+                }
+                continue;
+            }
             let only_case = paths::collision_key(&op.source) == paths::collision_key(&op.destination);
             match locate(&root, op, &stage) {
                 // Both names may find the file, so give it the old one whichever it has.
@@ -441,6 +456,7 @@ impl Sorta {
         for op in left {
             let trashed = op.kind == Kind::Trash;
             let now_at = if trashed { PathBuf::from(&op.trashed) } else { paths::on_disk(&root.path, &op.destination) };
+            let unplugged = !trashed && is_elsewhere(&op.destination) && !now_at.parent().is_some_and(Path::is_dir);
             let found = stat(&now_at);
             // A Mac can keep apps from looking into the Trash.
             let hidden = trashed
@@ -453,6 +469,7 @@ impl Sorta {
             let mut skip =
                 |reason: &str| skipped.push(Skipped { path: op.destination.clone(), reason: reason.to_owned() });
             match found {
+                None if unplugged => skip("its folder isn't there. Is the disk connected?"),
                 None if hidden => skip("it is in the Trash, and only you can put it back from there"),
                 None if trashed => skip("it is no longer in the Trash"),
                 None => skip("it is no longer there"),
@@ -590,6 +607,11 @@ fn locate(root: &Path, op: &Operation, stage: &str) -> Place {
     find(&|found| op.fingerprint.same_object(found))
         // Some disks give a file a new identity when it moves.
         .or_else(|| find(&|found| op.fingerprint.size == found.size && op.fingerprint.mod_time == found.mod_time))
+        // A copy on another disk can have its time rounded, down to two seconds.
+        .or_else(|| {
+            let near = |found: &Fingerprint| op.fingerprint.mod_time.abs_diff(found.mod_time) <= 2_000_000_000;
+            find(&|found| op.goes_elsewhere() && op.fingerprint.size == found.size && near(found))
+        })
         .unwrap_or(Place::Lost)
 }
 
@@ -601,14 +623,29 @@ fn move_file(root: &Path, from: &str, to: &str) -> io::Result<()> {
     if let Some(parent) = paths::parent(to) {
         std::fs::create_dir_all(paths::on_disk(root, parent))?;
     }
-    rename_new(&paths::on_disk(root, from), &paths::on_disk(root, to))
+    let (old, new) = (paths::on_disk(root, from), paths::on_disk(root, to));
+    match rename_new(&old, &new) {
+        Err(e) if e.kind() == io::ErrorKind::CrossesDevices && (is_elsewhere(from) || is_elsewhere(to)) => {
+            elsewhere::move_across(&old, &new)
+        }
+        result => result,
+    }
+}
+
+/// Paths in a plan are inside its folder, or written in full.
+fn validate(path: &str) -> Result<()> {
+    if is_elsewhere(path) && elsewhere::tidy(path).as_deref() == Some(path) && !path.starts_with('~') {
+        return Ok(());
+    }
+    paths::validate(path)
 }
 
 fn missing_folders(root: &Path, operations: &[Operation]) -> Vec<String> {
     let mut missing = BTreeSet::new();
     // A file that comes out of the Trash has its place in `trashed`, and may need a folder again.
     for op in operations.iter().filter(|op| op.kind != Kind::Trash || !op.trashed.is_empty()) {
-        for folder in paths::parent(&op.destination).into_iter().flat_map(paths::ancestors) {
+        let folders = paths::parent(&op.destination).into_iter().flat_map(paths::ancestors);
+        for folder in folders.filter(|folder| !folder.is_empty()) {
             if !missing.contains(folder) && stat(&paths::on_disk(root, folder)).is_err() {
                 missing.insert(folder.to_owned());
             }
@@ -791,7 +828,16 @@ impl<'a> Mover<'a> {
             match failure {
                 None => {
                     let trashed = self.trashed.remove(&n).unwrap_or_else(|| op.trashed.clone());
-                    moved.push(Operation { trashed, ..op.clone() });
+                    let mut op = Operation { trashed, ..op.clone() };
+                    // On another disk it is a new file, which undo and history have to know.
+                    if op.goes_elsewhere()
+                        && let Ok(found) = stat(&paths::on_disk(&self.root, &op.destination))
+                        && found.device != op.fingerprint.device
+                    {
+                        let sha256 = std::mem::take(&mut op.fingerprint.sha256);
+                        op.fingerprint = Fingerprint { sha256, ..(&found).into() };
+                    }
+                    moved.push(op);
                 }
                 Some(reason) => skipped.push(Skipped { path: op.source.clone(), reason }),
             }
@@ -1643,11 +1689,149 @@ mod tests {
     #[test]
     fn a_rule_cannot_leave_the_folder() {
         let bench = Bench::new(&[("a.txt", "1")]);
-        for folder in ["../x", "/etc", ".sorta/x", "."] {
+        for folder in ["../x", "/tmp/../x", ".sorta/x", "."] {
             let rules = Rules::Text(format!("rules: [{{folder: '{folder}', keywords: [.txt]}}]"));
             let request = Request { rules, ..bench.request() };
             let error = bench.sorta.plan_sort(&request, &Job::default()).unwrap_err();
             assert_eq!(error.code, "invalid_rule_folder", "{folder}");
         }
+    }
+
+    fn elsewhere_request(bench: &Bench, folder: &str) -> Request {
+        let rules =
+            format!("top_rule_wins: true\nrules:\n  - {{folder: {}, keywords: [.txt]}}", serde_json::json!(folder));
+        Request { rules: Rules::Text(rules), ..bench.request() }
+    }
+
+    fn slashed(path: &Path) -> String {
+        path.to_str().unwrap().replace('\\', "/")
+    }
+
+    /// Sorts into `away`, and checks that undo and a crash at any step leave things as they were.
+    fn there_and_back(away: &Path) {
+        // The dated folder is made, and goes again with an undo.
+        let folder = format!("{}/{{year}}", slashed(away));
+        let year = jiff::Zoned::now().year().to_string();
+        let moved = away.join(&year);
+        let bench = Bench::new(&[("a.txt", "a"), ("b.png", "b")]);
+        let before = bench.tree();
+        let request = elsewhere_request(&bench, &folder);
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        assert!(plan.skipped.is_empty(), "{:?}", plan.skipped);
+        let record = bench.apply(&plan).unwrap();
+        assert!(record.skipped.is_empty(), "{:?}", record.skipped);
+        assert_eq!(bench.files(), ["b.png"]);
+        assert_eq!(std::fs::read_to_string(moved.join("a.txt")).unwrap(), "a");
+        let past = bench.sorta.look_back(9, &HashSet::from([record.id.clone()])).unwrap();
+        assert_eq!(past[0].files[0].place, crate::Place::Here);
+
+        bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+        assert_eq!(bench.tree(), before);
+        assert!(!moved.exists(), "the folder that was made is gone again");
+
+        for crash_at in 0.. {
+            let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+            let count = Cell::new(0);
+            let step = |_: &str| {
+                count.set(count.get() + 1);
+                if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
+            };
+            if let Ok(record) = bench.sorta.apply_with(&plan, None, false, &Job::default(), &step) {
+                bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+                assert!(crash_at > 3);
+                break;
+            }
+            let id = bench.sorta.interrupted().unwrap()[0].id.clone();
+            let record = bench.sorta.recover(&id, &Job::default()).unwrap();
+            assert_eq!(record.status, Status::RolledBack, "{:?}", record.warnings);
+            assert_eq!(bench.tree(), before, "step {crash_at}");
+            assert!(!moved.exists(), "step {crash_at}");
+        }
+    }
+
+    #[test]
+    fn a_rule_can_send_files_to_a_folder_elsewhere() {
+        let away = tempfile::tempdir().unwrap();
+        there_and_back(&dunce::canonicalize(away.path()).unwrap());
+    }
+
+    /// Linux keeps `/dev/shm` in memory, which is another disk. No rule can name it, so the test aims a plan there.
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn moving_to_another_disk_can_be_undone_and_recovered() {
+        use std::os::unix::fs::MetadataExt;
+
+        let Ok(away) = tempfile::tempdir_in("/dev/shm") else { return };
+        let bench = Bench::new(&[("a.txt", "a"), ("b.txt", "bb")]);
+        if away.path().metadata().unwrap().dev() == bench.root.metadata().unwrap().dev() {
+            return;
+        }
+        let before = bench.tree();
+        let modified = bench.root.join("a.txt").metadata().unwrap().modified().unwrap();
+        let there = format!("{}/new", slashed(away.path()));
+        let plan = || {
+            let mut plan = bench.sort();
+            for op in &mut plan.operations {
+                op.destination = format!("{there}/{}", op.source);
+            }
+            plan
+        };
+        let record = bench.apply(&plan()).unwrap();
+        assert!(record.skipped.is_empty(), "{:?}", record.skipped);
+        assert!(bench.files().is_empty());
+        let moved = away.path().join("new/a.txt");
+        assert_eq!(moved.metadata().unwrap().modified().unwrap(), modified);
+        assert_eq!(record.operations[0].fingerprint.device, moved.metadata().unwrap().dev());
+        let past = bench.sorta.look_back(9, &HashSet::from([record.id.clone()])).unwrap();
+        assert_eq!(past[0].files[0].place, crate::Place::Here);
+        bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+        assert_eq!(bench.tree(), before);
+        assert!(!away.path().join("new").exists());
+
+        for crash_at in 0.. {
+            let count = Cell::new(0);
+            let step = |_: &str| {
+                count.set(count.get() + 1);
+                if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
+            };
+            if bench.sorta.apply_with(&plan(), None, false, &Job::default(), &step).is_ok() {
+                assert!(crash_at > 3);
+                break;
+            }
+            // As if it stopped with a whole copy made and the original not yet gone.
+            if crash_at == 1 {
+                std::fs::create_dir_all(away.path().join("new")).unwrap();
+                std::fs::write(away.path().join("new/a.txt"), "a").unwrap();
+            }
+            let id = bench.sorta.interrupted().unwrap()[0].id.clone();
+            let record = bench.sorta.recover(&id, &Job::default()).unwrap();
+            assert_eq!(record.status, Status::RolledBack, "{:?}", record.warnings);
+            assert_eq!(bench.tree(), before, "step {crash_at}");
+            assert!(!away.path().join("new").exists(), "step {crash_at}");
+        }
+    }
+
+    #[test]
+    fn files_stay_when_the_folder_elsewhere_is_not_there() {
+        let away = tempfile::tempdir().unwrap();
+        let gone = format!("{}/unplugged", slashed(&dunce::canonicalize(away.path()).unwrap()));
+        let bench = Bench::new(&[("a.txt", "a")]);
+        // Windows keeps its temporary folders in the home folder, where Sorta makes what is missing.
+        let folders = if cfg!(unix) { vec![gone.clone(), format!("{gone}/{{year}}")] } else { Vec::new() };
+        for folder in folders {
+            let plan = bench.sorta.plan_sort(&elsewhere_request(&bench, &folder), &Job::default()).unwrap();
+            assert!(plan.operations.is_empty());
+            assert!(plan.skipped[0].reason.contains("isn't there"), "{}", plan.skipped[0].reason);
+        }
+        // A folder written in full can be inside the sorted one.
+        let inside = format!("{}/Text", slashed(&bench.root));
+        std::fs::create_dir(bench.root.join("Text")).unwrap();
+        let plan = bench.sorta.plan_sort(&elsewhere_request(&bench, &inside), &Job::default()).unwrap();
+        assert_eq!(plan.operations[0].destination, "Text/a.txt");
+        // Sorta's own folder is off limits.
+        std::fs::create_dir_all(bench.sorta.data_dir()).unwrap();
+        let own = slashed(bench.sorta.data_dir());
+        let plan = bench.sorta.plan_sort(&elsewhere_request(&bench, &own), &Job::default()).unwrap();
+        assert!(plan.operations.is_empty());
     }
 }

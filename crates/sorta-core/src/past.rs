@@ -221,6 +221,8 @@ impl<'a> Index<'a> {
                 file(Place::Here, Some(path))
             }
             Err(e) if e.kind() == io::ErrorKind::PermissionDenied => file(Place::Unknown, None),
+            // Its disk may not be connected.
+            Err(_) if op.goes_elsewhere() && !path.parent().is_some_and(Path::is_dir) => file(Place::Unknown, None),
             _ => file(Place::Moved, None),
         }
     }

@@ -9,6 +9,7 @@ pub mod conditions;
 pub mod config;
 mod dropped;
 mod duplicates;
+mod elsewhere;
 mod error;
 mod guard;
 mod hash;
@@ -29,6 +30,7 @@ mod transactions;
 mod trash;
 mod watch;
 
+pub use elsewhere::{is_elsewhere, shown};
 pub use error::{Error, Result};
 pub use hash::write_atomic;
 pub use past::{FileNow, Past, Place};

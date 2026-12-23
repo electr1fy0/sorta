@@ -53,7 +53,12 @@ too, and a file must meet them all:
   --trash                      To the system's Trash instead of a folder: config add ".dmg" --trash
 
 "Archive =" has no words, so with a condition it takes files with any name. "Archive/{year}-{month}"
-makes a folder for each month. A change with the kind "trash" can be undone, unless a Mac keeps Sorta
+makes a folder for each month.
+
+A rule's folder is inside the sorted one, or written in full to send files elsewhere: "~/Pictures =
+screenshot" or "/Volumes/Backup/Scans = .pdf" (quote it, so that the shell leaves ~ to Sorta). Outside
+your home folder it has to exist already, so files stay while a disk isn't connected. Paths to other
+folders are full ones in "from" and "to", and undo brings the files back. A change with the kind "trash" can be undone, unless a Mac keeps Sorta
 out of the Trash. A rule about age also looks at files that are already in the folders of other rules.
 
 In a rules file in YAML, the top rule wins if it says "top_rule_wins: true", as the files that Sorta
