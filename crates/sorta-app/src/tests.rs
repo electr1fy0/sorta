@@ -137,7 +137,8 @@ impl Ui {
             let hits = ui.app().rule.preview.iter().flat_map(|preview| &preview.hits);
             hits.map(|hit| crate::rows::file_name(hit.to.as_ref().unwrap_or(&hit.file)).to_owned()).collect()
         };
-        while shown(self) != names {
+        // The files of the rule before the last change are still there while it looks.
+        while shown(self) != names || !self.app().rule.is_fresh {
             assert!(start.elapsed().as_secs() < 10, "{:?} instead of {names:?}", shown(self));
             std::thread::sleep(std::time::Duration::from_millis(10));
             self.wait();
