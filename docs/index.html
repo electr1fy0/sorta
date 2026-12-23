@@ -124,7 +124,14 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .play:hover { background: #222327; }
 .play:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
 
-.window { position: relative; margin-top: clamp(80px, 12vw, 128px); }
+.window { position: relative; width: min(980px, 100vw - 40px); margin: clamp(80px, 12vw, 128px) 0 0 50%; translate: -50%; }
+/* The desk around the window, and the camera that looks at it. */
+.scene { position: relative; overflow: hidden; border-radius: clamp(14px, 2.4vw, 24px); isolation: isolate; box-shadow: 0 0 0 1px #ffffff14, 0 40px 120px -40px #6a48ea66; }
+.cam { position: relative; padding: clamp(14px, 4.2%, 44px); transform-origin: 0 0; transition: transform 1.15s cubic-bezier(.6, 0, .12, 1); }
+.cam > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
+.caption { position: relative; height: 1.5em; margin-top: 22px; font: 400 clamp(19px, 2.6vw, 25px)/1.5 Fraunces, Georgia, serif; letter-spacing: -.01em; text-align: center; color: var(--ink); }
+.caption span { position: absolute; inset: 0; opacity: 0; transform: translateY(8px); transition: opacity .3s, transform .45s cubic-bezier(.2, .8, .2, 1); }
+.caption span.on { opacity: 1; transform: none; transition-delay: .18s; }
 @supports (animation-timeline: view()) {
   @media (prefers-reduced-motion: no-preference) {
     .window { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 42%; transform-origin: 50% 100%; }
@@ -132,7 +139,7 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 }
 @keyframes rise { from { transform: perspective(1400px) rotateX(20deg) scale(.93); } to { transform: perspective(1400px); } }
 /* The app itself, drawn with its own sizes and colors. One --u is one of its points. */
-.window { container-type: inline-size; }
+.pictured { position: relative; container-type: inline-size; }
 .app { --w: 940; --u: calc(100cqw / var(--w)); --muted: #a2a5aa; --faint: #a2a5aacc; --edge: #ffffff0e; --mark: #4392f7; position: relative; display: grid; grid-template-columns: calc(220 * var(--u)) minmax(0, 1fr); height: calc(640 * var(--u)); font-size: calc(13 * var(--u)); line-height: calc(20 * var(--u)); color: #eff0f2; background: #121314; border-radius: clamp(8px, 1.6vw, 13px); box-shadow: 0 0 0 1px #ffffff17, 0 40px 80px -20px #000; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; }
 .app svg { display: block; flex: none; width: calc(16 * var(--u)); height: calc(16 * var(--u)); fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; }
 .app button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: default; -webkit-tap-highlight-color: transparent; }
@@ -140,6 +147,40 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app b { font-weight: 500; white-space: nowrap; }
 .app small { font-size: calc(12 * var(--u)); line-height: calc(16 * var(--u)); color: var(--muted); white-space: nowrap; }
 .app .bar { position: absolute; inset: 0 0 auto; height: calc(48 * var(--u)); color: var(--muted); }
+.app .build { position: absolute; z-index: 2; inset: 0; display: grid; grid-template: minmax(0, 1fr) calc(52 * var(--u)) / repeat(2, minmax(0, 1fr)); background: #1c1d20; opacity: 0; visibility: hidden; transform: translateY(calc(10 * var(--u))); transition: opacity .12s, transform .3s cubic-bezier(.2, .8, .2, 1), visibility .12s; }
+.app .build.on { opacity: 1; visibility: visible; transform: none; }
+.app .build > div { padding: calc(12 * var(--u)) calc(16 * var(--u)); overflow: hidden; }
+.app .form { background: #27282b; border-left: 1px solid var(--edge); }
+.app .find { display: flex; align-items: center; gap: calc(8 * var(--u)); height: calc(36 * var(--u)); padding: 0 calc(10 * var(--u)); border-radius: calc(6 * var(--u)); box-shadow: inset 0 0 0 1px #a2a5aa73; white-space: nowrap; }
+.app .find svg, .app .ask svg { color: var(--muted); }
+.app .find.at { box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 calc(3 * var(--u)) #4392f733; }
+.app .typing::after { content: ""; display: inline-block; width: calc(1.5 * var(--u)); height: calc(15 * var(--u)); margin-left: calc(1 * var(--u)); vertical-align: calc(-3 * var(--u)); background: #eff0f2; animation: blink 1.1s steps(1) infinite; }
+.app .idea { display: flex; align-items: center; gap: calc(10 * var(--u)); height: calc(34 * var(--u)); padding: 0 calc(10 * var(--u)); border-radius: calc(6 * var(--u)); white-space: nowrap; }
+.app .idea:first-child { background: #4392f724; }
+.app .idea small, .app .ask > small { margin-left: auto; }
+.app .ideas:not(:empty) { margin-top: calc(8 * var(--u)); padding: calc(4 * var(--u)); border-radius: calc(8 * var(--u)); box-shadow: inset 0 0 0 1px var(--edge); }
+.app .hits { padding-top: calc(14 * var(--u)); }
+.app .hits > small { display: block; margin-bottom: calc(6 * var(--u)); }
+.app .hit { display: flex; align-items: center; gap: calc(10 * var(--u)); height: calc(42 * var(--u)); }
+.app .hit > div:last-child { display: grid; min-width: 0; }
+.app .hit b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.app .hit small { overflow: hidden; text-overflow: ellipsis; }
+.app .hit small i { font-style: normal; color: #6cb0ff; }
+.app .form h3 { font: 500 calc(14 * var(--u))/calc(22 * var(--u)) Inter, system-ui, sans-serif; margin: calc(4 * var(--u)) 0 calc(8 * var(--u)); }
+.app .form h3 ~ h3 { margin-top: calc(18 * var(--u)); }
+.app .ask { display: flex; align-items: center; gap: calc(8 * var(--u)); height: calc(36 * var(--u)); margin-bottom: calc(6 * var(--u)); padding: 0 calc(10 * var(--u)); border-radius: calc(6 * var(--u)); background: #1c1d20; box-shadow: inset 0 0 0 1px var(--edge); white-space: nowrap; }
+.app .ask.at { box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 calc(3 * var(--u)) #4392f733; }
+.app .more { display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(28 * var(--u)); padding: 0 calc(10 * var(--u)); color: var(--muted); }
+.app .none { height: calc(36 * var(--u)); padding: 0 calc(10 * var(--u)); font-size: calc(12 * var(--u)); line-height: calc(36 * var(--u)); color: var(--muted); }
+.app .build > .end { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: calc(8 * var(--u)); padding: 0 calc(16 * var(--u)); border-top: 1px solid var(--edge); font-weight: 500; }
+.app .end span { height: calc(26 * var(--u)); padding: 0 calc(12 * var(--u)); line-height: calc(26 * var(--u)); border-radius: calc(6 * var(--u)); transition: opacity .15s, scale .12s; }
+.app .end span:first-child { margin-right: auto; }
+.app .end .once { background: #ffffff0f; }
+.app .end .keep { background: #eff0f2; color: #1c1d20; }
+.app .end .keep.down { scale: .94; }
+.app .build:not(.ready) :is(.once, .keep) { opacity: .45; }
+.app .line.fresh::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #4392f72e; animation: fade 1.4s .5s both; }
+@keyframes fade { to { opacity: 0; } }
 .app .bar > * { position: absolute; top: calc(16 * var(--u)); }
 .app .lights { left: calc(20 * var(--u)); top: calc(18.5 * var(--u)); display: flex; gap: calc(9 * var(--u)); }
 .app .lights i { width: calc(11 * var(--u)); height: calc(11 * var(--u)); border-radius: 50%; background: #3a3b3f; }
@@ -184,6 +225,7 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .look { flex: none; width: calc(28 * var(--u)); height: calc(28 * var(--u)); display: grid; place-items: center; color: var(--muted); }
 .app .look svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
 .app .look img { display: block; max-width: 100%; max-height: 100%; border-radius: calc(3 * var(--u)); box-shadow: 0 0 0 1px var(--edge); }
+.app .look .shot { width: calc(28 * var(--u)); height: calc(19 * var(--u)); stroke: none; border-radius: calc(3 * var(--u)); }
 .app .look .slip { width: auto; height: calc(28 * var(--u)); stroke: none; border-radius: calc(2 * var(--u)); }
 .app .done { position: absolute; inset: 0 0 calc(52 * var(--u)); display: grid; place-content: center; justify-items: center; color: var(--muted); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
 .app .done.on { opacity: 1; visibility: visible; }
@@ -218,6 +260,8 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
   .app { --w: 420; grid-template-columns: calc(8 * var(--u)) minmax(0, 1fr); border-radius: 10px; }
   .app :is(.side > *, .toggle, .bar .spare, .top .spare) { display: none; }
   .app .bar b { left: 0; }
+  .app .build { grid-template: minmax(0, 1.2fr) minmax(0, 1fr) calc(52 * var(--u)) / minmax(0, 1fr); }
+  .app .form { border-left: 0; border-top: 1px solid var(--edge); }
 }
 
 .features { padding-top: clamp(80px, 12vw, 128px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
@@ -297,34 +341,20 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 :is(.reads, .makes) h2 { font-size: clamp(36px, 6vw, 58px); }
 :is(.reads, .makes) > p { max-width: 31em; margin: 14px auto 0; font-size: 17px; }
 .reads > p, .makes > p { text-wrap: balance; }
-.desk { position: relative; height: 520px; margin-top: 34px; }
-.desk .label { position: absolute; z-index: 5; inset: 0 0 auto; height: 40px; display: grid; place-items: center; font-size: clamp(20px, 5.4vw, 30px); font-weight: 500; letter-spacing: -.02em; line-height: 40px; white-space: nowrap; }
-.desk .label > * { grid-area: 1 / 1; }
-.desk .was { color: var(--soft); }
-.desk .now > span { position: relative; display: inline-block; }
-/* A word that was found, first as it stands on the page and then as it stands in the name. */
-.desk .said { position: absolute; left: 50%; top: 50%; translate: -50% -50%; padding: 0 .45em; line-height: 1.75; border-radius: .36em; color: #1f1e1c; background: #8dc0ff; opacity: 0; }
-.desk .clean { display: inline-block; }
-/* The page goes down in here, so it is gone when it passes the bottom of the folder. */
-.desk .pocket { position: absolute; z-index: 2; inset: 0 0 50px; overflow: hidden; }
-.desk .holder { position: absolute; left: 50%; bottom: 34px; width: 300px; height: 225px; margin-left: -150px; }
-.desk .holder svg { display: block; width: 100%; height: 100%; overflow: visible; }
-.desk .front { z-index: 3; transform-origin: 50% 100%; }
-.desk .folder-name { position: absolute; inset: auto 0 0; font-size: 15px; color: var(--soft); }
-.sheet { position: absolute; z-index: 2; left: 50%; top: 66px; width: 236px; height: 306px; margin-left: -118px; padding: 22px 20px; text-align: left; font: 500 11px/1.4 Inter, system-ui, sans-serif; color: #3c3b38; background: linear-gradient(100deg, #e4e1d8, #f1efe8 12% 86%, #dcd9cf); border-radius: 3px; box-shadow: 0 18px 40px -8px #000c; rotate: var(--lie); overflow: hidden; }
-.sheet::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, #0000 0 37px, #0000000a 37px 38px, #0000 38px 71px), radial-gradient(120% 60% at 50% 0, #0000 60%, #00000012); }
-.sheet strong { display: block; font: 400 21px/1.2 Fraunces, Georgia, serif; color: #1f1e1c; }
-.sheet .facts { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; margin: 14px 0 18px; color: #7b7972; }
-.sheet mark { position: relative; justify-self: start; color: #1f1e1c; background: none; white-space: nowrap; }
-.sheet mark::before { content: ""; position: absolute; z-index: -1; inset: -2px -5px; border-radius: 4px; background: #8dc0ff; scale: 0 1; transform-origin: 0 50%; }
-.sheet .facts { position: relative; z-index: 0; }
-.sheet .rowed { display: flex; justify-content: space-between; margin-bottom: 11px; }
-.sheet .rowed i { height: 5px; border-radius: 3px; background: #1f1e1c26; }
-.sheet .sum { display: flex; justify-content: space-between; margin-top: 16px; padding-top: 10px; border-top: 1.5px solid #1f1e1c30; font-weight: 600; color: #1f1e1c; }
-.sheet.slip { width: 190px; margin-left: -95px; text-align: center; }
-.sheet.slip .facts { grid-template-columns: 1fr; justify-items: center; }
-.sheet.slip mark { justify-self: center; }
-.beam { position: absolute; z-index: 1; inset: 0 0 auto; height: 70px; margin-top: -70px; background: linear-gradient(#4a9bff00, #4a9bff55); border-bottom: 2px solid #4a9bff; opacity: 0; }
+/* A belt of files goes through the light, drawn twice: as they came, and as Sorta knows them. */
+.belts { --x: 50%; position: relative; height: 236px; margin: 44px calc(50% - 50vw) 0; overflow: hidden; touch-action: pan-y; cursor: ew-resize; user-select: none; -webkit-user-select: none; mask: linear-gradient(90deg, #0000, #000 14% 86%, #0000); }
+.belts > div { position: absolute; inset: 0; }
+.belts .came { clip-path: inset(0 calc(100% - var(--x)) 0 0); }
+.belts .known { clip-path: inset(0 0 0 var(--x)); }
+.belt { display: flex; width: max-content; padding-top: 26px; animation: belt 64s linear infinite; }
+@keyframes belt { from { transform: translateX(-50%); } }
+.belt figure { flex: none; width: 236px; margin: 0; }
+.belt svg { display: block; width: 109px; height: 130px; margin: 0 auto 16px; overflow: visible; rotate: var(--lie); }
+.belt figcaption { font: 500 15px/1.4 Inter, system-ui, sans-serif; white-space: nowrap; }
+.came svg { filter: grayscale(1) brightness(.5) contrast(.8); }
+.came figcaption { color: #6d7077; }
+.belts .light { left: var(--x); right: auto; width: 130px; margin-left: -130px; background: linear-gradient(90deg, #4a9bff00, #4a9bff38); border-right: 2px solid #8dc0ff; mask: linear-gradient(#0000, #000 22% 78%, #0000); mix-blend-mode: screen; pointer-events: none; }
+.belts .light::after { content: ""; position: absolute; right: -22px; top: 20%; bottom: 20%; width: 42px; background: radial-gradient(50% 50%, #6cb0ff66, #6cb0ff00); }
 .picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 26px; }
 .picks button { font: 500 14px Inter, system-ui, sans-serif; color: var(--soft); background: var(--raised); border: 1px solid #ffffff14; border-radius: 99px; min-height: 38px; padding: 0 16px; cursor: pointer; transition: background .15s, color .15s; }
 .picks button:is(:hover, [aria-pressed="true"]) { color: var(--ink); background: #26282c; }
@@ -481,6 +511,10 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
 @media (max-width: 1040px) { .file span { display: none; } }
 @media (max-width: 760px) {
   .hero small span { display: none; }
+  .belt figure { width: 186px; }
+  .belt svg { width: 88px; height: 105px; }
+  .belt figcaption { font-size: 13px; }
+  .belts { height: 206px; }
   .features { grid-template-columns: minmax(0, 1fr); }
   .pile { height: calc(var(--v) * 18.5); }
   .terminal { width: 90%; }
@@ -529,7 +563,9 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
   </div>
 
     <div class="window">
-      <div class="app" id="app" role="group" aria-label="The Sorta app, to try out: the files in Downloads, and the folder each will move to">
+      <div class="scene"><div class="cam">
+      <svg viewBox="0 0 980 690" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><linearGradient id="evening" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1c1a45"/><stop offset=".45" stop-color="#5b3f8c"/><stop offset=".75" stop-color="#d9667b"/><stop offset="1" stop-color="#ffb67a"/></linearGradient><path d="M0 0h980v690H0z" fill="url(#evening)"/><circle cx="842" cy="470" r="86" fill="#ffe3ad"/><path d="M0 560l150-150 120 110 110-80 190 190 130-110 120 90 160-130v210H0z" fill="#4a2f6b"/><path d="M0 640l210-110 180 90 200-70 170 80 220-90v150H0z" fill="#2a2048"/></svg>
+      <div class="pictured"><div class="app" id="app" role="group" aria-label="The Sorta app, to try out: the files in Downloads, and the folder each will move to">
         <div class="bar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><svg class="toggle" style="left: calc(88 * var(--u))" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M5.5 2.5V13.5"/></svg><b>Downloads</b><span class="spare" style="right: calc(52 * var(--u)); top: calc(14 * var(--u))">Rules</span><span style="right: calc(16 * var(--u))"><svg viewBox="0 0 16 16"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg></span></div>
         <div class="side" aria-hidden="true">
           <span class="here"><svg viewBox="0 0 16 16"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg>Downloads</span><span><svg viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg>Desktop</span><span><svg viewBox="0 0 16 16"><path d="M8 3.5V12.5M3.5 8H12.5"/></svg>Add folder…</span>
@@ -541,10 +577,17 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
           <div class="done"><svg class="full" viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><g fill="#fff" stroke="#0000001f" stroke-width="1"><rect x="26" y="12" width="59" height="73" rx="5" transform="rotate(-6 55 48)"/><rect x="77" y="12" width="59" height="73" rx="5" transform="rotate(5 106 48)"/><rect x="51" y="4" width="59" height="73" rx="5"/></g><path d="M37 29l29-3M37 39l37-4" stroke="#f0a58c" stroke-width="3.5"/><path d="M96 26l29 3M100 36l24 2" stroke="#9cc9ae" stroke-width="3.5"/><path d="M61 20h31M61 31h38" stroke="#9dbbe8" stroke-width="3.5"/><use href="#lid"/></svg><b>All sorted</b><span>Every file here is where your rules want it.</span></div>
           <div class="foot"><span aria-hidden="true"><i class="tick"></i>Watch for new files</span><button class="go" type="button"></button></div>
           <div class="toast"><div class="drop"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><svg viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg></div><div role="status"></div><button class="undo" type="button">Undo</button><button class="hide" type="button" aria-label="Close this message"><svg viewBox="0 0 16 16"><path d="M4.25 11.75L11.75 4.25M11.75 11.75L4.25 4.25"/></svg></button></div>
+          <div class="build" aria-hidden="true">
+            <div><div class="find at"><svg viewBox="0 0 16 16"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><span class="typing"></span></div><div class="ideas"></div><div class="hits"></div></div>
+            <div class="form"><h3>Which files</h3><div class="asks"></div><div class="more"><svg viewBox="0 0 16 16"><path d="M8 3.5V12.5M3.5 8H12.5"/></svg>Condition</div><h3>What happens</h3><div class="ask goes"><svg viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg><b>Move to</b><span></span></div><div class="more"><svg viewBox="0 0 16 16"><path d="M8 3.5V12.5M3.5 8H12.5"/></svg>Action</div></div>
+            <div class="end"><span>Cancel</span><span class="once">Do it once</span><span class="keep">Save as rule</span></div>
+          </div>
         </div>
         <div class="ghost" aria-hidden="true"></div>
         <div class="pointer" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M2 1.5V15.5L5.6 12.3L8 17.8L10.6 16.7L8.2 11.3H13Z"/></svg></div>
-      </div>
+      </div></div>
+      </div></div>
+      <p class="caption" aria-hidden="true"><span class="on">Your Downloads, already figured out.</span><span>Say which files you mean.</span><span>Say where they belong.</span><span>Then move it all at once.</span><span>Changed your mind? Undo.</span><span>Go ahead, it works.</span></p>
     </div>
 
   <section class="features" aria-label="What Sorta does">
@@ -588,14 +631,9 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
   </section>
 
   <section class="reads">
-    <h2>It can read.</h2>
-    <p>Sorta finds the date and the number on a scan, and gives the file a name you can find again. The page never leaves your computer.</p>
-    <div class="desk" id="desk" aria-hidden="true">
-      <div class="holder"><svg viewBox="0 0 160 120"><use href="#back"/></svg></div>
-      <div class="pocket"></div>
-      <div class="holder front"><svg viewBox="0 0 160 120"><use href="#lid"/></svg></div>
-    </div>
-    <div class="picks" role="group" aria-label="What to read"><button type="button">A bill</button><button type="button">A receipt</button><button type="button">A bank letter</button></div>
+    <h2>Goodbye, IMG_2041.</h2>
+    <p>Sorta looks inside your photos, music and scans, and gives each file a name you can find again. Nothing leaves your computer.</p>
+    <div class="belts" id="belts" aria-hidden="true"><div class="came"></div><div class="known"></div><div class="light"></div></div>
   </section>
 
   <section class="makes">
@@ -974,6 +1012,8 @@ Put back 10 files.</span></pre>
     dusk: picture("UklGRqIBAABXRUJQVlA4IJYBAABQDQCdASpUADgAPmEoj0UkIqEYCq4AQAYEoA0QB3TwU/8JrnL/il/31RS6CUjTEga3MrgjUO5CNcLVNDqHZ2Qd4GjoGkTxWTrAjsy0H+Mgw226Bkun5MCwxGUG6FvCJA6JhC6b16gPfrRVvzrj5nS8eYWwAP791C0NeTl1NZ/h3neSWxntmTqaS4X337iZK/iOd3240sptaxPXq+YMGGmcMJRXYnPsYEYwpXzFRHH2s6004KzeDML3z5McIpf0TUdGQfrSOoItfp4bnAB+20+IVP4ZC0iO4CO0j2haGWpmGqi0jzvoD9003gdUXwlJjWOfd+P/fbbxXAaE8UOKEOcv11RoV+0vtLQ1eXQN3Xfn0B2f4RmvHnnimlcU3fdaZ6bnGNSN+LFIZItzeqRb4S9AKBAy9Cbp6g2qkXYJ4gYgj1PbizzVBtv4gWzJxsi+f6Vz80/FlvIVcV52Tcm4dfXnS86jnn8ETZYetnLa533GOB2nOLtymIwNtge6TDI+zUVfed5jayAIPAoJE8VaZd8AACQTsAAA"),
     window: picture("UklGRtQCAABXRUJQVlA4IMgCAAAQEQCdASpUADgAPmEqkUUkIqGWDHZkQAYEoAz0m2/k+YmcBtr/MB+sHpAfrd7gPQA/sf+A6wD9mfZJ8sX2Uf8lgl/X5ImFm3lP9up70zjy4J69qvLLMh3d7D+P4EyWVx4PObc+qw5CXZxPbj6H9YBH7cHXsf8r7Ctvj2fVgJEK+OtQgUITHcaHDfTQJGPAZEmgAP7xX8a+7WrJtWCX195iDWG4oLrzA95NlrD+ZLMrUlb0XuHC2DDwzG6e+0vEIs5g8mcxQFfxHaJaMJIdEI1r8qMS6EQ/q3vgc/zL7SVdy9hEfVUvWgz8DSqoiAt63Fi+jF7fsSvC6gkqoElnTOp6Sei4QK4iI+d+kgYtigd6CuALNHu5xiv4JuN55dNdYJEJNecpwSZtd1itVkpcQyTO9C94HVpqr6j/uswsHkIDt/mNROS164RYG3VYXys241ieVQ272Y6+Z+3/O95DrColNjILOznor5cLkbNIfXVzJwiTDoHfqAsqgZBg7qYgZ7not+5lC9r8Oz5852SETu4UI2dwugYX7aO7vu27otVsJ2XQgMX3/0s5BWAOgMAFfZHrCVYN/txHW9jRB2SYlSB3jJEANuvCeQHniSJm5/7Emcvf9loi2jp84kjF/5VpGotNWVh9FbCvH4x3KsEDr5ptPDpVXYymjGBPfkr6pQ8HRpf/yW+H3GB1V8v6BH9Fw/K/k5lQjQX48PeP8xkT21TbKPh4eAOw6jaki4iUijMMkIXRBjU+VIu6VYGsrDDFyNFA5zI31K5aXpJTuriQnqtViJUv0iL/V4k7G9ZU7lW7ys3UDY3trxNvJRLUdPRQaMoz8NtuX3KEBCWvu1Yb4AOTBsucVnVnt+X8fhL+hf2PH9Agpn80Za2Qxytp3P7TkYTSBP4323+tAo8bd+VfTuOMkHZ1qHGKNOX7bR76LGIkTyEwvz402AAA"),
     beach: picture("UklGRqABAABXRUJQVlA4IJQBAADwDACdASpUADgAPmEkkEUkIiGZ/MwAQAYEoAzIyAyue9b2FHf/pZHf7liA8//TANyVdN6J2R1a3DumMcq0KjDCVudUi7gAzjUlJ3oZnb6TKrpOOJVwWbF/jJLFdKXoVLleKOsLyiL/TjXm6pOM0ugAAP7HgTvVQZ//h/U/lizC//F3a7m8eNl7gSvFy+cZIMmTrjLRBlScj1eZT9mcy2Fxj5TZjaP2o6zlzBtereDxfbY5KbghNIE3bR0gaRWjNHLcwhLTjgkS/+ctMD5nvNBVyoqOzvXWLfvnYfC9JmYTpO3btU/wL71pwhQIJbNzi1eSk74bTFmfCsEWRjlFimcPYLs8HXwSxSl43eyHRSe+Z/cHU6//S2Rniuc964t5jPWAl8dFdoxl7iKPLnjIeyHiNndCcsfOXjJDbUcsNsjCB6H2QylVsjumMaRJyTYv7WezSll8785l6PUueZ/liLXNoTfnSKHi5CrAyHwnfz59NiTxgkkmtmTwRwYbHsXkthBkHuMy1BNSkziCQdl34lMDQAAAAA=="),
+    chart: '<svg class="shot" viewBox="0 0 28 19" aria-hidden="true"><path d="M0 0H28V19H0Z" fill="#fff"/><path d="M0 0H28V3H0Z" fill="#d5d6dc"/><circle cx="9" cy="11" r="5" fill="#ffd0bf"/><path d="M9 11V6A5 5 0 0 1 13.5 13Z" fill="#f0643c"/><path d="M17 7H25V8.500H17ZM17 10.500H23V12H17ZM17 14H25V15.500H17Z" fill="#c3c4cb"/></svg>',
+    bars: '<svg class="shot" viewBox="0 0 28 19" aria-hidden="true"><path d="M0 0H28V19H0Z" fill="#fff"/><path d="M0 0H28V3H0Z" fill="#d5d6dc"/><path d="M4 16V11H8V16ZM10 16V7H14V16ZM16 16V9H20V16ZM22 16V5H25V16Z" fill="#7a5cff"/></svg>',
     receipt: '<svg class="slip" viewBox="0 0 34 56" aria-hidden="true"><path d="M0 0H34V54L29.7 51L25.5 54L21.2 51L17 54L12.8 51L8.5 54L4.3 51L0 54Z" fill="#f4f3ef"/><path d="M9 8H25V11H9ZM6 18H18V20H6ZM24 18H28V20H24ZM6 24H16V26H6ZM24 24H28V26H24ZM6 30H19V32H6ZM24 30H28V32H24Z" fill="#a9a8a2"/><path d="M6 39H15V42H6ZM21 39H28V42H21Z" fill="#33343b"/></svg>',
   };
 
@@ -991,6 +1031,8 @@ Put back 10 files.</span></pre>
       ["Images", "IMG_2041.HEIC", looks.dusk],
       ["Images", "Receipt.jpg", looks.receipt],
       ["Images", "Screenshot 2026-12-02 at 09.14.png", looks.window],
+      ["Images", "Screenshot 2026-12-09 at 17.40.png", looks.chart],
+      ["Images", "Screenshot 2026-12-11 at 11.32.png", looks.bars],
       ["Images", "beach.jpg", looks.beach],
       ["Installers", "Sorta-0.11.0.dmg", looks.program],
       ["Music", "Rain sounds.mp3", looks.music],
@@ -1006,10 +1048,10 @@ Put back 10 files.</span></pre>
       return el;
     };
     const entries = drawn.map(([home, name, look]) => ({
-      home, name, look,
+      home, name, look, first: home,
       el: add("entry", `${box(name)}<span class="look">${look}</span><b>${name}</b><small hidden>You chose this folder</small>`),
     }));
-    const groups = [...new Set(drawn.map(([home]) => home))].map((name) => ({
+    const groups = ["Archives", "Documents", "Images", "Installers", "Music", "Screenshots", "Videos"].map((name) => ({
       name,
       el: add("group", `${box(name)}<button class="open" type="button">${glyph("M6.5 5L9.5 8L6.5 11")}<svg class="shut" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg><svg class="wide" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg><b>${name}</b><small></small><small class="hint"></small></button>`),
     }));
@@ -1048,8 +1090,8 @@ Put back 10 files.</span></pre>
       part(".done").classList.toggle("on", !y);
     };
     const reset = () => {
-      for (const entry of entries) Object.assign(entry, { to: entry.home, on: true, gone: false });
-      for (const group of groups) group.open = group.name === "Documents" || group.name === "Images";
+      for (const entry of entries) Object.assign(entry, { home: entry.first, to: entry.first, on: true, gone: false });
+      for (const group of groups) group.open = group.name === "Images" || group.name === "Screenshots";
       toast.classList.remove("on");
       list.scrollTop = 0;
       show();
@@ -1146,16 +1188,17 @@ Put back 10 files.</span></pre>
       turn++;
       pointer.classList.remove("on", "down");
       letGo();
+      close();
+      watch();
+      say(5);
     };
     app.addEventListener("pointerdown", take, true);
     app.addEventListener("click", take, true);
 
     go.addEventListener("click", move);
     part(".undo").addEventListener("click", undo);
-    // In the app this opens the rule builder, which is further down here.
-    part(".top button").addEventListener("click", () => {
-      document.querySelector(".makes").scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
-    });
+    // The search opens the rule builder, which writes its rule by itself here.
+    part(".top button").addEventListener("click", () => { if (!busy && entries.some(({ home, first, gone }) => home === first && !gone && first === "Images")) write(++turn).then((done) => done && say(5)); });
     part(".hide").addEventListener("click", () => toast.classList.remove("on"));
     for (const group of groups) {
       group.el.querySelector(".open").addEventListener("click", () => { group.open = !group.open; show(); });
@@ -1199,57 +1242,138 @@ Put back 10 files.</span></pre>
       });
     }
 
-    // The show: a receipt is not really a picture, so it goes to Documents, and then everything moves.
+    const captions = [...document.querySelectorAll(".caption span")];
+    const say = (n) => captions.forEach((line, i) => line.classList.toggle("on", i === n));
+    // The camera goes near a place in the window, and never past the edge of the picture.
+    const cam = app.closest(".cam"), frame = app.parentElement;
+    const watch = (zoom = 1, [x, y] = [0, 0]) => {
+      if (still) return;
+      const near = app.offsetWidth < 560 ? 1 + (zoom - 1) * .5 : zoom, wide = cam.offsetWidth, high = cam.offsetHeight;
+      const keep = (at, room) => Math.min(0, Math.max(room - room * near, room / 2 - at * near));
+      cam.style.transform = near === 1 ? "none" : `translate(${keep(x + frame.offsetLeft, wide)}px, ${keep(y + frame.offsetTop, high)}px) scale(${near})`;
+    };
     const middle = (el, x = .5) => {
       const spot = el.getBoundingClientRect();
       return place(spot.left + spot.width * x, spot.top + spot.height * .5);
     };
+
+    // The rule builder of the app, as far as the show needs it.
+    const build = part(".build"), typed = part(".typing"), ideas = part(".ideas"), hits = part(".hits"), asks = part(".asks"), goes = part(".goes"), title = part(".bar b");
+    const cursor = glyph("M5.5 2.500H10.500M8 2.500V13.500M5.5 13.500H10.5");
+    const fill = (word, asked, folder) => {
+      const fit = entries.filter(({ name }) => name.toLowerCase().includes(word));
+      typed.innerHTML = asked ? "" : word;
+      ideas.innerHTML = asked || !word ? "" : [["Name contains", cursor, 0], ["Name starts with", cursor, 0], ["Text inside contains", looks.text, 1]].map(([says, icon, last]) => `<div class="idea">${icon}<span>${says} ${word}</span>${last ? "" : `<small>${count(fit.length)}</small>`}</div>`).join("");
+      hits.innerHTML = `<small>${word ? `${count(fit.length)} fit` : `${entries.length} files in Downloads`}</small>${fit.slice(0, 7).map(({ name, look }) => `<div class="hit"><div class="look">${look}</div><div><b>${name}</b>${folder ? `<small><i>→</i> ${folder}/${name}</small>` : ""}</div></div>`).join("")}`;
+      asks.innerHTML = asked ? `<div class="ask">${cursor}<b>Name</b><span>contains</span><span>${word}</span></div>` : '<div class="none">Search for files, or add a condition.</div>';
+      goes.lastElementChild.innerHTML = folder || (goes.classList.contains("at") ? "" : "<small>Folder name</small>");
+      build.classList.toggle("ready", !!folder);
+      part(".once").textContent = folder ? `Move ${count(fit.length)} once` : "Do it once";
+    };
+    const close = () => {
+      build.classList.remove("on");
+      title.textContent = "Downloads";
+    };
+    // Writes the rule from the first letter to the new folder in the list. The pointer comes along if there is one.
+    const write = async (mine, reach = async () => true) => {
+      const rest = async (ms) => { await wait(ms); return turn === mine; };
+      const find = part(".find");
+      goes.classList.remove("at");
+      fill("", false, "");
+      find.classList.add("at");
+      typed.classList.add("typing");
+      goes.lastElementChild.classList.remove("typing");
+      title.textContent = "New rule for Downloads";
+      build.classList.add("on");
+      say(1);
+      if (!await rest(550)) return;
+      for (let n = 1; n <= 10; n++) {
+        fill("screenshot".slice(0, n), false, "");
+        if (!await rest(75)) return;
+      }
+      if (!await rest(750)) return;
+      fill("screenshot", true, "");
+      find.classList.remove("at");
+      if (!await rest(350)) return;
+      say(2);
+      watch(1.55, middle(goes));
+      if (!await reach(goes, .6)) return;
+      goes.classList.add("at");
+      goes.lastElementChild.classList.add("typing");
+      goes.lastElementChild.innerHTML = "";
+      for (let n = 1; n <= 11; n++) {
+        fill("screenshot", true, "Screenshots".slice(0, n));
+        if (!await rest(70)) return;
+      }
+      if (!await rest(450)) return;
+      const keep = part(".keep");
+      watch(1.4, middle(keep));
+      if (!await reach(keep, .5)) return;
+      keep.classList.add("down");
+      if (!await rest(150)) return;
+      keep.classList.remove("down");
+      close();
+      watch();
+      if (!await rest(380)) return;
+      // The files go to their new folder in the list.
+      for (const entry of entries) if (/^Screenshot/.test(entry.name)) Object.assign(entry, { home: "Screenshots", to: "Screenshots" });
+      show();
+      const { el } = groups.find(({ name }) => name === "Screenshots");
+      el.classList.add("fresh");
+      wait(2200).then(() => el.classList.remove("fresh"));
+      return true;
+    };
     const perform = async () => {
       const mine = ++turn;
-      const receipt = entries.find(({ name }) => name === "Receipt.jpg");
-      const documents = groups.find(({ name }) => name === "Documents");
       let at = [app.offsetWidth * .72, app.offsetHeight * .8];
       const put = ([x, y]) => { pointer.style.transform = `translate(${x}px, ${y}px)`; };
-      const glide = async (to, time, along) => {
+      const glide = async (goal, time) => {
         const from = at, start = performance.now();
         for (let t = 0; t < 1 && turn === mine;) {
           await new Promise(requestAnimationFrame);
           t = Math.min(1, (performance.now() - start) / time);
-          const e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2, bend = Math.sin(Math.PI * e) * (to[1] - from[1]) * .12;
-          at = [from[0] + (to[0] - from[0]) * e + bend, from[1] + (to[1] - from[1]) * e];
-          if (turn !== mine) return;
-          put(at);
-          along?.(at);
+          const e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2, bend = Math.sin(Math.PI * e) * (goal[1] - from[1]) * .12;
+          at = [from[0] + (goal[0] - from[0]) * e + bend, from[1] + (goal[1] - from[1]) * e];
+          if (turn === mine) put(at);
         }
+        return turn === mine;
       };
       const rest = async (ms) => { await wait(ms); return turn === mine; };
+      const reach = async (el, x) => {
+        if (!await glide(middle(el, x), 850)) return;
+        pointer.classList.add("down");
+        if (!await rest(150)) return;
+        pointer.classList.remove("down");
+        return true;
+      };
+      say(0);
       put(at);
       pointer.classList.add("on");
-      await glide(middle(receipt.el, innerWidth > 640 ? .24 : .42), 900);
-      if (!await rest(160)) return;
-      pointer.classList.add("down");
-      if (!await rest(200)) return;
-      const goal = middle(documents.el, innerWidth > 640 ? .3 : .5), edge = middle(receipt.el)[1] - 2.4 * 36 * unit();
-      await glide(goal, 1400, (spot) => {
-        carry(receipt, spot);
-        hover(spot[1] < edge ? "Documents" : null);
-      });
-      if (!await rest(350)) return;
-      pointer.classList.remove("down");
-      letGo();
-      choose(receipt, "Documents");
-      if (!await rest(900)) return;
-      await glide(middle(go), 900);
-      if (!await rest(150)) return;
-      pointer.classList.add("down");
-      go.classList.add("down");
-      await wait(140);
+      if (!await rest(700)) return;
+      const search = part(".top button");
+      watch(1.55, middle(search));
+      if (!await reach(search, .5)) return;
+      if (!await write(mine, reach)) return;
+      if (!await rest(1100)) return;
+      say(3);
+      watch(1.22, middle(go));
       go.classList.remove("down");
-      if (turn !== mine) return;
-      pointer.classList.remove("down");
+      if (!await reach(go, .5)) return;
+      watch();
       move();
+      if (!await rest(2700)) return;
+      say(4);
+      const back = part(".undo");
+      watch(1.4, middle(back));
+      if (!await reach(back, .5)) return;
+      undo();
+      watch();
       if (!await rest(500)) return;
       pointer.classList.remove("on");
+      if (!await rest(2600)) return;
+      reset();
+      if (!await rest(500)) return;
+      perform();
     };
     let playing = false;
     new IntersectionObserver(([{ intersectionRatio: seen }]) => {
@@ -1261,115 +1385,52 @@ Put back 10 files.</span></pre>
         turn++;
         pointer.classList.remove("on", "down");
         letGo();
+        close();
+        watch();
+        say(taken ? 5 : 0);
         reset();
       }
     }, { threshold: [0, .55] }).observe(app);
   }
 
-  // A scan is read from top to bottom, and what it says becomes its name. Then it goes into its folder.
+  // Files pass through a light and come out with a name. The light follows the hand.
   {
-    const desk = document.getElementById("desk");
-    const front = desk.querySelector(".front");
-    const picks = [...document.querySelectorAll(".reads .picks button")];
-    const bars = (...pairs) => pairs.map(([a, b]) => `<div class="rowed"><i style="width:${a}%"></i><i style="width:${b}%"></i></div>`).join("");
-    const scans = [
-      { was: "scan0042.pdf", to: "Invoices", lie: "-3deg", found: ["2026-03-14", "INV-204"], end: ".pdf",
-        page: `<strong>Hillside Electric</strong><div class="facts">Invoice<mark data-n="1">INV-204</mark>Date<mark data-n="0">14 March 2026</mark></div>${bars([46, 14], [58, 12], [38, 16], [52, 12])}<div class="sum"><span>Total</span><span>$86.40</span></div>` },
-      { was: "IMG_3391.jpg", to: "Receipts", lie: "2.5deg", slip: true, found: ["2026-05-12", "Order 5187"], end: ".jpg",
-        page: `<strong>Corner Café</strong><div class="facts"><mark data-n="0">12 May 2026</mark><mark data-n="1">Order 5187</mark></div>${bars([44, 18], [52, 16], [36, 18], [48, 16])}<div class="sum"><span>Total</span><span>$11.20</span></div>` },
-      { was: "scan0043.pdf", to: "Bank", lie: "-2deg", found: ["2026-04-30", "Account 7731"], end: ".pdf",
-        page: `<strong>Your statement</strong><div class="facts">Period to<mark data-n="0">30 April 2026</mark>For<mark data-n="1">Account 7731</mark></div>${bars([50, 15], [34, 13], [56, 15], [42, 12], [48, 16])}` },
+    const belts = document.getElementById("belts");
+    const art = (name) => files.find((file) => file[0] === name)[2];
+    const paper = (title, color, ...widths) => page(`<text x="13" y="29" font-family="Fraunces, serif" font-size="8.6" fill="#1f1e1c">${title}</text><rect x="13" y="37" width="30" height="7" rx="2" fill="${color}"/><g transform="translate(0 12)">${lines("#b9b8b2", ...widths)}</g>`);
+    const shot = (sky, inside) => photo(`<rect width="84" height="100" fill="${sky}"/>${inside}`);
+    const belt = [
+      ["DSC_0187.jpg", "Lisbon 2025.jpg", shot("#f7b267", '<circle cx="24" cy="34" r="8" fill="#fff0c9"/><path d="M0 62h14V48h12v14h8V40l9-8 9 8v22h8V52h12v10h12v38H0z" fill="#b2503f"/><path d="M0 70h84v14H0z" fill="#3f7fa8"/>')],
+      ["scan0042.pdf", "2026-03-14 INV-204.pdf", paper("Hillside Electric", "#8dc0ff", 54, 46, 54)],
+      ["track_03.mp3", "Low Tide - Harbor Lights.mp3", art("Rain sounds.mp3")],
+      ["IMG_2041.HEIC", "Panjim 2026.HEIC", art("IMG_2041.HEIC")],
+      ["untitled.docx", "Lease agreement.docx", art("Untitled 7.docx")],
+      ["5f3a9c1e.jpg", "Kyoto 2024.jpg", shot("#f3c6d3", '<path d="M14 40q28-9 56 0l-2 7H16zM22 47h6v37h-6zM56 47h6v37h-6zM18 55h48v5H18z" fill="#d1432f"/><circle cx="68" cy="24" r="12" fill="#fbe6ec"/><circle cx="12" cy="26" r="10" fill="#fbe6ec"/>')],
+      ["download.pdf", "Boarding pass 2026-05-02.pdf", page('<path d="M2 40h80v32H2z" fill="#357fe8"/><path d="M58 44l3 9 12 3-12 3-3 9h-3l1-9-9-1-3 4h-2l1-6-1-6h2l3 4 9-1-1-9z" fill="#fff"/><path d="M14 22h34M14 30h22M14 82h50" stroke="#b9b8b2" stroke-width="3.5" stroke-linecap="round"/>')],
+      ["audio_final.m4a", "Low Tide - Slow Morning.m4a", art("New Recording 12.m4a")],
+      ["scan0043.pdf", "2026-04-30 Account 7731.pdf", paper("Your statement", "#8ccfa6", 48, 54, 40)],
+      ["P1020388.jpg", "Reykjavik 2026.jpg", shot("#1d2b4f", '<path d="M0 40q20-22 42-8t42-14v16q-20 16-42 6T0 58z" fill="#5fe0a8" opacity=".75"/><path d="M0 84l20-24 14 12 18-22 32 34v16H0z" fill="#e8eef5"/>')],
     ];
-    const pocket = desk.querySelector(".pocket");
-    const make = (name, inside, parent) => {
-      const el = document.createElement("div");
-      el.className = name;
-      el.innerHTML = inside;
-      parent.append(el);
-      return el;
+    const lies = [-3, 2, -2, 3, 2, -3, 2, -2, 3, -2];
+    [".came", ".known"].forEach((side, n) => {
+      const row = belt.map(([was, now, drawing], i) => `<figure style="--lie:${lies[i]}deg">${draw(drawing, `b${n}${i}`)}<figcaption>${n ? now : was}</figcaption></figure>`).join("");
+      belts.querySelector(side).innerHTML = `<div class="belt">${row}${row}</div>`;
+    });
+    // The browser starts both belts together, and they have to stay that way.
+    let goal = .5, at = .5, chasing = false;
+    const chase = () => {
+      at += (goal - at) * .14;
+      if (Math.abs(goal - at) < .0005) at = goal;
+      belts.style.setProperty("--x", `${at * 100}%`);
+      chasing = at !== goal;
+      if (chasing) requestAnimationFrame(chase);
     };
-    const smooth = "cubic-bezier(.45, 0, .2, 1)", land = "cubic-bezier(.2, .8, .2, 1)";
-    const sunk = "translateY(100px) scale(.9)", low = "translateY(64px)";
-    let turn = 0, last = [];
-    // Everything is timed ahead and only moves and fades, so that the browser can play it without a hitch.
-    const read = async (n) => {
-      const mine = ++turn, scan = scans[n], busy = last.length > 0;
-      picks.forEach((pick, i) => { pick.ariaPressed = String(i === n); });
-      // The page before this one goes all the way into the folder, from wherever it is, and its name follows it.
-      for (const [el, to] of last) {
-        const { transform, opacity } = getComputedStyle(el);
-        for (const move of el.getAnimations()) move.cancel();
-        el.animate([{ transform, opacity }, to], { duration: el.matches(".sheet") ? 560 : 300, easing: "cubic-bezier(.5, 0, .7, .4)", fill: "both" }).onfinish = () => el.remove();
-      }
-      const sheet = make(scan.slip ? "sheet slip" : "sheet", `${scan.page}<div class="beam"></div>`, pocket);
-      sheet.style.setProperty("--lie", scan.lie);
-      const words = scan.found.map((word, i) => `<span><span class="said">${sheet.querySelector(`[data-n="${i}"]`).textContent}</span><span class="clean">${word}</span></span>`);
-      const label = make("label", `<span class="was">${scan.was}</span><span class="now">${words.join(" ")}<span>${scan.end}</span></span>`, desk);
-      const title = make("folder-name", scan.to, desk);
-      last = [[sheet, { transform: "translateY(340px) scale(.9)", opacity: 1 }], [label, { transform: "translateY(110px)", opacity: 0 }], [title, { transform: "none", opacity: 0 }]];
-      const was = label.querySelector(".was"), now = label.querySelector(".now"), slots = [...now.children];
-      const marks = [0, 1].map((i) => sheet.querySelector(`[data-n="${i}"]`));
-      if (still) {
-        was.remove();
-        sheet.style.transform = sunk;
-        label.style.transform = low;
-        return;
-      }
-      const play = (el, frames, delay, duration, easing = "ease") => el.animate(frames, { delay, duration, easing, fill: "both" });
-      // Where the words lie on the page, measured before anything moves.
-      const size = 11 / parseFloat(getComputedStyle(now).fontSize);
-      const ways = marks.map((mark, i) => {
-        const from = mark.getBoundingClientRect(), to = slots[i].getBoundingClientRect();
-        return [from.left + from.width / 2 - to.left - to.width / 2, from.top + from.height / 2 - to.top - to.height / 2];
-      });
-      const start = busy ? 340 : 0;
-      play(sheet, [{ transform: "translateY(-34px)" }, { transform: "none" }], start, 640, land);
-      play(sheet, [{ opacity: 0 }, { opacity: 1 }], start, 180, "linear");
-      play(was, [{ opacity: 0 }, { opacity: 1 }], start + 80, 400);
-      play(title, [{ opacity: 0 }, { opacity: 1 }], start, 400);
-      // The light passes over the page, and what it finds stays marked.
-      const high = sheet.offsetHeight + 70, look = start + 700, time = 1200;
-      play(sheet.querySelector(".beam"), [{ opacity: 1, transform: "none" }, { opacity: 1, transform: `translateY(${high}px)` }], look, time, "linear");
-      for (const mark of marks) {
-        const at = look + time * (mark.offsetTop + mark.offsetParent.offsetTop + 12) / high;
-        mark.animate([{ scale: "0 1" }, { scale: "1 1" }], { pseudoElement: "::before", delay: at, duration: 320, easing: land, fill: "both" });
-      }
-      // Both words rise from the page in one curve, and turn into the name on the way.
-      const go = look + time + 60, trip = 950;
-      play(was, [{ opacity: 1 }, { opacity: 0 }], go, 320);
-      ways.forEach(([x, y], i) => {
-        const delay = go + 60 + i * 170, lie = parseFloat(scan.lie);
-        const steps = Array.from({ length: 41 }, (_, k) => {
-          const t = k / 40, e = t * t * t * (t * (6 * t - 15) + 10), side = 1 - e, up = 1 - Math.sin(e * Math.PI / 2);
-          return { transform: `translate(${x * side}px, ${y * (up * .5 + side * .5)}px) rotate(${lie * side}deg) scale(${size + (1 - size) * e})` };
-        });
-        play(slots[i], steps, delay, trip, "linear");
-        play(marks[i], [{ opacity: 1 }, { opacity: .15, offset: .12 }, { opacity: .15, offset: .55 }, { opacity: 1 }], delay, trip, "linear");
-        play(slots[i].firstChild, [{ opacity: 0 }, { opacity: 1, offset: .04 }, { opacity: 1, offset: .5 }, { opacity: 0, offset: .74 }, { opacity: 0 }], delay, trip, "linear");
-        play(slots[i].lastChild, [{ opacity: 0 }, { opacity: 0, offset: .64 }, { opacity: 1, offset: .88 }, { opacity: 1 }], delay, trip, "linear");
-      });
-      const named = go + 60 + 170 + trip;
-      play(slots[2], [{ opacity: 0 }, { opacity: 1 }], named - 260, 320);
-      // Then the page sinks into the folder, and the name comes down with it.
-      const sink = named + 240;
-      play(front, [{ transform: "perspective(600px) rotateX(0deg)", easing: "ease-in-out" }, { transform: "perspective(600px) rotateX(-20deg)", offset: .45, easing: "ease-in-out" }, { transform: "perspective(600px) rotateX(0deg)" }], sink, 900, "linear");
-      const down = [sheet.animate([{ transform: "none" }, { transform: sunk }], { delay: sink, duration: 900, easing: smooth, fill: "forwards" }), label.animate([{ transform: "none" }, { transform: low }], { delay: sink, duration: 900, easing: smooth, fill: "forwards" })];
-      await Promise.all(down.map(({ finished }) => finished)).catch(() => {});
-      return turn === mine;
+    const aim = (x) => {
+      goal = Math.max(.14, Math.min(.86, x));
+      if (!chasing) { chasing = true; requestAnimationFrame(chase); }
     };
-    let taken = false;
-    picks.forEach((pick, n) => pick.addEventListener("click", () => { taken = true; read(n); }));
-    if (still) read(0);
-    else {
-      new IntersectionObserver(async ([entry], watcher) => {
-        if (!entry.isIntersecting) return;
-        watcher.disconnect();
-        for (let n = 0; n < scans.length && !taken; n++) {
-          await read(n);
-          await wait(1500);
-        }
-      }, { threshold: .4 }).observe(desk);
-    }
+    belts.addEventListener("pointermove", (event) => aim(event.clientX / belts.clientWidth));
+    belts.addEventListener("pointerleave", () => aim(.5));
   }
 
   // A rule is written on a folder, line by line. Each line leaves fewer files lit, and the last one says what happens to them.
