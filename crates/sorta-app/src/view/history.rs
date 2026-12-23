@@ -11,7 +11,7 @@ use sorta_core::{Operation, Past, Place, Record, Status};
 
 use super::pages::{scrolling, sheet};
 use super::{ChildIf, centered, divider, label, small};
-use crate::rows::{PastRow, file_name, files, journey, title, whereabouts};
+use crate::rows::{PastRow, file_name, files, folder_of, journey, title, whereabouts};
 use crate::state::App;
 
 const CHANGE: f32 = 58.0;
@@ -115,7 +115,7 @@ fn change(app: &App, past: &Past, first: bool, k: &Kit) -> El {
         });
         row().gap(12.0).center_y().child(small(k, what_became(past))).child_if(again)
     };
-    let title = format!("{} in {}", title(record), file_name(&record.root));
+    let title = format!("{} in {}", title(record), file_name(&record.folder()));
     let when = when(record);
     let words = col()
         .grow(1.0)
@@ -152,8 +152,7 @@ fn others(record: &Record, op: &Operation) -> Vec<String> {
 
 fn one_file(app: &App, past: &Past, index: usize, k: &Kit) -> El {
     let (record, op, file) = (&past.record, &past.record.operations[index], &past.files[index]);
-    let folder = |rel: &str| rel.rsplit_once('/').map_or(file_name(&record.root), |(folder, _)| folder).to_owned();
-    let (name, became) = whereabouts(past, index, folder);
+    let (name, became) = whereabouts(past, index, |rel| folder_of(record, rel));
     let place = became.unwrap_or_else(|| journey(record, op));
     let (id, destination) = (record.id.clone(), op.destination.clone());
     // Until Sorta has looked, there may be nothing to undo.

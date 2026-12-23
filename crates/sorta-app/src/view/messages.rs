@@ -95,7 +95,7 @@ fn recovery(app: &App, k: &Kit) -> Option<El> {
         .variant(ButtonVariant::Ghost)
         .on_press(move |app: &mut App| app.recover(&leave, false));
     let buttons = row().gap(8.0).child(dismiss.build(k).key("dismiss")).child(recover.build(k).key("recover"));
-    let title = format!("Sorta was interrupted while changing {}", file_name(&record.root));
+    let title = format!("Sorta was interrupted while changing {}", file_name(&record.folder()));
     let detail = "Some files may have moved and others not.";
     Some(problem(k, &title, detail, buttons).key("recovery"))
 }

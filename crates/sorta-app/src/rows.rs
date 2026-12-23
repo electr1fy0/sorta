@@ -75,7 +75,7 @@ pub fn file_name(path: &str) -> &str {
 }
 
 pub fn files(count: usize) -> String {
-    if count == 1 { "1 file".into() } else { format!("{count} files") }
+    sorta_core::count_files(count)
 }
 
 pub fn size(bytes: u64) -> String {
@@ -258,15 +258,20 @@ pub fn whereabouts(past: &Past, file: usize, folder: impl Fn(&str) -> String) ->
     }
 }
 
+/// The folder of a file in a change, as people know it. Of a folder elsewhere, only the name.
+pub fn folder_of(record: &Record, rel: &str) -> String {
+    match (record.inside(rel), rel.rsplit_once('/')) {
+        (Some(rel), _) => rel.rsplit_once('/').map_or(file_name(&record.folder()), |(folder, _)| folder).to_owned(),
+        (None, Some((folder, _))) => file_name(folder).to_owned(),
+        (None, None) => file_name(&record.root).to_owned(),
+    }
+}
+
 /// Where a file came from and where it went, such as "Downloads → Documents".
 pub fn journey(record: &Record, op: &Operation) -> String {
     let (old, new) = (file_name(&op.source), file_name(&op.destination));
     let undo = record.mode == Mode::Undo;
-    let place = |rel: &str| match rel.rsplit_once('/') {
-        Some((folder, _)) => folder.to_owned(),
-        None => file_name(&record.root).to_owned(),
-    };
-    let (from, to) = (place(&op.source), place(&op.destination));
+    let (from, to) = (folder_of(record, &op.source), folder_of(record, &op.destination));
     let went = match op.kind {
         Kind::Trash if undo => format!("Trash → {to}"),
         Kind::Trash => format!("{from} → Trash"),

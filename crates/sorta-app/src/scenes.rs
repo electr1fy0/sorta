@@ -404,6 +404,23 @@ fn today(app: &mut App) {
     rune::scene_window(tray::today((arrivals::WIDTH, arrivals::height(app)), None));
 }
 
+/// Many files were dropped on the icon, and then a few from another folder.
+fn dropped(app: &mut App) {
+    *app = demo();
+    let work = app.settings.folders[0].path.with_file_name("Work");
+    fs::create_dir_all(&work).expect("a temporary folder");
+    let scans = (0..1000).map(|i| format!("Scan {i:04}.pdf")).collect::<Vec<_>>();
+    let few = ["Contract.pdf", "Team photo.jpg", "notes.qqq"].map(str::to_owned);
+    for names in [&scans[..], &few] {
+        let paths: Vec<_> = names.iter().map(|name| work.join(name)).collect();
+        paths.iter().for_each(|path| fs::write(path, "dropped").expect("a temporary file"));
+        app.drop_files(paths);
+        app.settle();
+    }
+    app.read_history();
+    rune::scene_window(tray::today((arrivals::WIDTH, arrivals::height(app)), None));
+}
+
 fn nothing_today(app: &mut App) {
     *app = demo();
     app.updates.status = Status::Ready("0.9.1".into());
@@ -488,6 +505,7 @@ pub const ALL: &[Scene] = &[
     ("history", history),
     ("history-files", history_files),
     ("today", today),
+    ("dropped", dropped),
     ("nothing-today", nothing_today),
     ("not-watching", not_watching),
     ("today-not-watching", today_not_watching),

@@ -2,12 +2,13 @@
 //! for watching. It has to stay small, so the folders have their switches in the app.
 
 use jiff::tz::TimeZone;
-use rune::{Cx, El, ScrollSpec, SystemMaterial, Tx, col, icon, row, text};
+use rune::{Cx, El, Icon, ScrollSpec, SystemMaterial, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, Switch, glyphs};
+use sorta_core::Past;
 
 use super::{ChildIf, divider, muted, small, theme, trouble};
-use crate::rows::{file_name, files, folders, whereabouts};
-use crate::state::{App, Arrival};
+use crate::rows::{file_name, files, folder_of, folders, whereabouts};
+use crate::state::{App, Arrival, Today};
 use crate::tray;
 
 pub const WIDTH: f32 = 360.0;
@@ -19,10 +20,14 @@ pub const RADIUS: f32 = 12.0;
 /// Tall enough for a handful of files. The rest scroll.
 pub fn height(app: &App) -> f32 {
     let trouble = if app.troubles.is_empty() { 0.0 } else { LINE };
-    3.0 * BAR + trouble + LINE * app.arrivals().len().clamp(2, 6) as f32
+    // What was just dropped comes on top of the others.
+    let more = if app.drops.is_busy() { 2 } else { 0 };
+    let note = if app.drops.is_busy() || app.drops.note.is_some() { LINE } else { 0.0 };
+    3.0 * BAR + trouble + note + LINE * (app.today().len() + more).clamp(2, 6) as f32
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    tray::set_still(cx.system_reduced_motion());
     let mut k = theme(cx.system_dark());
     // Switches that are off, which the kit draws white on white.
     k.c.layer_04 = k.c.text_muted.alpha(0.4);
@@ -40,18 +45,23 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let list = if arrivals.is_empty() {
         nothing(app, &k)
     } else {
-        let busy = app.is_applying();
+        let busy = app.is_applying() || app.drops.is_busy();
         let mut list = col().w_full();
         // The folder says little when every file arrived in the same one.
-        let several = arrivals.iter().any(|arrival| arrival.record.root != arrivals[0].record.root);
-        for arrival in &arrivals {
-            list = list.child(line(arrival, several, busy, &k));
+        let several = arrivals.iter().any(|arrival| arrival.record.folder() != arrivals[0].record.folder());
+        for today in app.today() {
+            list = list.child(match today {
+                Today::File(arrival) => line(&arrival, several, busy, &k),
+                Today::Many { past, count } => many(past, count, busy, &k),
+            });
         }
         col().key("arrivals").w_full().scroll(ScrollSpec { stick_bottom: false }).child(list)
     };
-    let note = app.history_note.as_ref().map(|note| {
-        row().key("arrivals-note").w_full().px(14.0).py(8.0).child(small(&k, note.clone()).wrap().shrink())
-    });
+    let said = |key: &'static str, note: &String| {
+        row().key(key).w_full().px(14.0).py(8.0).child(small(&k, note.clone()).wrap().shrink())
+    };
+    let note = app.history_note.as_ref().map(|note| said("arrivals-note", note));
+    let stayed = app.drops.note.as_ref().map(|note| said("drop-note", note).role("status"));
     let trouble = app.troubles.keys().next().and_then(|path| {
         let (title, _) = trouble(app, path)?;
         let path = path.clone();
@@ -74,16 +84,38 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child(header)
         .child(divider(&k))
         .child_if(trouble)
+        .child_if(sorting(app, &k))
+        .child_if(stayed)
         .child(list.grow(1.0).min_h(0.0))
         .child_if(note)
         .child(divider(&k))
         .child(watching(app, &k))
         .child(divider(&k))
         .child(footer(app, &k))
+        .on_drop_files(|app: &mut App, paths, _| app.drop_files(paths.to_vec()))
+}
+
+/// How far a drop is that takes a while.
+fn sorting(app: &App, k: &Kit) -> Option<El> {
+    let work = app.drops.work.as_ref().filter(|work| work.is_slow())?;
+    let far = match work.total {
+        0 => work.label.clone(),
+        total => format!("{} {} of {total}", work.label, work.completed),
+    };
+    let stop = Button::new("Stop").on_press(|app: &mut App| app.stop_dropped()).build(k).key("stop-dropped");
+    let line = row().key("sorting").w_full().px(14.0).py(8.0).gap(10.0).center_y();
+    Some(line.child(small(k, far).color(k.c.text_base).grow(1.0).min_w(0.0)).child(stop))
 }
 
 fn nothing(app: &App, k: &Kit) -> El {
     let watched = app.settings.watched();
+    const DROP: &str = if cfg!(target_os = "macos") {
+        " You can also drop files on the icon."
+    } else if cfg!(target_os = "linux") {
+        " You can also drop files here."
+    } else {
+        ""
+    };
     let (title, detail) = if !watched.is_empty() {
         ("Nothing new today", format!("Files that arrive in {} are sorted and listed here.", folders(&watched)))
     } else if app.settings.paused {
@@ -99,18 +131,57 @@ fn nothing(app: &App, k: &Kit) -> El {
         .gap(4.0)
         .px(28.0)
         .child(text(title).font(k.ty.ui_medium).color(k.c.text_base))
-        .child(muted(k, detail).wrap().align(rune::Align::Center))
+        .child(muted(k, detail + DROP).wrap().align(rune::Align::Center))
+}
+
+/// A change of many files, which has its files in the history.
+fn many(past: &Past, count: usize, busy: bool, k: &Kit) -> El {
+    let record = &past.record;
+    let time = record.created_at.to_zoned(TimeZone::system()).strftime("%H:%M");
+    let (name, id) = (files(count), record.id.clone());
+    let detail = format!("{time}  {}", file_name(&record.folder()));
+    let undo = past.can_undo().then(|| {
+        let id = record.id.clone();
+        let undo = Button::new("Undo").disabled(busy).on_press(move |app: &mut App| app.undo(&id));
+        undo.build(k).key(format!("undo:{}", record.id)).label(format!("Undo {name}"))
+    });
+    let show = file_line(k, &glyphs::COPY, name.clone(), detail.clone())
+        .role("button")
+        .label(format!("Show {name}, {detail}"))
+        .help("Show these files in History")
+        .key(format!("show:{}", record.id))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.open_history();
+            if !app.opened.contains(&id) {
+                app.toggle_change(&id);
+            }
+            tx.close_window();
+            tray::show();
+        });
+    row().w_full().h(LINE).px(14.0).gap(10.0).center_y().hover_fill(k.c.hover).child(show).child_if(undo)
+}
+
+/// An icon with a name and what there is to know about it.
+fn file_line(k: &Kit, symbol: &'static Icon, name: String, detail: String) -> El {
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(1.0)
+        .child(text(name).font(k.ty.ui).color(k.c.text_base).truncate())
+        .child(small(k, detail).truncate());
+    let line = row().grow(1.0).min_w(0.0).h_full().gap(10.0).center_y();
+    line.child(icon(symbol, 16.0).color(k.c.icon_base)).child(words)
 }
 
 fn line(arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El {
     let (record, op, file) = (arrival.record, arrival.operation, arrival.file);
     let (id, destination) = (record.id.clone(), op.destination.clone());
-    let root = file_name(&record.root);
+    let root = record.folder();
+    let root = file_name(&root);
     let time = record.created_at.to_zoned(TimeZone::system()).strftime("%H:%M");
-    let folder = |rel: &str| match rel.rsplit_once('/') {
-        Some((folder, _)) if several => format!("{root}/{folder}"),
-        Some((folder, _)) => folder.to_owned(),
-        None => root.to_owned(),
+    let folder = |rel: &str| match record.inside(rel) {
+        Some(inside) if several && inside.contains('/') => format!("{root}/{}", folder_of(record, rel)),
+        _ => folder_of(record, rel),
     };
     let (old, new) = (file_name(&op.source), file_name(&op.destination));
     let (name, became) = whereabouts(arrival.past, arrival.index, folder);
@@ -128,21 +199,7 @@ fn line(arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El {
     let side = side.map(|(button, key, label)| {
         button.disabled(busy).build(k).key(format!("{key}:{}:{}", record.id, op.destination)).label(label)
     });
-    let mut show = row()
-        .grow(1.0)
-        .min_w(0.0)
-        .h_full()
-        .gap(10.0)
-        .center_y()
-        .child(icon(&glyphs::FILE, 16.0).color(k.c.icon_base))
-        .child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(1.0)
-                .child(text(name.to_owned()).font(k.ty.ui).color(k.c.text_base).truncate())
-                .child(small(k, format!("{time}  {place}")).truncate()),
-        );
+    let mut show = file_line(k, &glyphs::FILE, name.to_owned(), format!("{time}  {place}"));
     if let Some(path) = file.path.clone() {
         show = show
             .role("button")

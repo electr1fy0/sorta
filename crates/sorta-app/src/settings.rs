@@ -15,6 +15,8 @@ pub struct Settings {
     pub command: Option<InstalledCommand>,
     /// Don't look for new versions.
     pub no_updates: bool,
+    /// The folder for dropped files that aren't in one of the others.
+    pub inbox: Option<PathBuf>,
     /// The first launch isn't finished yet.
     pub setup_due: bool,
 }
@@ -61,6 +63,14 @@ impl Settings {
 
     pub fn folder_mut(&mut self, path: &Path) -> Option<&mut SavedFolder> {
         self.folders.iter_mut().find(|folder| folder.path == path)
+    }
+
+    /// Where dropped files go that aren't in a folder of the list: the one that was chosen, Downloads or the first.
+    pub fn inbox(&self) -> Option<PathBuf> {
+        let listed = |path: &&PathBuf| self.folder(path).is_some();
+        let downloads = self.folders.iter().map(|folder| &folder.path).find(|path| path.ends_with("Downloads"));
+        let first = self.folders.first().map(|folder| &folder.path);
+        self.inbox.as_ref().filter(listed).or(downloads).or(first).cloned()
     }
 
     /// Whether there is a folder to watch, now or after a pause.

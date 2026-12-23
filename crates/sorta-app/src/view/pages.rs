@@ -297,7 +297,31 @@ fn watching(app: &App, k: &Kit) -> El {
     col().w_full().gap(10.0).child(words).children(folders)
 }
 
-pub fn settings(app: &App, k: &Kit) -> El {
+/// Which folder takes dropped files that come from elsewhere. Windows lets nobody drop files on its icons.
+fn dropping(app: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
+    let inbox = app.settings.inbox().filter(|_| cfg!(not(windows)) && app.settings.folders.len() > 1)?;
+    let options: Vec<_> = app.settings.folders.iter().map(|folder| folder.path.to_string_lossy()).collect();
+    let options: Vec<_> =
+        options.iter().map(|path| SelectOption::new(path.clone(), file_name(path).to_owned())).collect();
+    let shown = inbox.to_string_lossy();
+    let picker = Select::options("inbox", options)
+        .label("Folder for dropped files")
+        .placement(Placement::BottomEnd)
+        .current_label(Some(file_name(&shown).to_owned()))
+        .current(Some(&shown))
+        .open_state(&app.inbox_picker, |app: &mut App| &mut app.inbox_picker)
+        .on_choose(|app: &mut App, id, _| app.set_inbox(id.into()))
+        .build(k, layer);
+    let detail = if cfg!(target_os = "macos") {
+        "Drop files on the menu bar icon to sort them. This folder gets the ones from outside your folders."
+    } else {
+        "Drop files on Today's Files to sort them. This folder gets the ones from outside your folders."
+    };
+    Some(setting(k, "Dropped files", detail, picker))
+}
+
+pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+    let dropping = dropping(app, k, layer).map(|line| col().w_full().gap(20.0).child(line).child(divider(k)));
     let on = app.open_at_login == Some(true);
     let login = Checkbox::new(on)
         .label("Open at login")
@@ -334,6 +358,7 @@ pub fn settings(app: &App, k: &Kit) -> El {
         sheet("settings-page")
             .child_if((!app.settings.folders.is_empty()).then(|| watching(app, k)))
             .child_if((!app.settings.folders.is_empty()).then(|| divider(k)))
+            .child_if(dropping)
             .child(setting(k, "Open at login", WATCHING, login))
             .child(divider(k))
             .child(setting(k, "The sorta command", "Do the same things from a terminal or a script.", install))
