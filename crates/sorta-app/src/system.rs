@@ -4,7 +4,7 @@
 use std::io::ErrorKind;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use std::sync::{Arc, OnceLock};
 use std::thread::Thread;
 use std::time::Duration;
@@ -153,6 +153,8 @@ pub struct Watched {
     folders: Vec<(PathBuf, Arc<Watcher>)>,
     /// What the threads need. Without it the folders are only remembered.
     tools: Option<(Sorta, Link)>,
+    /// How many seconds new files stay put.
+    wait: u64,
 }
 
 #[derive(Default)]
@@ -160,6 +162,7 @@ struct Watcher {
     stopped: AtomicBool,
     /// The user doesn't want to wait for the next try.
     now: AtomicBool,
+    wait: AtomicU64,
     thread: OnceLock<Thread>,
 }
 
@@ -179,6 +182,16 @@ impl Watched {
         }
     }
 
+    pub fn set_wait(&mut self, seconds: u64) {
+        if self.wait != seconds {
+            self.wait = seconds;
+            for (_, watcher) in &self.folders {
+                watcher.wait.store(seconds, Ordering::Relaxed);
+                watcher.wake();
+            }
+        }
+    }
+
     pub fn set(&mut self, wanted: Vec<PathBuf>) {
         self.folders.retain(|(path, watcher)| {
             let keep = wanted.contains(path);
@@ -190,7 +203,7 @@ impl Watched {
         });
         for path in wanted {
             if !self.contains(&path) {
-                let watcher = Arc::default();
+                let watcher = Arc::new(Watcher { wait: self.wait.into(), ..Default::default() });
                 self.spawn(&path, &watcher);
                 self.folders.push((path, watcher));
             }
@@ -242,6 +255,7 @@ fn look_after(sorta: &Sorta, path: &Path, watcher: &Watcher, link: &Link) {
             if watcher.now.swap(false, Ordering::Relaxed) {
                 watch.look_now();
             }
+            watch.set_wait(Duration::from_secs(watcher.wait.load(Ordering::Relaxed)));
             sorta.sort_arrivals(watch, &Job { cancelled: Some(&watcher.stopped), progress: None })
         }));
         let crashed = result.is_err();

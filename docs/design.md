@@ -6,6 +6,7 @@
 | `sorta-cli` | The `sorta` command |
 | `sorta-update` | Finding, checking and installing new versions, for both programs |
 | `sorta-thumbnail` | Small pictures of files, from macOS and Windows |
+| `sorta-read` | Text in pictures and scans, read by the system |
 | `sorta-app` | The desktop app, built with [Rune](https://github.com/anomalyco/rune) |
 
 Both programs call `sorta-core` directly. The app does slow work on other threads and sends the
@@ -19,7 +20,9 @@ deletes.
 
 1. A plan is shown before it is applied, except for folders the user chose to watch.
 2. Each file is checked again just before it moves. If it changed, it is skipped, with a reason.
-3. A move never overwrites a file. The system's own exclusive rename guarantees this.
+3. A move never overwrites a file. The system's own exclusive rename guarantees this. When a rule's
+   folder already has a file of that name, the new one is planned as `name 2`, and files that belong together
+   get the same number. A move to a path that someone spelled out is skipped instead.
 4. A record is written before the first move. After a crash, `recover` uses it to put files back.
 5. Undo is a new plan, with the same checks. One file can be put back alone, and then the rest can
    still be undone. So can files that undo had to skip, once they are back where Sorta left them.
@@ -114,11 +117,22 @@ opened when a rule with a condition could win.
 - **Age** counts from when a file arrived where it is, or last changed if that was later. A download can
   say it last changed years ago, so its own date isn't enough.
 - **Website** is what the browser noted on the file. A Mac and Windows keep it. Few browsers on Linux do.
-- **Text** is on the first 20 pages of a PDF. Scans and PDFs with a password have none.
+- **Text** is read by `sorta-core/src/document.rs`: the first 20 pages of a PDF or of an office document, and
+  whole text files, up to half a megabyte. PDFs with a password have none. See **Pictures and scans**.
 - A condition that can't be read turns its rule off, because the rule would take too many files without it.
 - Files in the folders that rules fill are looked at again, but only a rule about age may move them.
 - Files go to the system's Trash last. That step isn't rolled back after a crash, and the files are safe
   there. Undo takes them out again where the system allows it.
+
+## Pictures and scans
+
+`sorta-read` reads the text in pictures, and in the first 3 pages of a PDF that has hardly any text of its own.
+Nothing leaves the computer and nothing is downloaded. A Mac uses Vision, Windows its own `Windows.Media.Ocr`,
+and Linux runs `tesseract` (and `pdftoppm` for PDFs) if they are installed. If a rule needs text and it can't
+be read, the plan says what to install. What was read is kept while the program runs, not on disk.
+
+A name can take `{found date}`, the first date written in the file, and `{after:WORDS}`
+(`names/found.rs`). Dates that could be two days, such as 03-04-2026, are not guessed.
 
 ## Files that people move themselves
 
@@ -179,6 +193,9 @@ is off, new files are left alone too.
   or on Linux if a program just closed it, because browsers download to another name first. It isn't less,
   because browsers note where a file came from after the rename, and rules can ask for that. On Windows
   a file also waits while a program has it open to write.
+- **Wait before sorting** in Settings makes a complete file stay longer, from a minute to an hour, so it
+  doesn't leave while someone uses it. A file that changes or gets a new name starts again, and so does every
+  waiting file when Sorta starts.
 - On Windows the system is only asked about folders on the drive with Sorta's data. Listening keeps
   a folder open, and then an external drive can't be ejected.
 - Files that were there are known by name, not by inode. Many apps save a file as a new one, and some

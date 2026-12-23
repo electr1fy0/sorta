@@ -7,6 +7,7 @@ pub mod case;
 mod compile;
 pub mod conditions;
 pub mod config;
+mod document;
 mod dropped;
 mod duplicates;
 mod elsewhere;

@@ -241,7 +241,7 @@ fn a_folder_is_sorted_and_put_back() {
     assert!(ui.has("Images/beach.jpg") && ui.has("Documents/Invoice March.pdf"));
     assert!(ui.has("Rain sounds.mp3"), "its group was unchecked");
     assert_eq!(std::fs::read_to_string(ui.downloads.join("Documents/Reading list.md")).unwrap(), "an older one");
-    assert!(ui.has("Reading list.md"));
+    assert!(ui.has("Documents/Reading list 2.md") && !ui.has("Reading list.md"), "its name was taken");
 
     ui.click("undo");
     assert!(ui.has("beach.jpg") && !ui.has("Images"));
@@ -257,7 +257,7 @@ fn a_result_says_what_stayed_and_what_was_unticked_stays_unticked() {
     ui.downloads = ui.app().folder.path.clone();
     ui.wait();
     let said = ui.app().folder.finished.as_ref().unwrap().sentence();
-    assert_eq!(said, "Moved 14 files to 6 folders. Budget 2026.xlsx stayed: it changed after the preview.");
+    assert_eq!(said, "Moved 15 files to 6 folders. Budget 2026.xlsx stayed: it changed after the preview.");
     assert!(ui.sees("done") && ui.sees("stayed") && ui.has("beach.jpg"));
     // What stayed for no reason of the user's is ticked, to try again.
     let app = ui.app();
@@ -1585,6 +1585,18 @@ fn a_file_is_dragged_to_another_folder() {
 }
 
 #[test]
+fn how_long_new_files_stay_put_is_remembered() {
+    let mut ui = Ui::open();
+    ui.click("settings");
+    ui.click("wait");
+    assert!(ui.app().wait_picker.is_open());
+    ui.press(Key::Down);
+    ui.press(Key::Down);
+    ui.press(Key::Enter);
+    assert_eq!(App::new(ui.app().sorta.clone(), None).settings.wait, 60);
+}
+
+#[test]
 fn a_drag_can_be_given_up() {
     let mut ui = Ui::open();
     ui.click("open:to:Images");
@@ -1602,10 +1614,10 @@ fn a_dragged_file_never_replaces_another() {
     ui.click(&format!("folder:{}", ui.downloads.display()));
     ui.click("open:to:Images");
     ui.drag("file:beach.jpg", "to:Documents", |_| {});
-    assert_eq!(ui.goes_to("beach.jpg"), Some("Images"), "it stays where it was going");
-    let notice = ui.app().notice.clone().unwrap_or_default();
-    assert!(notice.starts_with("beach.jpg can't go to Documents: "), "{notice}");
-    assert!(!ui.app().can_unchoose());
+    assert_eq!(ui.goes_to("beach.jpg"), Some("Documents"));
+    ui.click("apply");
+    assert!(ui.has("Documents/beach 2.jpg"));
+    assert_eq!(std::fs::read_to_string(ui.downloads.join("Documents/beach.jpg")).unwrap(), "another one");
 }
 
 #[test]

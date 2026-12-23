@@ -582,7 +582,9 @@ mod tests {
         t.undo(&id);
         fs::create_dir_all(t.root.join("Documents")).unwrap();
         t.write("Documents/bill.pdf", "another");
-        assert!(!t.file(&id).can_sort);
+        assert!(t.file(&id).can_sort);
+        t.again(&id, None).unwrap();
+        assert!(t.root.join("Documents/bill 2.pdf").exists());
 
         // No rule wants it now.
         let (t, id) = sorted(&["bill.pdf"]);

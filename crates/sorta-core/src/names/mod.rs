@@ -3,6 +3,7 @@
 mod clean;
 mod dates;
 pub(crate) mod details;
+mod found;
 mod pattern;
 mod places;
 
@@ -20,7 +21,7 @@ pub(crate) use self::clean::copy_marks;
 pub use self::details::FileType;
 pub use self::pattern::{Block, Pattern};
 
-use self::details::{Cache, Details};
+use self::details::{Cache, Details, Text};
 use self::pattern::Part;
 use crate::case::Case;
 use crate::scan::FoundFile;
@@ -207,6 +208,8 @@ struct Item<'a> {
     ending: &'a str,
     when: When,
     details: Arc<Details>,
+    /// Only read if the pattern asks for it.
+    text: Arc<Text>,
     folder: String,
     /// What `{name}` stands for.
     name: String,
@@ -253,9 +256,16 @@ impl<'a> Maker<'a> {
         cache: &Cache,
         job: &Job,
     ) -> Result<Vec<Named>> {
-        let needs_details = pattern.blocks().any(|block| !matches!(block, Block::Name | Block::Number | Block::Folder));
+        let needs_details = pattern
+            .blocks()
+            .any(|block| !matches!(block, Block::Name | Block::Number | Block::Folder) && !block.needs_text());
         let details = if needs_details {
             cache.read(&group.iter().map(|wish| wish.file).collect::<Vec<_>>(), job)?
+        } else {
+            vec![Arc::default(); group.len()]
+        };
+        let texts = if pattern.blocks().any(Block::needs_text) {
+            job.each("text", group, |wish| cache.text(wish.file))?
         } else {
             vec![Arc::default(); group.len()]
         };
@@ -265,11 +275,12 @@ impl<'a> Maker<'a> {
         let shape = Shape { pattern, loose: self.recipe.case.is_some_and(Case::joins_words), files: group.len() };
         let mut items: Vec<Item> = group
             .iter()
-            .zip(details)
-            .map(|(wish, details)| {
+            .zip(details.into_iter().zip(texts))
+            .map(|(wish, (details, text))| {
                 let (stem, ending) = split(paths::name(&wish.file.rel));
                 let when = when(stem, &details, wish.file);
-                Item { stem, ending, when, details, folder: in_folder.clone(), name: String::new(), number: None }
+                let (folder, name) = (in_folder.clone(), String::new());
+                Item { stem, ending, when, details, text, folder, name, number: None }
             })
             .collect();
         for item in &mut items {
@@ -371,7 +382,7 @@ impl<'a> Maker<'a> {
 }
 
 /// The text of a block. The error says what the file doesn't have.
-fn value(block: Block, item: &Item) -> std::result::Result<String, &'static str> {
+fn value(block: Block, item: &Item, labels: &[String]) -> std::result::Result<String, &'static str> {
     let (when, details) = (&item.when, &item.details);
     let have = |text: &Option<String>, missing| text.clone().ok_or(missing);
     let place = |part: fn(&places::Place) -> &String| {
@@ -401,14 +412,20 @@ fn value(block: Block, item: &Item) -> std::result::Result<String, &'static str>
         Block::Title => have(&details.title, "it has no title inside")?,
         Block::Track => format!("{:02}", details.track.ok_or("it has no track number")?),
         Block::Author => have(&details.author, "it doesn't say who wrote it")?,
+        Block::FoundDate => found::date(&item.text.written).ok_or("no date was found in it")?,
+        Block::After(label) => labels
+            .get(usize::from(label))
+            .and_then(|label| found::after(&item.text.written, label))
+            .and_then(|value| details::tidy(&value))
+            .ok_or("the words before the value weren't found in it")?,
     })
 }
 
 /// The block that a file uses out of `{place|name}`, with its text.
-fn first_value(blocks: &[Block], item: &Item) -> std::result::Result<(Block, String), &'static str> {
+fn first_value(blocks: &[Block], item: &Item, labels: &[String]) -> std::result::Result<(Block, String), &'static str> {
     let mut missing = "it has no name";
     for block in blocks {
-        match value(*block, item) {
+        match value(*block, item, labels) {
             Ok(text) if !text.is_empty() || blocks.len() == 1 => return Ok((*block, text)),
             Ok(_) => {}
             Err(why) => missing = why,
@@ -425,7 +442,7 @@ fn compose(pattern: &Pattern, item: &Item, number: usize) -> Named {
             Part::Text(text) => stem += text,
             Part::Number(digits) => stem += &format!("{number:0digits$}"),
             Part::Blocks(blocks) => {
-                let (_, text) = first_value(blocks, item)?;
+                let (_, text) = first_value(blocks, item, &pattern.labels)?;
                 any_empty |= text.is_empty();
                 stem += &text;
             }
@@ -511,7 +528,7 @@ impl Shape<'_> {
             let known = blocks
                 .iter()
                 .take_while(|block| **block != Block::Name)
-                .find_map(|block| value(*block, item).ok().filter(|text| !text.is_empty()));
+                .find_map(|block| value(*block, item, &self.pattern.labels).ok().filter(|text| !text.is_empty()));
             if let Some(text) = known {
                 return Some(self.text(&text));
             }

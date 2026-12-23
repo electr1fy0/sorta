@@ -70,7 +70,7 @@ pub struct OnlyIf {
     /// Only files downloaded from this site. Use it again for another one
     #[arg(long, value_name = "SITE")]
     from: Vec<String>,
-    /// Only PDFs with this in their text. Use it again for another one
+    /// Only files with this in their text, also in scans and pictures. Use it again for another one
     #[arg(long, value_name = "WORDS")]
     text: Vec<String>,
 }

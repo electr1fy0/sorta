@@ -10,10 +10,11 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::compile::{Candidate, compile};
+use crate::compile::{Candidate, compile, number_taken};
 use crate::config::{self, Config, Rule, TRASH};
 use crate::hash::write_atomic;
 use crate::ignore::{Ignore, IgnoreRule};
+use crate::names::Block;
 use crate::names::details::Cache;
 use crate::names::{self, Recipe, Wish, name_files};
 use crate::platform::stat;
@@ -415,6 +416,9 @@ impl Sorta {
     /// Proposes new names for files, which stay in their folders.
     pub fn plan_rename(&self, request: &Request, recipe: &Recipe, job: &Job) -> Result<Plan> {
         let mut draft = Draft::new(self, request, Mode::Rename, job)?;
+        if recipe.pattern.as_ref().is_some_and(|pattern| pattern.blocks().any(Block::needs_text)) {
+            draft.warnings.extend(cant_read());
+        }
         let mut files = Vec::new();
         for file in std::mem::take(&mut draft.scan.files) {
             // A name that someone typed is only for that file.
@@ -657,6 +661,11 @@ pub(crate) struct Draft {
     pub following: Vec<(FoundFile, String)>,
 }
 
+/// Why pictures and scans can't be read on this computer, if they can't.
+fn cant_read() -> Option<String> {
+    sorta_read::missing().map(str::to_owned)
+}
+
 /// Why a saved web page stays.
 const PAGE: &str = "the folder next to it belongs with it";
 
@@ -669,6 +678,14 @@ impl Draft {
         let mut scan = scan(&root.path, request.max_depth, false, &ignore, job)?;
         let mut together = Together::default();
         together.add(scan.files.iter());
+        let mut warnings = document.warnings;
+        let reads = |rule: &Rule| {
+            !rule.only_if.text.is_empty()
+                || rule.names.pattern.as_ref().is_some_and(|pattern| pattern.blocks().any(Block::needs_text))
+        };
+        if mode == Mode::Sort && document.config.rules.iter().any(reads) {
+            warnings.extend(cant_read());
+        }
         Ok(Draft {
             together,
             following: Vec::new(),
@@ -681,7 +698,7 @@ impl Draft {
             groups: Vec::new(),
             skipped: std::mem::take(&mut scan.skipped),
             unmatched: Vec::new(),
-            warnings: document.warnings,
+            warnings,
             scan,
             ignore,
         })
@@ -914,6 +931,10 @@ impl Draft {
 
     pub fn add(&mut self, mut candidates: Vec<Candidate>, job: &Job) -> Result<()> {
         follow(&self.root.path, &mut candidates, std::mem::take(&mut self.following));
+        // Rules only say which folder, so a taken name must not keep a file out of it.
+        if self.mode == Mode::Sort {
+            number_taken(&self.root.path, &mut candidates, job)?;
+        }
         let (operations, skipped) = compile(&self.root.path, &self.id, candidates, job)?;
         self.operations = operations;
         self.skipped.extend(skipped);

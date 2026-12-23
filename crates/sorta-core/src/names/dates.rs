@@ -37,15 +37,15 @@ const MONTH: &str =
 static DATES: LazyLock<[Regex; 5]> = LazyLock::new(|| {
     [
         // 2026-12-22
-        regex(r"(?<y>(?:19|20)\d\d)(?<a>[-_. ])(?<m>\d\d?)(?<b>[-_. ])(?<d>\d\d?)"),
+        regex(r"(?<y>(?:19|20)\d\d)(?<a>[-_./ ])(?<m>\d\d?)(?<b>[-_./ ])(?<d>\d\d?)"),
         // 20261222
         regex(r"(?<y>(?:19|20)\d\d)(?<m>\d\d)(?<d>\d\d)"),
         // 22-12-2026 or 12-22-2026
-        regex(r"(?<first>\d\d?)(?<a>[-_. ])(?<second>\d\d?)(?<b>[-_. ])(?<y>(?:19|20)\d\d)"),
+        regex(r"(?<first>\d\d?)(?<a>[-_./ ])(?<second>\d\d?)(?<b>[-_./ ])(?<y>(?:19|20)\d\d)"),
         // 22 Dec 2026
-        regex(&format!(r"(?i)(?<d>\d\d?)(?:st|nd|rd|th)?[-_. ]?{MONTH}[-_., ]*(?<y>(?:19|20)\d\d)")),
+        regex(&format!(r"(?i)(?<d>\d\d?)(?:st|nd|rd|th)?[-_./ ]?{MONTH}[-_./, ]*(?<y>(?:19|20)\d\d)")),
         // December 22, 2026
-        regex(&format!(r"(?i){MONTH}[-_. ]?(?<d>\d\d?)(?:st|nd|rd|th)?[-_., ]+(?<y>(?:19|20)\d\d)")),
+        regex(&format!(r"(?i){MONTH}[-_./ ]?(?<d>\d\d?)(?:st|nd|rd|th)?[-_./, ]+(?<y>(?:19|20)\d\d)")),
     ]
 });
 

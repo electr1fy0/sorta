@@ -253,6 +253,7 @@ pub struct App {
     pub still: Cell<bool>,
     pub settings_note: Option<String>,
     pub inbox_picker: SelectState,
+    pub wait_picker: SelectState,
     pub open_at_login: Option<bool>,
     pub agents: Agents,
     pub changing_skill: bool,
@@ -273,6 +274,7 @@ impl App {
         let settings = Settings::load(sorta.data_dir(), home.clone());
         let home = home.unwrap_or_default();
         let mut watched = Watched::default();
+        watched.set_wait(settings.wait);
         watched.set(settings.watched());
         let app = App {
             sidebar: PaneState::new(220.0).range(180.0, 340.0),
@@ -311,6 +313,7 @@ impl App {
             still: Cell::new(false),
             settings_note: None,
             inbox_picker: SelectState::default(),
+            wait_picker: SelectState::default(),
             open_at_login: None,
             agents: Agents::find(&home),
             changing_skill: false,
@@ -396,6 +399,7 @@ impl App {
 
     pub fn save_settings(&mut self) {
         self.settings_note = self.settings.save(self.sorta.data_dir()).err().map(|e| e.to_string());
+        self.watched.set_wait(self.settings.wait);
         self.watched.set(self.settings.watched());
         self.troubles.retain(|path, _| self.watched.contains(path));
     }
@@ -1448,6 +1452,12 @@ impl App {
     /// Chooses the folder for dropped files from elsewhere.
     pub fn set_inbox(&mut self, path: PathBuf) {
         self.settings.inbox = Some(path);
+        self.save_settings();
+    }
+
+    /// How long new files stay put in watched folders.
+    pub fn set_wait(&mut self, seconds: u64) {
+        self.settings.wait = seconds;
         self.save_settings();
     }
 

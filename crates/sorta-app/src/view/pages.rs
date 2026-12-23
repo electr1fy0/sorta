@@ -334,7 +334,36 @@ fn dropping(app: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
     Some(setting(k, "Dropped files", detail, picker))
 }
 
+/// The choices for how long a new file stays put, in seconds.
+const WAITS: [(u64, &str); 5] =
+    [(0, "No wait"), (60, "1 minute"), (5 * 60, "5 minutes"), (15 * 60, "15 minutes"), (60 * 60, "1 hour")];
+
+fn waiting(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+    let chosen = app.settings.wait;
+    let options: Vec<_> =
+        WAITS.iter().map(|(seconds, name)| SelectOption::new(seconds.to_string(), (*name).to_owned())).collect();
+    // The settings file may hold a time of its own.
+    let label = WAITS.iter().find(|(seconds, _)| *seconds == chosen);
+    let label = label.map_or_else(|| format!("{chosen} seconds"), |(_, name)| (*name).to_owned());
+    let shown = chosen.to_string();
+    let picker = Select::options("wait", options)
+        .label("Wait before sorting")
+        .placement(Placement::BottomEnd)
+        .current_label(Some(label))
+        .current(Some(&shown))
+        .open_state(&app.wait_picker, |app: &mut App| &mut app.wait_picker)
+        .on_choose(|app: &mut App, id, _| {
+            if let Ok(seconds) = id.parse() {
+                app.set_wait(seconds);
+            }
+        })
+        .build(k, layer);
+    let detail = "A new file stays put this long first, so it doesn't leave while you are using it.";
+    setting(k, "Wait before sorting", detail, picker.key("wait"))
+}
+
 pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+    let waiting = (!app.settings.folders.is_empty()).then(|| waiting(app, k, layer));
     let dropping = dropping(app, k, layer).map(|line| col().w_full().gap(20.0).child(line).child(divider(k)));
     let on = app.open_at_login == Some(true);
     let login = Checkbox::new(on)
@@ -378,6 +407,7 @@ pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     scrolling(
         sheet("settings-page")
             .child_if((!app.settings.folders.is_empty()).then(|| watching(app, k)))
+            .child_if(waiting)
             .child_if((!app.settings.folders.is_empty()).then(|| divider(k)))
             .child_if(dropping)
             .child(setting(k, "Open at login", WATCHING, login))

@@ -84,10 +84,10 @@ impl Kind {
     pub fn blocks(self) -> &'static [Block] {
         use Block::*;
         match self {
-            Kind::All => &[Date, Time, Year, Month, Day, Folder, Number, Name],
+            Kind::All => &[Date, Time, Year, Month, Day, FoundDate, Folder, Number, Name],
             Kind::Photos => &[Date, Time, Place, Region, Country, Camera, Folder, Number, Name],
             Kind::Music => &[Artist, Title, Album, Track, Year, Folder, Number, Name],
-            Kind::Documents => &[Date, Year, Month, Title, Author, Folder, Number, Name],
+            Kind::Documents => &[Date, FoundDate, Year, Month, Title, Author, Folder, Number, Name],
         }
     }
 }
@@ -104,6 +104,8 @@ pub fn part_name(block: Block, kind: Kind) -> String {
         (Block::Title, Kind::Music) => "Song title".into(),
         (Block::Title, Kind::Documents) => "Document title".into(),
         (Block::Title, _) => "Title inside the file".into(),
+        (Block::FoundDate, _) => "Date in the text".into(),
+        (Block::After(_), _) => "Words in the text".into(),
         _ => capital(block.word()),
     }
 }
@@ -117,15 +119,24 @@ fn first_word(block: &str) -> String {
 /// What a piece says instead of `{title|name}`. Something that isn't a block has none.
 fn piece_label(block: &str, kind: Kind) -> Option<String> {
     Pattern::parse(block).ok()?;
-    let inside = block.trim_matches(['{', '}']).to_lowercase();
-    if let Some((word, digits)) = inside.split_once(':') {
+    let written = block.trim_matches(['{', '}']);
+    let inside = written.to_lowercase();
+    if let Some((word, digits)) = inside.split_once(':').filter(|(word, _)| word.trim() == "number") {
         let digits = digits.trim().parse().unwrap_or(1);
         return Some(format!("{} {:0digits$}", capital(word.trim()), 1));
     }
-    let part = |word: &str| Block::ALL.into_iter().find(|block| block.word() == word.trim());
-    let names: Vec<_> = inside.split('|').filter_map(part).map(|block| part_name(block, kind)).collect();
+    // The words after `after:` keep their capitals.
+    let part = |written: &str| match written.split_once(':') {
+        Some((_, words)) => Some(format!("After \u{201c}{}\u{201d}", words.trim())),
+        None => {
+            let word = written.trim().to_lowercase();
+            Block::ALL.into_iter().find(|block| block.word() == word).map(|block| part_name(block, kind))
+        }
+    };
+    let names: Vec<_> = written.split('|').filter_map(part).collect();
     let (first, others) = names.split_first()?;
-    Some(others.iter().fold(first.clone(), |all, name| format!("{all} or {}", name.to_lowercase())))
+    let small = |name: &String| name[..1].to_lowercase() + &name[1..];
+    Some(others.iter().fold(first.clone(), |all, name| format!("{all} or {}", small(name))))
 }
 
 fn is_separator(c: char) -> bool {
@@ -207,7 +218,8 @@ impl NameField {
 
     /// Whether the old name is somewhere in the new one.
     pub fn uses_name(&self) -> bool {
-        self.edit.pills().any(|(_, id)| id.to_lowercase().contains(Block::Name.word()))
+        let name = |part: &str| part.trim().eq_ignore_ascii_case(Block::Name.word());
+        self.edit.pills().any(|(_, id)| id.trim_matches(['{', '}']).split('|').any(name))
     }
 
     /// Takes a part out, or puts it where the caret is.
@@ -220,7 +232,12 @@ impl NameField {
         }
         // Without a title or place, a file keeps its own name, unless that is in there anyway.
         let or_name = matches!(block, Block::Title | Block::Place) && !self.uses_name();
-        let written = if or_name { format!("{{{}|name}}", block.word()) } else { format!("{{{}}}", block.word()) };
+        let written = match block {
+            _ if or_name => format!("{{{}|name}}", block.word()),
+            // A file with no date in its text still has a date of its own.
+            Block::FoundDate => format!("{{{}|date}}", block.word()),
+            _ => format!("{{{}}}", block.word()),
+        };
         let label = piece_label(&written, self.kind).unwrap_or_default();
         let (_, at) = self.edit.range();
         self.edit.set_selection(at, at);

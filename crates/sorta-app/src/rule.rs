@@ -56,7 +56,7 @@ impl Ask {
             Ask::LargerThan => "Larger than",
             Ask::SmallerThan => "Smaller than",
             Ask::From => "Downloaded from",
-            Ask::Text => "Text in a PDF",
+            Ask::Text => "Text inside",
         }
     }
 
@@ -70,7 +70,7 @@ impl Ask {
             Ask::LargerThan => "Larger",
             Ask::SmallerThan => "Smaller",
             Ask::From => "Website",
-            Ask::Text => "PDF text",
+            Ask::Text => "Text inside",
         }
     }
 
@@ -631,7 +631,7 @@ pub fn needs(rule: &Rule) -> Vec<Need> {
         ("Smaller than", only_if.smaller_than.map(|size| size.to_string())),
     ];
     let limits = limits.into_iter().filter_map(|(title, limit)| Some(need(title, vec![limit?])));
-    let lists = [("Downloaded from", &only_if.from), ("Text in the PDF", &only_if.text)];
+    let lists = [("Downloaded from", &only_if.from), ("Text inside", &only_if.text)];
     let lists =
         lists.into_iter().filter(|(_, words)| !words.is_empty()).map(|(title, words)| need(title, words.clone()));
     types.into_iter().chain(names).chain(without).chain(limits).chain(lists).collect()
@@ -768,7 +768,7 @@ fn sample_name(rule: &Rule, pattern: &Pattern, stem: &str) -> String {
     let folder = rule.folder_on(now.date());
     pattern.sample(|block| match block {
         Block::Name => stem.to_owned(),
-        Block::Date => now.date().to_string(),
+        Block::Date | Block::FoundDate => now.date().to_string(),
         Block::Time => format!("{:02}.{:02}", now.hour(), now.minute()),
         Block::Year => format!("{:04}", now.year()),
         Block::Month => format!("{:02}", now.month()),
