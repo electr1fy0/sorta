@@ -227,11 +227,10 @@ fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, unix))]
 mod tests {
     use super::*;
 
-    #[cfg(unix)]
     #[test]
     fn folders_elsewhere_are_tidied() {
         assert_eq!(tidy("~/Pictures//Shots/").as_deref(), Some("~/Pictures/Shots"));
