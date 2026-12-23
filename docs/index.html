@@ -566,7 +566,7 @@ Put back 10 files.</span></pre>
   };
 
   // Files fly in an arc and spin on the way.
-  const fly = (card, { delay = 0, from = now(card), time = 850, spins = 1 } = {}) => {
+  const fly = (card, { delay = 0, from = now(card), time = 850, spins = 1, landing = false } = {}) => {
     const to = spot(card);
     card.move?.cancel();
     card.el.classList.toggle("in", card.filed);
@@ -576,7 +576,7 @@ Put back 10 files.</span></pre>
     const lift = card.filed ? 90 : 40;
     const steps = Array.from({ length: 25 }, (_, n) => {
       const t = n / 24;
-      const e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+      const e = landing ? 1 - (1 - t) ** 3 : t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
       return { transform: css({
         x: from.x + (to.x - from.x) * e,
         y: from.y + (to.y - from.y) * e - Math.sin(Math.PI * e) * lift,
@@ -587,6 +587,7 @@ Put back 10 files.</span></pre>
     const move = card.el.animate(steps, { duration: time, delay, fill: "backwards" });
     card.move = move;
     if (card.filed) move.onfinish = () => {
+      rest(card);
       // The folder gives a little under the weight.
       fronts[card.home].animate([{ scale: "1 1" }, { scale: "1.03 .92" }, { scale: "1 1.02" }, { scale: "1 1" }], { duration: 320, easing: "ease-out" });
     };
@@ -660,21 +661,33 @@ Put back 10 files.</span></pre>
     hero.style.setProperty("--y", (event.clientY / innerHeight - .5) * 2);
   });
 
-  let width = 0;
+  // The first call comes right after loading, and must not cut the opening short.
+  let width = innerWidth;
+  cards.forEach(rest);
   new ResizeObserver(() => {
-    if (width && width !== innerWidth) for (const card of cards) card.dropped = null;
+    if (width !== innerWidth) for (const card of cards) card.dropped = null;
     if (width !== innerWidth || !cards.some(({ move }) => move?.playState === "running")) cards.forEach(rest);
     width = innerWidth;
   }).observe(hero);
   label();
 
-  // On load the files tumble in, sit for a moment, then spin into their folders.
-  if (!still) {
+  // On load the files rain in, and the first is on its way to its folder as the last one lands.
+  const open = () => {
     cards.forEach((card, n) => {
       const to = spot(card);
-      fly(card, { from: { ...to, y: -260 - (n % 3) * 70, turn: to.turn - card.side * 120 }, delay: n * 55, time: 900, spins: 0 });
+      fly(card, { from: { ...to, y: -90 - (n % 3) * 50, turn: to.turn - card.side * 120 }, delay: n * 40, time: 850, spins: 0, landing: true });
+      wait(1000 + n * 90).then(() => {
+        if (touched) return;
+        card.filed = true;
+        fly(card);
+        if (n === cards.length - 1) label();
+      });
     });
-    wait(2700).then(() => { if (!touched) send(cards, true); });
+  };
+  // In a tab that opened in the background, they wait for someone to look.
+  if (!still) {
+    if (document.hidden) document.addEventListener("visibilitychange", open, { once: true });
+    else open();
   }
 
   // Undo: every file's place follows from the slider alone, so it runs both ways.
