@@ -181,6 +181,32 @@ fn the_first_launch_can_be_skipped_and_the_skill_added_later() {
 }
 
 #[test]
+fn the_setup_can_be_run_again_and_changes_nothing() {
+    let mut ui = Ui::new();
+    let saved = |ui: &Ui| serde_json::to_string(&ui.app().settings).unwrap();
+    let before = saved(&ui);
+    ui.click("settings");
+    ui.click("setup-again");
+    assert_eq!(ui.app().page, Page::Setup(Step::Hello));
+    ui.click("setup-skip");
+    assert_eq!(ui.app().page, Page::Settings, "back where it started");
+
+    ui.click("setup-again");
+    ui.click("setup-next");
+    ui.click("setup-skip");
+    ui.click("setup-skip");
+    assert_eq!((ui.app().page, saved(&ui)), (Page::Settings, before));
+
+    // Closing the app halfway doesn't bring the setup back.
+    ui.click("setup-again");
+    assert_eq!(App::new(ui.app().sorta.clone(), None).page, Page::Welcome);
+    ui.click("setup-next");
+    ui.click("setup-skip");
+    ui.click("setup-folder:0");
+    assert_eq!((ui.app().page, &ui.app().folder.path), (Page::Folder, &ui.downloads));
+}
+
+#[test]
 fn a_folder_is_sorted_and_put_back() {
     let mut ui = Ui::open();
     assert!(ui.has("beach.jpg"), "a preview moved something");

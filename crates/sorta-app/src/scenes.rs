@@ -435,6 +435,15 @@ fn settings(app: &mut App) {
     app.page = Page::Settings;
 }
 
+fn setup_again(app: &mut App) {
+    *app = demo();
+    for name in ["Screenshots", "Papers", "Music", "Camera", "Scans", "Projects"] {
+        let path = app.settings.folders[0].path.with_file_name(name);
+        app.settings.folders.push(crate::settings::SavedFolder { path, ..Default::default() });
+    }
+    app.set_step(Step::Folder);
+}
+
 fn update_ready(app: &mut App) {
     settings(app);
     app.updates.status = Status::Ready("0.9.1".into());
@@ -448,6 +457,7 @@ pub const ALL: &[Scene] = &[
     ("setup-added", setup_added),
     ("setup-no-agents", setup_no_agents),
     ("setup-folder", setup_folder),
+    ("setup-again", setup_again),
     ("welcome", welcome),
     ("sort", sort),
     ("dragging", dragging),

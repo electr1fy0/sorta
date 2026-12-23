@@ -1,6 +1,7 @@
 //! The first launch: what Sorta does, a skill for the user's AI agents, and a first folder.
+//! Settings can show it again.
 
-use rune::{Align, El, Icon, col, icon, row, text};
+use rune::{Align, El, Icon, ScrollSpec, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, Spinner, glyphs};
 
 use super::sidebar::pick_folder;
@@ -19,7 +20,7 @@ const WIDTH: f32 = 420.0;
 
 pub fn page(app: &App, step: Step, k: &Kit) -> El {
     let content = match step {
-        Step::Hello => hello(k),
+        Step::Hello => hello(app, k),
         Step::Agents => agents(app, k),
         Step::Folder => folder(app, k),
     };
@@ -63,7 +64,7 @@ fn card(k: &Kit) -> El {
     col().w_full().radius(k.radius.lg).border(1.0, k.c.border_base)
 }
 
-fn hello(k: &Kit) -> El {
+fn hello(app: &App, k: &Kit) -> El {
     let point = |symbol: &'static Icon, name: &str, detail: &str| {
         row().w_full().gap(12.0).child(icon(symbol, 16.0).color(k.c.icon_base).mt(1.0)).child(
             col()
@@ -93,7 +94,11 @@ fn hello(k: &Kit) -> El {
                 .child(point(&glyphs::CLOCK, "You can go back", "Undo any change, even days later."))
                 .child(point(&glyphs::LOCK, "It stays here", "Your files never leave this computer.")),
         )
-        .child(buttons().child(next(k, "Continue", |app| app.set_step(Step::Agents))))
+        .child(
+            buttons()
+                .child_if(app.repeats_setup().then(|| later(k, "Back to Settings", |app| app.end_setup())))
+                .child(next(k, "Continue", |app| app.set_step(Step::Agents))),
+        )
 }
 
 fn agents(app: &App, k: &Kit) -> El {
@@ -150,22 +155,26 @@ fn folder(app: &App, k: &Kit) -> El {
             .child(row().grow(1.0))
             .child(icon(&glyphs::CHEVRON_RIGHT, 16.0).color(k.c.icon_muted))
     };
-    let mut list = card(k).clip_rounded(k.radius.lg);
+    let mut list = col().w_full();
+    let any = !app.settings.folders.is_empty();
     for (i, folder) in app.settings.folders.iter().enumerate() {
         let path = folder.path.clone();
-        list = list.child(
+        list = list.child_if((i > 0).then(|| divider(k))).child(
             line(file_name(&path.to_string_lossy()).to_owned(), &glyphs::FOLDER)
                 .key(format!("setup-folder:{i}"))
                 .on_press(move |app: &mut App| app.open_folder(path.clone())),
         );
-        list = list.child(divider(k));
     }
-    list = list.child(line("Choose another folder…".into(), &glyphs::PLUS).key("setup-pick").on_press(pick_folder));
+    // Someone who comes back may have many folders by now. The last one in view is cut in half to show it.
+    let list = col().key("setup-folders").w_full().max_h(247.0).scroll(ScrollSpec { stick_bottom: false }).child(list);
+    let pick = line("Choose another folder…".into(), &glyphs::PLUS).key("setup-pick").on_press(pick_folder);
+    let list = card(k).clip_rounded(k.radius.lg).child(list).child_if(any.then(|| divider(k))).child(pick);
+    let done = if app.repeats_setup() { "Back to Settings" } else { "Not now" };
     col()
         .w_full()
         .items_center()
         .gap(24.0)
         .child(title(k, "Which folder needs sorting?", "You see what would change first. Nothing moves yet."))
         .child(list)
-        .child(buttons().child(later(k, "Not now", |app| app.end_setup())))
+        .child(buttons().child(later(k, done, |app| app.end_setup())))
 }

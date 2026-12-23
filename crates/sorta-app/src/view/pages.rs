@@ -12,7 +12,7 @@ use super::sidebar::pick_folder;
 use super::{ChildIf, divider, heading, muted, small};
 use crate::rows::file_name;
 use crate::shortcuts::Command;
-use crate::state::{App, rule_question};
+use crate::state::{App, Step, rule_question};
 
 /// A page that scrolls, with a comfortable line length.
 pub fn sheet(key: &str) -> El {
@@ -327,6 +327,8 @@ pub fn settings(app: &App, k: &Kit) -> El {
     } else {
         Button::new("Check now").disabled(app.updates.is_busy()).on_press(|app: &mut App| app.check_for_updates())
     };
+    let again =
+        Button::new("Run again").on_press(|app: &mut App| app.set_step(Step::Hello)).build(k).key("setup-again");
     let about_skill = format!("Teaches {} to sort files with Sorta when you ask.", app.agents.list());
     scrolling(
         sheet("settings-page")
@@ -337,6 +339,13 @@ pub fn settings(app: &App, k: &Kit) -> El {
             .child(setting(k, "The sorta command", "Do the same things from a terminal or a script.", install))
             .child(divider(k))
             .child(setting(k, "Skill for AI agents", &about_skill, skill))
+            .child(divider(k))
+            .child(setting(
+                k,
+                "Setup",
+                "See the first steps again. Your folders, rules and history stay as they are.",
+                again,
+            ))
             .child(divider(k))
             .child(setting(k, "Update automatically", UPDATING, updates))
             .child(divider(k))

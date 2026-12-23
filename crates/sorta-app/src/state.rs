@@ -414,13 +414,18 @@ impl App {
         self.page = Page::Setup(step);
     }
 
+    /// Whether the user came back to the setup from Settings. Nothing is reset for that.
+    pub fn repeats_setup(&self) -> bool {
+        matches!(self.page, Page::Setup(_)) && !self.settings.setup_due
+    }
+
     /// Never shows the first launch again. Any folder that opens ends it too.
     pub fn end_setup(&mut self) {
-        if self.settings.setup_due {
+        if self.repeats_setup() {
+            self.open_settings();
+        } else if self.settings.setup_due {
             self.settings.setup_due = false;
             self.save_settings();
-        }
-        if matches!(self.page, Page::Setup(_)) {
             self.page = Page::Welcome;
         }
     }

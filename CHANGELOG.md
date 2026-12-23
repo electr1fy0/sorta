@@ -1,5 +1,9 @@
 # Changes
 
+## 0.11.0
+
+- **Settings** can run the setup from the first launch again. Your folders, rules and history stay as they are.
+
 ## 0.10.0
 
 - Every file in a list has a small picture, so you can tell what `IMG_2041.HEIC` is. Files without one show what kind they are. A file that is only in the cloud is never downloaded for it.
