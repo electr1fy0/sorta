@@ -27,7 +27,7 @@ Commands
   config              list, add "Folder = word, .ext", remove FOLDER, check FILE, path, init DIR.
                       add --rename "{year}-{month} {name}" --clean also names the files it moves.
                       add, remove, on and off change the user's rules, so ask first. See below.
-                      init gives DIR its own copy, and from then on DIR follows only that.
+                      Every folder has its own rules: --in DIR says which, or else the current folder.
   large DIR           The largest files.
   check-ignore PATH   Why a file is left alone.
 
@@ -67,6 +67,9 @@ out of the Trash. A rule about age also looks at files that are already in the f
 In a rules file in YAML, the top rule wins if it says "top_rule_wins: true", as the files that Sorta
 writes do. Without that line the lower one wins, as it did up to 0.9.1. A rule with a higher "priority"
 goes above the others.
+
+A folder keeps its rules in DIR/.sorta/config, or in Sorta's data folder if DIR can't be written to. One without
+rules goes by ~/.sorta/config if someone made that, or by the built-in rules, and the first change gives it a copy.
 
 "config off Bills" turns off the rules for a folder, and "config on Bills" turns them on again. A rule
 that is off keeps its place and takes no files, so the next one that fits does. In a file it has "priority: -1".

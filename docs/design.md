@@ -33,7 +33,7 @@ the one that stays are read again in full first.
 | | |
 |---|---|
 | `~/.sorta`, or `SORTA_DIR` | Rules, history, previews and the app's settings |
-| `FOLDER/.sorta/config` | Rules for one folder |
+| `FOLDER/.sorta/config` | The rules of a folder |
 | `FOLDER/.sorta/duplicates` | Copies that were set aside |
 
 History from v0.7.0 can still be read and undone.
@@ -79,8 +79,14 @@ A rule's folder is inside the sorted one, or written in full, such as `~/Picture
 - While watching, a rule may not send a file back to a folder that Sorta once moved it out of, so two
   watched folders can't pass it back and forth.
 
-A folder with its own rules follows only those. They start as a copy. When it goes back to the rules for all
-folders, its own stay next to where they were, as `config.backup`.
+Every folder has its own rules, so a change to one can't surprise anyone in another.
+
+- They are in `FOLDER/.sorta/config`. If that can't be written, and for the home folder, whose `.sorta` is Sorta's own,
+  they are in `folders/` in the data folder. There can be no more than one that counts: the latter comes first.
+- Up to v0.10.0, folders without rules shared `~/.sorta/config`. The app gives each folder in the list a copy when it
+  starts, so nothing sorts differently. It never changes the shared file, so an older version still works.
+- A folder without rules, such as one that only `sorta sort` was used on, goes by that file if it exists, or else by the
+  rules that Sorta comes with. The first change gives it a copy. A folder that is added in the app gets the latter.
 
 A rule has lists of words. A name has to fit every list, and one word of a list is enough. That is all there is to
 "and" and "or", and other rules are another "or". The editor shows each list as a line: the types, words the name

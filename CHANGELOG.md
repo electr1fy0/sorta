@@ -10,6 +10,7 @@
 - **Name** is now called **Current name**, and **Title** says whose it is: **Document title** or **Song title**.
 - The list of rules is in plain words, and shows what new names look like. Hold the pointer over a line for every type and word.
 - Each rule has a switch. A rule that is off keeps its place and takes no files, so the next one that fits does. `sorta config off` and `on` do the same.
+- Every folder now has its own rules, and changing them never changes another folder. There are no rules for all folders any more: each of your folders gets a copy of the ones it went by, so nothing sorts differently. `sorta config --in DIR` says which folder you mean.
 - Drop a file on **Rules**, or press **Try a file**, to see which rule takes it and why the others don't. It stays where it is.
 - A rule can send files anywhere, not only into folders inside the one that it sorts. Write its folder in full, such as `~/Pictures` or `/Volumes/Backup`. **Undo** brings the files back, also from another disk. While a disk isn't connected, the files stay where they are.
 - Drop files on the menu bar icon on a Mac, from anywhere, and your rules sort them right away. Files that are in one of your folders stay in it. Files from anywhere else go into Downloads, or into the folder that you choose in **Settings**. On Linux, drop them on **Today's Files** instead. Windows doesn't let apps take files on their icon.

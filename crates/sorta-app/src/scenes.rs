@@ -342,15 +342,6 @@ fn rules_picker(app: &mut App) {
     app.rules.picker.open();
 }
 
-/// A rule was copied to Desktop.
-fn copied_rule(app: &mut App) {
-    rules(app);
-    app.change_rule(0);
-    let desktop = app.settings.folders[1].path.clone();
-    wait_for_rule(app);
-    app.copy_to(&desktop);
-}
-
 /// With a rule for each thing that can be asked about a file.
 fn conditions(app: &mut App) {
     open(app);
@@ -659,7 +650,6 @@ pub const ALL: &[Scene] = &[
     ("rename-unchanged", rename_unchanged),
     ("rules", rules),
     ("rules-picker", rules_picker),
-    ("copied-rule", copied_rule),
     ("conditions", conditions),
     ("rule-conditions", rule_conditions),
     ("new-rule", new_rule),

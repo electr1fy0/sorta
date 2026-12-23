@@ -14,7 +14,7 @@ use jiff::tz::TimeZone;
 use rune::{Pixels, PointerPress, TextEdit, Tx};
 use rune_kit::shell::PaneState;
 use rune_kit::{SelectState, SortableState};
-use sorta_core::config::{Config, Rule, split_words};
+use sorta_core::config::{Config, split_words};
 use sorta_core::{
     ConfigDocument, Error, FileNow, Job, Kind, Mode, Operation, Past, Place, Plan, Progress, Record, Request, Result,
     Rules, Sorta, Status, Trial,
@@ -1356,20 +1356,6 @@ impl App {
             }
             Err(e) => self.rules.error = Some(sentence(&e)),
         }
-    }
-
-    /// Adds a copy of a rule to another folder. From then on, the two have nothing to do with each other.
-    pub fn copy_rule(&self, rule: Rule, to: &Path) -> Result<String> {
-        let name = file_name(&to.to_string_lossy()).to_owned();
-        let document = self.sorta.config(Some(to), &Rules::Automatic)?;
-        let same = |other: &Rule| format!("{other:?}") == format!("{rule:?}");
-        if document.config.rules.iter().any(same) {
-            return Ok(format!("{name} already has this rule."));
-        }
-        let mut config = document.config.clone();
-        config.add(rule);
-        self.sorta.save_rules(&document, &config)?;
-        Ok(format!("Copied to {name}, at the top."))
     }
 
     /// Shows what the changed rules would do.

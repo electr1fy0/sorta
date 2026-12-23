@@ -184,9 +184,6 @@ pub struct RuleEditor {
     pub folder: TextEdit,
     pub split: Split,
     pub split_menu: SelectState,
-    pub copy_menu: SelectState,
-    /// Where a copy of the rule went.
-    pub copied: Option<String>,
     /// The files go to the Trash instead of a folder.
     pub trash: bool,
     pub naming: Naming,
@@ -215,8 +212,6 @@ impl Default for RuleEditor {
             folder: TextEdit::default(),
             split: Split::default(),
             split_menu: SelectState::default(),
-            copy_menu: SelectState::default(),
-            copied: None,
             trash: false,
             naming: Naming::default(),
             name: NameField::new("{date} {name}", Kind::All),
@@ -416,15 +411,6 @@ impl App {
         self.try_rule();
     }
 
-    /// Copies the rule in the editor, as it is now, to another folder.
-    pub fn copy_to(&mut self, folder: &Path) {
-        let copied = self.rule.rule("", false).and_then(|rule| self.copy_rule(rule, folder));
-        match copied {
-            Ok(note) => (self.rule.copied, self.rule.error) = (Some(note), None),
-            Err(e) => self.rule.error = Some(sentence(&e)),
-        }
-    }
-
     pub fn close_rule(&mut self) {
         self.rule.search.store(true, Ordering::Relaxed);
         self.rule = RuleEditor::default();
@@ -486,7 +472,6 @@ impl App {
         editor.search.store(true, Ordering::Relaxed);
         editor.search = Arc::default();
         editor.name.make_pieces();
-        editor.copied = None;
         let kind = editor.kind();
         if kind != editor.name.kind {
             editor.name = NameField::new(&editor.name.pattern(), kind);

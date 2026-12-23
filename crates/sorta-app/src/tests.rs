@@ -1158,21 +1158,10 @@ fn every_folder_has_its_own_rules() {
     choose(&mut ui, &desktop);
     assert_eq!(rule_folders(&ui), usual, "a change is only for one folder");
 
-    // A copy goes its own way.
     let downloads = ui.downloads.clone();
     choose(&mut ui, &downloads);
-    ui.click("rule:0");
-    ui.click("rule-copy-trigger");
-    ui.click(&format!("rule-copy-option-{}", desktop.display()));
-    assert!(ui.sees("rule-copied"));
-    ui.click("rule-cancel");
-    ui.click("delete-rule:0");
-    assert_eq!(rule_folders(&ui), usual);
-    choose(&mut ui, &desktop);
-    assert_eq!(rule_folders(&ui)[0], "Trips");
-
     ui.click("start-over");
-    assert!(ui.sees("rules-note") && desktop.join(".sorta/config.backup").exists());
+    assert!(ui.sees("rules-note") && downloads.join(".sorta/config.backup").exists());
     assert_eq!(rule_folders(&ui), usual);
 }
 
