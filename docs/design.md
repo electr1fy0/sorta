@@ -67,6 +67,18 @@ puts them in that order (`Config::arrange`):
   says what is wrong with it, and `config.backup` keeps it when the rules are saved.
 - A new rule goes to the top. Rules for everything else stay below the ones that can be dragged.
 
+A rule's folder is inside the sorted one, or written in full, such as `~/Pictures` or `/Volumes/Backup`
+(`sorta-core/src/elsewhere.rs`):
+
+- A plan's paths are from its folder, except the ones that go elsewhere, which are full paths.
+- Outside the home folder the folder has to exist, up to the first date in it. So nothing is made where a
+  disk that isn't connected would be, and files stay until it is.
+- System folders, apps, libraries and Sorta's own folders are refused.
+- Across disks a file is copied under a hidden name, renamed into place and only then removed. Recovery
+  clears a half-made or extra copy.
+- While watching, a rule may not send a file back to a folder that Sorta once moved it out of, so two
+  watched folders can't pass it back and forth.
+
 A folder with its own rules follows only those. They start as a copy. When it goes back to the rules for all
 folders, its own stay next to where they were, as `config.backup`.
 
@@ -111,6 +123,9 @@ past changes are, whenever the app shows them.
 - In the menu bar window, a file that Sorta moved again later is listed with the later change only.
 - **History** only looks for one file of a change that can be undone, so that a long history opens fast. It looks at
   every file of a change once someone opens it. The files are listed at once, and their buttons follow.
+- **History** lists what was done, not each record (`crates/sorta-app/src/history.rs`). An undo shows on the change that
+  it undid. Files sorted by watching are one line for each folder and day, and undoing that line undoes each of its
+  records. Finding a file goes through the names before and after each move.
 
 ## Folders that are one thing
 

@@ -151,7 +151,20 @@ fn where_to(app: &App, k: &Kit) -> El {
         .on_submit(|app: &mut App, _| app.save_rule())
         .build(k)
         .key("rule-folder");
-    section.child(line(k, "Folder", folder, None)).child(line(
+    let choose = IconButton::new(&glyphs::FOLDER_OPEN)
+        .variant(IconButtonVariant::GhostMuted)
+        .help("Choose a folder, here or anywhere else")
+        .on_press(|_: &mut App, tx: &mut Tx| {
+            let options = FileDialogOptions { title: "Choose where the files go".into(), ..Default::default() };
+            tx.open_folder(options, |app: &mut App, answer, _| match answer {
+                Ok(Some(path)) => app.choose_place(&path),
+                Ok(None) => {}
+                Err(e) => app.notice = Some(format!("Couldn't open the folder picker: {e}")),
+            });
+        })
+        .build(k)
+        .key("choose-place");
+    section.child(line(k, "Folder", folder, Some(choose))).child(line(
         k,
         "Subfolders",
         row().child(split_select(app).build_trigger(k)),

@@ -55,6 +55,8 @@ impl Stat {
     }
 }
 
+#[cfg(unix)]
+pub(crate) use imp::copy_notes;
 pub(crate) use imp::{by_inode, downloaded_from, is_in_use, stat, stat_open, unsupported};
 
 /// Whether this is a file whose content is on this computer. Reading one that is only in the cloud would
@@ -95,6 +97,21 @@ pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
 #[cfg(unix)]
 mod imp {
     use std::os::unix::fs::MetadataExt;
+
+    /// A Mac copies what is noted on a file along with it.
+    #[cfg(target_os = "macos")]
+    pub fn copy_notes(_: &Path, _: &Path) {}
+
+    /// Linux keeps notes, such as where a file was downloaded from, apart from its data.
+    #[cfg(not(target_os = "macos"))]
+    pub fn copy_notes(from: &Path, to: &Path) {
+        for name in ["user.xdg.origin.url", "user.xdg.referrer.url"] {
+            if let Some(value) = attribute(from, name) {
+                // Some disks can't hold them.
+                let _ = rustix::fs::setxattr(to, name, &value, rustix::fs::XattrFlags::empty());
+            }
+        }
+    }
 
     use super::*;
 

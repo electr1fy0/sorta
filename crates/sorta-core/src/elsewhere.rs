@@ -1,0 +1,245 @@
+//! The folders that rules send files to. Most are inside the folder being sorted. One elsewhere is written in
+//! full, such as `~/Pictures` or `/Volumes/Backup`, and the operations that go there have full paths too.
+
+use std::fs::File;
+use std::io::{self, BufRead, BufReader};
+use std::path::{Component, Path, PathBuf};
+
+use crate::hash::sha256;
+#[cfg(unix)]
+use crate::platform::copy_notes;
+use crate::platform::{rename_new, stat};
+use crate::{guard, paths};
+
+/// Whether a rule's folder, or a path in an operation, is written in full instead of from the sorted folder.
+pub fn is_elsewhere(folder: &str) -> bool {
+    folder == "~" || folder.starts_with("~/") || folder.starts_with('/') || Path::new(folder).is_absolute()
+}
+
+/// The tidy form of a folder somewhere else, or nothing if it can't be one.
+pub(crate) fn tidy(folder: &str) -> Option<String> {
+    let folder = if cfg!(windows) { folder.replace('\\', "/") } else { folder.to_owned() };
+    if !is_elsewhere(&folder) || folder.contains('\0') {
+        return None;
+    }
+    let start = if folder.starts_with("//") && cfg!(windows) { "//" } else { "" };
+    let parts: Vec<&str> = folder[start.len()..].split('/').collect();
+    if parts.contains(&"..") {
+        return None;
+    }
+    let mut clean = String::from(start);
+    for (i, part) in parts.iter().enumerate().filter(|(_, part)| **part != ".") {
+        if i > 0 && part.is_empty() {
+            continue;
+        }
+        if i > 0 {
+            clean.push('/');
+        }
+        clean += part;
+    }
+    // The top of a disk keeps its slash.
+    if clean.is_empty() || clean.ends_with(':') {
+        clean.push('/');
+    }
+    Some(clean)
+}
+
+fn home() -> Option<PathBuf> {
+    std::env::home_dir().and_then(|home| dunce::canonicalize(home).ok())
+}
+
+fn expand(folder: &str) -> Option<PathBuf> {
+    match folder.strip_prefix('~') {
+        Some(rest) => Some(home()?.join(rest.trim_start_matches('/'))),
+        None => Some(PathBuf::from(folder)),
+    }
+}
+
+/// A path the way people write it, with `~` for the home folder. Paths inside the sorted folder stay as
+/// they are.
+pub fn shown(path: &str) -> String {
+    let short = home().and_then(|home| {
+        let rest = Path::new(path).strip_prefix(&home).ok()?.to_str()?.replace('\\', "/");
+        Some(if rest.is_empty() { "~".to_owned() } else { format!("~/{rest}") })
+    });
+    short.unwrap_or_else(|| path.to_owned())
+}
+
+fn written(path: &Path) -> Option<String> {
+    let text = path.to_str()?;
+    Some(if cfg!(windows) { text.replace('\\', "/") } else { text.to_owned() })
+}
+
+/// Where `folder` really is, for a rule of the folder `sorted`.
+///
+/// `template` is the rule's folder before dates were put into it. Outside the home folder, the part before the
+/// first date must be there already, so that nothing is made where a disk that isn't connected would be.
+///
+/// The answer is from `sorted` if the folder is inside it, and a full path if not. It fails with the reason for
+/// the file to stay.
+pub(crate) fn find(sorted: &Path, data_dir: &Path, template: &str, folder: &str) -> Result<String, String> {
+    let gone = |what: &str| format!("{what} isn't there. Make the folder, or connect its disk");
+    let fixed: Vec<&str> = template.split('/').take_while(|part| !part.contains('{')).collect();
+    let base = fixed.join("/");
+    let base = if base.is_empty() { "/".to_owned() } else { base };
+    let wanted = expand(folder).ok_or_else(|| "cannot find your home folder".to_owned())?;
+    let at_home = |path: &Path| home().is_some_and(|home| path.starts_with(home));
+    if !expand(&base).is_some_and(|path| path.is_dir() || at_home(&path)) {
+        return Err(gone(&base));
+    }
+
+    // Links on the way are followed now, so that the checks below see where the files would really go.
+    let mut missing = Vec::new();
+    let mut there = wanted.as_path();
+    let real = loop {
+        match dunce::canonicalize(there) {
+            Ok(real) => break real,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => {
+                let (Some(parent), Some(name)) = (there.parent(), there.file_name()) else {
+                    return Err(gone(folder));
+                };
+                missing.push(name);
+                there = parent;
+            }
+            Err(e) => return Err(format!("{folder}: {e}")),
+        }
+    };
+    if !stat(&real).is_ok_and(|found| found.is_dir()) {
+        return Err(format!("{} is not a folder", there.display()));
+    }
+    let real = missing.iter().rev().fold(real, |path, name| path.join(name));
+
+    if let Ok(inside) = real.strip_prefix(sorted) {
+        let inside = written(inside).ok_or_else(|| format!("{folder} has an unsupported name"))?;
+        if paths::is_reserved(&inside) {
+            return Err(format!("{folder} is Sorta's own folder"));
+        }
+        return Ok(inside);
+    }
+    let data_dir = dunce::canonicalize(data_dir).unwrap_or_else(|_| data_dir.to_owned());
+    let names = || {
+        real.components().filter_map(|part| match part {
+            Component::Normal(name) => Some(name.to_string_lossy()),
+            _ => None,
+        })
+    };
+    if real.starts_with(&data_dir) || names().any(|name| paths::is_reserved(&name)) {
+        Err(format!("{folder} is Sorta's own folder"))
+    } else if guard::is_system(&real, home().as_deref()) {
+        Err(format!("{folder} belongs to the system"))
+    } else if names().any(|name| guard::is_package(&name.to_lowercase())) {
+        Err(format!("{folder} is inside an app or a library"))
+    } else {
+        written(&real).ok_or_else(|| format!("{folder} has an unsupported name"))
+    }
+}
+
+/// The first parent of a full path that exists but isn't a folder.
+pub(crate) fn blocked_parent(path: &str) -> Option<String> {
+    let mut parents: Vec<&Path> = Path::new(path).ancestors().skip(1).collect();
+    parents.reverse();
+    let blocked = parents
+        .into_iter()
+        .filter(|parent| !parent.as_os_str().is_empty())
+        .find(|parent| stat(parent).map_or_else(|e| e.kind() != io::ErrorKind::NotFound, |found| !found.is_dir()));
+    blocked.map(|parent| parent.display().to_string())
+}
+
+/// Where the copy is written before it takes its name.
+fn part(to: &Path) -> PathBuf {
+    let name = sha256(to.to_string_lossy().as_bytes());
+    to.with_file_name(format!(".sorta-moving-{}", &name[..16]))
+}
+
+/// Moves a file to another disk. The original goes only when the copy is complete.
+pub(crate) fn move_across(from: &Path, to: &Path) -> io::Result<()> {
+    let before = stat(from)?;
+    if !before.is_file() {
+        return Err(io::Error::other("it is not a file"));
+    }
+    if stat(to).is_ok() {
+        return Err(io::ErrorKind::AlreadyExists.into());
+    }
+    let part = part(to);
+    let _ = std::fs::remove_file(&part);
+    let copy = || {
+        std::fs::copy(from, &part)?;
+        keep_times(from, &part)?;
+        let now = stat(from)?;
+        if (now.size, now.mod_time) != (before.size, before.mod_time) || stat(&part)?.size != before.size {
+            return Err(io::Error::other("it changed while it was being copied"));
+        }
+        rename_new(&part, to)
+    };
+    copy().inspect_err(|_| {
+        let _ = std::fs::remove_file(&part);
+    })?;
+    // Two copies would be left if the original can't go, so the new one does.
+    std::fs::remove_file(from).inspect_err(|_| {
+        let _ = std::fs::remove_file(to);
+    })
+}
+
+/// A copy of a file also keeps when it was changed, and what browsers noted on it.
+#[cfg(unix)]
+fn keep_times(from: &Path, to: &Path) -> io::Result<()> {
+    let modified = from.metadata()?.modified()?;
+    copy_notes(from, to);
+    let file = File::open(to)?;
+    file.set_times(std::fs::FileTimes::new().set_modified(modified))?;
+    file.sync_all()
+}
+
+/// Windows copies the times and notes along.
+#[cfg(not(unix))]
+fn keep_times(_: &Path, to: &Path) -> io::Result<()> {
+    if let Ok(file) = File::options().write(true).open(to) {
+        file.sync_all()?;
+    }
+    Ok(())
+}
+
+/// Clears what an interrupted move to another disk left behind: a half-written copy, or a whole one whose
+/// original is still there.
+pub(crate) fn clear_copy(from: &Path, to: &Path) {
+    let _ = std::fs::remove_file(part(to));
+    let (Ok(original), Ok(copy)) = (stat(from), stat(to)) else { return };
+    // Never the same file seen twice.
+    let two = original.is_file() && copy.is_file() && original.device != copy.device;
+    if two && original.size == copy.size && same_content(from, to).unwrap_or(false) {
+        let _ = std::fs::remove_file(to);
+    }
+}
+
+fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
+    let (mut a, mut b) = (BufReader::new(File::open(a)?), BufReader::new(File::open(b)?));
+    loop {
+        let (left, right) = (a.fill_buf()?, b.fill_buf()?);
+        let length = left.len().min(right.len());
+        if length == 0 {
+            return Ok(left.len() == right.len());
+        }
+        if left[..length] != right[..length] {
+            return Ok(false);
+        }
+        a.consume(length);
+        b.consume(length);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn folders_elsewhere_are_tidied() {
+        assert_eq!(tidy("~/Pictures//Shots/").as_deref(), Some("~/Pictures/Shots"));
+        assert_eq!(tidy("/Volumes/./Backup").as_deref(), Some("/Volumes/Backup"));
+        assert_eq!(tidy("/").as_deref(), Some("/"));
+        assert_eq!(tidy("~").as_deref(), Some("~"));
+        assert_eq!(tidy("~/a/../b"), None);
+        assert_eq!(tidy("Pictures"), None);
+        assert_eq!(tidy("~work"), None);
+    }
+}

@@ -1,147 +1,198 @@
-//! What Sorta did, newest first. A change opens to show its files: where each came from and went, what
-//! became of it, and a way back for just that one.
+//! What Sorta did, day by day. A line opens to show its files below the folders they went to, and a field
+//! at the top finds a file by its name and says where it is now.
 
 use std::borrow::Cow;
 
-use jiff::Zoned;
-use jiff::tz::TimeZone;
-use rune::{El, GrowthSpec, Tx, col, icon, row};
-use rune_kit::{Button, ButtonVariant, Kit, glyphs};
-use sorta_core::{Operation, Past, Place, Record, Status};
+use rune::{El, GrowthSpec, Key, KeyEvent, Mods, Tx, col, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Kit, TextInput, glyphs};
+use sorta_core::{Operation, Record};
 
+use super::files::{kind, small_picture};
 use super::pages::{scrolling, sheet};
-use super::{ChildIf, centered, divider, label, small};
-use crate::rows::{PastRow, file_name, files, folder_of, journey, title, whereabouts};
+use super::{ChildIf, centered, label, small};
+use crate::history::{At, Entry, Line, day, day_name, note, now};
+use crate::rows::{file_name, files};
 use crate::state::App;
 
-const CHANGE: f32 = 58.0;
-const FILE: f32 = 34.0;
-/// Room for "You moved or deleted this" in the smallest window.
-const PLACE: f32 = 150.0;
+const LINE: f32 = 36.0;
+const DAY: f32 = 44.0;
+/// The arrow of an entry, or the picture of a file.
+const MARK: f32 = 28.0;
 /// As wide as "Sort again", so that everything before it lines up.
 const SIDE: f32 = 84.0;
-
-fn when(record: &Record) -> String {
-    let then = record.created_at.to_zoned(TimeZone::system());
-    let now = Zoned::now();
-    let day = if then.date() == now.date() {
-        "Today".to_owned()
-    } else if now.yesterday().is_ok_and(|yesterday| yesterday.date() == then.date()) {
-        "Yesterday".to_owned()
-    } else if then.year() == now.year() {
-        then.strftime("%-d %b").to_string()
-    } else {
-        then.strftime("%-d %b %Y").to_string()
-    };
-    let part = record.undone_by.is_none() && !record.put_back.is_empty();
-    let put_back = if part { format!("  {} put back", record.put_back.len()) } else { String::new() };
-    format!("{day}, {}{put_back}", then.strftime("%H:%M"))
-}
-
-/// Why there is nothing to undo.
-fn what_became(past: &Past) -> &'static str {
-    let any = |place: Place| past.files.iter().any(|file| file.place == place);
-    let one = past.files.len() == 1;
-    match past.record.status {
-        _ if past.record.undone_by.is_some() => "Undone",
-        Status::RolledBack => "Put back",
-        Status::NeedsAttention => "Interrupted",
-        _ if any(Place::MovedOn) => "Moved again later",
-        _ if any(Place::PutBack) => "Undone",
-        _ if !any(Place::Moved) => "",
-        // Sorta only looks for files that it can sort again.
-        _ if past.files.iter().any(|file| file.place == Place::Moved && file.path.is_some()) => {
-            if one {
-                "You moved this"
-            } else {
-                "You moved these"
-            }
-        }
-        _ => {
-            if one {
-                "You moved or deleted this"
-            } else {
-                "You moved or deleted these"
-            }
-        }
-    }
-}
 
 pub fn page(app: &App, k: &Kit) -> El {
     let Some(past) = &app.history else { return col() };
     if past.is_empty() {
         return centered(k, &glyphs::CLOCK, "Nothing yet", "Everything Sorta does is listed here, so you can undo it.");
     }
+    let find = TextInput::new(&app.finding);
+    let find = if app.finding.text.is_empty() { find } else { find.clear_button() };
+    let find = find
+        .label("Find a file")
+        .placeholder("Find a file")
+        .leading_icon(&glyphs::SEARCH)
+        .width(None)
+        .on_edit(|app: &mut App| &mut app.finding)
+        .on_change(|app: &mut App, _| app.find_files())
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _| {
+            let clears = event.key == Key::Escape && event.mods == Mods::NONE && !app.finding.text.is_empty();
+            if clears {
+                app.finding = Default::default();
+                app.find_files();
+            }
+            clears
+        })
+        .build(k)
+        .key("find-file");
+    let find = row().grow(1.0).min_w(0.0).child(find);
+    let work = app.folder.work.as_ref().filter(|work| app.is_applying() && work.is_slow()).map(|work| {
+        let stop = Button::new("Stop").on_press(|app: &mut App| app.cancel()).build(k).key("stop");
+        row().gap(12.0).center_y().child(small(k, work.label.clone()).key("working").role("status")).child(stop)
+    });
+    let top = row().w_full().max_w(720.0).px(24.0).pt(16.0).pb(8.0).gap(16.0).center_y();
+    let top = top.child(find).child_if(work);
+    if app.history_lines.is_empty() {
+        let words = app.finding.text.trim();
+        let (title, detail) = if words.is_empty() {
+            ("Nothing to undo", "What Sorta does from now on is listed here.".to_owned())
+        } else {
+            ("Nothing found", format!("Sorta didn't move a file with \u{201c}{words}\u{201d} in its name."))
+        };
+        let nothing = centered(k, &glyphs::SEARCH, title, detail).key("nothing-found").role("status");
+        return col().w_full().child(top).child(nothing.grow(1.0).min_h(0.0));
+    }
     let kit = k.clone();
-    let build = move |app: &App, i: usize| {
-        let past = app.history.as_deref().unwrap_or_default();
-        let line = app.history_rows.get(i).and_then(|line| match *line {
-            PastRow::Change(i) => Some(change(app, past.get(i)?, i == 0, &kit)),
-            PastRow::File(i, file) => Some(one_file(app, past.get(i)?, file, &kit)),
-        });
-        line.unwrap_or_else(row)
-    };
     let list = col()
         .key("changes")
         .w_full()
         .growth(GrowthSpec::default())
-        .virtual_rows(app.history_rows.len(), FILE, |app: &App, i| Cow::Owned(key(app, i).unwrap_or_default()), build)
+        .virtual_rows(
+            app.history_lines.len(),
+            LINE,
+            |app: &App, i| Cow::Owned(app.history_lines.get(i).map(|line| key(app, line)).unwrap_or_default()),
+            move |app: &App, i| app.history_lines.get(i).map(|line| draw(app, line, &kit)).unwrap_or_else(row),
+        )
         .virtual_rows_version(app.history_version);
-    scrolling(sheet("history-page").child(list))
+    // Looking for something else starts at the top again.
+    let place = if app.finding.text.trim().is_empty() { "history-list" } else { "history-found" };
+    let list = scrolling(sheet("history-page").pt(0.0).child(list)).key(place);
+    col().w_full().child(top).child(list.grow(1.0).min_h(0.0))
 }
 
-fn key(app: &App, i: usize) -> Option<String> {
-    let past = app.history.as_ref()?;
-    Some(match *app.history_rows.get(i)? {
-        PastRow::Change(i) => past.get(i)?.record.id.clone(),
-        PastRow::File(i, file) => {
-            let record = &past.get(i)?.record;
-            format!("{}:{}", record.id, record.operations[file].destination)
+fn past(app: &App) -> &[sorta_core::Past] {
+    app.history.as_deref().unwrap_or_default()
+}
+
+fn key(app: &App, line: &Line) -> String {
+    match line {
+        Line::Day(day) => format!("day:{day}"),
+        Line::Entry(entry) => app.entries[*entry].key.clone(),
+        Line::Folder(entry, name, _) => format!("in:{}:{name}", app.entries[*entry].key),
+        Line::File((change, file)) | Line::Found((change, file)) => {
+            let record = &past(app)[*change].record;
+            format!("file:{}:{}", record.id, record.operations[*file].destination)
         }
-    })
+        Line::More(_) => "more".into(),
+    }
 }
 
-fn change(app: &App, past: &Past, first: bool, k: &Kit) -> El {
-    let (record, busy) = (&past.record, app.is_applying());
-    let side = if past.can_undo() {
-        let id = record.id.clone();
-        let undo = Button::new("Undo").disabled(busy).on_press(move |app: &mut App| app.undo(&id));
-        undo.build(k).key(format!("undo:{}", record.id))
+fn draw(app: &App, line: &Line, k: &Kit) -> El {
+    match line {
+        Line::Day(day) => {
+            let name = text(day_name(*day)).font(k.ty.ui_medium).color(k.c.text_base).role("heading");
+            row().w_full().h(DAY).px(8.0).pb(6.0).items_end().child(name)
+        }
+        Line::Entry(i) => entry(app, &app.entries[*i], k),
+        Line::Folder(_, name, count) => base()
+            .pl(8.0 + MARK)
+            .child(icon(&glyphs::FOLDER, 16.0).color(k.c.icon_base))
+            .child(label(k, folder_title(name)).truncate_middle().shrink().min_w(0.0))
+            .child(small(k, files(*count))),
+        Line::File(at) => {
+            let (name, note) = note(&past(app)[at.0], at.1);
+            file(app, *at, name, note, 8.0 + MARK, k)
+        }
+        Line::Found(at) => {
+            let past = &past(app)[at.0];
+            let (name, place) = now(past, at.1);
+            let day = day_name(day(&past.record));
+            file(app, *at, name, Some(format!("{place}  {day}")), 0.0, k)
+        }
+        Line::More(count) => {
+            let more = format!("And {} more. Type more of the name to find the right one.", files(*count));
+            base().child(small(k, more).key("more-found"))
+        }
+    }
+}
+
+fn folder_title(name: &str) -> String {
+    name.strip_prefix("the ").unwrap_or(name).to_owned()
+}
+
+fn base() -> El {
+    row().w_full().h(LINE).px(8.0).gap(8.0).center_y()
+}
+
+fn side(button: Option<El>) -> El {
+    row().w(SIDE).min_w(SIDE).justify_end().child_if(button)
+}
+
+fn entry(app: &App, entry: &Entry, k: &Kit) -> El {
+    let past = past(app);
+    // Someone who wants a file finds it by its name, and by its picture.
+    if let Some(at) = entry.only(past).filter(|_| entry.is_done(past)) {
+        let record = &past[at.0].record;
+        return line(app, at, &entry.title(past), when(app, entry.state(past), record), entry.is_undone(past), 0.0, k);
+    }
+    let (record, title, undone) = (&past[entry.changes[0]].record, entry.title(past), entry.is_undone(past));
+    let when = when(app, entry.state(past), record);
+    let ids = entry.ids(past);
+    let button = if entry.can_undo(past) {
+        let undo = Button::new("Undo").on_press(move |app: &mut App| app.undo_changes(ids.clone()));
+        Some((undo, "undo", format!("Undo: {title}")))
     } else {
-        let again = past.can_sort().then(|| {
-            let id = record.id.clone();
-            let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_again(&id, None));
-            again.disabled(busy).build(k).key(format!("sort-again:{}", record.id))
-        });
-        row().gap(12.0).center_y().child(small(k, what_became(past))).child_if(again)
+        let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_changes_again(ids.clone()));
+        entry.can_sort(past).then(|| (again, "sort-again", format!("Sort again: {title}")))
     };
-    let title = format!("{} in {}", title(record), file_name(&record.folder()));
-    let when = when(record);
-    let words = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(2.0)
-        .child(label(k, title.clone()).truncate_middle())
-        .child(small(k, when.clone()));
+    let button = button.map(|(button, what, label)| {
+        let button = button.variant(ButtonVariant::GhostMuted).disabled(app.is_applying()).build(k);
+        let button = button.key(format!("{what}:{}", entry.key)).label(label);
+        if what == "undo" { button } else { button.group_opacity(0.0, 1.0) }
+    });
+    let (open, key) = (app.opened.contains(&entry.key), entry.key.clone());
     let mut left = row().grow(1.0).min_w(0.0).h_full().gap(8.0).center_y();
-    // The files of an interrupted change can be anywhere.
-    if record.status == Status::Done && !record.operations.is_empty() {
-        let (open, id) = (app.opened.contains(&record.id), record.id.clone());
+    let mut mark = row().w(MARK).min_w(MARK).justify_center();
+    if entry.is_done(past) {
         let arrow = if open { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT };
+        mark = mark.child(icon(arrow, 16.0).color(k.c.icon_muted));
         left = left
             .role("button")
             .expanded(open)
             .label(format!("{title}, {when}"))
-            .key(format!("open:{}", record.id))
-            .on_press(move |app: &mut App| app.toggle_change(&id))
-            .child(icon(arrow, 16.0).color(k.c.icon_muted));
-    } else {
-        left = left.child(row().w(16.0));
+            .key(format!("open:{key}"))
+            .on_press(move |app: &mut App| app.toggle_entry(&key));
     }
-    let line = row().w_full().h(CHANGE - 1.0).px(8.0).gap(12.0).center_y().child(left.child(words)).child(side);
-    let line = line.radius(k.radius.md).hover_fill(k.c.hover);
-    let top = if first { row().w_full().h(1.0) } else { divider(k) };
-    col().w_full().child(top).child(line)
+    let title = label(k, title).color(if undone { k.c.text_muted } else { k.c.text_base });
+    let left = left
+        .child(mark)
+        .child(title.truncate().shrink().min_w(0.0))
+        .child(row().grow(1.0).justify_end().child(small(k, when)));
+    base().gap(12.0).radius(k.radius.md).hover_fill(k.c.hover).hover_group().child(left).child(side(button))
+}
+
+/// Such as "1 put back  Downloads, 19:36", without the folder if Sorta only worked in one.
+fn when(app: &App, state: Option<String>, record: &Record) -> String {
+    let time = record.created_at.to_zoned(jiff::tz::TimeZone::system()).strftime("%H:%M").to_string();
+    let is_only = past(app).iter().all(|past| past.record.folder() == record.folder());
+    let place = if is_only { time } else { format!("{}, {time}", file_name(&record.folder())) };
+    state.map(|state| format!("{state}  {place}")).unwrap_or(place)
+}
+
+fn file(app: &App, at: At, name: &str, note: Option<String>, indent: f32, k: &Kit) -> El {
+    let past = &past(app)[at.0];
+    let undone = past.record.is_put_back(&past.record.operations[at.1].destination);
+    line(app, at, name, note.unwrap_or_default(), undone, indent, k)
 }
 
 /// The names of the files that go back together with this one.
@@ -150,53 +201,56 @@ fn others(record: &Record, op: &Operation) -> Vec<String> {
     set.filter(|other| other.destination != op.destination).map(|other| file_name(&other.destination).into()).collect()
 }
 
-fn one_file(app: &App, past: &Past, index: usize, k: &Kit) -> El {
-    let (record, op, file) = (&past.record, &past.record.operations[index], &past.files[index]);
-    let (name, became) = whereabouts(past, index, |rel| folder_of(record, rel));
-    let place = became.unwrap_or_else(|| journey(record, op));
+/// A line about one file: its picture, some words, a note, and the button when the pointer or the keyboard is there.
+fn line(app: &App, at: At, words: &str, note: String, undone: bool, indent: f32, k: &Kit) -> El {
+    let past = &past(app)[at.0];
+    let (record, op, now) = (&past.record, &past.record.operations[at.1], &past.files[at.1]);
     let (id, destination) = (record.id.clone(), op.destination.clone());
+    let name = file_name(&op.destination);
     // Until Sorta has looked, there may be nothing to undo.
-    let side = if past.is_complete && record.can_undo() && file.can_undo() {
+    let known = past.is_complete || past.files.len() == 1;
+    let button = if known && record.can_undo() && now.can_undo() {
         let undo = Button::new("Undo").on_press(move |app: &mut App| app.undo_file(&id, &destination));
         Some((undo, "undo", format!("Undo {name}")))
     } else {
-        let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_again(&id, Some(&destination)));
-        file.can_sort.then(|| (again, "sort-again", format!("Sort {name} again")))
+        let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_file_again(&id, &destination));
+        now.can_sort.then(|| (again, "sort-again", format!("Sort {name} again")))
     };
-    let side = side.map(|(button, key, label)| {
+    let whole = record.operations.len() == 1 && indent == 0.0 && app.finding.text.trim().is_empty();
+    let button = button.map(|(button, what, label)| {
         let button = button.variant(ButtonVariant::GhostMuted).disabled(app.is_applying()).build(k);
-        let button = button.key(format!("{key}:{}:{}", record.id, op.destination)).label(label);
+        let button = button.key(format!("{what}:{}:{}", record.id, op.destination)).label(label);
+        // The lines of whole changes always say that they can be undone.
+        let button = if whole && what == "undo" { button } else { button.group_opacity(0.0, 1.0) };
         match others(record, op).as_slice() {
             [] => button,
             [other] => button.help(format!("Together with {other}")),
             others => button.help(format!("Together with {} that belong to it", files(others.len()))),
         }
     });
+    let picture = match &now.path {
+        Some(path) => small_picture(app, k, &path.to_string_lossy()),
+        None => {
+            let symbol = icon(kind(app, &op.destination), 18.0).color(k.c.icon_muted);
+            row().w(MARK).min_w(MARK).h(MARK).center_y().justify_center().child(symbol)
+        }
+    };
+    let title = label(k, words.to_owned()).color(if undone { k.c.text_muted } else { k.c.text_base });
+    let note_text = small(k, note.clone()).truncate().shrink().min_w(0.0);
     let mut show = row()
         .grow(1.0)
         .min_w(0.0)
         .h_full()
-        .gap(16.0)
+        .gap(8.0)
         .center_y()
-        .child(
-            row()
-                .grow(4.0)
-                .flex_basis(0.0)
-                .min_w(0.0)
-                .child(label(k, name.to_owned()).truncate_middle().shrink().min_w(0.0)),
-        )
-        .child(
-            row()
-                .grow(1.0)
-                .flex_basis(PLACE)
-                .min_w(PLACE)
-                .child(small(k, place.clone()).truncate().shrink().min_w(0.0)),
-        );
-    if let Some(path) = file.path.clone() {
+        .child(picture)
+        .child(title.truncate_middle().shrink().min_w(80.0))
+        .child(row().grow(1.0).shrink().min_w(0.0).justify_end().child(note_text));
+    if let Some(path) = now.path.clone() {
         show = show
             .role("button")
-            .label(format!("Show {name}, {place}"))
-            .help("Show this file")
+            .label(if note.is_empty() { format!("Show {words}") } else { format!("Show {words}, {note}") })
+            .help("Show this file in its folder")
             .key(format!("show:{}:{}", record.id, op.destination))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Err(e) = tx.reveal_path(&path) {
@@ -204,6 +258,6 @@ fn one_file(app: &App, past: &Past, index: usize, k: &Kit) -> El {
                 }
             });
     }
-    let line = row().w_full().h(FILE).pl(32.0).pr(8.0).gap(12.0).center_y().radius(k.radius.md).hover_fill(k.c.hover);
-    line.child(show).child(row().w(SIDE).min_w(SIDE).justify_end().child_if(side))
+    let line = base().pl(8.0 + indent).gap(12.0).radius(k.radius.md).hover_fill(k.c.hover).hover_group();
+    line.child(show).child(side(button))
 }

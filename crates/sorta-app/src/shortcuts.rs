@@ -16,6 +16,7 @@ pub enum Command {
     Show(Tab),
     Rules,
     History,
+    Find,
     NewRule,
     Settings,
     Sidebar,
@@ -24,7 +25,7 @@ pub enum Command {
 
 impl Command {
     /// In the order Settings lists them.
-    pub const ALL: [Command; 14] = [
+    pub const ALL: [Command; 15] = [
         Command::Open,
         Command::Apply,
         Command::Undo,
@@ -35,6 +36,7 @@ impl Command {
         Command::Show(Tab::Rename),
         Command::Rules,
         Command::History,
+        Command::Find,
         Command::NewRule,
         Command::Settings,
         Command::Sidebar,
@@ -54,6 +56,7 @@ impl Command {
             Command::Show(Tab::Rename) => "mod+3",
             Command::Rules => "mod+4",
             Command::History => "mod+5",
+            Command::Find => "mod+f",
             Command::NewRule => "mod+n",
             Command::Settings => "mod+comma",
             // The kit's button for the sidebar says so in its tooltip.
@@ -75,6 +78,7 @@ impl Command {
             Command::Show(Tab::Rename) => "Rename",
             Command::Rules => "Rules",
             Command::History => "History",
+            Command::Find => "Find a file in History",
             Command::NewRule => "Add a rule",
             Command::Settings => "Settings",
             Command::Sidebar => "Show or hide the sidebar",
@@ -159,6 +163,10 @@ impl Command {
             }
             Command::Rules => app.open_rules(None),
             Command::History => app.open_history(),
+            Command::Find => {
+                app.open_history();
+                tx.focus("find-file", true);
+            }
             Command::NewRule => app.new_rule(None),
             Command::Settings => app.open_settings(),
             Command::Sidebar => app.sidebar.toggle(),
@@ -200,6 +208,7 @@ pub fn menu() -> Vec<MenuItem<App>> {
     vec![
         item(Command::Open, "Open Folder…").menu("File"),
         item(Command::NewRule, "New Rule…").menu("File"),
+        item(Command::Find, "Find in History…").menu("File"),
         // A Mac has it in the menu with the app's name.
         if cfg!(target_os = "macos") { settings } else { settings.menu("File") },
         // There it takes the keys of the system's own Quit, which stays below it and really quits.

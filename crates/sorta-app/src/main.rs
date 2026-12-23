@@ -8,6 +8,7 @@
 
 mod dropped;
 mod finished;
+mod history;
 mod pictures;
 mod rename;
 mod right_click;
