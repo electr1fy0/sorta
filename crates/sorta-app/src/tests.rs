@@ -1805,3 +1805,59 @@ fn broken_pictures_and_big_folders_do_not_hold_anything_up() {
     }
     assert!(ui.sees("apply"));
 }
+
+#[test]
+fn each_rule_says_whether_it_includes_subfolders() {
+    let mut ui = Ui::open();
+    std::fs::create_dir(ui.downloads.join("Trip")).unwrap();
+    std::fs::write(ui.downloads.join("Trip/lamp.jpg"), "x").unwrap();
+    assert!(!ui.sees("subfolders"), "not on the page for sorting");
+    ui.rt.update(|app, _| app.preview());
+    ui.wait();
+    assert_eq!(ui.goes_to("Trip/lamp.jpg"), None);
+
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.ask("Name", "lamp");
+    ui.type_in("rule-folder", "Lamps");
+    ui.wait_for_files(&["lamp.jpg"]);
+    ui.click("rule-advanced");
+    ui.click("rule-subfolders");
+    ui.wait_for_files(&[]);
+    ui.click("rule-subfolders");
+    ui.wait_for_files(&["lamp.jpg"]);
+    ui.click("rule-save");
+    ui.click(&format!("folder:{}", ui.downloads.display()));
+    assert_eq!(ui.goes_to("Trip/lamp.jpg"), Some("Lamps"));
+
+    // The box for duplicates is about them only.
+    ui.click("tab:duplicates");
+    ui.click("subfolders");
+    ui.click("tab:sort");
+    assert_eq!(ui.goes_to("Trip/lamp.jpg"), Some("Lamps"));
+    assert!(ui.app().rules.document.as_ref().is_none_or(|document| !document.config.rules[1].subfolders));
+}
+
+#[test]
+fn a_folder_that_included_subfolders_does_so_in_each_rule() {
+    let ui = Ui::open();
+    let sorta = ui.app().sorta.clone();
+    let mut settings = ui.app().settings.clone();
+    settings.folders[0].subfolders = true;
+    settings.save(sorta.data_dir()).unwrap();
+    let mut app = App::new(sorta.clone(), None);
+    let start = Instant::now();
+    while app.settings.folders[0].subfolders {
+        assert!(start.elapsed().as_secs() < 10, "the rules never got it");
+        app.receive();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    let subfolders = |i: usize| {
+        let config = sorta.config(Some(&settings.folders[i].path), &sorta_core::Rules::Automatic).unwrap().config;
+        config.rules.iter().map(|rule| rule.subfolders).collect::<Vec<_>>()
+    };
+    assert!(subfolders(0).iter().all(|on| *on) && subfolders(1).iter().all(|on| !on));
+    assert!(app.settings.folders[0].look_inside && !app.settings.folders[1].look_inside);
+    let saved = crate::settings::Settings::load(sorta.data_dir(), None);
+    assert!(!saved.folders[0].subfolders && saved.folders[0].look_inside, "only once");
+}

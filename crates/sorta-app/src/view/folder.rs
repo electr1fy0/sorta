@@ -384,13 +384,18 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
     }
 }
 
+pub const INCLUDE_SUBFOLDERS: &str = "Include subfolders";
+
 /// What holds for the folder, whatever is done with its files.
 fn options(app: &App, k: &Kit) -> El {
-    let subfolders = Checkbox::new(app.saved().subfolders)
-        .label("Include subfolders")
-        .on_toggle(|app: &mut App| app.set_subfolders(!app.saved().subfolders))
-        .build(k)
-        .key("subfolders");
+    // Each rule says that for itself.
+    let subfolders = (app.folder.tab != Tab::Sort).then(|| {
+        Checkbox::new(app.saved().look_inside)
+            .label(INCLUDE_SUBFOLDERS)
+            .on_toggle(|app: &mut App| app.set_subfolders(!app.saved().look_inside))
+            .build(k)
+            .key("subfolders")
+    });
     let automatic = (app.folder.tab == Tab::Sort).then(|| {
         Checkbox::new(app.is_watched())
             .label("Watch for new files")
@@ -402,7 +407,7 @@ fn options(app: &App, k: &Kit) -> El {
             .key("automatic")
             .help("New files here are sorted by your rules, also while this window is closed. You can undo each move.")
     });
-    row().gap(16.0).center_y().child(subfolders).child_if(automatic)
+    row().gap(16.0).center_y().child_if(subfolders).child_if(automatic)
 }
 
 /// Below the list: the choices for the folder and the button that changes files, or how far it is.

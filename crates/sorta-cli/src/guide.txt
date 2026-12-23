@@ -86,7 +86,7 @@ More for rules
   --newer-than "7 days"        Arrived or changed in this time.
   --not-from, --not-text       Not from this site, or without this in the text. Words in a name can start with "!".
   --any                        One word or condition is enough, instead of all.
-  --subfolders                 Also files from the folders inside. Sorta still leaves projects and apps alone.
+  --subfolders                 Also files from the folders inside, but not from projects or the folders that rules fill.
   --stay                       Only new names, files stay in their folder: config add "IMG_" --stay --find IMG_ --replace Goa
   --find, --replace, --regex, --case   As in "sorta rename", also when files move.
 

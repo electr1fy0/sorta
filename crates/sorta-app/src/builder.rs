@@ -216,11 +216,11 @@ impl Act {
     pub fn label(self) -> &'static str {
         match self {
             Act::CleanUp => "Clean up the name",
-            Act::Replace => "Replace text in the name",
+            Act::Replace => "Replace text",
             Act::Rename => "Rename",
-            Act::Case => "Change letter case",
+            Act::Case => "Letter case",
             Act::Move => "Move to a folder",
-            Act::Trash => "Move to the Trash",
+            Act::Trash => "Move to Trash",
             Act::Copy => "Keep a copy",
             Act::Unzip => "Unzip",
             Act::Run => "Run a command",
@@ -367,7 +367,8 @@ impl Default for RuleEditor {
             lines: Vec::new(),
             next: 0,
             any: false,
-            subfolders: false,
+            // For new ones. Others say it themselves.
+            subfolders: true,
             title: TextEdit::default(),
             moves: true,
             folder: TextEdit::default(),
@@ -581,7 +582,7 @@ impl RuleEditor {
         editor.copy_to = rule.also.copy_to.as_deref().map(TextEdit::new);
         editor.unzip = rule.also.unzip;
         editor.run = rule.also.run.as_deref().map(TextEdit::new);
-        editor.advanced = editor.any || editor.subfolders;
+        editor.advanced = editor.any;
         editor
     }
 
@@ -930,6 +931,13 @@ impl App {
         self.try_rule();
     }
 
+    pub fn toggle_rule_subfolders(&mut self) {
+        self.rule.subfolders = !self.rule.subfolders;
+        // Other files are there to look through now.
+        self.rule.files = Arc::default();
+        self.try_rule();
+    }
+
     pub fn toggle_rule_block(&mut self, block: Block) {
         self.rule.name.toggle(block);
         self.try_rule();
@@ -1007,9 +1015,7 @@ impl App {
         let titles: Vec<String> = others.iter().map(title_of).collect();
         let ignore = self.rules.document.as_ref().map(|document| document.config.ignore.clone()).unwrap_or_default();
         let config = Config { rules: others, ignore, ..Config::default() };
-        let subfolders = self.settings.folder(&root).is_some_and(|folder| folder.subfolders);
-        let request =
-            Request { root: root.clone(), max_depth: if subfolders { usize::MAX } else { 0 }, ..Request::default() };
+        let request = Request { root: root.clone(), ..Request::default() };
         self.run(move |sorta, link| {
             let job = Job { cancelled: Some(&search), progress: None };
             let result = sorta.try_rule(&request, &rule, &config, above, &job);

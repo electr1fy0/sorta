@@ -30,7 +30,12 @@ pub struct Settings {
 #[serde(default)]
 pub struct SavedFolder {
     pub path: PathBuf,
+    /// Every rule looked into subfolders, up to v0.10.0. Each rule decides that now, see
+    /// [`crate::state::App::let_rules_decide`].
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub subfolders: bool,
+    /// Look into subfolders for duplicates and new names.
+    pub look_inside: bool,
     /// Sort new files as they arrive.
     pub automatic: bool,
 }

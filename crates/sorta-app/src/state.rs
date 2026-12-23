@@ -265,6 +265,17 @@ pub struct App {
     inbox: Receiver<Message>,
 }
 
+/// Makes every rule of a folder look into subfolders.
+fn include_subfolders(sorta: &Sorta, folder: &Path) -> Result<()> {
+    if !folder.is_dir() {
+        return Err(Error::new("invalid_root", "the folder isn't there now"));
+    }
+    let document = sorta.config(Some(folder), &Rules::Automatic)?;
+    let mut config = document.config.clone();
+    config.rules.iter_mut().for_each(|rule| rule.subfolders = true);
+    sorta.save_rules(&document, &config).map(drop)
+}
+
 impl App {
     pub fn new(sorta: Sorta, home: Option<PathBuf>) -> Self {
         let (messages, inbox) = channel();
@@ -273,7 +284,7 @@ impl App {
         let mut watched = Watched::default();
         watched.set_wait(settings.wait);
         watched.set(settings.watched());
-        let app = App {
+        let mut app = App {
             sidebar: PaneState::new(220.0).range(180.0, 340.0),
             page: if settings.setup_due { Page::Setup(Step::Hello) } else { Page::Welcome },
             folder: Folder::default(),
@@ -326,23 +337,46 @@ impl App {
             settings,
             sorta,
         };
-        app.give_every_folder_rules();
+        app.update_rules();
         app
     }
 
     /// Up to v0.10.0, folders could share one set of rules. Each gets a copy, so that a change to one never means
     /// another. The shared file stays, for an older version.
-    fn give_every_folder_rules(&self) {
-        if self.settings.setup_due || !self.sorta.global_config_path().is_file() {
+    ///
+    /// A folder could also include subfolders for all of its rules. Then each of them does so now.
+    fn update_rules(&mut self) {
+        let is_shared = !self.settings.setup_due && self.sorta.global_config_path().is_file();
+        let folders: Vec<(PathBuf, bool)> =
+            self.settings.folders.iter().map(|folder| (folder.path.clone(), folder.subfolders)).collect();
+        if !is_shared && !folders.iter().any(|(_, subfolders)| *subfolders) {
             return;
         }
-        let folders: Vec<PathBuf> = self.settings.folders.iter().map(|folder| folder.path.clone()).collect();
+        for folder in &mut self.settings.folders {
+            folder.look_inside |= folder.subfolders;
+        }
         // A folder on a drive that is gone can take long to answer. It goes by the same rules until it is back.
-        self.run(move |sorta, _| {
-            for folder in folders.iter().filter(|folder| !sorta.has_own_rules(folder)) {
-                let _ = sorta.give_own_rules(folder, &Rules::Automatic);
+        self.run(move |sorta, link| {
+            for (folder, subfolders) in folders {
+                if is_shared && !sorta.has_own_rules(&folder) {
+                    let _ = sorta.give_own_rules(&folder, &Rules::Automatic);
+                }
+                if subfolders && include_subfolders(sorta, &folder).is_ok() {
+                    link.send(move |app| app.let_rules_decide(&folder));
+                }
             }
         });
+    }
+
+    /// The rules of a folder say now whether they look into subfolders.
+    fn let_rules_decide(&mut self, folder: &Path) {
+        if let Some(saved) = self.settings.folder_mut(folder) {
+            saved.subfolders = false;
+        }
+        self.save_settings();
+        if self.folder.path == folder && self.folder.tab == Tab::Sort && !self.is_applying() {
+            self.preview();
+        }
     }
 
     pub fn set_waker(&mut self, waker: rune::Waker) {
@@ -539,7 +573,7 @@ impl App {
 
     pub fn set_subfolders(&mut self, on: bool) {
         if let Some(folder) = self.settings.folder_mut(&self.folder.path) {
-            folder.subfolders = on;
+            folder.look_inside = on;
         }
         self.save_settings();
         self.preview();
@@ -651,7 +685,8 @@ impl App {
         let request = Request {
             root: self.folder.path.clone(),
             rules: Rules::Automatic,
-            max_depth: if self.saved().subfolders { usize::MAX } else { 0 },
+            // Each rule says for itself whether it looks further.
+            max_depth: if tab != Tab::Sort && self.saved().look_inside { usize::MAX } else { 0 },
             keepers: self.folder.keepers.clone(),
             names: self.rename.names.clone(),
             folders: self.folder.chosen.clone(),

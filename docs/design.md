@@ -124,7 +124,12 @@ The builder (`builder.rs`, `ideas.rs` and `view/rule.rs` in the app) replaces th
 - The files come from `Sorta::try_rule`, which makes a real plan for this one rule. So the places and names are exact.
   It also says which files a rule above takes, and which are in place already. "Do it once" applies that plan.
 - What happens has a fixed order: clean up, replace, name, letter case, move or Trash, copy, unzip, command.
-- `subfolders: true` looks in the folders inside, except in projects and the folders that rules fill.
+- `subfolders: true` looks in the folders inside, but not in projects or in the folders that rules fill, with all that is
+  in them. Only a rule about age takes a file out of those. It is on for rules that someone makes in the app, off for the
+  ones that Sorta comes with, and a file without it means what it did. Watching never looks inside.
+- Up to v0.10.0 a folder could include subfolders for all of its rules (`subfolders` in `app.json`). The app turns it on
+  in each of its rules when it starts (`App::update_rules`). `look_inside` is for duplicates and new names only.
+  `sorta sort --recursive` still looks everywhere.
 - `stay: true` only renames. A name that has what the rule adds is left alone, so watching never adds it twice. Older
   versions skip such a rule.
 - Parts that few rules need are under **Advanced**. Copies, commands and the like show in the rule itself once they are on.

@@ -194,7 +194,7 @@ pub fn also_words(rule: &Rule) -> Vec<String> {
         replace.filter(|replace| !replace.with.is_empty()).map(|r| format!("{} becomes {}", r.find, r.with)),
         replace.filter(|replace| replace.with.is_empty()).map(|r| format!("Without {}", r.find)),
         rule.names.case.map(|case| format!("In {} case", case.as_str())),
-        rule.subfolders.then(|| "Folders inside too".to_owned()),
+        rule.subfolders.then(|| "Includes subfolders".to_owned()),
         rule.also.copy_to.as_ref().map(|folder| format!("Copy in {folder}")),
         rule.also.unzip.then(|| "Unzipped".to_owned()),
         rule.also.run.as_ref().map(|_| "Runs a command".to_owned()),

@@ -6,7 +6,8 @@
 - **Do it once** does what the rule says to the files that are there now, without keeping a rule. **Undo** takes it back.
 - A rule can only rename files and leave them where they are. It can also replace text in names and change their letter case.
 - New conditions: names that start with, end with or are something, names that match a pattern, files newer than an age, and types, websites or text that a file must not have.
-- What few rules need is under **Advanced**: any condition instead of all, files in the folders inside, a folder for each year, month or day, copies, unzipping, commands, the rule's name and its place among the others.
+- What few rules need is under **Advanced**: any condition instead of all, files in subfolders, a folder for each year, month or day, copies, unzipping, commands, the rule's name and its place among the others.
+- **Include subfolders** is a choice of each rule now, under **Advanced**, and is on for the rules that you make from now on. It is gone from the page for sorting. If you had it on for a folder, its rules have it on. Rules leave files alone that are already in a folder that a rule fills, and in projects.
 - `sorta config add` has `--any`, `--newer-than`, `--not-from`, `--not-text`, `--subfolders`, `--stay`, `--find`, `--replace`, `--regex` and `--case`.
 - A rule can ask for a type and words in the name together, such as PDFs with "invoice" in the name. A file has to fit every line, and a comma means "or". Add a line to ask for another word as well, or for a word that must not be there. In a rules file that is `all_of`, and `sorta config add` has `--and`. Your rules mean what they did.
 - `images` as a type means every image type. The same works for documents, videos, music, archives and installers.

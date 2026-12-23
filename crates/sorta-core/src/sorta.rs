@@ -800,8 +800,8 @@ impl Draft {
     /// Where the rules want each file. Files that no rule wants go into `unmatched`.
     ///
     /// Only a rule about age may take one of the `sorted` files out of its folder, and only one that looks into
-    /// subfolders one of the `inner` ones. The `folders` that
-    /// someone chose come before every rule.
+    /// subfolders one of the `inner` ones. That one leaves the folders alone that rules fill, with all that is in
+    /// them. The `folders` that someone chose come before every rule.
     pub fn sort_candidates(
         &mut self,
         mut files: Vec<FoundFile>,
@@ -845,6 +845,16 @@ impl Draft {
             let by = made.iter().filter(|(_, rule, made)| made.is_match(stem) && rule.could_fill(folder));
             by.map(|(i, ..)| *i).collect()
         };
+        let mut known = HashMap::new();
+        let mut is_filled = |file: &FoundFile| {
+            let Some(folder) = paths::parent(&file.rel) else { return false };
+            // On most disks `papers` is the folder of the Papers rule.
+            let is_same = |rule: &Rule, folder: &str| {
+                !rule.trash && !rule.stay && paths::collision_key(&rule.folder) == paths::collision_key(folder)
+            };
+            let fills = |folder: &str| rules.iter().any(|rule| rule.could_fill(folder) || is_same(rule, folder));
+            *known.entry(folder.to_owned()).or_insert_with(|| paths::ancestors(folder).any(fills))
+        };
         let now = (sorta.clock)();
         let choose = |file: &FoundFile| {
             self.config.rule_for(paths::name(&file.rel), |only_if| only_if.hold(file, &sorta.details, &now))
@@ -859,8 +869,11 @@ impl Draft {
         let mut moved_by_hand = Vec::new();
         let mut with_rule = HashSet::new();
         for (i, (file, rule)) in files.into_iter().zip(chosen).enumerate() {
+            let by_age = rule.is_some_and(|rule| rules[rule].only_if.by_age());
+            let is_inner = self.inner.contains(&file.rel);
             let deep = rule.is_some_and(|rule| rules[rule].subfolders);
-            if self.inner.contains(&file.rel) && !deep {
+            let deep = deep && (is_inner || i >= asked) && (by_age || !is_filled(&file));
+            if is_inner && !deep {
                 continue;
             }
             let trash = rule.is_some_and(|rule| rules[rule].trash);
@@ -885,7 +898,6 @@ impl Draft {
             if rule.is_some_and(|rule| rules[rule].stay && rules[rule].has_named(&file.rel)) {
                 continue;
             }
-            let by_age = rule.is_some_and(|rule| rules[rule].only_if.by_age());
             let named_by = named_by(&file);
             let at_home = !named_by.is_empty() && !by_age || rule.is_some_and(|rule| named_by.contains(&rule));
             if at_home || i >= asked && !by_age && !deep {

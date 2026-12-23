@@ -9,6 +9,7 @@ use sorta_core::Trial;
 use sorta_core::case::Case;
 use sorta_core::config::Config;
 
+use super::folder::INCLUDE_SUBFOLDERS;
 use super::{ChildIf, divider, files, label, muted, rename, small};
 use crate::builder::{Act, Ask, Hit, Line, Menu as Open, Preview, Split};
 use crate::ideas::Idea;
@@ -382,7 +383,7 @@ fn which_files(app: &App, k: &Kit) -> El {
 fn split_select(app: &App) -> Select {
     let options = Split::ALL.map(|split| SelectOption::new(split.label(), split.label()));
     Select::options("rule-split", options)
-        .label("Subfolders")
+        .label("Split by")
         .current(Some(app.rule.split.label()))
         .open_state(&app.rule.split_menu, |app: &mut App| &mut app.rule.split_menu)
         .on_choose(|app: &mut App, id, _| {
@@ -446,7 +447,9 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
             content.child(verb("Move to")).child(part(k, folder, "rule-folder")).child_if(split).child(choose)
         }
         Act::Rename => {
-            let name = rename::pieces(k, &rule.name).on_edit(|app: &mut App| &mut app.rule.name.edit);
+            let name = rename::pieces(k, &rule.name)
+                .placeholder("Press + for a part, or type")
+                .on_edit(|app: &mut App| &mut app.rule.name.edit);
             let parts = IconButton::new(&glyphs::PLUS)
                 .variant(IconButtonVariant::GhostMuted)
                 .help("Add a part, such as the date")
@@ -473,7 +476,7 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
             below = Some("\u{201c}Report copy (1)\u{201d} becomes \u{201c}Report\u{201d}.");
             content.child(verb(act.label()))
         }
-        Act::Case => content.child(verb("Write names like")).child(case_select(app).build_trigger(k)),
+        Act::Case => content.child(verb(act.label())).child(case_select(app).build_trigger(k)),
         Act::Trash => content.child(verb(act.label())),
         Act::Copy => {
             let folder =
@@ -512,7 +515,7 @@ fn what_happens(app: &App, k: &Kit) -> El {
     let acts: Vec<El> = Act::ALL.into_iter().filter(|one| rule.has(*one)).map(|one| act(app, k, one)).collect();
     let regex = rule.replace.as_ref().map(|swap| {
         Checkbox::new(swap.regex)
-            .label("The text to replace is a regular expression")
+            .label(rename::REGEX)
             .on_toggle(|app: &mut App| {
                 if let Some(swap) = &mut app.rule.replace {
                     swap.regex = !swap.regex;
@@ -521,6 +524,7 @@ fn what_happens(app: &App, k: &Kit) -> El {
             })
             .build(k)
             .key("rule-regex")
+            .help(rename::REGEX_HELP)
     });
     let regex = regex.filter(|_| rule.advanced).map(|regex| row().pl(10.0).child(regex));
     col()
@@ -555,7 +559,7 @@ fn advanced_summary(app: &App) -> String {
     let set = [
         (!rule.title.text.trim().is_empty()).then(|| format!("called {}", rule.title.text.trim())),
         rule.any.then(|| "any condition".to_owned()),
-        rule.subfolders.then(|| "folders inside too".to_owned()),
+        rule.subfolders.then(|| "includes subfolders".to_owned()),
     ];
     set.into_iter().flatten().collect::<Vec<_>>().join(", ")
 }
@@ -594,21 +598,13 @@ fn advanced(app: &App, k: &Kit) -> El {
         "fit-any",
         set_any(true),
     ));
-    let set_deep = |deep| {
-        move |app: &mut App| {
-            app.rule.subfolders = deep;
-            app.try_rule();
-        }
-    };
-    let owner = file_name(&rule.root.to_string_lossy()).to_owned();
-    let here = if rule.template { "Only the folder".to_owned() } else { format!("Only {owner}") };
-    let deep = choices().child(pick(k, &here, !rule.subfolders, "look-here", set_deep(false))).child(pick(
-        k,
-        "Folders inside too",
-        rule.subfolders,
-        "look-inside",
-        set_deep(true),
-    ));
+    let deep = Checkbox::new(rule.subfolders)
+        .label(INCLUDE_SUBFOLDERS)
+        .on_toggle(App::toggle_rule_subfolders)
+        .build(k)
+        .key("rule-subfolders")
+        .help("Projects and the folders that your rules fill are left alone.");
+    let deep = row().min_h(24.0).center_y().child(deep);
     let also = Act::RARE.into_iter().filter(|act| rule.allows(*act)).map(|act| {
         let on = rule.has(act);
         let name = act.label().to_owned();
@@ -625,7 +621,7 @@ fn advanced(app: &App, k: &Kit) -> El {
         button.skin_with(move |skin| if on { skin.fill(fill).ring(None) } else { skin.ink(muted) }).build(k).key(key)
     });
     let also = choices().children(also);
-    let split = rule.moves.then(|| setting(k, "Subfolders", row().child(split_buttons(app, k))));
+    let split = rule.moves.then(|| setting(k, "Split by", row().child(split_buttons(app, k))));
     let name = TextInput::new(&rule.title)
         .label("Name of the rule")
         .placeholder(Some(rule.usual_title()).filter(|name| !name.is_empty()).unwrap_or_else(|| "Optional".into()))

@@ -188,6 +188,9 @@ fn build(app: &App, k: &Kit) -> El {
         .child(row().w_full().gap(24.0).center_y().flex_wrap().child(letter_case(app, k)).child_if(clean))
 }
 
+pub const REGEX: &str = "Regular expression";
+pub const REGEX_HELP: &str = "(\\d+) finds a number, and ${1} puts it in the new name.";
+
 fn replace(app: &App, k: &Kit) -> El {
     let find = TextInput::new(&app.rename.find)
         .label("Find")
@@ -207,14 +210,14 @@ fn replace(app: &App, k: &Kit) -> El {
         .build(k)
         .key("replace-with");
     let regex = Checkbox::new(app.rename.regex)
-        .label("Regular expression")
+        .label(REGEX)
         .on_toggle(|app: &mut App| {
             app.rename.regex = !app.rename.regex;
             app.preview();
         })
         .build(k)
         .key("regex")
-        .help("(\\d+) finds a number, and ${1} puts it in the new name.");
+        .help(REGEX_HELP);
     let side = |input: El| row().grow(1.0).flex_basis(0.0).min_w(0.0).child(input);
     col()
         .w_full()

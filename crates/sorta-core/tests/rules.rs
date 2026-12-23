@@ -200,3 +200,24 @@ fn a_word_can_have_its_place_in_a_name() {
     assert_eq!(found(Place::Whole, "a+b (1)"), ["a+b (1).pdf"]);
     assert_eq!(found(Place::End, ".pdf").len(), 4);
 }
+
+#[test]
+fn looking_into_subfolders_leaves_projects_and_sorted_folders_alone() {
+    let bench = Bench::new(&[
+        "a.pdf",
+        "Trip/b.pdf",
+        "papers/taxes/c.pdf",
+        "Bills/d.pdf",
+        "Years/2025/old/e.pdf",
+        "site/.git/HEAD",
+        "site/f.pdf",
+        ".hidden/g.pdf",
+    ]);
+    let rules = "top_rule_wins: true
+rules:
+  - {folder: Papers, keywords: [.pdf], subfolders: true}
+  - {folder: Bills, keywords: [bill]}
+  - {folder: 'Years/{year}', keywords: [year], priority: -1}
+";
+    assert_eq!(bench.plan(rules), ["Trip/b.pdf > Papers/b.pdf", "a.pdf > Papers/a.pdf"]);
+}

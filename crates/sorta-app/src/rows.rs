@@ -199,7 +199,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
 /// What a change does, without repeating what its group already says.
 pub fn describe(op: &Operation) -> String {
     let (old, new) = (file_name(&op.source), file_name(&op.destination));
-    if old == new { op.source.clone() } else { format!("{old} → {new}") }
+    if old == new { op.source.clone() } else { format!("{} → {new}", op.source) }
 }
 
 /// The name of a file that Sorta moved, and what became of it if it isn't there any more. `folder` names the
