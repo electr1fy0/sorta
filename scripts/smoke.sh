@@ -26,7 +26,8 @@ click() {
   osascript -l JavaScript -e 'function run([place, size, right, down, button]) {
     ObjC.import("CoreGraphics")
     const [x, y] = place.split(", ").map(Number), [width, height] = size.split(", ").map(Number)
-    const at = { x: x + width * right, y: y + height * down }
+    // A negative `down` is that many points up from the bottom, for a window whose height depends on its files.
+    const at = { x: x + width * right, y: y + (down < 0 ? height + Number(down) : height * down) }
     const kinds = button === "right"
       ? [$.kCGEventMouseMoved, $.kCGEventRightMouseDown, $.kCGEventRightMouseUp, $.kCGMouseButtonRight]
       : [$.kCGEventMouseMoved, $.kCGEventLeftMouseDown, $.kCGEventLeftMouseUp, $.kCGMouseButtonLeft]
@@ -99,7 +100,7 @@ case $(uname) in
     click "$icon" 0.5 0.5
     [ "$(ask "exists $list")" = false ] || { echo "the list didn't close" >&2; exit 1; }
     click "$icon" 0.5 0.5 right
-    click "$list" 0.09 0.82
+    click "$list" 0.09 -19
     not_watching || { echo "the menu bar didn't turn watching off" >&2; exit 1; }
     mkdir "$home/Work"
     echo plan >"$home/Work/Plan.pdf"
@@ -108,7 +109,7 @@ case $(uname) in
     [ -e "$home/Downloads/Documents/Plan.pdf" ] || { echo "a file dropped on the icon wasn't sorted" >&2; exit 1; }
     osascript -e 'tell application "Finder" to close every window'
     [ "$(ask "exists $list")" = true ] || click "$icon" 0.5 0.5
-    click "$list" 0.76 0.82
+    click "$list" 0.76 -19
     keys o
     screencapture -x dist/screen.png
     pickers=$(osascript -e 'tell application "System Events" to count sheets of window 1 of process "sorta-app"')
