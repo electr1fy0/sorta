@@ -1,6 +1,6 @@
 [workspace]
 resolver = "3"
-members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-app", "crates/sorta-thumbnail", "crates/sorta-update"]
+members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-app", "crates/sorta-thumbnail", "crates/sorta-update", "crates/sorta-read"]
 # The desktop app pulls in Rune, so plain `cargo build` and `cargo test` skip it.
 default-members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-update"]
 
@@ -13,6 +13,7 @@ repository = "https://github.com/electr1fy0/sorta"
 
 [workspace.dependencies]
 sorta-core = { path = "crates/sorta-core" }
+sorta-read = { path = "crates/sorta-read" }
 sorta-thumbnail = { path = "crates/sorta-thumbnail" }
 sorta-update = { path = "crates/sorta-update" }
 # Rune is pre-release. Every Rune line must use the same rev; upgrade in its own change.
