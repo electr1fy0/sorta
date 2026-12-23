@@ -232,21 +232,30 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .asked .more { margin-top: 26px; text-align: center; }
 .more a { color: var(--ink); text-decoration: underline; text-decoration-color: #5a5b61; text-underline-offset: 4px; }
 
-/* A folder with a star in it, which links to GitHub. */
-.leave { position: relative; display: block; width: 236px; aspect-ratio: 4 / 3; margin: clamp(120px, 16vw, 168px) auto 0; text-align: center; -webkit-tap-highlight-color: transparent; }
-.leave::before { content: ""; position: absolute; inset: -46% -30% 20%; background: radial-gradient(closest-side, #ffbe3a2e, transparent); transition: opacity .4s, scale .5s; opacity: .7; }
-.leave svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
-.leave .prize { inset: auto; left: 50%; top: -29%; width: 136px; height: 136px; margin-left: -68px; rotate: -9deg; filter: drop-shadow(0 6px 10px #0006); transition: translate .5s cubic-bezier(.3, 1.7, .5, 1), rotate .6s cubic-bezier(.3, 1.7, .5, 1), scale .5s cubic-bezier(.3, 1.7, .5, 1); }
+/* A folder of GitHub's own, with its mark and a year of green squares on the front. The words are on a star button below. */
+.leave { position: relative; display: block; width: 236px; margin: clamp(120px, 16vw, 168px) auto 0; -webkit-tap-highlight-color: transparent; }
+.leave .case { position: relative; display: block; aspect-ratio: 4 / 3; }
+.leave .case::before { content: ""; position: absolute; inset: -46% -30% 20%; background: radial-gradient(closest-side, #ffbe3a2e, transparent); transition: opacity .4s, scale .5s; opacity: .7; }
+.leave .case svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
+.leave .case .prize { inset: auto; left: 50%; top: -29%; width: 136px; height: 136px; margin-left: -68px; rotate: -9deg; filter: drop-shadow(0 6px 10px #0006); transition: translate .5s cubic-bezier(.3, 1.7, .5, 1), rotate .6s cubic-bezier(.3, 1.7, .5, 1), scale .5s cubic-bezier(.3, 1.7, .5, 1); }
 .leave .cover { position: absolute; inset: 0; transform-origin: 50% 98%; transition: transform .45s cubic-bezier(.2, .9, .2, 1); }
-.leave .cover svg { filter: drop-shadow(0 -3px 8px #06204a59); }
-.leave .cover span { position: absolute; inset: 35% 0 3%; display: flex; flex-direction: column; align-items: center; justify-content: center; font: 400 27px/1.1 Fraunces, Georgia, serif; letter-spacing: -.02em; color: #fff; text-shadow: 0 1px 2px #0b3a8a80; }
-.leave .cover small { margin-top: 5px; font: 500 13px/1.3 Inter, system-ui, sans-serif; letter-spacing: 0; color: #dbe9ff; }
-.leave:is(:hover, :focus-visible)::before { opacity: 1; scale: 1.15; }
+.leave .cover svg { filter: drop-shadow(0 -3px 8px #0009); }
+.leave .cover rect { fill: #ffffff12; transition: fill .3s calc(var(--col) * 18ms); }
+.leave .cover .on { fill: var(--rest); }
+.leave:is(:hover, :focus-visible) .cover rect { fill: var(--lit); }
+.leave .ask { display: flex; width: max-content; margin: 24px auto 0; border-radius: 9px; background: #21262d; box-shadow: inset 0 0 0 1px #ffffff24, inset 0 1.5px 0 #ffffff14, 0 6px 16px #0006; font-size: 15px; font-weight: 500; line-height: 24px; color: #f0f3f6; transition: background .2s; }
+.leave .ask > * { display: flex; align-items: center; gap: 9px; padding: 9px 15px; }
+.leave .ask b { font-weight: 500; color: #c3c9d1; box-shadow: inset 1px 0 0 #ffffff1c; }
+.leave .ask b[hidden] { display: none; }
+.leave .ask svg { width: 17px; height: 17px; overflow: visible; fill: #ffd34e00; stroke: #aeb5be; stroke-width: 1.3; stroke-linejoin: round; transition: fill .2s, stroke .2s, rotate .5s cubic-bezier(.3, 1.6, .5, 1); }
+.leave:is(:hover, :focus-visible) .ask { background: #2b3139; }
+.leave:is(:hover, :focus-visible) .ask svg { fill: #ffc83d; stroke: #ffc83d; rotate: 72deg; }
+.leave:is(:hover, :focus-visible) .case::before { opacity: 1; scale: 1.15; }
 .leave:is(:hover, :focus-visible) .prize { translate: calc(var(--lean, 0) * 8px) -19px; rotate: calc(6deg + var(--lean, 0) * 10deg); scale: 1.08; }
 .leave:is(:hover, :focus-visible) .cover { transform: perspective(700px) rotateX(-24deg); }
 .leave:active .prize { translate: 0 -6px; scale: .98; }
 .leave:focus-visible { outline: 2px solid var(--blue); outline-offset: 14px; border-radius: 18px; }
-.leave .spark { inset: auto; left: 50%; top: 4%; width: 26px; height: 26px; margin: -13px; pointer-events: none; }
+.leave .case .spark { inset: auto; left: 50%; top: 4%; width: 26px; height: 26px; margin: -13px; pointer-events: none; }
 
 /* One big folder, with a terminal tucked in it like the files at the top. */
 .big { position: relative; margin-top: clamp(80px, 12vw, 128px); padding-top: 34px; }
@@ -300,6 +309,7 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
   <linearGradient id="day" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#6fb7e8"/><stop offset="1" stop-color="#d8eef5"/></linearGradient>
   <symbol id="back" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></symbol>
   <symbol id="lid" viewBox="0 0 160 120"><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/></symbol>
+  <linearGradient id="graphite" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#414953"/><stop offset="1" stop-color="#22272e"/></linearGradient>
   <linearGradient id="gold" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#ffe58a"/><stop offset=".5" stop-color="#ffc233"/><stop offset="1" stop-color="#ee8d12"/></linearGradient>
   <linearGradient id="shine" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#fff6cf"/><stop offset=".6" stop-color="#ffd55c"/><stop offset="1" stop-color="#ffb52a"/></linearGradient>
   <symbol id="star" viewBox="0 0 120 120"><path d="M60.0 18.0L73.8 43.0L101.8 48.4L82.3 69.3L85.9 97.6L60.0 85.5L34.1 97.6L37.7 69.3L18.2 48.4L46.2 43.0z" fill="url(#gold)" stroke="url(#gold)" stroke-width="15" stroke-linejoin="round"/><path d="M60.0 29.0L70.3 47.8L91.4 51.8L76.6 67.4L79.4 88.7L60.0 79.5L40.6 88.7L43.4 67.4L28.6 51.8L49.7 47.8z" fill="url(#shine)" stroke="url(#shine)" stroke-width="13" stroke-linejoin="round"/><path d="M57 26q-3 8-7 14M42 46q-4 .3-8 1.2" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="5.5" stroke-linecap="round"/></symbol>
@@ -446,10 +456,17 @@ Put back 10 files.</span></pre>
     <p>Then run it, or look around <a href="https://github.com/electr1fy0/sorta">on GitHub</a> first.</p>
   </section>
 
-  <a class="leave" href="https://github.com/electr1fy0/sorta" target="_blank" rel="noopener">
-    <svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/></svg>
-    <svg class="prize" aria-hidden="true"><use href="#star"/></svg>
-    <span class="cover"><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#lid"/></svg><span>Leave a star<small>on GitHub</small></span></span>
+  <a class="leave" aria-label="Leave a star on GitHub" href="https://github.com/electr1fy0/sorta" target="_blank" rel="noopener">
+    <span class="case" aria-hidden="true">
+      <svg viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#2a2f37"/><path d="M8.6 34V20C8.6 11.5 14 6.6 22 6.6h34c5 0 9 2 12 5l9 9h61c8 0 13.4 6 13.4 13.4" fill="none" stroke="#fff" stroke-opacity=".16" stroke-width="1.2"/></svg>
+      <svg class="prize"><use href="#star"/></svg>
+      <span class="cover"><svg viewBox="0 0 160 120">
+        <path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#graphite)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".38" stroke-width="1.2"/>
+        <g class="year"></g>
+        <path d="M6.766 11.328c-2.063-.25-3.516-1.734-3.516-3.656 0-.781.281-1.625.75-2.188-.203-.515-.172-1.609.063-2.062.625-.078 1.468.25 1.968.703.594-.187 1.219-.281 1.985-.281.765 0 1.39.094 1.953.265.484-.437 1.344-.765 1.969-.687.218.422.25 1.515.046 2.047.5.593.766 1.39.766 2.203 0 1.922-1.453 3.375-3.547 3.64.531.344.89 1.094.89 1.954v1.625c0 .468.391.734.86.547C13.781 14.359 16 11.53 16 8.03 16 3.61 12.406 0 7.984 0 3.563 0 0 3.61 0 8.031a7.88 7.88 0 0 0 5.172 7.422c.422.156.828-.125.828-.547v-1.25c-.219.094-.5.156-.75.156-1.031 0-1.64-.562-2.078-1.609-.172-.422-.36-.672-.719-.719-.187-.015-.25-.093-.25-.187 0-.188.313-.328.625-.328.453 0 .844.281 1.25.86.313.452.64.655 1.031.655s.641-.14 1-.5c.266-.265.47-.5.657-.656" transform="translate(59 58.5) scale(2.625)" fill="#fff"/>
+      </svg></span>
+    </span>
+    <span class="ask"><span><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 1.2l2.05 4.25 4.650.62-3.4 3.25.84 4.630L8 11.7l-4.140 2.25.84-4.630-3.4-3.25 4.650-.62z"/></svg>Leave a star</span><b hidden></b></span>
   </a>
 </main>
 
@@ -926,9 +943,10 @@ Put back 10 files.</span></pre>
     .then(({ stargazers_count: count }) => {
       if (!count) return;
       const stars = document.getElementById("stars");
-      stars.querySelector("b").textContent = Intl.NumberFormat("en", { notation: "compact" }).format(count);
+      const total = document.querySelector(".leave .ask b");
+      stars.querySelector("b").textContent = total.textContent = Intl.NumberFormat("en", { notation: "compact" }).format(count);
       stars.parentNode.ariaLabel = `Sorta on GitHub, ${count} ${count === 1 ? "star" : "stars"}`;
-      stars.hidden = false;
+      stars.hidden = total.hidden = false;
     })
     .catch(() => {});
 
@@ -977,6 +995,14 @@ Put back 10 files.</span></pre>
 
   // The star hops out of its folder when you get there, leans towards the pointer, and bursts on a click.
   const leave = document.querySelector(".leave");
+  // Green squares like on a GitHub profile, with room for the mark in the middle.
+  const greens = ["#0f5a2e", "#1a7f3c", "#2fa84f", "#4fd06b"];
+  for (let col = 0; col < 15; col++) for (let row = 0; row < 7; row++) {
+    const x = 13.4 + col * 9, y = 49.4 + row * 9;
+    if (Math.hypot(x + 3.6 - 80, y + 3.6 - 79.5) < 28) continue;
+    const level = Math.floor(Math.abs(Math.sin(col * 12.9 + row * 78.2)) * 4375) % 11;
+    leave.querySelector(".year").insertAdjacentHTML("beforeend", `<rect ${level < 4 ? 'class="on"' : ""} x="${x}" y="${y}" width="7.2" height="7.2" rx="1.7" style="--col:${col};--rest:${greens[level % 3]};--lit:${greens[(level + col) % 4]}"/>`);
+  }
   if (!still) {
     const prize = leave.querySelector(".prize");
     seen(leave, () => prize.animate(
