@@ -15,6 +15,7 @@ mod rows;
 mod scenes;
 mod settings;
 mod shortcuts;
+mod show;
 mod skill;
 mod state;
 mod system;

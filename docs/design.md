@@ -190,6 +190,20 @@ just happened into words.
   If there is nothing else to show, they are in the middle of the page.
 - The bottom row has the choices for the folder and the button, or the progress. It doesn't change for a message.
 
+## The show after a sort
+
+`crates/sorta-app/src/show.rs` works out where everything is at a moment, and `view/show.rs` draws it. It starts when
+the files have moved, with only files that really did, so nothing waits for it. The toast with **Undo** is there from
+the start. A press on the show, another change, or another tab or page ends it.
+
+- The first one ever is long, up to 3.4 seconds. The app remembers that (`seen_show`), and later ones take up to 1.2.
+- It has at most 24 files, or 12 when it is short, and four folders, of which the last can stand for the rest. So
+  a thousand files take no longer than thirty. The numbers under the folders count all of them.
+- Pictures for these files are drawn when the list is made, larger than for the lines. Files without one
+  fly as a sheet with their kind on it.
+- Files that go to the Trash aren't in it. The toast mentions them.
+- With reduced motion there is no show, and it doesn't count as the first.
+
 ## Looking at files
 
 `crates/sorta-app/src/pictures.rs` makes the small pictures. Only lines that are drawn ask for one, three

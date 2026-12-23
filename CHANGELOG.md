@@ -6,6 +6,8 @@
 - Dropped files that no rule fits stay where they are, and Sorta says so. So do files in a project, and files on another disk. A dropped folder opens, so that you see what would move first.
 - The menu bar icon hops once when new files are sorted, on Mac and Windows. When many take a while, the icon fills up.
 - Ten or more files that were sorted together are one line in the menu bar window, with one **Undo**. A click shows them in **History**. Many files that arrive together in a watched folder are now sorted together too.
+- Press **Move** and your files fly into blue folders that open to catch them. The first time takes about three seconds, and after that it is over in one. The files have moved before it starts, **Undo** is there all along, and a click skips it. With reduced motion, nothing flies.
+- A folder with nothing left to sort shows a small folder with everything in it.
 - **Settings** can run the setup from the first launch again. Your folders, rules and history stay as they are.
 
 ## 0.10.0

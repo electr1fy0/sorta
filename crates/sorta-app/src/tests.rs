@@ -1102,6 +1102,73 @@ fn a_toast_goes_by_itself_and_undo_still_works() {
     assert!(ui.has("beach.jpg") && ui.sees("done"));
 }
 
+/// Goes on by some seconds, a frame at a time.
+fn play(ui: &mut Ui, seconds: f64) {
+    for _ in 0..(seconds / FRAME) as usize {
+        ui.rt.update(|app, tx| {
+            app.tick(tx);
+        });
+        ui.rt.frame(FRAME);
+    }
+}
+
+#[test]
+fn files_fly_into_folders_and_nothing_waits_for_it() {
+    let mut ui = Ui::open();
+    ui.click("apply");
+    assert!(ui.has("Images/beach.jpg"), "they have moved before it starts");
+    let length = |ui: &Ui| ui.app().folder.show.as_ref().map(|show| show.duration());
+    let first = length(&ui).unwrap();
+    play(&mut ui, 0.5);
+    assert!(ui.sees("show") && ui.sees("undo") && ui.app().settings.seen_show);
+
+    // Undo works in the middle of it, and ends it.
+    ui.click("undo");
+    assert!(ui.has("beach.jpg") && !ui.sees("show") && ui.app().folder.show.is_none());
+
+    ui.click("apply");
+    assert!(length(&ui).unwrap() < first / 2.0, "it is short after the first time");
+    play(&mut ui, 0.2);
+    ui.click("show");
+    assert!(!ui.sees("show"), "a press ends it");
+
+    ui.shortcut(Key::Command('z'));
+    ui.click("apply");
+    play(&mut ui, 1.5);
+    assert!(!ui.sees("show") && ui.sees("undo") && ui.sees("open:unmatched"));
+    let again = App::new(ui.app().sorta.clone(), None);
+    assert!(again.settings.seen_show);
+}
+
+#[test]
+fn a_thousand_files_make_a_show_of_a_few() {
+    let mut ui = Ui::new();
+    for i in 0..1000 {
+        std::fs::write(ui.downloads.join(format!("{i}.pdf")), i.to_string()).unwrap();
+    }
+    ui.click(&format!("folder:{}", ui.downloads.display()));
+    ui.click("apply");
+    let show = ui.app().folder.show.as_ref().unwrap();
+    assert!(show.cards.len() <= 24 && show.folders[0].total >= 1000 && show.duration() < 3.4);
+    play(&mut ui, 3.5);
+    assert!(!ui.sees("show") && ui.has("Documents/999.pdf"));
+}
+
+#[test]
+fn there_is_no_show_with_less_motion_or_on_other_tabs() {
+    let mut ui = Ui::open();
+    ui.rt.set_system_reduced_motion(true);
+    ui.wait();
+    ui.click("apply");
+    assert!(ui.has("Images/beach.jpg") && ui.sees("done") && ui.app().folder.show.is_none());
+    assert!(!ui.app().settings.seen_show, "the first one is still to come");
+
+    let mut ui = Ui::open();
+    ui.click("tab:duplicates");
+    ui.click("apply");
+    assert!(ui.sees("done") && ui.app().folder.show.is_none());
+}
+
 #[test]
 fn a_toast_with_something_to_read_stays_until_it_is_closed() {
     let mut ui = Ui::open();

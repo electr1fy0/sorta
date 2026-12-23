@@ -17,7 +17,7 @@ struct Dragged(String);
 
 macro_rules! symbol {
     ($name:ident, $id:literal, $path:literal) => {
-        static $name: Icon = Icon {
+        pub static $name: Icon = Icon {
             name: $id,
             view: 16.0,
             body: concat!(
@@ -41,7 +41,7 @@ symbol!(PROGRAM, "sorta-program", "M8 2L13.5 5V11L8 14L2.5 11V5L8 2ZM2.5 5L8 8L1
 symbol!(TABLE, "sorta-table", "M2.5 3H13.5V13H2.5V3ZM2.5 6.33H13.5M2.5 9.67H13.5M6.5 3V13");
 
 /// What a file seems to be, by its ending.
-fn kind(app: &App, file: &str) -> &'static Icon {
+pub fn kind(app: &App, file: &str) -> &'static Icon {
     let ending = file_name(file).rsplit_once('.').map_or(String::new(), |(_, ending)| ending.to_lowercase());
     match ending.as_str() {
         "app" | "dmg" | "pkg" | "exe" | "msi" | "deb" | "rpm" | "appimage" | "iso" | "apk" => &PROGRAM,

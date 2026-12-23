@@ -7,14 +7,13 @@ use rune_kit::{
 };
 use sorta_core::Mode;
 
-use super::{ChildIf, centered, files, label, messages, muted, rename, small, trouble};
+use super::{ChildIf, centered, files, label, messages, muted, rename, show, small, trouble};
 use crate::rename::{Kind, Way};
 use crate::rows::{GroupIcon, Row, describe, file_name, group_target, target};
 use crate::shortcuts::Command;
-use crate::state::{App, Tab, Work};
+use crate::state::{App, ROW_HEIGHT, Tab, Work};
 use crate::system::Trouble;
 
-const ROW_HEIGHT: f32 = 36.0;
 /// As tall as with its buttons, which come and go.
 const BAR: f32 = 52.0;
 const TABS: [Tab; 3] = [Tab::Sort, Tab::Duplicates, Tab::Rename];
@@ -76,7 +75,16 @@ pub fn page(app: &App, k: &Kit) -> El {
         .on_pick(|app: &mut App, i, _| app.set_tab(TABS[i]))
         .build(k);
     let panel = col().w_full().grow(1.0).min_h(0.0).key("tab-panel").role("tabpanel").label(LABELS[shown.unwrap_or(0)]);
-    let panel = panel.child(content(app, k).grow(1.0).min_h(0.0));
+    // The list waits behind the show, and comes back as it goes.
+    let show = folder.show.as_ref().filter(|show| show.is_on());
+    let hidden = if show.is_some_and(|show| !show.is_leaving()) { 0.0 } else { 1.0 };
+    let panel = panel
+        .child(content(app, k).grow(1.0).min_h(0.0).opacity(hidden))
+        .child_if(show.map(|show| show::stage(app, show, k)))
+        .on_layout_tx(|app: &mut App, [_, _, w, h], tx| {
+            app.stage = [w, h];
+            tx.live_only();
+        });
     col()
         .w_full()
         .child(
@@ -140,7 +148,7 @@ fn content(app: &App, k: &Kit) -> El {
                 (Way::Replace, _) => ("Nothing found", "No name here has that in it."),
                 _ => ("Nothing to rename", "Every name already looks like that."),
             },
-            _ => ("All sorted", "Every file here is where your rules want it."),
+            _ => return show::all_sorted(k).key("empty"),
         };
         return centered(k, &glyphs::CIRCLE_CHECK, title, detail).key("empty");
     }
