@@ -1,12 +1,13 @@
 #!/bin/sh
 # Installs Sorta, the app and the sorta command, on macOS and Linux. Run it again to update.
 #
-#   curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh
+#   curl -fsSL https://get.trysorta.app | sh
 #
 # It only writes to your home folder, and to /Applications on a Mac.
 set -eu
 
 releases=https://github.com/electr1fy0/sorta/releases
+counter=https://get.trysorta.app
 
 # How it looks
 
@@ -145,10 +146,21 @@ sha256() {
   if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1
 }
 
+# Where to download a file from. The counter counts the install and answers with the address on GitHub.
+# Without an answer, or in a test, it is GitHub right away.
+source_of() {
+  from=
+  [ -n "${CI:-}" ] || from=$(curl -fsS -m 5 -o /dev/null -w '%{redirect_url}' "$counter/$version/$1" 2>/dev/null) || from=
+  case $from in
+    "$releases/download/"*) echo "$from" ;;
+    *) echo "$releases/download/v$version/$1" ;;
+  esac
+}
+
 # Downloads a file of the latest release and checks it.
 download() {
   file=$1
-  fetch_big "$releases/download/v$version/$file" "$temp/$file"
+  fetch_big "$(source_of "$file")" "$temp/$file"
   fetch "$releases/download/v$version/sorta_${version}_checksums.txt" "$temp/sums"
   expected=$(awk -v file="$file" '$2 == file { print $1 }' "$temp/sums")
   [ -n "$expected" ] && [ "$(sha256 "$temp/$file")" = "$expected" ] || fail "The download is damaged."

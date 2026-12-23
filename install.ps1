@@ -1,6 +1,6 @@
 # Installs Sorta, the app and the sorta command, on Windows. Run it again to update.
 #
-#   irm https://raw.githubusercontent.com/electr1fy0/sorta/main/install.ps1 | iex
+#   irm https://get.trysorta.app | iex
 #
 # It only writes to your user folder and doesn't need an administrator.
 # Keep this file in plain ASCII: older PowerShells misread anything else.
@@ -93,6 +93,24 @@ function Install-Sorta {
         }
     }
 
+    # Where to download the app from. The counter counts the install and answers with the address on
+    # GitHub. Without an answer, or in a test, it is GitHub right away.
+    function Get-Source($file) {
+        $github = "https://github.com/electr1fy0/sorta/releases/download/"
+        if (-not $env:CI) {
+            try {
+                $request = [Net.WebRequest]::Create("https://get.trysorta.app/$version/$file")
+                $request.AllowAutoRedirect = $false
+                $request.Timeout = 5000
+                $response = $request.GetResponse()
+                $from = $response.Headers['Location']
+                $response.Dispose()
+                if ($from -and $from.StartsWith($github)) { return $from }
+            } catch {}
+        }
+        "${github}v$version/$file"
+    }
+
     $machine = if ($env:PROCESSOR_ARCHITEW6432) { $env:PROCESSOR_ARCHITEW6432 } else { $env:PROCESSOR_ARCHITECTURE }
     $arch = switch ($machine) {
         'ARM64' { 'aarch64' }
@@ -111,7 +129,7 @@ function Install-Sorta {
     try {
         $setup = Join-Path $temp $file
         $sums = Join-Path $temp 'sums.txt'
-        Get-Big "$source/$file" $setup
+        Get-Big (Get-Source $file) $setup
         Invoke-WebRequest -UseBasicParsing "$source/sorta_${version}_checksums.txt" -OutFile $sums
         $line = Get-Content $sums | Where-Object { $_.EndsWith("  $file") }
         if (-not $line -or $line.Split(' ')[0] -ne (Get-FileHash $setup -Algorithm SHA256).Hash) {

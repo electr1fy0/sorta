@@ -363,7 +363,7 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
     <p>Sorta puts files where they belong. You see every change before it happens, and you can undo it after.</p>
     <div class="install">
       <div class="systems" role="group" aria-label="Your system"><button type="button" data-system="unix" aria-pressed="true">macOS and Linux</button><button type="button" data-system="windows" aria-pressed="false">Windows</button></div>
-      <div class="command"><code tabindex="0">curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh</code><button type="button" class="copy">Copy</button></div>
+      <div class="command"><code tabindex="0">curl -fsSL https://get.trysorta.app | sh</code><button type="button" class="copy">Copy</button></div>
     </div>
     <small>Installs the app and the <code>sorta</code> command.<span> Free and open source.</span></small>
     <div class="pile"></div>
@@ -492,7 +492,7 @@ Put back 10 files.</span></pre>
     <h2>Your desktop is next.</h2>
     <div class="install">
       <div class="systems" role="group" aria-label="Your system"><button type="button" data-system="unix" aria-pressed="true">macOS and Linux</button><button type="button" data-system="windows" aria-pressed="false">Windows</button></div>
-      <div class="command"><code tabindex="0">curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh</code><button type="button" class="copy">Copy</button></div>
+      <div class="command"><code tabindex="0">curl -fsSL https://get.trysorta.app | sh</code><button type="button" class="copy">Copy</button></div>
     </div>
     <p>Then run it, or look around <a href="https://github.com/electr1fy0/sorta">on GitHub</a> first.</p>
   </section>
@@ -1045,8 +1045,8 @@ Put back 10 files.</span></pre>
     .catch(() => {});
 
   const commands = {
-    unix: "curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh",
-    windows: "irm https://raw.githubusercontent.com/electr1fy0/sorta/main/install.ps1 | iex",
+    unix: "curl -fsSL https://get.trysorta.app | sh",
+    windows: "irm https://get.trysorta.app | iex",
   };
   // The command is shown twice, and both follow the same choice.
   const shown = document.querySelectorAll(".command code");

@@ -13,13 +13,13 @@ AI agents. The app comes with the command.
 macOS and Linux:
 
 ```bash
-curl -fsSL https://raw.githubusercontent.com/electr1fy0/sorta/main/install.sh | sh
+curl -fsSL https://get.trysorta.app | sh
 ```
 
 Windows, in PowerShell:
 
 ```powershell
-irm https://raw.githubusercontent.com/electr1fy0/sorta/main/install.ps1 | iex
+irm https://get.trysorta.app | iex
 ```
 
 This installs the app and the `sorta` command, for your user only. Both update
