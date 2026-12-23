@@ -1,6 +1,6 @@
 //! The templates to pick rules from, and the question after one was changed.
 
-use rune::{El, ScrollSpec, col, row, text};
+use rune::{El, ScrollSpec, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, IconButton, IconButtonVariant, Kit, glyphs};
 use sorta_core::config::Rule;
 
@@ -39,7 +39,10 @@ fn template(app: &App, k: &Kit, i: usize, rule: &Rule) -> El {
     let edit = IconButton::new(&super::PENCIL)
         .variant(IconButtonVariant::GhostMuted)
         .help(format!("Change the {name} template"))
-        .on_press(move |app: &mut App| app.change_template(i))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.change_template(i);
+            tx.focus("rule-search", false);
+        })
         .build(k)
         .key(format!("change-template:{i}"));
     let delete = IconButton::new(&glyphs::CLOSE)

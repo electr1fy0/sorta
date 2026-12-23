@@ -6,9 +6,11 @@
 #![forbid(unsafe_code)]
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+mod builder;
 mod dropped;
 mod finished;
 mod history;
+mod ideas;
 mod pictures;
 mod rename;
 mod right_click;

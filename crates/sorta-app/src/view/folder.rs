@@ -363,7 +363,10 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
             let add = add_rule()
                 .on_press({
                     let rel = rel.clone();
-                    move |app: &mut App| app.new_rule(Some(&rel))
+                    move |app: &mut App, tx: &mut Tx| {
+                        app.new_rule(Some(&rel));
+                        tx.focus("rule-folder", false);
+                    }
                 })
                 .build(k);
             let picture = files::thumbnail(app, k, &rel);

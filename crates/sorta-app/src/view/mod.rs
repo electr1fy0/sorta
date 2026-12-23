@@ -34,6 +34,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     app.still.set(cx.is_reduced_motion());
     let mut layer = Vec::new();
     let (title, page) = match app.page {
+        _ if app.is_building() => (rule::heading(app), rule::page(app, &k, cx.window_size().0)),
         Page::Setup(step) => (String::new(), setup::page(app, step, &k)),
         Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
         Page::Folder => (file_name(&app.folder.path.to_string_lossy()).to_owned(), folder::page(app, &k)),
@@ -42,7 +43,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Page::Settings => ("Settings".to_owned(), pages::settings(app, &k, &mut layer)),
     };
     let standing = messages::standing(app, &k);
-    let footer = (app.page == Page::Folder).then(|| folder::footer(app, &k)).flatten();
+    let footer = (app.page == Page::Folder && !app.is_building()).then(|| folder::footer(app, &k)).flatten();
     // Toasts float over the end of the page, and never move it.
     let page = col().w_full().grow(1.0).min_h(0.0).child(page.grow(1.0).min_h(0.0));
     let main = col()
@@ -55,7 +56,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .child_if(standing.map(|lines| if footer.is_some() { lines.pb(0.0) } else { lines }))
         .child_if(footer);
     let mut toolbar = Toolbar::new().title(title);
-    if app.page == Page::Folder {
+    if app.page == Page::Folder && !app.is_building() {
         toolbar = toolbar.trailing(folder::rules_button(app, &k)).trailing(folder::reveal_button(app, &k));
     }
     let mut body = SplitView::new(main);
@@ -64,11 +65,12 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     let body =
         body.toolbar(toolbar).titlebar_inset(cx.titlebar_inset()).reduced_motion(cx.is_reduced_motion()).build(&k);
-    if app.page == Page::Folder {
+    if app.is_building() {
+        rule::menus(app, &k, &mut layer);
+    } else if app.page == Page::Folder {
         rename::menus(app, &k, &mut layer);
     }
     templates::templates(app, &k, &mut layer);
-    rule::editor(app, &k, &mut layer);
     dialogs::delete_for_good(app, &k, &mut layer);
     files::menu(app, &k, &mut layer);
     files::look(app, &k, &mut layer);
@@ -80,7 +82,7 @@ fn dropped(app: &mut App, paths: &[PathBuf], _: &mut Tx) {
     match paths.first().cloned() {
         Some(path) if app.takes_tries() && path.is_file() => app.try_file(path),
         // It would open behind the rule.
-        Some(_) if app.rule.open => {}
+        Some(_) if app.is_building() => {}
         Some(path) => app.open_folder(path),
         None => {}
     }

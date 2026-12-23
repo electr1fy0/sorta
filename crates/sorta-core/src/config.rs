@@ -9,8 +9,9 @@ use serde::Deserialize;
 use serde_json::Value;
 
 use crate::actions::Extras;
-use crate::conditions::Conditions;
-use crate::names::{Pattern as NamePattern, Recipe};
+use crate::case::Case;
+use crate::conditions::{Age, Conditions};
+use crate::names::{Pattern as NamePattern, Recipe, Replace};
 use crate::{Error, Result, paths};
 
 /// The rules used until someone writes their own.
@@ -34,6 +35,29 @@ pub struct Matcher {
     pub negate: bool,
 }
 
+/// Where in a name a word has to be. A rules file has these as regular expressions, which every version reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Place {
+    Start,
+    /// The end of the name, with or without its ending.
+    End,
+    /// The whole name, with or without its ending.
+    Whole,
+}
+
+impl Place {
+    const ALL: [Place; 3] = [Place::Whole, Place::Start, Place::End];
+
+    fn around(self) -> (&'static str, &'static str) {
+        const ENDING: &str = r"(\.[^.]+)?$";
+        match self {
+            Place::Start => ("(?i)^", ""),
+            Place::End => ("(?i)", ENDING),
+            Place::Whole => ("(?i)^", ENDING),
+        }
+    }
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct Rule {
     /// What someone calls it. Without a name it goes by its folder.
@@ -42,13 +66,18 @@ pub struct Rule {
     pub folder: String,
     /// Its files go to the system's Trash.
     pub trash: bool,
+    /// Its files stay in the folder they are in, and only get new names.
+    pub stay: bool,
+    /// It also takes files from the folders inside.
+    pub subfolders: bool,
     /// It keeps its place and takes no files. A file says so with a priority below zero, which every version knows.
     pub off: bool,
-    /// What to look for in names. One word of each of these lists has to fit. Without any, every name fits.
+    /// What to look for in names. One word of each of these lists has to fit, or of any list if the conditions
+    /// say that one is enough. Without any, every name fits.
     pub words: Vec<Vec<Matcher>>,
     /// What else has to be true.
     pub only_if: Conditions,
-    /// How to name the files it moves. Rules use only `clean` and `pattern`.
+    /// How to name its files. Rules don't use `files`.
     pub names: Recipe,
     /// What else it does with them.
     pub also: Extras,
@@ -90,6 +119,31 @@ impl Matcher {
             }
         }
         Ok(endings.into_iter().map(|ending| Matcher::new(Pattern::Extension(ending))).collect())
+    }
+
+    /// Finds a word at one place in the name, ignoring case.
+    pub fn at(place: Place, word: &str) -> Result<Self> {
+        let (before, after) = place.around();
+        Matcher::regex(&format!("{before}{}{after}", regex::escape(word)))
+    }
+
+    pub fn regex(source: &str) -> Result<Self> {
+        compile(source).map(|regex| Matcher::new(Pattern::Regex(regex))).map_err(|e| Error::new("invalid_config", e))
+    }
+
+    /// The word and its place, if this is one that [`Matcher::at`] made.
+    pub fn placed(&self) -> Option<(Place, String)> {
+        let Matcher { pattern: Pattern::Regex(regex), negate: false } = self else { return None };
+        Place::ALL.into_iter().find_map(|place| {
+            let (before, after) = place.around();
+            let escaped = regex.as_str().strip_prefix(before)?.strip_suffix(after)?;
+            let mut chars = escaped.chars();
+            let mut word = String::new();
+            while let Some(c) = chars.next() {
+                word.push(if c == '\\' { chars.next()? } else { c });
+            }
+            (regex::escape(&word) == escaped && !word.is_empty()).then_some((place, word))
+        })
     }
 
     /// Whether this is an ending that a file must have.
@@ -168,6 +222,16 @@ static KINDS: LazyLock<Vec<(String, Vec<String>)>> = LazyLock::new(|| {
     rules.iter().map(|rule| (rule.folder.clone(), endings(rule))).collect()
 });
 
+/// The kinds that a rule can name, such as `Images`.
+pub fn kinds() -> impl Iterator<Item = &'static str> {
+    KINDS.iter().filter(|(_, endings)| endings.len() > 1).map(|(name, _)| name.as_str())
+}
+
+/// Whether Sorta knows files with this ending, such as `.pdf`.
+pub fn is_known_type(ending: &str) -> bool {
+    KINDS.iter().flat_map(|(_, endings)| endings).any(|known| known.eq_ignore_ascii_case(ending))
+}
+
 /// The endings that a word such as `images` stands for.
 pub fn kind(name: &str) -> Option<&'static [String]> {
     let plain = |name: &str| name.to_lowercase().trim_end_matches('s').to_owned();
@@ -191,7 +255,7 @@ fn compile(source: &str) -> std::result::Result<Regex, String> {
 impl Rule {
     /// Makes sure that a rule someone wrote can work.
     pub fn checked(mut self) -> Result<Self> {
-        if self.trash {
+        if self.trash || self.stay {
             self.folder.clear();
         } else {
             self.folder = crate::sorta::rule_folder(self.folder.trim())?;
@@ -205,6 +269,16 @@ impl Rule {
             let folder = crate::sorta::rule_folder(folder.trim())?;
             check_dates(&folder).map_err(|e| Error::new("invalid_config", e))?;
             self.also.copy_to = Some(folder);
+        }
+        if self.stay && (self.trash || self.names.changes_nothing()) {
+            return Err(Error::new("invalid_config", "a rule for files that stay needs to change their names"));
+        }
+        if self.stay && self.also != Extras::default() {
+            let message = "a rule that copies, unzips or runs a command also has to move its files";
+            return Err(Error::new("invalid_config", message));
+        }
+        if let Some(replace) = &self.names.replace {
+            replace.finder()?;
         }
         if self.trash && self.also.run.is_some() {
             return Err(Error::new("invalid_config", "a rule for the Trash can't run a command"));
@@ -229,7 +303,11 @@ impl Rule {
 
     /// Where its files go, to show to people.
     pub fn place(&self) -> &str {
-        if self.trash { TRASH } else { &self.folder }
+        match self {
+            Rule { trash: true, .. } => TRASH,
+            Rule { stay: true, .. } => STAY,
+            _ => &self.folder,
+        }
     }
 
     /// The folder for the copy of a file from this date.
@@ -251,9 +329,22 @@ impl Rule {
         self.has_dates() || self.also.copy_to.as_ref().is_some_and(|folder| folder.contains('{'))
     }
 
+    /// Whether the name of a file that stays is as the rule wants it, so that it never gets a part of it twice.
+    pub(crate) fn has_named(&self, rel: &str) -> bool {
+        let stem = crate::names::split(paths::name(rel)).0;
+        if self.names.pattern.is_some() {
+            return self.names.made().is_some_and(|made| made.is_match(stem));
+        }
+        // Such as the second time that `Goa IMG` takes the place of `IMG`.
+        let Some(replace) = &self.names.replace else { return false };
+        let (with, name) = (replace.with.to_lowercase(), stem.to_lowercase());
+        let again = replace.finder().ok().flatten().is_some_and(|find| !find.find(&replace.with).is_empty());
+        again && name.contains(&with)
+    }
+
     /// Whether files with this rule go into `folder`, for some date.
     pub(crate) fn could_fill(&self, folder: &str) -> bool {
-        if self.trash {
+        if self.trash || self.stay {
             return false;
         }
         let clean = paths::clean(&self.folder);
@@ -268,8 +359,30 @@ impl Rule {
         Regex::new(&format!("^{source}$")).is_ok_and(|regex| regex.is_match(folder))
     }
 
+    /// Whether a file with this name can still fit, whatever else is asked.
     fn matches(&self, filename: &str, lower: &str) -> bool {
+        if self.only_if.any {
+            // The other conditions can be enough.
+            return !self.only_if.is_empty() || self.has_one(filename, lower);
+        }
         self.missing(filename, lower).is_none()
+    }
+
+    /// Whether one of the questions about the name is enough. What a name must not have counts as one question for
+    /// all types, and as one for all words.
+    fn has_one(&self, filename: &str, lower: &str) -> bool {
+        let fits = |words: &&Vec<Matcher>| words.iter().any(|word| word.matches(filename, lower));
+        let (nots, others): (Vec<_>, Vec<_>) =
+            self.words.iter().partition(|words| matches!(words.as_slice(), [one] if one.negate));
+        let (types, names): (Vec<_>, Vec<_>) =
+            nots.into_iter().partition(|words| matches!(words[0].pattern, Pattern::Extension(_)));
+        let none_of = |nots: Vec<&Vec<Matcher>>| !nots.is_empty() && nots.iter().all(fits);
+        others.iter().any(fits) || none_of(types) || none_of(names)
+    }
+
+    /// Whether the name is enough, so that nobody has to ask about the rest.
+    fn is_settled(&self, filename: &str, lower: &str) -> bool {
+        self.only_if.is_empty() || self.only_if.any && self.has_one(filename, lower)
     }
 
     /// The first list of words that a name has none of.
@@ -280,6 +393,9 @@ impl Rule {
 
     /// Why a name doesn't fit, or `None` if it does.
     pub(crate) fn why_not(&self, filename: &str) -> Option<String> {
+        if self.only_if.any {
+            return (!self.has_one(filename, &filename.to_lowercase())).then(|| "none of its conditions fit".into());
+        }
         let words = self.missing(filename, &filename.to_lowercase())?;
         let quoted = |word: &Matcher| format!("\u{201c}{}\u{201d}", word.text().trim_start_matches('!'));
         Some(match words {
@@ -342,6 +458,8 @@ impl Config {
         for rule in &self.rules {
             if rule.trash {
                 out += "  - trash: true\n";
+            } else if rule.stay {
+                out += "  - stay: true\n";
             } else {
                 out += &format!("  - folder: {}\n", scalar(&rule.folder));
             }
@@ -364,8 +482,15 @@ impl Config {
                 }
             }
             let only_if = &rule.only_if;
-            if let Some(age) = only_if.older_than {
-                out += &format!("    older_than: {age}\n");
+            if only_if.any {
+                out += "    fit: any\n";
+            }
+            // An older version that knows no `not` leaves out the whole rule, instead of taking more files.
+            match (only_if.older_than, only_if.newer_than) {
+                (Some(older), Some(newer)) => out += &format!("    older_than: [{older}, not({newer})]\n"),
+                (Some(older), None) => out += &format!("    older_than: {older}\n"),
+                (None, Some(newer)) => out += &format!("    older_than: not({newer})\n"),
+                (None, None) => {}
             }
             if let Some(size) = only_if.larger_than {
                 out += &format!("    larger_than: {size}\n");
@@ -373,13 +498,30 @@ impl Config {
             if let Some(size) = only_if.smaller_than {
                 out += &format!("    smaller_than: {size}\n");
             }
-            for (name, words) in [("from", &only_if.from), ("text", &only_if.text)] {
+            for (name, words, not) in
+                [("from", &only_if.from, &only_if.not_from), ("text", &only_if.text, &only_if.not_text)]
+            {
+                let not = not.iter().map(|word| format!("not({word})"));
+                let words: Vec<String> = words.iter().cloned().chain(not).collect();
                 if !words.is_empty() {
-                    out += &format!("    {name}: [{}]\n", list(words.clone()));
+                    out += &format!("    {name}: [{}]\n", list(words));
                 }
+            }
+            if rule.subfolders {
+                out += "    subfolders: true\n";
             }
             if rule.names.clean {
                 out += "    clean: true\n";
+            }
+            if let Some(replace) = &rule.names.replace {
+                out += &format!("    replace: {}\n", scalar(&replace.find));
+                out += &format!("    replace_with: {}\n", serde_json::Value::from(replace.with.as_str()));
+                if replace.regex {
+                    out += "    replace_regex: true\n";
+                }
+            }
+            if let Some(case) = rule.names.case {
+                out += &format!("    case: {}\n", case.as_str());
             }
             if let Some(pattern) = &rule.names.pattern {
                 out += &format!("    rename: {}\n", scalar(pattern.as_str()));
@@ -460,10 +602,14 @@ impl Config {
     /// The rule that wants a file, by index: the first that fits. `holds` is asked about as few rules as
     /// possible, because it can be slow.
     pub(crate) fn rule_for(&self, filename: &str, holds: impl Fn(&Conditions) -> bool) -> Option<usize> {
+        let lower = filename.to_lowercase();
         let mut fits = self.fits(filename);
-        let winner = fits.find(|i| self.rules[*i].only_if.is_empty() || holds(&self.rules[*i].only_if))?;
+        let winner = fits.find(|i| {
+            let rule = &self.rules[*i];
+            rule.is_settled(filename, &lower) || holds(&rule.only_if)
+        })?;
         let rule = &self.rules[winner];
-        (rule.trash || !rule.folder.is_empty()).then_some(winner)
+        (rule.trash || rule.stay || !rule.folder.is_empty()).then_some(winner)
     }
 
     /// The rules that a file's name fits, the winning one first.
@@ -488,6 +634,9 @@ const TOP_RULE_WINS: &str = "top_rule_wins";
 
 /// How the Trash is called, on every system.
 pub(crate) const TRASH: &str = "Trash";
+
+/// The same for the folder that files are in anyway.
+const STAY: &str = "Same folder";
 
 /// Checks the dates in a folder such as `Archive/{year}-{month}`.
 fn check_dates(folder: &str) -> std::result::Result<(), String> {
@@ -566,6 +715,20 @@ struct YamlRule {
     #[serde(default)]
     trash: Option<bool>,
     #[serde(default)]
+    stay: Option<bool>,
+    #[serde(default)]
+    subfolders: Option<bool>,
+    #[serde(default)]
+    fit: Option<String>,
+    #[serde(default)]
+    replace: Option<String>,
+    #[serde(default)]
+    replace_with: Option<String>,
+    #[serde(default)]
+    replace_regex: Option<bool>,
+    #[serde(default)]
+    case: Option<String>,
+    #[serde(default)]
     older_than: Option<Value>,
     #[serde(default)]
     larger_than: Option<Value>,
@@ -585,7 +748,14 @@ enum Words {
     Many(Vec<Option<String>>),
 }
 
-const RULE_FIELDS: [&str; 19] = [
+const RULE_FIELDS: [&str; 26] = [
+    "stay",
+    "subfolders",
+    "fit",
+    "replace",
+    "replace_with",
+    "replace_regex",
+    "case",
     "name",
     "folder",
     "keywords",
@@ -626,15 +796,54 @@ fn condition_words(name: &str, words: Option<Words>) -> std::result::Result<Vec<
     if words.is_empty() { Err(format!("{name} has no words")) } else { Ok(words) }
 }
 
+/// Takes the word out of `not(word)`.
+fn without_not(word: &str) -> Option<&str> {
+    word.strip_prefix("not(")?.strip_suffix(')').map(str::trim)
+}
+
+/// Reads one age, `not(7 days)` for less than that, or both.
+fn ages(value: Option<Value>) -> std::result::Result<(Option<Age>, Option<Age>), String> {
+    let list = match value {
+        Some(Value::Array(list)) => list,
+        one => one.into_iter().collect(),
+    };
+    let (mut older, mut newer) = (None, None);
+    for value in list {
+        match value.as_str().and_then(without_not) {
+            Some(age) => newer = condition(Some(age.into()))?,
+            None => older = condition(Some(value))?.or(older),
+        }
+    }
+    Ok((older, newer))
+}
+
+/// Splits words into those that someone wants and those in `not(…)`.
+fn wanted_and_not(words: Vec<String>) -> (Vec<String>, Vec<String>) {
+    let (not, wanted): (Vec<_>, Vec<_>) = words.into_iter().partition(|word| without_not(word).is_some());
+    (wanted, not.iter().filter_map(|word| without_not(word)).map(str::to_owned).collect())
+}
+
 /// The conditions of a rule. If one can't be read the rule must not run, because it would take more files
 /// than it should.
 fn conditions(rule: &mut YamlRule) -> std::result::Result<Conditions, String> {
+    let any = match rule.fit.take().unwrap_or_default().to_lowercase().as_str() {
+        "any" => true,
+        "all" | "" => false,
+        other => return Err(format!("unknown fit {other:?}. Write any or all")),
+    };
+    let (older_than, newer_than) = ages(rule.older_than.take())?;
+    let (from, not_from) = wanted_and_not(condition_words("from", rule.from.take())?);
+    let (text, not_text) = wanted_and_not(condition_words("text", rule.text.take())?);
     Ok(Conditions {
-        older_than: condition(rule.older_than.take())?,
+        any,
+        older_than,
+        newer_than,
         larger_than: condition(rule.larger_than.take())?,
         smaller_than: condition(rule.smaller_than.take())?,
-        from: condition_words("from", rule.from.take())?,
-        text: condition_words("text", rule.text.take())?,
+        from,
+        not_from,
+        text,
+        not_text,
     })
 }
 
@@ -723,7 +932,27 @@ fn parse_yaml(text: &str) -> Result<Config> {
             let pattern = NamePattern::parse(&text);
             pattern.map_err(|e| config.warnings.push(format!("rule {n}: rename {text:?}: {e}"))).ok()
         });
-        let names = Recipe { clean: rule.clean.unwrap_or_default(), pattern, ..Default::default() };
+        let stay = rule.stay.unwrap_or_default() && !trash;
+        let replace = rule.replace.filter(|find| !find.is_empty()).map(|find| Replace {
+            find,
+            with: rule.replace_with.unwrap_or_default(),
+            regex: rule.replace_regex.unwrap_or_default(),
+        });
+        let case = rule.case.map(|case| case.parse::<Case>()).transpose();
+        let (case, replace) = match (case, replace.as_ref().map(Replace::finder).transpose()) {
+            (Ok(case), Ok(_)) => (case, replace),
+            (Err(e), _) | (_, Err(e)) => {
+                config.warnings.push(format!("rule {n}: {e}, skipping"));
+                continue;
+            }
+        };
+        let names = Recipe { clean: rule.clean.unwrap_or_default(), replace, pattern, case, files: None };
+        if stay && names.changes_nothing() {
+            config.warnings.push(format!("rule {n}: its files stay and get no new names, skipping"));
+            continue;
+        }
+        let folder = if stay { String::new() } else { folder };
+        let subfolders = rule.subfolders.unwrap_or_default();
         let priority = rule.priority.unwrap_or_default();
         let name = rule.name.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty());
         let mut run = rule.run.filter(|command| !command.trim().is_empty());
@@ -736,8 +965,13 @@ fn parse_yaml(text: &str) -> Result<Config> {
             config.warnings.push(format!("rule {n}: {e}, skipping"));
             continue;
         }
-        let also = Extras { copy_to, unzip: rule.unzip.unwrap_or_default(), run };
-        rules.push((priority, Rule { name, folder, trash, off: priority < 0, words, only_if, names, also }));
+        let mut also = Extras { copy_to, unzip: rule.unzip.unwrap_or_default(), run };
+        if stay && also != Extras::default() {
+            config.warnings.push(format!("rule {n}: its files stay, so it doesn't copy, unzip or run anything"));
+            also = Extras::default();
+        }
+        let off = priority < 0;
+        rules.push((priority, Rule { name, folder, trash, stay, subfolders, off, words, only_if, names, also }));
     }
     config.arrange(rules, yaml.top_rule_wins.unwrap_or_default());
     config.ignore = texts(yaml.ignore).collect();

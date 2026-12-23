@@ -123,27 +123,46 @@ impl fmt::Display for Size {
     }
 }
 
-/// A file has to meet all of these, whatever its name is.
+/// A file has to meet all of these, whatever its name is, or one of them if `any` is set.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Conditions {
+    /// One thing that fits is enough, also of what the rule asks about the name.
+    pub any: bool,
     /// It has been where it is, unchanged, for longer than this.
     pub older_than: Option<Age>,
+    /// It came or changed less than this long ago.
+    pub newer_than: Option<Age>,
     pub larger_than: Option<Size>,
     pub smaller_than: Option<Size>,
     /// It was downloaded from any of these sites.
     pub from: Vec<String>,
+    /// It was downloaded from none of these, or not at all.
+    pub not_from: Vec<String>,
     /// Any of these is in its text, also the text in a picture or a scan.
     pub text: Vec<String>,
+    /// None of these is.
+    pub not_text: Vec<String>,
 }
 
 impl Conditions {
     pub fn is_empty(&self) -> bool {
-        *self == Conditions::default()
+        *self == Conditions { any: self.any, ..Conditions::default() }
+    }
+
+    /// Whether files have to become old enough, which also happens after they were sorted.
+    pub(crate) fn by_age(&self) -> bool {
+        self.older_than.is_some() && !self.any
+    }
+
+    /// Whether it looks for text inside files.
+    pub(crate) fn reads_text(&self) -> bool {
+        !self.text.is_empty() || !self.not_text.is_empty()
     }
 
     /// Whether answering needs more than what a scan already found out.
     pub(crate) fn read_the_file(&self) -> bool {
-        self.older_than.is_some() || !self.from.is_empty() || !self.text.is_empty()
+        let ages = self.older_than.is_some() || self.newer_than.is_some();
+        ages || !self.from.is_empty() || !self.not_from.is_empty() || self.reads_text()
     }
 
     pub(crate) fn hold(&self, file: &FoundFile, cache: &Cache, now: &Zoned) -> bool {
@@ -153,43 +172,54 @@ impl Conditions {
     /// The first condition that a file doesn't meet. The quick questions come first, so few files are opened.
     pub(crate) fn why_not(&self, file: &FoundFile, cache: &Cache, now: &Zoned) -> Option<&'static str> {
         let size = file.fingerprint.size;
-        if self.larger_than.is_some_and(|limit| size <= limit.0) {
-            return Some("too small");
-        }
-        if self.smaller_than.is_some_and(|limit| size >= limit.0) {
-            return Some("too large");
-        }
-        if let Some(age) = self.older_than {
+        // Each of these is `None` if nobody asks, and says otherwise if the file fits and why it doesn't.
+        type Answer = Option<(bool, &'static str)>;
+        let past = |age: Age| {
             let limit = age.before(now).map(|limit| limit.as_nanosecond());
             let arrived = i128::from(platform::arrived(&file.path, file.fingerprint.mod_time));
-            if limit.is_none_or(|limit| arrived >= limit) {
-                return Some("not old enough yet");
-            }
-        }
-        if !self.from.is_empty() {
+            limit.is_some_and(|limit| arrived < limit)
+        };
+        let came_from = |sites: &[String]| {
             let sources = platform::downloaded_from(&file.path);
-            if !self.from.iter().any(|site| sources.iter().any(|source| is_from(source, site))) {
-                return Some("from somewhere else");
-            }
-        }
-        if !self.text.is_empty() {
+            sites.iter().any(|site| sources.iter().any(|source| is_from(source, site)))
+        };
+        let says = |list: &[String]| {
             let text = cache.text(file);
-            if !self.text.iter().any(|words| text.squashed.contains(&squash(words))) {
-                return Some("without that text");
-            }
+            list.iter().any(|words| text.squashed.contains(&squash(words)))
+        };
+        let asks: [&dyn Fn() -> Answer; 8] = [
+            &|| self.larger_than.map(|limit| (size > limit.0, "too small")),
+            &|| self.smaller_than.map(|limit| (size < limit.0, "too large")),
+            &|| self.older_than.map(|age| (past(age), "not old enough yet")),
+            &|| self.newer_than.map(|age| (!past(age), "too old")),
+            &|| (!self.from.is_empty()).then(|| (came_from(&self.from), "from somewhere else")),
+            &|| (!self.not_from.is_empty()).then(|| (!came_from(&self.not_from), "from a site it leaves out")),
+            &|| (!self.text.is_empty()).then(|| (says(&self.text), "without that text")),
+            &|| (!self.not_text.is_empty()).then(|| (!says(&self.not_text), "with text it leaves out")),
+        ];
+        let mut answers = asks.iter().filter_map(|ask| ask());
+        if self.any {
+            return (!self.is_empty() && !answers.any(|(fits, _)| fits)).then_some("none of its conditions fit");
         }
-        None
+        answers.find(|(fits, _)| !fits).map(|(_, why)| why)
     }
 
     /// Each condition the way someone would say it, such as `older than 30 days`.
     pub fn describe(&self) -> Vec<String> {
         let mut out = Vec::new();
         out.extend(self.older_than.map(|age| format!("older than {age}")));
+        out.extend(self.newer_than.map(|age| format!("newer than {age}")));
         out.extend(self.larger_than.map(|size| format!("larger than {size}")));
         out.extend(self.smaller_than.map(|size| format!("smaller than {size}")));
-        out.extend((!self.from.is_empty()).then(|| format!("from {}", self.from.join(" or "))));
-        let quoted: Vec<_> = self.text.iter().map(|words| format!("\u{201c}{words}\u{201d}")).collect();
-        out.extend((!quoted.is_empty()).then(|| format!("with {} in the text", quoted.join(" or "))));
+        let quoted =
+            |list: &[String]| -> Vec<String> { list.iter().map(|words| format!("\u{201c}{words}\u{201d}")).collect() };
+        let mut say = |start: &str, words: Vec<String>, end: &str| {
+            out.extend((!words.is_empty()).then(|| format!("{start} {}{end}", words.join(" or "))));
+        };
+        say("from", self.from.clone(), "");
+        say("not from", self.not_from.clone(), "");
+        say("with", quoted(&self.text), " in the text");
+        say("without", quoted(&self.not_text), " in the text");
         out
     }
 }

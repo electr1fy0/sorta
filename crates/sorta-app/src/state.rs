@@ -20,13 +20,13 @@ use sorta_core::{
     Rules, Sorta, Status, Trial,
 };
 
+use crate::builder::RuleEditor;
 use crate::dropped::Drops;
 use crate::finished::Finished;
 use crate::history::{self, Entry, Line};
 use crate::pictures::{self, Pictures};
 use crate::rename::Rename;
 use crate::rows::{GroupIcon, Row, describe, file_name, files, rows, size, target};
-use crate::rule::RuleEditor;
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::show::{self, Content, End, Line as ShowLine, Picture, ROW_HEIGHT, Show, Ticked, Trip, Turn};
 use crate::skill::{self, Agents};
@@ -960,6 +960,13 @@ impl App {
         let label = if plan.mode == Mode::Rename { "Renaming…" } else { "Moving…" };
         let plan = prepare(plan);
         self.change(label, move |sorta, job| sorta.apply(&plan, Some(&ids), job));
+    }
+
+    /// Makes every change of a plan that was shown somewhere else than in the list.
+    pub fn apply_plan(&mut self, plan: Plan) {
+        if !self.is_applying() {
+            self.change("Working…", move |sorta, job| sorta.apply(&plan, None, job));
+        }
     }
 
     pub fn undo(&mut self, id: &str) {

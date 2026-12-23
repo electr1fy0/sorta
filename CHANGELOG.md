@@ -2,17 +2,22 @@
 
 ## 0.11.0
 
-- The rule editor is new. It goes from top to bottom: which files, where they go and what they are called. Next to it is a picture of the rule: what a file needs, the folder it goes into and the name it gets. Below that you see how many of your files fit, and a click lists them.
+- Making a rule starts with a search. Type `invoice`, `pdf`, `older than 30 days` or `images`, press Return, and it is a condition. Next to it is the rule as a few lines: which files, and what happens to them. The list shows your files with their new place and name while you type.
+- **Do it once** does what the rule says to the files that are there now, without keeping a rule. **Undo** takes it back.
+- A rule can only rename files and leave them where they are. It can also replace text in names and change their letter case.
+- New conditions: names that start with, end with or are something, names that match a pattern, files newer than an age, and types, websites or text that a file must not have.
+- What few rules need is under **Advanced**: any condition instead of all, files in the folders inside, a folder for each year, month or day, copies, unzipping, commands, the rule's name and its place among the others.
+- `sorta config add` has `--any`, `--newer-than`, `--not-from`, `--not-text`, `--subfolders`, `--stay`, `--find`, `--replace`, `--regex` and `--case`.
 - A rule can ask for a type and words in the name together, such as PDFs with "invoice" in the name. A file has to fit every line, and a comma means "or". Add a line to ask for another word as well, or for a word that must not be there. In a rules file that is `all_of`, and `sorta config add` has `--and`. Your rules mean what they did.
-- Type `images` to fill in every image type at once, then remove the ones you don't want. The same works for documents, videos, music, archives and installers.
-- Subfolders for each year, month or day are a choice in the editor, instead of `Archive/{year}-{month}`. That can still be typed.
+- `images` as a type means every image type. The same works for documents, videos, music, archives and installers.
+- Subfolders for each year, month or day are a choice, instead of `Archive/{year}-{month}`. That can still be typed.
 - Names in rules are built from the same pieces as in **Rename**, without braces.
 - **Name** is now called **Current name**, and **Title** says whose it is: **Document title** or **Song title**.
 - The list of rules is in plain words, and shows what new names look like. Hold the pointer over a line for every type and word.
-- A rule can have a name. It starts as the name of its folder, and you can type another one at the top of the editor. The lists of rules and templates show it, and so does `sorta config`. In a rules file it is `name`, and `sorta config add` has `--name`. A name changes nothing about what a rule does.
+- A rule can have a name. It starts as the name of its folder, and you can type another one under **Advanced**. The lists of rules and templates show it, and so does `sorta config`. In a rules file it is `name`, and `sorta config add` has `--name`. A name changes nothing about what a rule does.
 - Each rule has a switch. A rule that is off keeps its place and takes no files, so the next one that fits does. `sorta config off` and `on` do the same.
 - Every folder now has its own rules, and changing them never changes another folder. There are no rules for all folders any more: each of your folders gets a copy of the ones it went by, so nothing sorts differently. `sorta config --in DIR` says which folder you mean.
-- **Templates** on the page with rules has rules to pick from, for any folder. A folder gets its own copies. Press **Save as template** in the editor to keep one of yours there. When you change a template, Sorta asks which of the folders that have it should change too.
+- **Templates** on the page with rules has rules to pick from, for any folder. A folder gets its own copies. Press **Save as template** under **Advanced** in a rule to keep one of yours there. When you change a template, Sorta asks which of the folders that have it should change too.
 - Drop a file on **Rules**, or press **Try a file**, to see which rule takes it and why the others don't. It stays where it is.
 - A rule can send files anywhere, not only into folders inside the one that it sorts. Write its folder in full, such as `~/Pictures` or `/Volumes/Backup`. **Undo** brings the files back, also from another disk. While a disk isn't connected, the files stay where they are.
 - Rules that look for text now find it in scans, photos of receipts and screenshots too, and in Word, Excel, PowerPoint, OpenDocument, EPUB, web pages and text files. Everything is read on your computer. On Linux, pictures and scans need the free Tesseract package.

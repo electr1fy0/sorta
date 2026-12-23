@@ -29,7 +29,6 @@ use crate::{
 
 const MAX_CONFIG_BYTES: u64 = 1 << 20;
 
-/// Lets a caller watch and stop work.
 /// What a rule says about one file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
@@ -54,6 +53,18 @@ pub struct Trial {
     pub blocked: Option<String>,
 }
 
+/// What one rule does to a folder.
+#[derive(Debug, Clone)]
+pub struct Trying {
+    /// The changes, as if there was no other rule. Applying it does what the rule says once.
+    pub plan: Plan,
+    /// Files that fit and stay as they are, because they are in a folder already or have such a name.
+    pub settled: Vec<String>,
+    /// Files of the plan that a rule further up takes first, with the place of that rule.
+    pub taken: Vec<(String, usize)>,
+}
+
+/// Lets a caller watch and stop work.
 #[derive(Default)]
 pub struct Job<'a> {
     pub cancelled: Option<&'a AtomicBool>,
@@ -406,9 +417,20 @@ impl Sorta {
 
     /// Proposes moving files into folders by rule.
     pub fn plan_sort(&self, request: &Request, job: &Job) -> Result<Plan> {
+        let deep = |config: &Config| config.rules.iter().any(|rule| rule.subfolders && !rule.off);
         let mut draft = Draft::new(self, request, Mode::Sort, job)?;
         let files = std::mem::take(&mut draft.scan.files);
-        let sorted = draft.sorted_files(request.max_depth, job)?;
+        let mut sorted = draft.sorted_files(request.max_depth, job)?;
+        if request.max_depth < usize::MAX && deep(&draft.config) {
+            // Only the rules that ask for them get these, see `sort_candidates`.
+            let mut found = scan(&draft.root.path, usize::MAX, false, &draft.ignore, job)?;
+            let known: HashSet<&str> = files.iter().chain(&sorted).map(|file| file.rel.as_str()).collect();
+            found.files.retain(|file| !known.contains(file.rel.as_str()));
+            draft.together.add(found.files.iter());
+            draft.scan.pages.extend(found.pages);
+            draft.inner = found.files.iter().map(|file| file.rel.clone()).collect();
+            sorted.extend(found.files);
+        }
         let mut candidates = draft.sort_candidates(files, sorted, &request.folders, self, job)?;
         draft.name_candidates(&mut candidates, &self.details, job)?;
         draft.add(candidates, job)?;
@@ -489,21 +511,65 @@ impl Sorta {
             return Ok(files.iter().map(|rel| paths::name(rel).to_owned()).collect());
         }
         let job = Job::default();
-        let folders: Vec<String> = if rule.has_dates() {
+        let folders: Vec<String> = if rule.stay {
+            files.iter().map(|rel| paths::parent(rel).unwrap_or_default().to_owned()).collect()
+        } else if rule.has_dates() {
             let dates = names::dates_of(&found.iter().collect::<Vec<_>>(), &self.details, &job)?;
             dates.into_iter().map(|date| rule.folder_on(date)).collect()
         } else {
             vec![rule.folder.clone(); found.len()]
         };
-        let wishes: Vec<_> =
-            found.iter().zip(&folders).map(|(file, folder)| Wish { file, folder: Some(folder) }).collect();
+        let wishes: Vec<_> = found
+            .iter()
+            .zip(&folders)
+            .map(|(file, folder)| Wish { file, folder: Some(folder).filter(|f| !f.is_empty()).map(String::as_str) })
+            .collect();
         let names = name_files(&root.path, &rule.names, &wishes, &BTreeMap::new(), &self.details, &job)?;
         let places = found.iter().zip(&folders).zip(names).map(|((file, folder), name)| {
             // A file that can't have the new name still moves.
             let name = name.and_then(|name| name.ok()).unwrap_or_else(|| paths::name(&file.rel).to_owned());
-            format!("{folder}/{name}")
+            if folder.is_empty() { name } else { format!("{folder}/{name}") }
         });
         Ok(places.collect())
+    }
+
+    /// What a rule would do in a folder, before anyone saves it. `config` has the rules of the folder, of which
+    /// `above` come before this one. Its command isn't in the plan unless it is allowed.
+    pub fn try_rule(&self, request: &Request, rule: &Rule, config: &Config, above: usize, job: &Job) -> Result<Trying> {
+        let rule = Rule { off: false, ..rule.clone() };
+        let only = Config { rules: vec![rule.clone()], ignore: config.ignore.clone(), warnings: Vec::new() };
+        let request = Request { rules: Rules::Text(only.to_yaml()), ..request.clone() };
+        let plan = self.plan_sort(&request, job)?;
+        let root = Root::open(&request.root)?;
+        let ignore = self.ignore(&root, &only, false)?;
+        let changing: HashSet<&str> = plan
+            .operations
+            .iter()
+            .map(|op| &op.source)
+            .chain(plan.skipped.iter().map(|s| &s.path))
+            .map(String::as_str)
+            .collect();
+        let mut others: Vec<String> = Vec::new();
+        for file in scan(&root.path, usize::MAX, false, &ignore, job)?.files {
+            if !changing.contains(file.rel.as_str()) {
+                others.push(file.rel);
+            }
+        }
+        // Reading everything that was ever sorted would keep the rest waiting.
+        let settled =
+            if rule.only_if.reads_text() { Vec::new() } else { self.matches(&root.path, &others, &rule, job)? };
+
+        let before = Config { rules: config.rules.iter().take(above).cloned().collect(), ..Config::default() };
+        let now = (self.clock)();
+        let first: Vec<&Operation> = plan.operations.iter().filter(|op| op.with.is_empty()).collect();
+        let taken = job.each("rules", &first, |op| {
+            let path = paths::on_disk(&root.path, &op.source);
+            let file = FoundFile { rel: op.source.clone(), path, fingerprint: op.fingerprint.clone() };
+            let deep = op.source.contains('/') && request.max_depth == 0;
+            let by = before.rule_for(paths::name(&op.source), |only_if| only_if.hold(&file, &self.details, &now))?;
+            (!deep || before.rules[by].subfolders).then(|| (op.source.clone(), by))
+        })?;
+        Ok(Trying { settled, taken: taken.into_iter().flatten().collect(), plan })
     }
 
     /// What each rule says about a file, wherever it is. Nothing moves.
@@ -537,7 +603,7 @@ impl Sorta {
             None => name.starts_with('.').then(|| ".*".to_owned()),
         };
         let place = match takes.map(|i| &config.rules[i]) {
-            Some(rule) if ignored.is_none() && (rule.trash || !rule.folder.is_empty()) => {
+            Some(rule) if ignored.is_none() && (rule.trash || rule.stay || !rule.folder.is_empty()) => {
                 self.places(root, &[name.to_owned()], rule)?.pop()
             }
             _ => None,
@@ -652,6 +718,8 @@ pub(crate) struct Draft {
     pub into: String,
     pub config: Config,
     pub scan: Scan,
+    /// Files further inside than the plan looks. Only rules that ask for subfolders may have them.
+    pub inner: HashSet<String>,
     pub ignore: Ignore,
     pub operations: Vec<Operation>,
     pub groups: Vec<DuplicateGroup>,
@@ -684,7 +752,7 @@ impl Draft {
         together.add(scan.files.iter());
         let mut warnings = document.warnings;
         let reads = |rule: &Rule| {
-            !rule.only_if.text.is_empty()
+            rule.only_if.reads_text()
                 || rule.names.pattern.as_ref().is_some_and(|pattern| pattern.blocks().any(Block::needs_text))
         };
         if mode == Mode::Sort && document.config.rules.iter().any(reads) {
@@ -705,6 +773,7 @@ impl Draft {
             unmatched: Vec::new(),
             warnings,
             scan,
+            inner: HashSet::new(),
             ignore,
         })
     }
@@ -714,11 +783,11 @@ impl Draft {
     pub fn sorted_files(&self, max_depth: usize, job: &Job) -> Result<Vec<FoundFile>> {
         let mut files = Vec::new();
         let on = || self.config.rules.iter().filter(|rule| !rule.off);
-        if max_depth > 0 || !on().any(|rule| rule.only_if.older_than.is_some()) {
+        if max_depth > 0 || !on().any(|rule| rule.only_if.by_age()) {
             return Ok(files);
         }
         let folders: BTreeSet<String> = on()
-            .filter(|rule| !rule.trash && !rule.folder.is_empty() && !rule.has_dates())
+            .filter(|rule| !rule.trash && !rule.stay && !rule.folder.is_empty() && !rule.has_dates())
             .map(|rule| paths::clean(&rule.folder))
             .filter(|folder| paths::validate(folder).is_ok() && !paths::is_reserved(folder))
             .collect();
@@ -730,7 +799,8 @@ impl Draft {
 
     /// Where the rules want each file. Files that no rule wants go into `unmatched`.
     ///
-    /// Only a rule about age may take one of the `sorted` files out of its folder. The `folders` that
+    /// Only a rule about age may take one of the `sorted` files out of its folder, and only one that looks into
+    /// subfolders one of the `inner` ones. The `folders` that
     /// someone chose come before every rule.
     pub fn sort_candidates(
         &mut self,
@@ -789,6 +859,10 @@ impl Draft {
         let mut moved_by_hand = Vec::new();
         let mut with_rule = HashSet::new();
         for (i, (file, rule)) in files.into_iter().zip(chosen).enumerate() {
+            let deep = rule.is_some_and(|rule| rules[rule].subfolders);
+            if self.inner.contains(&file.rel) && !deep {
+                continue;
+            }
             let trash = rule.is_some_and(|rule| rules[rule].trash);
             if let Some(leader) = self.together.leader(&file.rel)
                 && (!trash || by_hand.contains_key(leader.as_str()))
@@ -808,10 +882,13 @@ impl Draft {
                 moved_by_hand.push((file, folder.clone(), rule.filter(|_| !trash)));
                 continue;
             }
-            let by_age = rule.is_some_and(|rule| rules[rule].only_if.older_than.is_some());
+            if rule.is_some_and(|rule| rules[rule].stay && rules[rule].has_named(&file.rel)) {
+                continue;
+            }
+            let by_age = rule.is_some_and(|rule| rules[rule].only_if.by_age());
             let named_by = named_by(&file);
             let at_home = !named_by.is_empty() && !by_age || rule.is_some_and(|rule| named_by.contains(&rule));
-            if at_home || i >= asked && !by_age {
+            if at_home || i >= asked && !by_age && !deep {
                 continue;
             }
             match rule {
@@ -876,6 +953,9 @@ impl Draft {
             let date = date_of(&file);
             let placed = if rule.trash {
                 Ok((trash::plan_path(&file.rel, &mut trashed), Kind::Trash, format!("Matches your {TRASH} rule")))
+            } else if rule.stay {
+                // It gets its new name later. Without one it is taken out again.
+                Ok((file.rel.clone(), Kind::Rename, "Matches a rule for names".to_owned()))
             } else {
                 rule_folder(&rule.folder)?;
                 let folder = if rule.has_dates() { rule.folder_on(date) } else { rule.folder.clone() };
@@ -947,7 +1027,7 @@ impl Draft {
     }
 
     /// Gives files the names that their rules want. A file that can't have one still moves.
-    pub fn name_candidates(&self, candidates: &mut [Candidate], cache: &Cache, job: &Job) -> Result<()> {
+    pub fn name_candidates(&self, candidates: &mut Vec<Candidate>, cache: &Cache, job: &Job) -> Result<()> {
         for (index, rule) in self.config.rules.iter().enumerate() {
             if rule.trash || rule.names.changes_nothing() {
                 continue;
@@ -966,6 +1046,7 @@ impl Draft {
                 }
             }
         }
+        candidates.retain(|item| item.kind != Kind::Rename || item.destination != item.file.rel);
         Ok(())
     }
 
@@ -1053,6 +1134,7 @@ pub(crate) fn summary(mode: Mode, operations: &[Operation]) -> String {
     let files = count_files(count);
     match mode {
         Mode::Duplicates if operations.iter().any(|op| op.kind == Kind::Trash) => format!("Move {files} to the Trash"),
+        Mode::Sort if count > 0 && operations.iter().all(|op| op.kind == Kind::Rename) => format!("Rename {files}"),
         Mode::Sort => format!("Move {files}"),
         Mode::Rename => format!("Rename {files}"),
         Mode::Duplicates => format!("Set aside {files}"),

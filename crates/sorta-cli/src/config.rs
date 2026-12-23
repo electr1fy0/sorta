@@ -2,9 +2,10 @@ use std::path::{Path, PathBuf};
 
 use clap::Subcommand;
 use serde_json::json;
+use sorta_core::case::Case;
 use sorta_core::conditions::{Age, Conditions, Size};
 use sorta_core::config::{Config, Matcher, Rule};
-use sorta_core::names::{Pattern, Recipe};
+use sorta_core::names::{Pattern, Recipe, Replace};
 use sorta_core::{ConfigDocument, Error, Extras, Result, Rules, Sorta};
 
 use crate::Global;
@@ -51,6 +52,24 @@ pub enum Command {
         /// Then run this on each file, which is in $SORTA_FILE
         #[arg(long, value_name = "COMMAND", conflicts_with = "trash")]
         run: Option<String>,
+        /// Only rename the files, and leave them in their folder. Write the rule without a folder, such as "IMG_"
+        #[arg(long, conflicts_with_all = ["trash", "copy_to", "unzip", "run"])]
+        stay: bool,
+        /// Also take files from the folders inside
+        #[arg(long)]
+        subfolders: bool,
+        /// Replace this text in the names
+        #[arg(long, value_name = "TEXT", conflicts_with = "trash")]
+        find: Option<String>,
+        /// What comes in its place, or nothing
+        #[arg(long, value_name = "TEXT", requires = "find")]
+        replace: Option<String>,
+        /// The text to replace is a regular expression
+        #[arg(long, requires = "find")]
+        regex: bool,
+        /// The letter case of the names, such as "snake" or "title"
+        #[arg(long, value_name = "CASE", conflicts_with = "trash")]
+        case: Option<Case>,
     },
     /// Remove the rules with a name, for a folder or for "Trash", or an ignore pattern such as "!*.tmp"
     #[command(visible_aliases = ["rm", "del", "delete"])]
@@ -82,6 +101,9 @@ pub struct OnlyIf {
     /// Only files that arrived and last changed longer ago than this, such as "30 days"
     #[arg(long, value_name = "AGE")]
     older_than: Option<Age>,
+    /// Only files that arrived or changed in this time, such as "7 days"
+    #[arg(long, value_name = "AGE")]
+    newer_than: Option<Age>,
     /// Only files larger than this, such as "100 MB"
     #[arg(long, value_name = "SIZE")]
     larger_than: Option<Size>,
@@ -91,16 +113,26 @@ pub struct OnlyIf {
     /// Only files downloaded from this site. Use it again for another one
     #[arg(long, value_name = "SITE")]
     from: Vec<String>,
+    /// Not files downloaded from this site
+    #[arg(long, value_name = "SITE")]
+    not_from: Vec<String>,
     /// Only files with this in their text, also in scans and pictures. Use it again for another one
     #[arg(long, value_name = "WORDS")]
     text: Vec<String>,
+    /// Not files with this in their text
+    #[arg(long, value_name = "WORDS")]
+    not_text: Vec<String>,
+    /// One of the words or conditions is enough, instead of all of them
+    #[arg(long)]
+    any: bool,
 }
 
 impl From<OnlyIf> for Conditions {
     fn from(only_if: OnlyIf) -> Self {
-        let OnlyIf { older_than, larger_than, smaller_than, from, text } = only_if;
+        let OnlyIf { older_than, newer_than, larger_than, smaller_than, from, not_from, text, not_text, any } = only_if;
         let words = |list: Vec<String>| list.iter().map(|w| w.trim().to_owned()).filter(|w| !w.is_empty()).collect();
-        Conditions { older_than, larger_than, smaller_than, from: words(from), text: words(text) }
+        let (from, not_from, text, not_text) = (words(from), words(not_from), words(text), words(not_text));
+        Conditions { any, older_than, newer_than, larger_than, smaller_than, from, not_from, text, not_text }
     }
 }
 
@@ -109,15 +141,35 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, global: &
     match command {
         Command::List => show(&current()?, sorta, output),
         Command::Check { file } => show(&sorta.config(None, &Rules::File(file))?, sorta, output),
-        Command::Add { rule, name, and, only_if, trash, rename, clean, copy_to, unzip, run } => {
+        Command::Add {
+            rule,
+            name,
+            and,
+            only_if,
+            trash,
+            rename,
+            clean,
+            copy_to,
+            unzip,
+            run,
+            stay,
+            subfolders,
+            find,
+            replace,
+            regex,
+            case,
+        } => {
+            let replace = find.map(|find| Replace { find, with: replace.unwrap_or_default(), regex });
+            let names = Recipe { clean, replace, pattern: rename, case, ..Recipe::default() };
             let document = current()?;
             let mut config = document.config.clone();
             if let Some(pattern) = rule.trim().strip_prefix('!') {
                 if trash
-                    || clean
+                    || stay
+                    || subfolders
+                    || !names.changes_nothing()
                     || name.is_some()
                     || !and.is_empty()
-                    || rename.is_some()
                     || copy_to.is_some()
                     || unzip
                     || run.is_some()
@@ -128,8 +180,9 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, global: &
                 config.ignore.push(pattern.trim().to_owned());
             } else {
                 let (folder, words) = match rule.split_once('=') {
-                    None if trash => ("", rule.as_str()),
+                    None if trash || stay => ("", rule.as_str()),
                     Some(_) if trash => return Err(Error::new("usage", "a rule for the Trash has no folder")),
+                    Some(_) if stay => return Err(Error::new("usage", "a rule with --stay has no folder")),
                     parts => parts.ok_or_else(|| Error::new("usage", "write a rule as \"Folder = word, .ext\""))?,
                 };
                 let words = [words].into_iter().chain(and.iter().map(String::as_str)).map(Matcher::list);
@@ -137,9 +190,11 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, global: &
                     name,
                     folder: folder.to_owned(),
                     trash,
+                    stay,
+                    subfolders,
                     words: words.collect::<Result<_>>()?,
                     only_if: (*only_if).into(),
-                    names: Recipe { clean, pattern: rename, ..Recipe::default() },
+                    names,
                     also: Extras { copy_to, unzip, run },
                     ..Rule::default()
                 };
@@ -311,7 +366,9 @@ fn show(document: &ConfigDocument, sorta: &Sorta, output: &Output) {
     let rules = document.config.rules.iter().map(|rule| {
         json!({
             "name": rule.name, "folder": rule.folder, "trash": rule.trash, "words": all_of(rule).concat(), "all_of": all_of(rule), "only_if": rule.only_if.describe(), "off": rule.off,
-            "match": if rule.words.len() > 1 { "all" } else { "any" },
+            "match": if rule.words.len() > 1 && !rule.only_if.any { "all" } else { "any" }, "any": rule.only_if.any,
+            "stay": rule.stay, "subfolders": rule.subfolders, "case": rule.names.case.map(Case::as_str),
+            "replace": rule.names.replace.as_ref().map(|replace| json!({"find": replace.find, "with": replace.with, "regex": replace.regex})),
             "clean": rule.names.clean, "copy_to": rule.also.copy_to, "unzip": rule.also.unzip, "run": rule.also.run, "rename": rule.names.pattern.as_ref().map(|pattern| pattern.as_str()),
         })
     });
@@ -326,17 +383,25 @@ fn show(document: &ConfigDocument, sorta: &Sorta, output: &Output) {
             None => "Built-in rules\n".to_owned(),
         };
         for rule in &document.config.rules {
-            let joined = all_of(rule).iter().map(|words| words.join(", ")).collect::<Vec<_>>().join(" and ");
+            let joined = all_of(rule).iter().map(|words| words.join(", ")).collect::<Vec<_>>();
+            let any = rule.only_if.any;
+            let joined = joined.join(if any { " or " } else { " and " });
             let what = if rule.is_fallback() { "everything else".to_owned() } else { joined };
-            let only_if = rule.only_if.describe().join(", ");
-            let what = [what, only_if].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ");
+            let only_if = rule.only_if.describe().join(if any { " or " } else { ", " });
+            let what = [what, only_if].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>();
+            let what = what.join(if any { " or " } else { ", " });
             let names = match &rule.names {
                 Recipe { pattern: Some(pattern), .. } => format!("  (named {pattern})"),
+                Recipe { replace: Some(replace), .. } => format!("  ({:?} becomes {:?})", replace.find, replace.with),
                 Recipe { clean: true, .. } => "  (names cleaned up)".to_owned(),
+                Recipe { case: Some(case), .. } => format!("  (names in {} case)", case.as_str()),
                 _ => String::new(),
             };
             let to = rule.name.as_ref().map(|_| format!("  (to {})", rule.place())).unwrap_or_default();
-            let mut also = if rule.also.unzip { "  (unzipped)".to_owned() } else { String::new() };
+            let mut also = if rule.subfolders { "  (with the folders inside)".to_owned() } else { String::new() };
+            if rule.also.unzip {
+                also += "  (unzipped)";
+            }
             if let Some(folder) = &rule.also.copy_to {
                 also += &format!("  (copy to {folder})");
             }

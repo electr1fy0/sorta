@@ -124,6 +124,7 @@ impl Sorta {
             into,
             config: document.config,
             scan,
+            inner: Default::default(),
             ignore,
             operations: Vec::new(),
             groups: Vec::new(),

@@ -7,7 +7,6 @@ use sorta_core::config::{Config, Rule};
 use sorta_core::{ConfigDocument, Error, Result, Rules, Sorta};
 
 use crate::rows::file_name;
-use crate::rule::RuleEditor;
 use crate::state::{App, Page, sentence};
 
 #[derive(Default)]
@@ -112,7 +111,7 @@ impl App {
 
     /// Keeps the rule in the editor as a template too.
     pub fn save_as_template(&mut self) {
-        let saved = self.rule.rule("", false).and_then(|rule| {
+        let saved = self.rule.rule(false).and_then(|rule| {
             if self.sorta.templates()?.config.rules.iter().any(|other| other.same_as(&rule)) {
                 return Ok("It already is a template.");
             }
@@ -126,12 +125,9 @@ impl App {
     }
 
     pub fn change_template(&mut self, index: usize) {
-        let Some(rule) = self.templates.rules().get(index) else { return };
-        let mut editor = RuleEditor::of(rule);
-        (editor.open, editor.index, editor.template) = (true, Some(index), true);
-        self.rule = editor;
+        let Some(rule) = self.templates.rules().get(index).cloned() else { return };
         self.templates.open = false;
-        self.try_rule();
+        self.build_template(index, &rule);
     }
 
     /// Saves the template in the editor. If folders have a rule like it was, someone decides about them next.

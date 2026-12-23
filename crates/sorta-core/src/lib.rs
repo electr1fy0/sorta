@@ -40,6 +40,6 @@ pub use past::{FileNow, Past, Place};
 pub use plan::{DuplicateGroup, Fingerprint, Kind, Mode, Operation, Plan, Progress, Skipped};
 pub use platform::is_here;
 pub use review::review_token;
-pub use sorta::{ConfigDocument, Job, Request, Rules, Sorta, Trial, Verdict, count_files};
+pub use sorta::{ConfigDocument, Job, Request, Rules, Sorta, Trial, Trying, Verdict, count_files};
 pub use transactions::{Record, Status};
 pub use watch::Watch;

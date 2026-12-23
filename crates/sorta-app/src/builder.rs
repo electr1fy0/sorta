@@ -1,0 +1,1197 @@
+//! The rule builder: a search that adds conditions, what happens to the files, and what that does right now.
+
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use rune::TextEdit;
+use rune_kit::SelectState;
+use sorta_core::case::Case;
+use sorta_core::conditions::Conditions;
+use sorta_core::config::{Config, Matcher, Pattern as Word, Place, Rule, name_types, split_words};
+use sorta_core::names::{Block, Pattern, Recipe, Replace};
+use sorta_core::{Error, Extras, Job, Kind as Change, Plan, Request, Result, Verdict, shown};
+
+use crate::ideas::{Idea, ideas};
+use crate::rename::{Kind, NameField};
+use crate::rows::file_name;
+use crate::rule::{place_of, title_of};
+use crate::state::{App, Page, Tab, sentence};
+
+/// Something a rule can ask about a file.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Ask {
+    Name,
+    NotName,
+    Starts,
+    Ends,
+    Is,
+    Pattern,
+    Type,
+    NotType,
+    OlderThan,
+    NewerThan,
+    LargerThan,
+    SmallerThan,
+    From,
+    NotFrom,
+    Text,
+    NotText,
+    Every,
+}
+
+impl Ask {
+    pub const ALL: [Ask; 17] = [
+        Ask::Name,
+        Ask::NotName,
+        Ask::Starts,
+        Ask::Ends,
+        Ask::Is,
+        Ask::Pattern,
+        Ask::Type,
+        Ask::NotType,
+        Ask::OlderThan,
+        Ask::NewerThan,
+        Ask::LargerThan,
+        Ask::SmallerThan,
+        Ask::From,
+        Ask::NotFrom,
+        Ask::Text,
+        Ask::NotText,
+        Ask::Every,
+    ];
+
+    /// The first way to ask about each thing.
+    pub const FIRST: [Ask; 7] =
+        [Ask::Name, Ask::Type, Ask::OlderThan, Ask::LargerThan, Ask::From, Ask::Text, Ask::Every];
+
+    pub fn field(self) -> &'static str {
+        match self {
+            Ask::Name | Ask::NotName | Ask::Starts | Ask::Ends | Ask::Is | Ask::Pattern => "Name",
+            Ask::Type | Ask::NotType => "Type",
+            Ask::OlderThan | Ask::NewerThan => "Age",
+            Ask::LargerThan | Ask::SmallerThan => "Size",
+            Ask::From | Ask::NotFrom => "Website",
+            Ask::Text | Ask::NotText => "Text inside",
+            Ask::Every => "Every file",
+        }
+    }
+
+    /// What it says about the field.
+    pub fn words(self) -> &'static str {
+        match self {
+            Ask::Name | Ask::Text => "contains",
+            Ask::NotName | Ask::NotText => "doesn't contain",
+            Ask::Starts => "starts with",
+            Ask::Ends => "ends with",
+            Ask::Is | Ask::Type | Ask::From => "is",
+            Ask::Pattern => "matches pattern",
+            Ask::NotType | Ask::NotFrom => "is not",
+            Ask::OlderThan => "older than",
+            Ask::NewerThan => "newer than",
+            Ask::LargerThan => "larger than",
+            Ask::SmallerThan => "smaller than",
+            Ask::Every => "",
+        }
+    }
+
+    /// The ways to ask about the same thing.
+    pub fn others(self) -> impl Iterator<Item = Ask> {
+        Ask::ALL.into_iter().filter(move |other| other.field() == self.field())
+    }
+
+    pub fn placeholder(self) -> &'static str {
+        match self {
+            Ask::Name | Ask::Starts | Ask::Ends | Ask::Is => "invoice, receipt",
+            Ask::NotName => "draft",
+            Ask::Pattern => r"^IMG_\d+",
+            Ask::Type | Ask::NotType => ".pdf, images",
+            Ask::OlderThan | Ask::NewerThan => "30 days",
+            Ask::LargerThan => "100 MB",
+            Ask::SmallerThan => "1 MB",
+            Ask::From | Ask::NotFrom => "example.com",
+            Ask::Text | Ask::NotText => "account statement",
+            Ask::Every => "",
+        }
+    }
+
+    /// Whether it takes words with commas between them. An age or a size is only one.
+    fn takes_words(self) -> bool {
+        !matches!(
+            self,
+            Ask::OlderThan | Ask::NewerThan | Ask::LargerThan | Ask::SmallerThan | Ask::Every | Ask::Pattern
+        )
+    }
+
+    fn place(self) -> Option<Place> {
+        match self {
+            Ask::Starts => Some(Place::Start),
+            Ask::Ends => Some(Place::End),
+            Ask::Is => Some(Place::Whole),
+            _ => None,
+        }
+    }
+}
+
+/// One condition.
+pub struct Line {
+    pub ask: Ask,
+    pub edit: TextEdit,
+    pub key: String,
+    pub menu: SelectState,
+}
+
+/// Whether the folder gets a subfolder for each month, and so on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Split {
+    #[default]
+    None,
+    Year,
+    Month,
+    Day,
+}
+
+impl Split {
+    pub const ALL: [Split; 4] = [Split::None, Split::Year, Split::Month, Split::Day];
+
+    /// Where the question is already there.
+    pub fn short(self) -> &'static str {
+        match self {
+            Split::None => "None",
+            Split::Year => "Year",
+            Split::Month => "Month",
+            Split::Day => "Day",
+        }
+    }
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Split::None => "One folder",
+            Split::Year => "By year",
+            Split::Month => "By month",
+            Split::Day => "By day",
+        }
+    }
+
+    fn ending(self) -> &'static str {
+        match self {
+            Split::None => "",
+            Split::Year => "/{year}",
+            Split::Month => "/{year}-{month}",
+            Split::Day => "/{date}",
+        }
+    }
+
+    /// Takes the subfolder off a folder. Any other way to write dates stays as it is.
+    pub fn of(folder: &str) -> (&str, Split) {
+        let found = Split::ALL[1..].iter().find_map(|split| {
+            let base = folder.strip_suffix(split.ending())?;
+            (!base.is_empty() && !base.contains('{')).then_some((base, *split))
+        });
+        found.unwrap_or((folder, Split::None))
+    }
+}
+
+/// Something that happens to the files. They happen in this order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Act {
+    CleanUp,
+    Replace,
+    Rename,
+    Case,
+    Move,
+    Trash,
+    Copy,
+    Unzip,
+    Run,
+}
+
+impl Act {
+    pub const ALL: [Act; 9] =
+        [Act::CleanUp, Act::Replace, Act::Rename, Act::Case, Act::Move, Act::Trash, Act::Copy, Act::Unzip, Act::Run];
+    /// What most rules do. The others are below "Advanced" until someone adds one.
+    pub const USUAL: [Act; 5] = [Act::Move, Act::Rename, Act::CleanUp, Act::Replace, Act::Trash];
+    pub const RARE: [Act; 4] = [Act::Case, Act::Copy, Act::Unzip, Act::Run];
+
+    pub fn label(self) -> &'static str {
+        match self {
+            Act::CleanUp => "Clean up the name",
+            Act::Replace => "Replace text in the name",
+            Act::Rename => "Rename",
+            Act::Case => "Change letter case",
+            Act::Move => "Move to a folder",
+            Act::Trash => "Move to the Trash",
+            Act::Copy => "Keep a copy",
+            Act::Unzip => "Unzip",
+            Act::Run => "Run a command",
+        }
+    }
+
+    pub fn key(self) -> &'static str {
+        match self {
+            Act::CleanUp => "clean",
+            Act::Replace => "replace",
+            Act::Rename => "rename",
+            Act::Case => "case",
+            Act::Move => "move",
+            Act::Trash => "trash",
+            Act::Copy => "copy",
+            Act::Unzip => "unzip",
+            Act::Run => "run",
+        }
+    }
+
+    /// Where someone types after adding it.
+    pub fn field(self) -> Option<&'static str> {
+        match self {
+            Act::Replace => Some("rule-find"),
+            Act::Rename => Some("rule-pattern"),
+            Act::Move => Some("rule-folder"),
+            Act::Copy => Some("rule-copy"),
+            Act::Run => Some("rule-command"),
+            Act::CleanUp | Act::Case | Act::Trash | Act::Unzip => None,
+        }
+    }
+}
+
+/// Text to look for in names, and what to put there.
+#[derive(Default)]
+pub struct Swap {
+    pub find: TextEdit,
+    pub with: TextEdit,
+    pub regex: bool,
+}
+
+/// A menu of the builder that is open.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Menu {
+    Conditions,
+    Acts,
+    Parts,
+}
+
+/// A file that the rule takes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Hit {
+    /// Its path in the folder.
+    pub file: String,
+    /// Where it goes and what it is called then, once the rule says so.
+    pub to: Option<String>,
+    /// What else there is to know, such as a rule that takes it first.
+    pub note: Option<String>,
+}
+
+/// What the rule does to the files that are there now.
+pub struct Preview {
+    pub hits: Vec<Hit>,
+    /// Files that fit and are left as they are.
+    pub settled: Vec<String>,
+    /// Nothing says yet which files it is for, so these are all of them.
+    pub everything: bool,
+    plan: Plan,
+}
+
+/// The rule being added or changed.
+pub struct RuleEditor {
+    pub open: bool,
+    pub index: Option<usize>,
+    /// It is a template, and not a rule of the folder.
+    pub template: bool,
+    /// The page that it was opened from and is shown on.
+    pub page: Page,
+    /// The folder with the files to show.
+    pub root: PathBuf,
+    /// What is typed in the search box, and what it can mean.
+    pub query: TextEdit,
+    pub ideas: Vec<Idea>,
+    pub picked: usize,
+    pub lines: Vec<Line>,
+    next: usize,
+    /// One condition is enough.
+    pub any: bool,
+    /// Files in folders inside are for it too.
+    pub subfolders: bool,
+    /// What the rule is called. While it is empty, the rule goes by its folder.
+    pub title: TextEdit,
+    /// The files go to the folder. Without this and without `trash` they stay.
+    pub moves: bool,
+    pub folder: TextEdit,
+    pub split: Split,
+    pub split_menu: SelectState,
+    pub trash: bool,
+    pub clean: bool,
+    pub replace: Option<Swap>,
+    pub case: Option<Case>,
+    pub case_menu: SelectState,
+    pub renames: bool,
+    pub name: NameField,
+    /// The folder that also gets a copy, if the rule has one.
+    pub copy_to: Option<TextEdit>,
+    /// Also unzip each .zip.
+    pub unzip: bool,
+    /// The command to run on each file, if the rule has one.
+    pub run: Option<TextEdit>,
+    /// How many rules come before it.
+    pub at: usize,
+    pub advanced: bool,
+    pub menu: Option<Menu>,
+    spare: SelectState,
+    pub preview: Option<Preview>,
+    /// The preview is about the rule as it is now.
+    pub is_fresh: bool,
+    /// Why there is nothing to show yet.
+    pub stuck: Option<String>,
+    /// Every file that the search looks through.
+    files: Arc<Vec<String>>,
+    /// Stops the work on `preview` when something else was typed.
+    search: Arc<AtomicBool>,
+    /// A file that was dropped on the builder, and why the rule doesn't fit it.
+    pub tried: Option<PathBuf>,
+    pub misfit: Option<String>,
+    pub error: Option<String>,
+    /// What just happened to it.
+    pub note: Option<&'static str>,
+}
+
+impl Default for RuleEditor {
+    fn default() -> Self {
+        RuleEditor {
+            open: false,
+            index: None,
+            template: false,
+            page: Page::Rules,
+            root: PathBuf::new(),
+            query: TextEdit::default(),
+            ideas: Vec::new(),
+            picked: 0,
+            lines: Vec::new(),
+            next: 0,
+            any: false,
+            subfolders: false,
+            title: TextEdit::default(),
+            moves: true,
+            folder: TextEdit::default(),
+            split: Split::default(),
+            split_menu: SelectState::default(),
+            trash: false,
+            clean: false,
+            replace: None,
+            case: None,
+            case_menu: SelectState::default(),
+            renames: false,
+            name: NameField::new("{date} {name}", Kind::All),
+            copy_to: None,
+            unzip: false,
+            run: None,
+            at: 0,
+            advanced: false,
+            menu: None,
+            spare: SelectState::default(),
+            preview: None,
+            is_fresh: false,
+            stuck: None,
+            files: Arc::default(),
+            search: Arc::default(),
+            tried: None,
+            misfit: None,
+            error: None,
+            note: None,
+        }
+    }
+}
+
+/// The line that shows a list of words, of which one is enough.
+fn line_of(words: &[Matcher]) -> (Ask, String) {
+    let texts: Vec<String> = words.iter().map(Matcher::text).collect();
+    let as_words = (Ask::Name, texts.join(", "));
+    match words {
+        [Matcher { pattern: Word::CatchAll, negate: false }] => return (Ask::Every, String::new()),
+        [Matcher { pattern: Word::Regex(regex), negate: false }] if words[0].placed().is_none() => {
+            return (Ask::Pattern, regex.to_string());
+        }
+        _ => {}
+    }
+    if words.iter().all(Matcher::is_type) {
+        let named: Vec<String> = name_types(&texts)
+            .into_iter()
+            .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+            .collect();
+        let same = |types: Vec<Matcher>| {
+            let has = |list: &[String], one: &str| list.iter().any(|other| other.eq_ignore_ascii_case(one));
+            let types: Vec<String> = types.iter().map(Matcher::text).collect();
+            types.iter().all(|one| has(&texts, one)) && texts.iter().all(|one| has(&types, one))
+        };
+        let named = named.join(", ");
+        return if Matcher::types(&named).is_ok_and(same) { (Ask::Type, named) } else { as_words };
+    }
+    let placed: Option<Vec<(Place, String)>> = words.iter().map(Matcher::placed).collect();
+    let Some(placed) = placed else { return as_words };
+    let place = placed[0].0;
+    if placed.iter().any(|(other, word)| *other != place || word.contains(',') || word.trim() != word) {
+        return as_words;
+    }
+    let ask = [Ask::Starts, Ask::Ends, Ask::Is].into_iter().find(|ask| ask.place() == Some(place));
+    (ask.unwrap_or(Ask::Name), placed.into_iter().map(|(_, word)| word).collect::<Vec<_>>().join(", "))
+}
+
+/// What the conditions say. A line that is still empty is a mistake once the rule is finished.
+fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Vec<Vec<Matcher>>, Conditions)> {
+    let bad = |message: String| Error::new("invalid_condition", message);
+    fn once<T>(slot: &mut Option<T>, value: T, ask: Ask) -> Result<()> {
+        if slot.replace(value).is_some() {
+            let message = format!("there are two lines for \u{201c}{}\u{201d}", ask.words());
+            return Err(Error::new("invalid_condition", message));
+        }
+        Ok(())
+    }
+    let mut words = Vec::new();
+    let mut only_if = Conditions { any, ..Conditions::default() };
+    for (ask, text) in asks {
+        let (ask, text) = (*ask, text.trim());
+        if ask == Ask::Every {
+            words.push(Matcher::list("*")?);
+            continue;
+        }
+        if text.is_empty() {
+            if finished {
+                let name = format!("{} {}", ask.field(), ask.words());
+                return Err(bad(format!("fill in \u{201c}{name}\u{201d}, or remove it")));
+            }
+            continue;
+        }
+        let list = || split_words(text).map(str::to_owned);
+        match ask {
+            Ask::Name => words.push(Matcher::list(text)?),
+            Ask::Type => words.push(Matcher::types(text)?),
+            Ask::NotName | Ask::NotType => {
+                let not = if ask == Ask::NotName { Matcher::list(text)? } else { Matcher::types(text)? };
+                if any && not.len() > 1 {
+                    let message = "with \u{201c}Any of them\u{201d}, a line can only rule out one word or type";
+                    return Err(bad(message.to_owned()));
+                }
+                words.extend(not.into_iter().map(|word| vec![Matcher { negate: true, ..word }]));
+            }
+            Ask::Starts | Ask::Ends | Ask::Is => {
+                let place = ask.place().unwrap_or(Place::Start);
+                words.push(split_words(text).map(|word| Matcher::at(place, word)).collect::<Result<_>>()?);
+            }
+            Ask::Pattern => words.push(vec![Matcher::regex(text)?]),
+            Ask::OlderThan => once(&mut only_if.older_than, text.parse()?, ask)?,
+            Ask::NewerThan => once(&mut only_if.newer_than, text.parse()?, ask)?,
+            Ask::LargerThan => once(&mut only_if.larger_than, text.parse()?, ask)?,
+            Ask::SmallerThan => once(&mut only_if.smaller_than, text.parse()?, ask)?,
+            Ask::From | Ask::NotFrom | Ask::Text | Ask::NotText => {
+                let (words, joins) = match ask {
+                    Ask::From => (&mut only_if.from, any),
+                    Ask::NotFrom => (&mut only_if.not_from, !any),
+                    Ask::Text => (&mut only_if.text, any),
+                    _ => (&mut only_if.not_text, !any),
+                };
+                if !words.is_empty() && !joins {
+                    let name = format!("{} {}", ask.field(), ask.words());
+                    return Err(bad(format!("put the words for \u{201c}{name}\u{201d} in one line")));
+                }
+                words.extend(list());
+            }
+            Ask::Every => {}
+        }
+    }
+    Ok((words, only_if))
+}
+
+/// Adds an idea to conditions. No file has two types or comes from two sites, so another one of those joins the
+/// line that is there. Another word for the name narrows it down.
+fn with_idea(asks: &mut Vec<(Ask, String)>, idea: &Idea) -> usize {
+    let joins = !matches!(idea.ask, Ask::Name | Ask::Pattern);
+    if let Some(i) = asks.iter().position(|(ask, _)| *ask == idea.ask && joins) {
+        let text = &mut asks[i].1;
+        if idea.ask.takes_words() && !text.trim().is_empty() {
+            *text = format!("{}, {}", text.trim().trim_end_matches(','), idea.text);
+        } else {
+            text.clone_from(&idea.text);
+        }
+        return i;
+    }
+    asks.push((idea.ask, idea.text.clone()));
+    asks.len() - 1
+}
+
+impl RuleEditor {
+    /// The builder as it shows this rule.
+    pub fn of(rule: &Rule) -> Self {
+        let mut editor = RuleEditor::default();
+        let (mut not, mut not_types) = (Vec::new(), Vec::new());
+        for words in &rule.words {
+            match words.as_slice() {
+                [one] if one.negate && rule.only_if.any => {
+                    let ask = if matches!(one.pattern, Word::Extension(_)) { Ask::NotType } else { Ask::NotName };
+                    editor.add(ask, one.text().trim_start_matches('!'));
+                }
+                [one] if one.negate => {
+                    let list = if matches!(one.pattern, Word::Extension(_)) { &mut not_types } else { &mut not };
+                    list.push(one.text().trim_start_matches('!').to_owned());
+                }
+                words => {
+                    let (ask, text) = line_of(words);
+                    editor.add(ask, &text);
+                }
+            }
+        }
+        // Such as an ending with a space in it, which isn't a type to anyone.
+        if Matcher::types(&not_types.join(", ")).is_err() {
+            not.append(&mut not_types);
+        }
+        let not_types: Vec<String> = name_types(&not_types)
+            .into_iter()
+            .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+            .collect();
+        let only_if = &rule.only_if;
+        let asks = [
+            (Ask::NotType, not_types.join(", ")),
+            (Ask::NotName, not.join(", ")),
+            (Ask::OlderThan, only_if.older_than.map(|age| age.to_string()).unwrap_or_default()),
+            (Ask::NewerThan, only_if.newer_than.map(|age| age.to_string()).unwrap_or_default()),
+            (Ask::LargerThan, only_if.larger_than.map(|size| size.to_string()).unwrap_or_default()),
+            (Ask::SmallerThan, only_if.smaller_than.map(|size| size.to_string()).unwrap_or_default()),
+            (Ask::From, only_if.from.join(", ")),
+            (Ask::NotFrom, only_if.not_from.join(", ")),
+            (Ask::Text, only_if.text.join(", ")),
+            (Ask::NotText, only_if.not_text.join(", ")),
+        ];
+        for (ask, text) in asks.iter().filter(|(_, text)| !text.is_empty()) {
+            editor.add(*ask, text);
+        }
+        (editor.any, editor.subfolders) = (only_if.any, rule.subfolders);
+        let (folder, split) = Split::of(&rule.folder);
+        (editor.folder, editor.split) = (TextEdit::new(folder), split);
+        (editor.moves, editor.trash) = (!rule.trash && !rule.stay, rule.trash);
+        editor.title = TextEdit::new(rule.name.clone().unwrap_or_default());
+        let names = &rule.names;
+        editor.clean = names.clean;
+        editor.case = names.case;
+        editor.replace = names.replace.as_ref().map(|replace| Swap {
+            find: TextEdit::new(replace.find.clone()),
+            with: TextEdit::new(replace.with.clone()),
+            regex: replace.regex,
+        });
+        if let Some(pattern) = &names.pattern {
+            editor.renames = true;
+            editor.name = NameField::new(pattern.as_str(), editor.kind());
+        }
+        editor.copy_to = rule.also.copy_to.as_deref().map(TextEdit::new);
+        editor.unzip = rule.also.unzip;
+        editor.run = rule.also.run.as_deref().map(TextEdit::new);
+        editor.advanced = editor.any || editor.subfolders;
+        editor
+    }
+
+    /// Adds a condition, and says what its key is.
+    pub fn add(&mut self, ask: Ask, text: &str) -> String {
+        self.next += 1;
+        let key = format!("ask:{}", self.next);
+        self.lines.push(Line { ask, edit: TextEdit::new(text), key: key.clone(), menu: SelectState::default() });
+        key
+    }
+
+    pub fn line_mut(&mut self, key: &str) -> Option<&mut TextEdit> {
+        self.lines.iter_mut().find(|line| line.key == key).map(|line| &mut line.edit)
+    }
+
+    /// The menu with the ways to ask of a line, which may be gone by now.
+    pub fn line_menu(&mut self, key: &str) -> &mut SelectState {
+        self.lines.iter_mut().find(|line| line.key == key).map_or(&mut self.spare, |line| &mut line.menu)
+    }
+
+    fn asks(&self) -> Vec<(Ask, String)> {
+        self.lines.iter().map(|line| (line.ask, line.edit.text.clone())).collect()
+    }
+
+    /// The kind of files that the types are of. It decides which parts a name can have.
+    fn kind(&self) -> Kind {
+        let types = self.lines.iter().find(|line| line.ask == Ask::Type).map(|line| Matcher::types(&line.edit.text));
+        let types = types.and_then(|types| types.ok()).unwrap_or_default();
+        Kind::of(&types.iter().map(Matcher::text).collect::<Vec<_>>())
+    }
+
+    pub fn has(&self, act: Act) -> bool {
+        match act {
+            Act::CleanUp => self.clean,
+            Act::Replace => self.replace.is_some(),
+            Act::Rename => self.renames,
+            Act::Case => self.case.is_some(),
+            Act::Move => self.moves,
+            Act::Trash => self.trash,
+            Act::Copy => self.copy_to.is_some(),
+            Act::Unzip => self.unzip,
+            Act::Run => self.run.is_some(),
+        }
+    }
+
+    /// Whether it makes sense together with the rest.
+    pub fn allows(&self, act: Act) -> bool {
+        match act {
+            Act::CleanUp | Act::Replace | Act::Rename | Act::Case => !self.trash,
+            Act::Run => self.moves,
+            Act::Copy | Act::Unzip => self.moves || self.trash,
+            Act::Move | Act::Trash => true,
+        }
+    }
+
+    pub fn set(&mut self, act: Act, on: bool) {
+        match act {
+            Act::CleanUp => self.clean = on,
+            Act::Replace => self.replace = on.then(Swap::default),
+            Act::Rename => self.renames = on,
+            Act::Case => self.case = on.then_some(Case::Title),
+            Act::Move => (self.moves, self.trash) = (on, self.trash && !on),
+            Act::Trash => (self.trash, self.moves) = (on, self.moves && !on),
+            Act::Copy => self.copy_to = on.then(TextEdit::default),
+            Act::Unzip => self.unzip = on,
+            Act::Run => self.run = on.then(TextEdit::default),
+        }
+        for act in Act::ALL {
+            if self.has(act) && !self.allows(act) {
+                self.set(act, false);
+            }
+        }
+    }
+
+    fn names(&self) -> Result<Recipe> {
+        if self.trash {
+            return Ok(Recipe::default());
+        }
+        let pattern = self.renames.then(|| Pattern::parse(&self.name.pattern())).transpose()?;
+        let replace = self.replace.as_ref().filter(|swap| !swap.find.text.is_empty()).map(|swap| Replace {
+            find: swap.find.text.clone(),
+            with: swap.with.text.clone(),
+            regex: swap.regex,
+        });
+        Ok(Recipe { clean: self.clean, replace, pattern, case: self.case, files: None })
+    }
+
+    /// The folder with its subfolders, if there is one yet.
+    pub fn place(&self) -> Option<String> {
+        let folder = self.folder.text.trim().trim_end_matches('/');
+        (self.moves && !folder.is_empty()).then(|| format!("{folder}{}", self.split.ending()))
+    }
+
+    /// What the rule is called without a name.
+    pub fn usual_title(&self) -> String {
+        let folder = self.place().unwrap_or_default();
+        place_of(&Rule { folder, trash: self.trash, stay: !self.moves && !self.trash, ..Rule::default() })
+    }
+
+    /// Whether the rule says what happens to its files.
+    fn does_something(&self) -> bool {
+        self.trash || self.place().is_some() || !self.moves && self.names().is_ok_and(|names| !names.changes_nothing())
+    }
+
+    fn rule_with(&self, asks: &[(Ask, String)], finished: bool, off: bool) -> Result<Rule> {
+        let (words, only_if) = question(asks, self.any, finished)?;
+        let name = Some(self.title.text.clone()).filter(|name| name.trim() != self.usual_title());
+        let written = |edit: &Option<TextEdit>| edit.as_ref().map(|edit| edit.text.trim().to_owned());
+        let also = Extras { copy_to: written(&self.copy_to), unzip: self.unzip, run: written(&self.run) };
+        let mut rule = Rule {
+            name,
+            folder: self.place().unwrap_or_default(),
+            trash: self.trash,
+            stay: !self.moves && !self.trash,
+            subfolders: self.subfolders,
+            off,
+            words,
+            only_if,
+            names: self.names()?,
+            also,
+        };
+        if !finished && !self.does_something() {
+            // Until it says what happens, this shows which files it is about.
+            (rule.stay, rule.folder, rule.also) = (false, NEW_FOLDER.to_owned(), Extras::default());
+        }
+        if finished {
+            if rule.words.is_empty() && rule.only_if.is_empty() {
+                return Err(Error::new("invalid_config", "say which files it is for"));
+            }
+            if self.moves && rule.folder.is_empty() {
+                return Err(Error::new("invalid_config", "choose a folder for these files"));
+            }
+            if rule.stay && rule.names.changes_nothing() {
+                return Err(Error::new("invalid_config", "add what happens to these files"));
+            }
+            if self.replace.as_ref().is_some_and(|swap| swap.find.text.is_empty()) {
+                return Err(Error::new("invalid_config", "fill in the text to replace, or remove that line"));
+            }
+        }
+        rule.checked()
+    }
+
+    /// The rule as it is now, or what is still missing.
+    pub fn rule(&self, off: bool) -> Result<Rule> {
+        self.rule_with(&self.asks(), true, off)
+    }
+
+    /// Whether nothing says yet which files it is for.
+    pub fn is_blank(&self) -> bool {
+        self.lines.iter().all(|line| line.ask != Ask::Every && line.edit.text.trim().is_empty())
+    }
+
+    /// How many files would change if it was done now, if that is known.
+    pub fn ready(&self) -> usize {
+        let preview = self.preview.as_ref().filter(|preview| self.is_fresh && !preview.everything);
+        let shown = preview.filter(|_| self.query.text.trim().is_empty() && self.does_something());
+        shown.map_or(0, |preview| preview.plan.operations.len())
+    }
+}
+
+/// Stands for a folder that has no name yet.
+const NEW_FOLDER: &str = "New folder";
+
+impl App {
+    /// Whether the rule builder is on screen. It waits on its page while someone looks at another one.
+    pub fn is_building(&self) -> bool {
+        let rule = &self.rule;
+        rule.open && self.page == rule.page && (self.page != Page::Folder || self.folder.path == rule.root)
+    }
+
+    fn open_builder(&mut self, editor: RuleEditor) {
+        self.rule.search.store(true, Ordering::Relaxed);
+        let root = self.rules.root.clone().filter(|_| self.page != Page::Folder);
+        let root = root.unwrap_or_else(|| self.folder.path.clone());
+        self.rule = RuleEditor { open: true, page: self.page, root, ..editor };
+        self.try_rule();
+    }
+
+    /// Opens the builder for a new rule, for a file like this one if there is one.
+    pub fn new_rule(&mut self, like: Option<&str>) {
+        let mut editor = RuleEditor::default();
+        if self.page == Page::Folder {
+            self.load_rules(Some(self.folder.path.clone()));
+        } else if self.page != Page::Rules {
+            self.open_rules(None);
+        }
+        if self.rules.document.is_none() {
+            return;
+        }
+        if let Some(rel) = like {
+            let name = file_name(rel);
+            match name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()) {
+                Some((_, ending)) => editor.add(Ask::Type, &format!(".{ending}")),
+                None => editor.add(Ask::Name, name),
+            };
+        }
+        self.open_builder(editor);
+    }
+
+    pub fn change_rule(&mut self, index: usize) {
+        let Some(rule) = self.rules.document.as_ref().and_then(|doc| doc.config.rules.get(index)) else { return };
+        let editor = RuleEditor { index: Some(index), at: index, ..RuleEditor::of(rule) };
+        self.open_builder(editor);
+    }
+
+    /// Opens a template in the builder.
+    pub fn build_template(&mut self, index: usize, rule: &Rule) {
+        let editor = RuleEditor { index: Some(index), template: true, ..RuleEditor::of(rule) };
+        self.open_builder(editor);
+    }
+
+    pub fn close_rule(&mut self) {
+        self.rule.search.store(true, Ordering::Relaxed);
+        // Back to where it was opened from.
+        self.templates.open |= self.rule.template;
+        self.rule = RuleEditor::default();
+    }
+
+    /// Closes the builder if nothing would be lost, and says whether it did.
+    pub fn leave_rule(&mut self) -> bool {
+        let editor = &self.rule;
+        let old = match (editor.index, editor.template) {
+            (None, _) => None,
+            (Some(index), true) => self.templates.rules().get(index),
+            (Some(index), false) => self.rules.document.as_ref().and_then(|doc| doc.config.rules.get(index)),
+        };
+        let is_same = match old {
+            Some(old) => editor.rule(old.off).is_ok_and(|rule| rule.same_as(old) && rule.name == old.name),
+            None => editor.is_blank() && !editor.does_something() && editor.query.text.is_empty(),
+        };
+        let is_same = is_same && (editor.template || editor.at == editor.index.unwrap_or(0));
+        if is_same {
+            self.close_rule();
+        }
+        is_same
+    }
+
+    /// The rules besides this one that can change places with it.
+    pub fn other_rules(&self) -> Vec<Rule> {
+        let config = self.rules.document.as_ref().map(|document| &document.config);
+        let own = self.rule.index.filter(|_| !self.rule.template);
+        let others = config.into_iter().flat_map(|config| config.rules.iter().take(config.movable()).enumerate());
+        others.filter(|(i, _)| Some(*i) != own).map(|(_, rule)| rule.clone()).collect()
+    }
+
+    pub fn save_rule(&mut self) {
+        let index = self.rule.index;
+        if let (true, Some(index)) = (self.rule.template, index) {
+            let saved = self.rule.rule(false).and_then(|rule| self.save_template(index, rule));
+            match saved {
+                Ok(()) => self.close_rule(),
+                Err(e) => self.rule.error = Some(sentence(&e)),
+            }
+            return;
+        }
+        let old = index.and_then(|i| self.rules.document.as_ref()?.config.rules.get(i));
+        let off = old.is_some_and(|old| old.off);
+        let (command, was_last) = (old.and_then(|old| old.also.run.clone()), old.is_some_and(|old| old.is_fallback()));
+        let at = self.rule.at;
+        let result = self.rule.rule(off).and_then(|rule| {
+            // Someone who typed a command here wants it to run. One that was only saved again keeps waiting.
+            if let Some(new) = &rule.also.run
+                && command.as_ref() != Some(new)
+            {
+                self.sorta.allow_command(new, true)?;
+            }
+            self.save_rules(|config| {
+                // Rules for everything else are always last.
+                let can_move = !rule.is_fallback() && !was_last;
+                match index {
+                    Some(index) => config.replace(index, rule),
+                    None => config.add(rule),
+                }
+                if can_move {
+                    config.move_rule(index.unwrap_or(0), at.min(config.movable().saturating_sub(1)));
+                }
+            })
+        });
+        match result {
+            Ok(()) => self.close_rule(),
+            Err(e) => self.rule.error = Some(sentence(&e)),
+        }
+    }
+
+    /// Does what the rule says to the files that are there now, without keeping it.
+    pub fn do_once(&mut self) {
+        if self.is_applying() || self.rule.ready() == 0 {
+            return;
+        }
+        let allowed = self.rule.rule(false).and_then(|rule| match &rule.also.run {
+            Some(command) => self.sorta.allow_command(command, true),
+            None => Ok(()),
+        });
+        if let Err(e) = allowed {
+            self.rule.error = Some(sentence(&e));
+            return;
+        }
+        let Some(preview) = self.rule.preview.take() else { return };
+        let root = self.rule.root.clone();
+        self.close_rule();
+        self.open_folder(root);
+        self.set_tab(Tab::Sort);
+        self.apply_plan(preview.plan);
+    }
+
+    /// Puts a folder that someone picked into the builder. One inside the folder of the rules is written from there.
+    pub fn choose_place(&mut self, path: &Path) {
+        let root = self.rule.root.clone();
+        let inside = path.strip_prefix(&root).ok().filter(|rest| !self.rule.template && !rest.as_os_str().is_empty());
+        let place = inside.map_or_else(|| shown(&path.to_string_lossy()), |rest| rest.to_string_lossy().into_owned());
+        self.rule.folder = TextEdit::new(if cfg!(windows) { place.replace('\\', "/") } else { place });
+        self.try_rule();
+    }
+
+    /// Adds a condition, and says what its key is.
+    pub fn add_ask(&mut self, ask: Ask) -> String {
+        self.rule.menu = None;
+        if ask == Ask::Every {
+            self.rule.lines.clear();
+        } else {
+            self.rule.lines.retain(|line| line.ask != Ask::Every);
+        }
+        // An age or a size is asked for once in each way.
+        let is_asked = |ask: &Ask| self.rule.lines.iter().any(|line| line.ask == *ask);
+        let ask = if ask.takes_words() { ask } else { ask.others().find(|ask| !is_asked(ask)).unwrap_or(ask) };
+        let key = self.rule.add(ask, "");
+        self.try_rule();
+        key
+    }
+
+    pub fn change_ask(&mut self, key: &str, ask: Ask) {
+        if let Some(line) = self.rule.lines.iter_mut().find(|line| line.key == key) {
+            line.ask = ask;
+        }
+        self.try_rule();
+    }
+
+    pub fn remove_line(&mut self, key: &str) {
+        self.rule.lines.retain(|line| line.key != key);
+        self.try_rule();
+    }
+
+    pub fn set_act(&mut self, act: Act, on: bool) {
+        self.rule.menu = None;
+        self.rule.set(act, on);
+        self.try_rule();
+    }
+
+    pub fn toggle_rule_block(&mut self, block: Block) {
+        self.rule.name.toggle(block);
+        self.try_rule();
+    }
+
+    /// Something was typed in the search box.
+    pub fn search_changed(&mut self) {
+        (self.rule.ideas, self.rule.picked) = (ideas(&self.rule.query.text), 0);
+        self.try_rule();
+    }
+
+    /// Takes one of the ideas as a condition.
+    pub fn take_idea(&mut self, index: usize) {
+        let Some(idea) = self.rule.ideas.get(index).cloned() else { return };
+        let mut asks = self.rule.asks();
+        if idea.ask == Ask::Every {
+            self.rule.lines.clear();
+            asks.clear();
+        }
+        let i = with_idea(&mut asks, &idea);
+        match self.rule.lines.get_mut(i) {
+            Some(line) => line.edit = TextEdit::new(asks[i].1.clone()),
+            None => _ = self.rule.add(idea.ask, &idea.text),
+        }
+        if idea.ask != Ask::Every {
+            self.rule.lines.retain(|line| line.ask != Ask::Every);
+        }
+        self.clear_search();
+    }
+
+    pub fn clear_search(&mut self) {
+        self.rule.query = TextEdit::default();
+        self.search_changed();
+    }
+
+    /// Finds the files that the rule takes and what becomes of them. That can mean reading files, so it happens
+    /// elsewhere.
+    pub fn try_rule(&mut self) {
+        let others = self.other_rules();
+        let editor = &mut self.rule;
+        editor.search.store(true, Ordering::Relaxed);
+        editor.search = Arc::default();
+        editor.name.make_pieces();
+        (editor.note, editor.is_fresh, editor.error) = (None, false, None);
+        editor.at = editor.at.min(others.len());
+        let kind = editor.kind();
+        if kind != editor.name.kind {
+            editor.name = NameField::new(&editor.name.pattern(), kind);
+        }
+        let mut asks = editor.asks();
+        if let Some(idea) = editor.ideas.get(editor.picked) {
+            if idea.ask == Ask::Every {
+                asks.clear();
+            }
+            with_idea(&mut asks, idea);
+        }
+        asks.retain(|(ask, text)| *ask == Ask::Every || !text.trim().is_empty());
+        let everything = asks.is_empty();
+        if everything {
+            asks.push((Ask::Every, String::new()));
+        }
+        let rule = match editor.rule_with(&asks, false, false) {
+            Ok(rule) => rule,
+            Err(e) => {
+                (editor.preview, editor.misfit, editor.stuck) = (None, None, Some(sentence(&e)));
+                return;
+            }
+        };
+        let says = editor.does_something() && !everything;
+        let above = if editor.template { 0 } else { editor.at };
+        let (root, search, tried) = (editor.root.clone(), editor.search.clone(), editor.tried.clone());
+        let (guesses, mut own) = (editor.ideas.clone(), editor.asks());
+        own.retain(|(_, text)| !text.trim().is_empty());
+        let (files, any) = (editor.files.clone(), editor.any);
+        let titles: Vec<String> = others.iter().map(title_of).collect();
+        let ignore = self.rules.document.as_ref().map(|document| document.config.ignore.clone()).unwrap_or_default();
+        let config = Config { rules: others, ignore, ..Config::default() };
+        let subfolders = self.settings.folder(&root).is_some_and(|folder| folder.subfolders);
+        let request =
+            Request { root: root.clone(), max_depth: if subfolders { usize::MAX } else { 0 }, ..Request::default() };
+        self.run(move |sorta, link| {
+            let job = Job { cancelled: Some(&search), progress: None };
+            let result = sorta.try_rule(&request, &rule, &config, above, &job);
+            if result.as_ref().is_err_and(|e| e.code == "cancelled") {
+                return;
+            }
+            let misfit = tried.as_ref().filter(|_| !everything).and_then(|path| {
+                let only = Config { rules: vec![rule.clone()], ..Config::default() };
+                match sorta.try_rules(path, &only) {
+                    Ok(trial) => trial.verdicts.into_iter().find_map(|verdict| match verdict {
+                        Verdict::No(why) => Some(why),
+                        _ => None,
+                    }),
+                    Err(e) => Some(e.to_string()),
+                }
+            });
+            let first = |file: &str| {
+                let by = result.as_ref().ok()?.taken.iter().find(|(taken, _)| taken == file)?.1;
+                Some(format!("The {} rule takes it first", titles.get(by)?))
+            };
+            let result = result.as_ref().map(|trying| {
+                let mut hits: Vec<Hit> = trying
+                    .plan
+                    .operations
+                    .iter()
+                    .map(|op| {
+                        let to = says.then(|| match op.kind {
+                            Change::Trash => "Trash".to_owned(),
+                            _ => shown(&op.destination),
+                        });
+                        let extras = [
+                            (!op.copy.is_empty()).then(|| "a copy".to_owned()),
+                            op.unzip.then(|| "unzipped".to_owned()),
+                            (!op.run.is_empty()).then(|| "your command".to_owned()),
+                        ];
+                        let extras: Vec<String> = extras.into_iter().flatten().filter(|_| says).collect();
+                        let extras = (!extras.is_empty()).then(|| format!("+ {}", extras.join(", ")));
+                        Hit { file: op.source.clone(), to, note: first(&op.source).or(extras) }
+                    })
+                    .collect();
+                let stays = |skipped: &sorta_core::Skipped| {
+                    let note = Some(format!("Stays: {}", skipped.reason));
+                    Hit { file: skipped.path.clone(), to: None, note }
+                };
+                if !everything {
+                    hits.extend(trying.plan.skipped.iter().map(stays));
+                }
+                let settled = if everything { Vec::new() } else { trying.settled.clone() };
+                Preview { hits, settled, everything, plan: trying.plan.clone() }
+            });
+            let result = result.map_err(sentence);
+            let token = search.clone();
+            link.send(move |app| {
+                // Something else may have been typed since.
+                if app.rule.open && Arc::ptr_eq(&app.rule.search, &token) {
+                    let rule = &mut app.rule;
+                    (rule.is_fresh, rule.misfit) = (result.is_ok(), misfit);
+                    match result {
+                        Ok(preview) => {
+                            if preview.everything && rule.files.is_empty() {
+                                rule.files = Arc::new(preview.hits.iter().map(|hit| hit.file.clone()).collect());
+                            }
+                            (rule.preview, rule.stuck) = (Some(preview), None);
+                        }
+                        Err(why) => (rule.preview, rule.stuck) = (None, Some(why)),
+                    }
+                }
+            });
+            // How many files each idea leaves. Text is only read for the one that is picked.
+            let mut files = files;
+            if files.is_empty() && !guesses.is_empty() {
+                let Ok((words, _)) = question(&[(Ask::Every, String::new())], false, false) else { return };
+                let every = Rule { folder: NEW_FOLDER.into(), words, ..Rule::default() };
+                let Ok(all) = sorta.try_rule(&request, &every, &Config::default(), 0, &job) else { return };
+                files = Arc::new(all.plan.operations.iter().map(|op| op.source.clone()).collect());
+            }
+            for (i, idea) in guesses.iter().enumerate() {
+                let mut asks = own.clone();
+                with_idea(&mut asks, idea);
+                if asks.iter().any(|(ask, _)| matches!(ask, Ask::Text | Ask::NotText)) {
+                    continue;
+                }
+                let Ok((words, only_if)) = question(&asks, any, false) else { continue };
+                let rule = Rule { folder: NEW_FOLDER.into(), words, only_if, ..Rule::default() };
+                let Ok(found) = sorta.matches(&root, &files, &rule, &job) else { return };
+                let token = search.clone();
+                link.send(move |app| {
+                    if Arc::ptr_eq(&app.rule.search, &token)
+                        && let Some(idea) = app.rule.ideas.get_mut(i)
+                    {
+                        idea.count = Some(found.len());
+                    }
+                });
+            }
+        });
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    const RULES: &str = r#"top_rule_wins: true
+rules:
+  - {folder: Papers, keywords: [.pdf]}
+  - {folder: Mixed, keywords: [.pdf, invoice, 'regex(^a{1,2})']}
+  - {folder: Acme, all_of: [[.pdf, .docx], [invoice, bill], [acme], ['!draft'], ['!old']], older_than: 30 days}
+  - {folder: Tax, keywords: [tax, .pdf, .old], match: all, clean: true}
+  - {folder: 'Shots/{year}-{month}', keywords: [screenshot], rename: '{date} {name}', clean: true}
+  - {folder: '{year}/{month}', larger_than: 1 GB, from: [a.com, b.com]}
+  - {trash: true, keywords: ['!keep']}
+  - {folder: Off, name: Notes I keep, keywords: [.txt], priority: -1}
+  - {folder: Photos, all_of: [['regex(^IMG_\d+, x)'], ['!.gif'], ['!.bmp']], subfolders: true}
+  - {folder: Any, keywords: [.pdf], text: [total, not(draft)], from: [not(b.com)], fit: any}
+  - {stay: true, older_than: [2 days, not(1 year)], replace: IMG, replace_with: Goa, case: kebab}
+  - {folder: Either, all_of: [['!a'], ['!b'], ['!.pdf']], larger_than: 1 MB, fit: any}
+  - {folder: Zips, keywords: [.zip], copy_to: ~/Backup, unzip: true, run: 'echo "$1"'}
+  - {folder: Odd, keywords: ['.tar gz', '!.a b']}
+  - {folder: Rest, catch_all: true}"#;
+
+    #[test]
+    fn the_builder_never_changes_what_a_rule_means() {
+        let config = Config::parse(RULES).unwrap();
+        assert_eq!(config.warnings, Vec::<String>::new());
+        let mut rules = config.rules;
+        for place in [Place::Start, Place::End, Place::Whole] {
+            let words = ["a+b", "scan 1"].map(|word| Matcher::at(place, word).unwrap());
+            rules.push(Rule { folder: "Placed".into(), words: vec![words.to_vec()], ..Rule::default() });
+        }
+        for rule in rules {
+            let again = RuleEditor::of(&rule).rule(rule.off).unwrap();
+            // The lines can be in another order.
+            let words = |rule: &Rule| {
+                let mut lists: Vec<_> = rule.words.iter().map(|words| format!("{words:?}")).collect();
+                lists.sort();
+                lists
+            };
+            assert_eq!(words(&again), words(&rule));
+            let rest = |rule: &Rule| format!("{:?}", Rule { words: Vec::new(), ..rule.clone() });
+            assert_eq!(rest(&again), rest(&rule));
+        }
+    }
+
+    #[test]
+    fn words_are_shown_the_way_they_were_picked() {
+        let line = |ask: Ask, text: &str| {
+            let (words, _) = question(&[(ask, text.to_owned())], false, true).unwrap();
+            line_of(&words[0])
+        };
+        for (ask, text) in [
+            (Ask::Type, "images, .psd"),
+            (Ask::Starts, "scan, img_"),
+            (Ask::Ends, "final"),
+            (Ask::Is, "readme"),
+            (Ask::Pattern, r"^\d{2,4}, x"),
+            (Ask::Name, "invoice"),
+        ] {
+            assert_eq!(line(ask, text), (ask, text.to_owned()));
+        }
+    }
+
+    #[test]
+    fn a_second_type_joins_its_line_and_a_second_word_narrows_down() {
+        let idea = |ask, text: &str| Idea { ask, text: text.into(), count: None };
+        let mut asks = vec![(Ask::Name, "invoice".to_owned()), (Ask::OlderThan, "2 days".to_owned())];
+        with_idea(&mut asks, &idea(Ask::Name, "bill"));
+        with_idea(&mut asks, &idea(Ask::OlderThan, "3 days"));
+        with_idea(&mut asks, &idea(Ask::Type, ".pdf"));
+        with_idea(&mut asks, &idea(Ask::Type, ".docx"));
+        let said: Vec<_> = asks.iter().map(|(_, text)| text.as_str()).collect();
+        assert_eq!(said, ["invoice", "3 days", "bill", ".pdf, .docx"]);
+    }
+
+    #[test]
+    fn what_cannot_go_together_is_taken_out() {
+        let mut editor = RuleEditor::default();
+        for act in [Act::Rename, Act::Run, Act::Copy] {
+            editor.set(act, true);
+        }
+        editor.set(Act::Trash, true);
+        assert!(editor.trash && !editor.moves && !editor.renames && editor.run.is_none() && editor.copy_to.is_some());
+        editor.set(Act::Trash, false);
+        assert!(editor.copy_to.is_none());
+    }
+}

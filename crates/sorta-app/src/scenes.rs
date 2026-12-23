@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use rune::{PointerPress, TextEdit};
 use sorta_core::{Job, Request, Sorta};
 
+use crate::builder::{Act, Ask, Split};
 use crate::rename::{Kind, NameField, Way};
-use crate::rule::{Ask, Naming, Split};
 use crate::state::{App, Page, Step, Tab};
 use crate::system::Trouble;
 use crate::tray;
@@ -329,8 +329,9 @@ fn rules(app: &mut App) {
     open(app);
     app.new_rule(None);
     app.rule.folder = TextEdit::new("Invoices");
-    app.rule.lines[1].edit = TextEdit::new("invoice, receipt");
-    app.rule.naming = Naming::Build;
+    app.rule.set(Act::Move, true);
+    app.rule.add(Ask::Name, "invoice, receipt");
+    app.rule.set(Act::Rename, true);
     app.rule.name = NameField::new("{year}-{month} {name}", Kind::All);
     app.open_rules(None);
     app.save_rule();
@@ -395,7 +396,8 @@ fn conditions(app: &mut App) {
 fn rule_also(app: &mut App) {
     open(app);
     app.new_rule(None);
-    app.rule.lines[0].edit = TextEdit::new(".zip");
+    app.rule.add(Ask::Type, ".zip");
+    app.rule.set(Act::Move, true);
     app.rule.folder = TextEdit::new("Archives");
     app.rule.copy_to = Some(TextEdit::new("~/Backup"));
     app.rule.unzip = true;
@@ -428,7 +430,7 @@ fn rule_conditions(app: &mut App) {
     conditions(app);
     app.change_rule(0);
     app.rule.folder = TextEdit::new("Old installers");
-    for ask in Ask::ALL.into_iter().filter(|ask| *ask > Ask::NotName && *ask != Ask::OlderThan) {
+    for ask in [Ask::Type, Ask::NotName, Ask::LargerThan, Ask::SmallerThan, Ask::From, Ask::Text] {
         app.add_ask(ask);
     }
     app.rule.trash = false;
@@ -439,14 +441,14 @@ fn rule_conditions(app: &mut App) {
 fn new_rule(app: &mut App) {
     open(app);
     app.new_rule(None);
-    app.rule.lines[0].edit = TextEdit::new(".jpg, .png");
-    app.rule.lines[1].edit = TextEdit::new("beach, screenshot");
-    app.add_ask(Ask::NotName);
-    app.rule.lines[2].edit = TextEdit::new("copy");
+    app.rule.add(Ask::Type, "images");
+    app.rule.add(Ask::Name, "beach, screenshot");
+    app.rule.add(Ask::NotName, "copy");
+    app.rule.set(Act::Move, true);
     app.rule.folder = TextEdit::new("Pictures");
     app.rule.split = Split::Month;
-    app.rule.naming = Naming::Build;
-    app.rule.clean = true;
+    app.rule.set(Act::CleanUp, true);
+    app.rule.set(Act::Rename, true);
     app.rule.name = NameField::new("{date} {name}", Kind::Photos);
     wait_for_rule(app);
 }
@@ -460,13 +462,13 @@ fn rule_names(app: &mut App) {
     app.preview();
     app.settle();
     app.new_rule(None);
-    app.rule.lines[1].edit = TextEdit::new("invoice, bill");
-    app.add_ask(Ask::Name);
-    app.rule.lines[2].edit = TextEdit::new("acme");
+    app.rule.add(Ask::Name, "invoice, bill");
+    app.rule.add(Ask::Name, "acme");
+    app.rule.set(Act::Move, true);
     app.rule.title = TextEdit::new("Acme bills");
     app.rule.folder = TextEdit::new("Acme");
-    app.rule.naming = Naming::CleanUp;
-    app.rule.listing = true;
+    app.rule.set(Act::CleanUp, true);
+    app.rule.advanced = true;
     wait_for_rule(app);
 }
 
@@ -474,6 +476,22 @@ fn empty_rule(app: &mut App) {
     open(app);
     app.open_rules(None);
     app.new_rule(None);
+    wait_for_rule(app);
+}
+
+/// Someone types what they look for.
+fn rule_search(app: &mut App) {
+    open(app);
+    app.new_rule(None);
+    app.rule.query = TextEdit::new("invoice");
+    app.search_changed();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.rule.ideas.iter().any(|idea| idea.count.is_none() && idea.ask != Ask::Text)
+        && std::time::Instant::now() < deadline
+    {
+        app.receive();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
 }
 
 /// Two rules are off.
@@ -717,6 +735,7 @@ pub const ALL: &[Scene] = &[
     ("new-rule", new_rule),
     ("rule-names", rule_names),
     ("empty-rule", empty_rule),
+    ("rule-search", rule_search),
     ("trying", trying),
     ("switched-off", switched_off),
     ("history", history),

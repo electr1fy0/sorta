@@ -16,7 +16,7 @@ use crate::rename::{Kind, NameField, Way, part_name};
 use crate::rows::file_name;
 use crate::state::{App, Tab};
 
-const CASES: [(Case, &str); 7] = [
+pub const CASES: [(Case, &str); 7] = [
     (Case::Lower, "my file"),
     (Case::Title, "My File"),
     (Case::Kebab, "my-file"),

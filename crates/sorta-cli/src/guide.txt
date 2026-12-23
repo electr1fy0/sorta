@@ -82,6 +82,18 @@ one it goes by its folder. "config remove", "off" and "on" take a name or a fold
 "config off Bills" turns off the rules for a folder, and "config on Bills" turns them on again. A rule
 that is off keeps its place and takes no files, so the next one that fits does. In a file it has "priority: -1".
 
+More for rules
+  --newer-than "7 days"        Arrived or changed in this time.
+  --not-from, --not-text       Not from this site, or without this in the text. Words in a name can start with "!".
+  --any                        One word or condition is enough, instead of all.
+  --subfolders                 Also files from the folders inside. Sorta still leaves projects and apps alone.
+  --stay                       Only new names, files stay in their folder: config add "IMG_" --stay --find IMG_ --replace Goa
+  --find, --replace, --regex, --case   As in "sorta rename", also when files move.
+
+In a rules file these are "older_than: not(7 days)", "from: [not(x.com)]", "text: [not(draft)]", "fit: any", "subfolders: true",
+"stay: true", "replace", "replace_with", "replace_regex: true" and "case". Versions before 0.11.0 skip a rule with
+"stay", and don't know the others.
+
 Besides moving
 A rule can also do these. In a rules file they are "copy_to: ...", "unzip: true" and "run: ...".
 

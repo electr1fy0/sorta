@@ -104,7 +104,10 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
         .role("button")
         .label(format!("Change the {} rule{}: {words}", title_of(rule), if rule.off { ", which is off" } else { "" }))
         .key(format!("rule:{i}"))
-        .on_press(move |app: &mut App| app.change_rule(i))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.change_rule(i);
+            tx.focus("rule-search", false);
+        })
         .child(icon(if rule.trash { &super::TRASH } else { &glyphs::FOLDER }, 16.0).color(k.c.icon_base))
         .child(
             row()
@@ -210,7 +213,10 @@ pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let add = Button::new("Add a rule…")
         .icon(&glyphs::PLUS)
         .shortcut(Command::NewRule.keys())
-        .on_press(|app: &mut App| app.new_rule(None))
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            app.new_rule(None);
+            tx.focus("rule-search", false);
+        })
         .build(k)
         .key("add-rule");
     let templates = Button::new("Templates…")

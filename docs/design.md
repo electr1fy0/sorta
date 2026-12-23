@@ -103,16 +103,33 @@ A rule can have a name (`name`), only for people. Without one it goes by its fol
 it, so a folder can call its copy of a template something else.
 
 A rule has lists of words. A name has to fit every list, and one word of a list is enough. That is all there is to
-"and" and "or", and other rules are another "or". The editor shows each list as a line: the types, words the name
-has, more words it also has, and words it must not have.
+"and" and "or", unless the rule says `fit: any`: then one list or condition is enough. The builder shows each list as a
+line.
 
 - In a file, one list is `keywords`, and `match: all` makes each word a list of its own, as before. Several lists are
-  `all_of`, which older versions don't know. They skip such a rule instead of taking too many files.
-- `images` in the editor is only a quick way to write the endings. They are written out at once, and the file has
-  them. The list of rules says "10 image types" only if all of them are there. The kinds are the ones in the rules
-  that Sorta comes with (`KINDS` in `config.rs`).
-- The editor draws the rule (`view/picture.rs`): a sheet with all that a file needs, on its way into its folder. Below it
-  is how many files on screen fit, found with the same code that sorts. It doesn't look at the other rules. A file that is dropped on the page is tried on all of them (`Sorta::try_rules`), and nothing moves.
+  `all_of`, which older versions don't know. They skip such a rule, but only if it has no other condition. Up to v0.10.0,
+  one with an age or a size takes every file that meets that.
+- `images` in the builder is only a quick way to write the endings, and the file has them. It is shown again if all of
+  them are there. The kinds are the ones in the rules that Sorta comes with (`KINDS` in `config.rs`).
+- "Starts with", "ends with" and "is" are saved as regular expressions, which every version reads (`Matcher::at`).
+- What a file must not have is `not(...)`: `from: ["not(x.com)"]`, `text: ["not(draft)"]`, and `older_than: not(7 days)`
+  for newer files. Older versions can't read such an age and leave out the rule, and look for the others literally. So
+  they take fewer files, never more.
+
+The builder (`builder.rs`, `ideas.rs` and `view/rule.rs` in the app) replaces the page while it is open.
+
+- What is typed in the search is read as a few ideas (`ideas`), by plain matching. The one that is picked already counts
+  in the list of files. Another type joins the line that is there, because no file has two. Another word for the name is
+  a new line, because that narrows it down.
+- The files come from `Sorta::try_rule`, which makes a real plan for this one rule. So the places and names are exact.
+  It also says which files a rule above takes, and which are in place already. "Do it once" applies that plan.
+- What happens has a fixed order: clean up, replace, name, letter case, move or Trash, copy, unzip, command.
+- `subfolders: true` looks in the folders inside, except in projects and the folders that rules fill.
+- `stay: true` only renames. A name that has what the rule adds is left alone, so watching never adds it twice. Older
+  versions skip such a rule.
+- Parts that few rules need are under **Advanced**. Copies, commands and the like show in the rule itself once they are on.
+- A file that is dropped on the page is tried on the rule, or on all of them on the page with rules
+  (`Sorta::try_rules`), and nothing moves.
 
 A rule looks at the name first, then at its conditions in `sorta-core/src/conditions.rs`. Files are only
 opened when a rule with a condition could win.
@@ -139,7 +156,7 @@ A name can take `{found date}`, the first date written in the file, and `{after:
 
 ## What a rule does besides moving
 
-A rule always moves its files or trashes them. It can also keep a copy elsewhere (`copy_to`), unzip a `.zip`
+A rule moves its files, trashes them or only renames them. One that moves or trashes can also keep a copy elsewhere (`copy_to`), unzip a `.zip`
 (`unzip`) and run a command (`run`). Each hangs off a move in the plan, so the preview, the checks and undo work
 as before. Files that only go along with another one get none of it.
 
@@ -151,7 +168,7 @@ as before. Files that only go along with another one get none of it.
 - A command gets the file in `SORTA_FILE`, never as part of its text. It runs without the lock, for five
   minutes at most. Undo can't take back what it did.
 - **A command runs only if this exact text was allowed on this computer** (`commands.json` in Sorta's data).
-  Rules files can come from anywhere, also inside a downloaded folder. Typing a command into the editor or at a
+  Rules files can come from anywhere, also inside a downloaded folder. Typing a command into the builder or at a
   terminal allows it.
 - Importing puts the rules of a file on top and leaves out those that are there already.
 

@@ -1,0 +1,128 @@
+//! Turns what someone types into the search box into conditions. This is plain matching of words.
+
+use sorta_core::conditions::{Age, Size};
+use sorta_core::config::{is_known_type, kinds};
+
+use crate::builder::Ask;
+
+/// A condition to pick below the search box.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Idea {
+    pub ask: Ask,
+    pub text: String,
+    /// How many files it would leave. Nobody counts those that have to be read.
+    pub count: Option<usize>,
+}
+
+/// The first word, if it is one of these, and the rest.
+fn after<'a>(text: &'a str, starts: &[&str]) -> Option<&'a str> {
+    starts.iter().find_map(|start| {
+        let head = text.get(..start.len())?;
+        head.eq_ignore_ascii_case(start).then(|| text[start.len()..].trim()).filter(|rest| !rest.is_empty())
+    })
+}
+
+fn is_site(text: &str) -> bool {
+    const ENDS: [&str; 12] = ["com", "in", "org", "net", "io", "dev", "app", "co", "uk", "de", "eu", "us"];
+    let plain = text.chars().all(|c| c.is_alphanumeric() || ".-/".contains(c));
+    let host = text.split('/').next().unwrap_or_default();
+    plain && host.rsplit_once('.').is_some_and(|(name, end)| !name.is_empty() && ENDS.contains(&end))
+}
+
+/// The best guess comes first.
+pub fn ideas(query: &str) -> Vec<Idea> {
+    let query = query.trim();
+    let mut out: Vec<Idea> = Vec::new();
+    if query.is_empty() {
+        return out;
+    }
+    let mut push = |ask: Ask, text: &str| out.push(Idea { ask, text: text.to_owned(), count: None });
+    let ending = |text: &str| format!(".{}", text.trim_start_matches(['*', '.']).to_lowercase());
+    let is_type = |text: &str| {
+        let short = text.starts_with('.') && (2..=7).contains(&text.len());
+        let whole = text[usize::from(short)..].chars().all(char::is_alphanumeric);
+        whole && (short || is_known_type(&ending(text)))
+    };
+    if let Some(rest) = after(query, &["not ", "without ", "-"]) {
+        if is_type(rest) {
+            push(Ask::NotType, &ending(rest));
+        }
+        if is_site(rest) {
+            push(Ask::NotFrom, rest);
+        }
+        push(Ask::NotName, rest);
+        push(Ask::NotText, rest);
+        return out;
+    }
+    let lower = query.to_lowercase();
+    if ["*", "all", "all files", "every", "every file", "everything"].contains(&lower.as_str()) {
+        push(Ask::Every, "");
+    }
+    if is_type(query) {
+        push(Ask::Type, &ending(query));
+    }
+    if lower.len() > 2 {
+        for kind in kinds().filter(|kind| kind.to_lowercase().starts_with(&lower)) {
+            push(Ask::Type, &kind.to_lowercase());
+        }
+    }
+    let more = after(query, &["older than ", "larger than ", "bigger than ", "over ", ">"]);
+    let less = after(query, &["newer than ", "smaller than ", "under ", "<"]);
+    let amount = more.or(less).unwrap_or(query);
+    // A number alone could be anything.
+    if !amount.chars().all(|c| c.is_ascii_digit()) {
+        if let Ok(age) = amount.parse::<Age>() {
+            let [older, newer] = [less.is_none(), more.is_none()];
+            if older {
+                push(Ask::OlderThan, &age.to_string());
+            }
+            if newer {
+                push(Ask::NewerThan, &age.to_string());
+            }
+        }
+        if let Ok(size) = amount.parse::<Size>() {
+            let [larger, smaller] = [less.is_none(), more.is_none()];
+            if larger {
+                push(Ask::LargerThan, &size.to_string());
+            }
+            if smaller {
+                push(Ask::SmallerThan, &size.to_string());
+            }
+        }
+    }
+    if is_site(&lower) {
+        push(Ask::From, &lower);
+    }
+    push(Ask::Name, query);
+    push(Ask::Starts, query);
+    push(Ask::NotName, query);
+    push(Ask::Text, query);
+    out.truncate(6);
+    out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn typed_words_become_conditions() {
+        let first = |query: &str| ideas(query).first().map(|idea| (idea.ask, idea.text.clone())).unwrap();
+        let is = |ask: Ask, text: &str| (ask, text.to_owned());
+        assert_eq!(first("pdf"), is(Ask::Type, ".pdf"));
+        assert_eq!(first(".xyz"), is(Ask::Type, ".xyz"));
+        assert_eq!(first("imag"), is(Ask::Type, "images"));
+        assert_eq!(first("invoice"), is(Ask::Name, "invoice"));
+        assert_eq!(first("not draft"), is(Ask::NotName, "draft"));
+        assert_eq!(first("-pdf"), is(Ask::NotType, ".pdf"));
+        assert_eq!(first("older than 30 days"), is(Ask::OlderThan, "30 days"));
+        assert_eq!(first("under 2 weeks"), is(Ask::NewerThan, "2 weeks"));
+        assert_eq!(first("100mb"), is(Ask::LargerThan, "100 MB"));
+        assert_eq!(first("< 1 MB"), is(Ask::SmallerThan, "1 MB"));
+        assert_eq!(first("amazon.in"), is(Ask::From, "amazon.in"));
+        assert_eq!(first("2026"), is(Ask::Name, "2026"));
+        assert_eq!(first("everything").0, Ask::Every);
+        assert_eq!(ideas("30 days")[1].ask, Ask::NewerThan);
+        assert_eq!(ideas("  "), []);
+    }
+}

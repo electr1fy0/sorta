@@ -100,7 +100,7 @@ impl Command {
         if self == Command::Close {
             return true;
         }
-        if app.rule.open || app.deleting.is_some() || app.look.is_some() || app.folder.menu.is_some() {
+        if app.is_building() || app.deleting.is_some() || app.look.is_some() || app.folder.menu.is_some() {
             return false;
         }
         let in_setup = matches!(app.page, Page::Setup(_));
@@ -167,7 +167,10 @@ impl Command {
                 app.open_history();
                 tx.focus("find-file", true);
             }
-            Command::NewRule => app.new_rule(None),
+            Command::NewRule => {
+                app.new_rule(None);
+                tx.focus("rule-search", false);
+            }
             Command::Settings => app.open_settings(),
             Command::Sidebar => app.sidebar.toggle(),
             Command::Close => tray::close_windows(app, tx),
