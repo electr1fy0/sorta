@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Describes Sorta 0.11.1. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<!-- Describes Sorta 0.12.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -385,7 +385,8 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
     <dl>
       <dt><b class="ui">Name</b></dt><dd>Contains, starts with, ends with or is some words, or doesn’t contain them. Under <b class="ui">Advanced</b> it can also match a pattern.</dd>
       <dt><b class="ui">Type</b></dt><dd>Such as <code>.pdf</code> or <code>images</code>.</dd>
-      <dt><b class="ui">Age</b></dt><dd>Older or newer than, say, <code>30 days</code> or <code>6 months</code>, since the file arrived or last changed.</dd>
+      <dt><b class="ui">Age</b></dt><dd>Older or newer than, say, <code>30 minutes</code>, <code>30 days</code> or <code>6 months</code>, since the file arrived or last changed.</dd>
+      <dt><b class="ui">Not used for</b></dt><dd>Such as <code>2 days</code>. Opening a file starts the time again, so what you are still working with stays put. A Mac notes every time you open a file. Windows and Linux don’t always, and there it counts from the last change too.</dd>
       <dt><b class="ui">Size</b></dt><dd>Larger or smaller than, say, <code>100 MB</code>.</dd>
       <dt><b class="ui">Website</b></dt><dd>Where it was downloaded from, such as <code>example.com</code>. Few browsers on Linux note this.</dd>
       <dt><b class="ui">Text inside</b></dt><dd>Words written inside the file, such as <code>account statement</code>. <a href="#reading">What Sorta can read</a></dd>
@@ -447,7 +448,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   <article>
     <h3>Sort files as they arrive</h3>
     <p>Open a folder and tick <b class="ui">Watch for new files</b>. A finished download is sorted after about a second. Other new files wait until they haven’t changed for five seconds.</p>
-    <p>Want a new file to stay a while, so you can use it first? In <b class="ui">Settings</b>, set <b class="ui">Wait before sorting</b> to 1, 5 or 15 minutes, or an hour. It counts for all watched folders.</p>
+    <p>Want a new file to stay a while, so you can use it first? Give its rule the condition <b class="ui">Not used for</b> or <b class="ui">Age</b>, such as <code>2 hours</code>. It moves once it is old enough. If you used <b class="ui">Wait before sorting</b> in an older version, your rules already have this.</p>
     <p>Files that were already there stay put. So does a file you put back yourself.</p>
   </article>
   <article>
@@ -457,9 +458,9 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   </article>
   <article id="menu-bar">
     <h3>See what arrived today</h3>
-    <p>Click Sorta’s icon in the menu bar or tray. On Linux, choose <b class="ui">Today’s Files</b> in its menu. You see each new file and where it went, with an <b class="ui">Undo</b> next to it. Click a file to show it in its folder. Ten or more files that were sorted together are one line, with one <b class="ui">Undo</b>.</p>
+    <p>Click Sorta’s icon in the menu bar or tray. On Linux, choose <b class="ui">Today’s Files</b> in its menu. You see each new file on one line, with where it went. Point at a line for the time and <b class="ui">Undo</b>. The newest file shows its <b class="ui">Undo</b> right away. Click a file to show it in its folder. Ten or more files that were sorted together are one line, with one <b class="ui">Undo</b>.</p>
     <p>If you moved a file yourself, it says so, and <b class="ui">Sort again</b> hands the file back to your rules.</p>
-    <p>The switch below turns watching on or off for all your folders. <b class="ui">Folders…</b> opens <b class="ui">Settings</b>, where each folder has its own.</p>
+    <p>The switch below turns watching on or off for all your folders. <b class="ui">Folders…</b>, in the <b>⋯</b> menu next to <b class="ui">Open Sorta</b>, opens <b class="ui">Settings</b>, where each folder has its own. <b class="ui">Quit</b> is there too.</p>
   </article>
 </section>
 
@@ -613,7 +614,8 @@ sorta config list --in ~/Downloads</pre>
 sorta config add "Bank =" --text "account statement"
 sorta config add "Work =" --from example.com
 sorta config add "Big files =" --larger-than "1 GB"
-sorta config add "Extras =" --extra-copy</pre>
+sorta config add "Extras =" --extra-copy
+sorta config add ".dmg =" --not-used-for "2 days" --trash</pre>
     <p class="label">Rename the files that a rule moves:</p>
     <pre>sorta config add "Invoices = invoice" --rename "{year}-{month} {name}"</pre>
     <p class="label"><a href="#actions">Copy, unzip and run</a>:</p>
@@ -638,11 +640,12 @@ sorta config edit</pre>
   <article>
     <h3>Let your agent sort</h3>
     <p>Sorta has no AI of its own. If you use an AI agent, it can work with Sorta for you, and you can still undo what it did.</p>
-    <p>In <b class="ui">Settings</b>, choose <b class="ui">Add</b> next to <b class="ui">Skill for AI agents</b>. This works with Claude Code, Codex, Cursor, Gemini CLI and OpenCode. Then just ask, for example: “Sort my Downloads, and give the screenshots names that say what’s in them.”</p>
+    <p>In <b class="ui">Settings</b>, choose <b class="ui">Copy prompt</b> next to <b class="ui">Skill for AI agents</b>, and paste it into your agent. The agent adds the Sorta skill itself. Then just ask, for example: “Sort my Downloads, and give the screenshots names that say what’s in them.”</p>
+    <p>The skill stays right after updates, because it sends the agent to the guide that comes with the <code>sorta</code> command. <b class="ui">Copy prompt</b> installs the command if it is missing.</p>
   </article>
   <article>
     <h3>Other agents</h3>
-    <p>Any agent that can use a terminal will do. Tell it to run this first:</p>
+    <p>Any agent that can use a terminal will do, also without the skill. Tell it to run this first:</p>
     <pre>sorta guide</pre>
   </article>
 </section>
@@ -686,7 +689,7 @@ sorta config edit</pre>
   <article>
     <h3>Before you remove it</h3>
     <ul>
-      <li>In <b class="ui">Settings</b>, turn off <b class="ui">Open at login</b> and, on Windows and Linux, <b class="ui">Right-click menu</b>. Also remove the skill for AI agents if you added it.</li>
+      <li>In <b class="ui">Settings</b>, turn off <b class="ui">Open at login</b> and, on Windows and Linux, <b class="ui">Right-click menu</b>. If an agent has the Sorta skill, choose <b class="ui">Remove</b> next to <b class="ui">Skill on this computer</b>, or delete the <code>sorta</code> folder in the agent’s skills folder.</li>
       <li>If you set duplicates aside with the <code>sorta</code> command or an older version, they are still in <code>.sorta/duplicates</code> inside that folder. Undo that, or delete them.</li>
       <li>Click Sorta’s icon and choose <b class="ui">Quit</b>.</li>
     </ul>
@@ -734,7 +737,7 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
       <li>Is <b class="ui">Watch for new files</b> ticked for that folder, and is Sorta’s icon in the menu bar or tray?</li>
       <li>Was the file there before you turned it on? Those stay put. Move them from the folder’s page.</li>
       <li>Does a rule fit the file? If not, it is listed under <b class="ui">No rule yet</b>.</li>
-      <li>Did you set <b class="ui">Wait before sorting</b> in <b class="ui">Settings</b>? Then it moves after that time.</li>
+      <li>Does the rule ask for <b class="ui">Not used for</b> or an age? Then the file moves once it is old enough.</li>
       <li>Did it land in a subfolder? Only files directly in the folder are sorted as they arrive.</li>
     </ul>
   </article>
