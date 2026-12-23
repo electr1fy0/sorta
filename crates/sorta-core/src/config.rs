@@ -200,6 +200,12 @@ impl Rule {
         Ok(self)
     }
 
+    /// Whether it does the same. One of the two can be off.
+    pub fn same_as(&self, other: &Rule) -> bool {
+        let on = |rule: &Rule| format!("{:?}", Rule { off: false, ..rule.clone() });
+        on(self) == on(other)
+    }
+
     /// Where its files go, to show to people.
     pub fn place(&self) -> &str {
         if self.trash { TRASH } else { &self.folder }

@@ -31,6 +31,7 @@ use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::show::{self, Show};
 use crate::skill::{self, Agents};
 use crate::system::{self, Trouble, Watched};
+use crate::templates::Templates;
 use crate::tray::{self, MenuBar};
 use crate::update::Updates;
 
@@ -224,6 +225,7 @@ pub struct App {
     pub rename: Rename,
     pub rules: RulesPage,
     pub rule: RuleEditor,
+    pub templates: Templates,
     pub history: Option<Vec<Past>>,
     /// What the history page has a line for.
     pub entries: Vec<Entry>,
@@ -290,6 +292,7 @@ impl App {
                 trial: None,
             },
             rule: RuleEditor::default(),
+            templates: Templates::default(),
             history: None,
             entries: Vec::new(),
             opened: HashSet::new(),
@@ -1359,7 +1362,7 @@ impl App {
     }
 
     /// Shows what the changed rules would do.
-    fn preview_rules(&mut self) {
+    pub fn preview_rules(&mut self) {
         if self.folder.tab == Tab::Sort {
             self.preview();
         }

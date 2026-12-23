@@ -1037,6 +1037,54 @@ fn a_rule_can_send_files_to_a_folder_somewhere_else() {
 }
 
 #[test]
+fn templates_are_copied_into_folders() {
+    let mut ui = Ui::open();
+    let folders: Vec<_> = ui.app().settings.folders.iter().map(|folder| folder.path.clone()).collect();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_in("rule-words", "invoice");
+    ui.type_in("rule-folder", "Invoices");
+    ui.click("save-as-template");
+    assert!(ui.sees("rule-note"));
+    ui.click("rule-save");
+
+    ui.click("rules-for-trigger");
+    ui.click(&format!("rules-for-option-{}", folders[1].display()));
+    let before = rule_folders(&ui);
+    ui.click("open-templates");
+    ui.click("template:0");
+    ui.click("template:1");
+    ui.click("use-templates");
+    assert_eq!(rule_folders(&ui)[0], "Invoices", "the one that was there is not added again");
+    assert_eq!(rule_folders(&ui).len(), before.len() + 1);
+
+    // Desktop goes its own way, so a change to the template is only for Downloads.
+    let change = |ui: &mut Ui, folder: &str| {
+        ui.click("open-templates");
+        let start = Instant::now();
+        while ui.app().templates.used.is_empty() {
+            assert!(start.elapsed().as_secs() < 10, "nobody looked who has them");
+            ui.wait();
+        }
+        ui.click("change-template:0");
+        ui.rt.update(|app, _| app.rule.folder = rune::TextEdit::default());
+        ui.type_in("rule-folder", folder);
+        ui.click("rule-save");
+    };
+    change(&mut ui, "Bills");
+    assert_eq!(ui.app().templates.changed.as_ref().unwrap().folders.len(), 2);
+    ui.click("update-folder:0");
+    ui.click("update-folders");
+    assert_eq!(rule_folders(&ui)[0], "Bills");
+    ui.click("templates-cancel");
+    change(&mut ui, "Money");
+    let asked: Vec<_> = ui.app().templates.changed.as_ref().unwrap().folders.iter().map(|(path, _)| path).collect();
+    assert_eq!(asked, [&folders[1]], "Downloads didn't want the last change");
+    ui.click("only-template");
+    assert_eq!((rule_folders(&ui)[0].as_str(), ui.app().templates.rules()[0].folder.as_str()), ("Bills", "Money"));
+}
+
+#[test]
 fn a_kind_is_written_out_once_it_is_typed() {
     let mut ui = Ui::open();
     ui.click("rules");

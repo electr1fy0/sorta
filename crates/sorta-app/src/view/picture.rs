@@ -5,7 +5,7 @@ use rune_kit::{Kit, glyphs};
 use sorta_core::config::Rule;
 
 use super::ChildIf;
-use crate::rule::{Naming, Need, folders, needs, rule_sentence};
+use crate::rule::{Naming, Need, files_in_list, folders, names_like, needs, place_of, rule_sentence};
 use crate::state::App;
 
 /// How many words of one line are shown.
@@ -83,12 +83,13 @@ fn new_name(app: &App, k: &Kit) -> Option<El> {
 
 fn folder(app: &App, k: &Kit) -> El {
     let front = col().w_full().px(14.0).py(12.0).gap(7.0).radius(10.0).mt(-OVERLAP);
+    let [top, bottom, _] = colors(app.rule.trash);
+    let front = front.gradient(top, bottom);
     if app.rule.trash {
         let title =
             row().gap(8.0).center_y().child(icon(&super::TRASH, 16.0).color(WHITE)).child(said(k, "Trash", WHITE));
-        return front.gradient(Color::srgb(0x7b808a), Color::srgb(0x5d626c)).child(title);
+        return front.child(title);
     }
-    let front = front.gradient(Color::srgb(0x4a9bfb), Color::srgb(0x1f6fe5));
     let Some(place) = app.rule.place() else {
         return front.child(said(k, "Which folder?", WHITE.alpha(0.65)));
     };
@@ -103,9 +104,30 @@ fn folder(app: &App, k: &Kit) -> El {
     front.children(steps).child_if(name)
 }
 
+/// The two colors of the front of a folder, and the one of its back.
+fn colors(trash: bool) -> [Color; 3] {
+    let colors = if trash { [0x7b808a, 0x5d626c, 0x474b53] } else { [0x4a9bfb, 0x1f6fe5, 0x174a99] };
+    colors.map(Color::srgb)
+}
+
+/// A small one of a rule, to tell it from others.
+pub fn card(k: &Kit, rule: &Rule) -> El {
+    let [top, bottom, back] = colors(rule.trash);
+    let back = col().pin(Some(0.0), Some(12.0), Some(0.0), Some(0.0)).radius(9.0).fill(back);
+    let what = text(files_in_list(rule)).font(k.ty.small).color(ink()).truncate().shrink();
+    let sheet =
+        row().w_full().px(10.0).pt(8.0).pb(8.0 + OVERLAP).corners([7.0, 7.0, 0.0, 0.0]).fill(paper()).child(what);
+    let names = names_like(rule).map(|name| format!("Named like {name}"));
+    let names = names.or_else(|| rule.names.clean.then(|| "Names cleaned up".to_owned()));
+    let names = text(names.unwrap_or_else(|| " ".into())).font(k.ty.small).color(WHITE.alpha(0.85)).truncate().shrink();
+    let front = col().w_full().px(12.0).py(9.0).gap(2.0).radius(9.0).mt(-OVERLAP).gradient(top, bottom);
+    let front = front.child(said(k, place_of(rule), WHITE)).child(names);
+    col().w_full().child(back).child(row().w_full().px(8.0).child(sheet)).child(front)
+}
+
 /// The rule as it is now, or what is still missing.
 pub fn picture(app: &App, k: &Kit, rule: Option<&Rule>) -> El {
-    let color = if app.rule.trash { Color::srgb(0x474b53) } else { Color::srgb(0x174a99) };
+    let [_, _, color] = colors(app.rule.trash);
     let back = col().pin(Some(0.0), Some(20.0), Some(0.0), Some(0.0)).radius(10.0).fill(color);
     let sheet = row().w_full().px(10.0).child(sheet(k, rule));
     let all = col().w_full().key("rule-picture").child(back).child(sheet).child(folder(app, k));

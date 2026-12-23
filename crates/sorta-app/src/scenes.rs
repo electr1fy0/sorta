@@ -342,6 +342,35 @@ fn rules_picker(app: &mut App) {
     app.rules.picker.open();
 }
 
+/// Templates, of which Desktop has none of its own yet.
+fn templates(app: &mut App) {
+    rules(app);
+    app.change_rule(0);
+    app.save_as_template();
+    app.close_rule();
+    let desktop = app.settings.folders[1].path.clone();
+    app.open_rules(Some(desktop.clone()));
+    for _ in 0..3 {
+        app.delete_rule(1);
+    }
+    app.open_templates();
+    app.tick_template(0);
+    app.tick_template(2);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.templates.used.is_empty() && std::time::Instant::now() < deadline {
+        app.receive();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
+/// A template was changed that two folders have.
+fn changed_template(app: &mut App) {
+    templates(app);
+    app.change_template(5);
+    app.rule.folder = TextEdit::new("Old archives");
+    app.save_rule();
+}
+
 /// With a rule for each thing that can be asked about a file.
 fn conditions(app: &mut App) {
     open(app);
@@ -650,6 +679,8 @@ pub const ALL: &[Scene] = &[
     ("rename-unchanged", rename_unchanged),
     ("rules", rules),
     ("rules-picker", rules_picker),
+    ("templates", templates),
+    ("changed-template", changed_template),
     ("conditions", conditions),
     ("rule-conditions", rule_conditions),
     ("new-rule", new_rule),

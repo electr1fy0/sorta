@@ -292,14 +292,19 @@ pub fn editor(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let button = |name: &str, variant, key: &str, act: fn(&mut App)| {
         Button::new(name.to_owned()).variant(variant).on_press(act).build(k).key(key.to_owned())
     };
-    let footer = row()
-        .w_full()
-        .gap(8.0)
-        .center_y()
-        .child_if(error)
-        .child(row().grow(1.0))
-        .child(button("Cancel", ButtonVariant::Ghost, "rule-cancel", App::close_rule))
-        .child(button("Save", ButtonVariant::Contrast, "rule-save", App::save_rule));
+    let footer =
+        row()
+            .w_full()
+            .gap(8.0)
+            .center_y()
+            .child_if((!rule.template).then(|| {
+                button("Save as template", ButtonVariant::GhostMuted, "save-as-template", App::save_as_template)
+            }))
+            .child_if(rule.note.filter(|_| error.is_none()).map(|note| small(k, note).role("status").key("rule-note")))
+            .child_if(error)
+            .child(row().grow(1.0))
+            .child(button("Cancel", ButtonVariant::Ghost, "rule-cancel", App::close_rule))
+            .child(button("Save", ButtonVariant::Contrast, "rule-save", App::save_rule));
     let form = col().w_full().px(16.0).pb(16.0).gap(20.0).child(which_files(app, k)).child(where_to(app, k));
     let form = form.child_if((!rule.trash).then(|| names(app, k)));
     let scroll = || ScrollSpec { stick_bottom: false };
@@ -307,7 +312,11 @@ pub fn editor(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let side = col().key("rule-outcome").w(300.0).min_w(230.0).h_full().fill(k.c.text_base.alpha(0.03));
     let side = side.border_sides([0.0, 0.0, 0.0, 1.0], k.c.border_muted).scroll(scroll()).child(outcome(app, k));
     let owner = app.rules_owner();
-    let title = format!("{} for {owner}", if rule.index.is_some() { "Change rule" } else { "New rule" });
+    let title = match rule.index {
+        _ if rule.template => "Change template".to_owned(),
+        Some(_) => format!("Change rule for {owner}"),
+        None => format!("New rule for {owner}"),
+    };
     Dialog::new("rule-editor", title)
         .open(true)
         .width(820.0)

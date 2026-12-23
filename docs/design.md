@@ -88,6 +88,14 @@ Every folder has its own rules, so a change to one can't surprise anyone in anot
 - A folder without rules, such as one that only `sorta sort` was used on, goes by that file if it exists, or else by the
   rules that Sorta comes with. The first change gives it a copy. A folder that is added in the app gets the latter.
 
+Templates are rules to pick from (`templates` in the data folder, the same format). They do nothing by themselves, and
+a folder gets its own copy.
+
+- No rule remembers which template it came from. A folder has a template if one of its rules does the same
+  (`Rule::same_as`), so a rule that was changed there is that folder's own business.
+- When a template changes, the app asks which of the folders that have it should change too.
+- Until someone changes them, the templates are the rules that Sorta comes with.
+
 A rule has lists of words. A name has to fit every list, and one word of a list is enough. That is all there is to
 "and" and "or", and other rules are another "or". The editor shows each list as a line: the types, words the name
 has, more words it also has, and words it must not have.

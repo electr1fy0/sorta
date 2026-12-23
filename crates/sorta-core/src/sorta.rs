@@ -302,6 +302,21 @@ impl Sorta {
         Ok(ConfigDocument { root: root.map(Path::to_path_buf), ..found? })
     }
 
+    fn templates_path(&self) -> PathBuf {
+        self.data_dir.join("templates")
+    }
+
+    /// Rules that folders can get a copy of. At first, these are the ones that Sorta comes with.
+    pub fn templates(&self) -> Result<ConfigDocument> {
+        let path = self.templates_path();
+        let rules = if path.exists() { Rules::File(path) } else { Rules::Text(config::DEFAULT.to_owned()) };
+        self.config(None, &rules)
+    }
+
+    pub fn save_templates(&self, config: &Config) -> Result<()> {
+        self.save_config(&self.templates_path(), &config.to_yaml()).map(|_| ())
+    }
+
     /// Checks the text, then replaces the file in one step.
     pub fn save_config(&self, path: &Path, text: &str) -> Result<ConfigDocument> {
         let config = Config::parse(text)?;

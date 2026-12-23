@@ -22,6 +22,7 @@ mod show;
 mod skill;
 mod state;
 mod system;
+mod templates;
 #[cfg(test)]
 mod tests;
 mod tray;

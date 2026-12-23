@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use rune::{Color, El, Icon, Key, PillStyle, Span, Tx, col, icon, row, text};
+use rune::{Color, El, Key, PillStyle, Span, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Select, SelectAppearance, SelectOption,
     TextInput, glyphs,
@@ -106,12 +106,6 @@ fn clean_up(app: &App, k: &Kit) -> El {
         .key("leftovers");
     col().w_full().gap(12.0).child(row().child(leftovers)).child(letter_case(app, k))
 }
-
-static PENCIL: Icon = Icon {
-    name: "sorta-pencil",
-    view: 16.0,
-    body: r#"<path d="M2.5 13.5L3.2 10.6L10.9 2.9A1.5 1.5 0 0 1 13.1 5.1L5.4 12.8L2.5 13.5ZM9.6 4.2L11.8 6.4" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"#,
-};
 
 fn rename_mistake(app: &App, k: &Kit) -> Option<El> {
     app.rename.error.as_ref().map(|error| mistake(k, error).key("rename-error"))
@@ -274,7 +268,7 @@ pub fn line(app: &App, k: &Kit, i: usize, op: &Operation) -> El {
     let new = label(k, new).truncate_middle().shrink();
     let new = if checked { new } else { new.color(k.c.text_faint) };
     let typed = app.rename.names.contains_key(&op.source).then(|| small(k, "Typed"));
-    let edit = IconButton::new(&PENCIL)
+    let edit = IconButton::new(&super::PENCIL)
         .variant(IconButtonVariant::GhostMuted)
         .help("Type another name")
         .on_press(move |app: &mut App, tx: &mut Tx| app.type_name(i, tx))

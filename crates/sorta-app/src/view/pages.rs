@@ -208,6 +208,12 @@ pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .on_press(|app: &mut App| app.new_rule(None))
         .build(k)
         .key("add-rule");
+    let templates = Button::new("Templates…")
+        .variant(ButtonVariant::Outline)
+        .help("Pick from the rules that you keep for any folder")
+        .on_press(|app: &mut App| app.open_templates())
+        .build(k)
+        .key("open-templates");
     let again = Button::new("Start over")
         .variant(ButtonVariant::GhostMuted)
         .help("Go back to the rules that Sorta comes with")
@@ -230,7 +236,16 @@ pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .child(muted(k, about).wrap())
         .child_if(trial)
         .child_if(list)
-        .child(row().w_full().gap(8.0).child(add).child(editor::try_button(k)).child(row().grow(1.0)).child(again))
+        .child(
+            row()
+                .w_full()
+                .gap(8.0)
+                .child(add)
+                .child(templates)
+                .child(editor::try_button(k))
+                .child(row().grow(1.0))
+                .child(again),
+        )
         .child(
             col()
                 .w_full()

@@ -179,6 +179,8 @@ pub struct Preview {
 pub struct RuleEditor {
     pub open: bool,
     pub index: Option<usize>,
+    /// It is a template, and not a rule of the folder on the page.
+    pub template: bool,
     pub lines: Vec<Line>,
     next: usize,
     pub folder: TextEdit,
@@ -199,6 +201,8 @@ pub struct RuleEditor {
     pub tried: Option<PathBuf>,
     pub misfit: Option<String>,
     pub error: Option<String>,
+    /// What just happened to it.
+    pub note: Option<&'static str>,
 }
 
 impl Default for RuleEditor {
@@ -207,6 +211,7 @@ impl Default for RuleEditor {
         RuleEditor {
             open: false,
             index: None,
+            template: false,
             lines: vec![line(Ask::Type, "rule-type"), line(Ask::Name, "rule-words")],
             next: 0,
             folder: TextEdit::default(),
@@ -222,13 +227,14 @@ impl Default for RuleEditor {
             tried: None,
             misfit: None,
             error: None,
+            note: None,
         }
     }
 }
 
 impl RuleEditor {
     /// The editor as it shows this rule.
-    fn of(rule: &Rule) -> Self {
+    pub fn of(rule: &Rule) -> Self {
         let mut editor = RuleEditor::default();
         let text = |words: &[Matcher]| words.iter().map(Matcher::text).collect::<Vec<_>>().join(", ");
         let mut not = Vec::new();
@@ -346,7 +352,7 @@ impl RuleEditor {
     }
 
     /// The rule as it is now. Without a folder, `unnamed` stands for it.
-    fn rule(&self, unnamed: &str, off: bool) -> Result<Rule> {
+    pub fn rule(&self, unnamed: &str, off: bool) -> Result<Rule> {
         let (words, only_if) = self.question(unnamed.is_empty())?;
         let folder = self.place().unwrap_or_else(|| unnamed.to_owned());
         if folder.is_empty() && !self.trash {
@@ -413,11 +419,21 @@ impl App {
 
     pub fn close_rule(&mut self) {
         self.rule.search.store(true, Ordering::Relaxed);
+        // Back to where it was opened from.
+        self.templates.open |= self.rule.template;
         self.rule = RuleEditor::default();
     }
 
     pub fn save_rule(&mut self) {
         let index = self.rule.index;
+        if let (true, Some(index)) = (self.rule.template, index) {
+            let saved = self.rule.rule("", false).and_then(|rule| self.save_template(index, rule));
+            match saved {
+                Ok(()) => self.close_rule(),
+                Err(e) => self.rule.error = Some(sentence(&e)),
+            }
+            return;
+        }
         let old = index.and_then(|i| self.rules.document.as_ref()?.config.rules.get(i));
         let result = self.rule.rule("", old.is_some_and(|old| old.off)).and_then(|rule| {
             self.save_rules(|config| match index {
@@ -434,7 +450,7 @@ impl App {
     /// Puts a folder that someone picked into the editor. One inside the folder of the rules is written from there.
     pub fn choose_place(&mut self, path: &Path) {
         let root = self.rules.root.clone().unwrap_or_else(|| self.folder.path.clone());
-        let inside = path.strip_prefix(&root).ok().filter(|rest| !rest.as_os_str().is_empty());
+        let inside = path.strip_prefix(&root).ok().filter(|rest| !self.rule.template && !rest.as_os_str().is_empty());
         let place = inside.map_or_else(|| shown(&path.to_string_lossy()), |rest| rest.to_string_lossy().into_owned());
         self.rule.folder = TextEdit::new(if cfg!(windows) { place.replace('\\', "/") } else { place });
         self.try_rule();
@@ -472,6 +488,7 @@ impl App {
         editor.search.store(true, Ordering::Relaxed);
         editor.search = Arc::default();
         editor.name.make_pieces();
+        editor.note = None;
         let kind = editor.kind();
         if kind != editor.name.kind {
             editor.name = NameField::new(&editor.name.pattern(), kind);
