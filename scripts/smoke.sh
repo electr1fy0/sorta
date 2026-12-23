@@ -120,6 +120,14 @@ case $(uname) in
     ;;
 esac
 
+# A folder from the right-click menu goes to the app that is open.
+mkdir "$home/Other folder"
+echo note >"$home/Other folder/Note.pdf"
+SORTA_DIR=$home/data "$app" --sort "$home/Other folder"
+sleep 3
+grep -q "Other folder" "$home/data/app.json" || { echo "the folder from the right-click menu didn't open" >&2; exit 1; }
+[ -e "$home/Other folder/Note.pdf" ] || { echo "it moved files without asking" >&2; exit 1; }
+
 kill -0 $pid || { echo "the app closed by itself" >&2; exit 1; }
 echo "The app is running and sorted the new file."
 

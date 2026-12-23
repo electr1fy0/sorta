@@ -2473,6 +2473,7 @@ dependencies = [
  "sorta-thumbnail",
  "sorta-update",
  "tempfile",
+ "windows-registry",
 ]
 
 [[package]]

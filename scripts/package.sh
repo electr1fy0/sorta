@@ -21,7 +21,7 @@ case $target in
   *) arch=x86_64 ;;
 esac
 case $target in
-  *-apple-darwin) os=Darwin exe='' icon=assets/icon.icns formats=dmg category=public.app-category.productivity ;;
+  *-apple-darwin) os=Darwin exe='' icon=assets/icon.icns formats=app category=public.app-category.productivity ;;
   *-windows-*) os=Windows exe=.exe icon=assets/icon.ico formats=win-setup,win-zip category=Utility ;;
   *) os=Linux exe='' icon=assets/icon.svg formats=deb category=Utility ;;
 esac
@@ -41,6 +41,22 @@ rune bundle -p sorta-app --bin sorta-app --target "$target" --bin-path "$built/s
   --name Sorta --id io.github.electr1fy0.sorta --version "$version" --icon "$icon" \
   --category "$category" --copyright "Ayush Pandey" \
   --resource "$stage/bin:bin" --format "$formats" --out-dir "$stage/out"
+
+# Finder's right-click menu for folders. Rune can't write this part of Info.plist, so the app is signed
+# again after it, and put on a disk image here. An empty NSRequiredContext shows the entry by default.
+if [ $os = Darwin ]; then
+  app=$stage/out/Sorta.app
+  plutil -insert NSServices -json '[{
+    "NSMenuItem": { "default": "Sort with Sorta" },
+    "NSMessage": "sortFolder",
+    "NSPortName": "Sorta",
+    "NSSendFileTypes": ["public.folder"],
+    "NSRequiredContext": {}
+  }]' "$app/Contents/Info.plist"
+  codesign --force --deep --sign - "$app"
+  hdiutil create -quiet -volname Sorta -srcfolder "$app" -ov -format UDZO \
+    "$stage/out/sorta-app-macos-${target%%-*}.dmg"
+fi
 
 # The package manager puts the command on everyone's PATH.
 for deb in "$stage"/out/*.deb; do

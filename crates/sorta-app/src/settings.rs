@@ -17,6 +17,8 @@ pub struct Settings {
     pub no_updates: bool,
     /// The folder for dropped files that aren't in one of the others.
     pub inbox: Option<PathBuf>,
+    /// Keep out of the right-click menu of folders.
+    pub no_right_click: bool,
     /// The first launch isn't finished yet.
     pub setup_due: bool,
     /// The long show after a sort was on once. From then on it is short.

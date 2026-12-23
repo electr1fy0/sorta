@@ -9,6 +9,7 @@
 - Press **Move** and your files fly into blue folders that open to catch them. The first time takes about three seconds, and after that it is over in one. The files have moved before it starts, **Undo** is there all along, and a click skips it. With reduced motion, nothing flies.
 - A folder with nothing left to sort shows a small folder with everything in it.
 - **Rename** shows the files that keep their names too, in one closed line below the others: **Won't change**. Open it to see what you missed.
+- Right-click a folder and choose **Sort with Sorta**. Sorta opens with the list of what would move, and nothing moves before you press **Move**. It is in Finder, in Explorer (on Windows 11 under **Show more options**), and in Files, Nemo, Caja and Dolphin on Linux. The folder joins your list, but isn't watched.
 - **Settings** can run the setup from the first launch again. Your folders, rules and history stay as they are.
 
 ## 0.10.0

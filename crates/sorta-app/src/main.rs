@@ -10,6 +10,7 @@ mod dropped;
 mod finished;
 mod pictures;
 mod rename;
+mod right_click;
 mod rows;
 #[cfg(any(test, debug_assertions))]
 mod scenes;
@@ -60,6 +61,14 @@ fn setup(app: &mut App, waker: rune::Waker) {
     system::refresh_command(app.settings.command.clone(), app.link.clone());
     update::look_for_updates(app);
     app.watched.start(app.sorta.clone(), app.link.clone());
+    if !app.settings.no_right_click {
+        // Again on each start, because the app may have moved. It still opens folders without this.
+        right_click::add().ok();
+    }
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    if let Some(folder) = right_click::wanted(&args, std::env::current_dir().ok().as_deref()) {
+        app.sort_from_outside(&[folder]);
+    }
 }
 
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
@@ -79,6 +88,10 @@ fn closed(app: &mut App, tx: &mut Tx) {
 
 fn main() {
     // The setup program is this program with the app attached, and it also uninstalls.
+    #[cfg(windows)]
+    if std::env::args().nth(1).as_deref() == Some("--uninstall-cleanup") {
+        right_click::remove().ok();
+    }
     #[cfg(windows)]
     rune_update::win_install::cli::run_if_asked_with_product(|| None, || None);
     rune::set_app_id(system::APP_ID);
@@ -108,11 +121,20 @@ fn main() {
             if let Some(path) = paths.first() {
                 app.open_folder(path.clone());
             }
-        });
+        })
+        // Another start of the app, with its arguments. Only one stays open.
+        .on_open_args(|app: &mut App, launch, _| match right_click::wanted(&launch.args, launch.cwd.as_deref()) {
+            Some(folder) => right_click::open(app, &[folder]),
+            None => tray::show(),
+        })
+        .on_service(right_click::SERVICE, |app: &mut App, input, _| right_click::open(app, &input.files));
     for item in shortcuts::menu() {
         app = app.menu_item(item);
     }
-    if std::env::args().any(|arg| arg == system::BACKGROUND) {
+    let has = |flag: &str| std::env::args_os().any(|arg| arg == flag);
+    if has(right_click::SORT) {
+        app = app.args([]);
+    } else if has(system::BACKGROUND) {
         app = app.windowless().args([]);
     }
     HANDLE.set(app.handle()).ok();

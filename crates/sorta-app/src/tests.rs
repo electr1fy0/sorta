@@ -948,6 +948,46 @@ fn a_dropped_folder_opens_and_is_remembered() {
 }
 
 #[test]
+fn a_folder_from_the_right_click_menu_opens_with_its_list() {
+    let mut ui = Ui::new();
+    let elsewhere = ui.downloads.parent().unwrap().join("Elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    std::fs::write(elsewhere.join("Bill.pdf"), "bill").unwrap();
+    let folders = [elsewhere.clone(), ui.downloads.clone()];
+    ui.rt.update(move |app, _| app.sort_from_outside(&folders));
+    ui.wait();
+    assert_eq!((ui.app().folder.path.clone(), ui.app().selected()), (elsewhere.clone(), 1));
+    assert!(elsewhere.join("Bill.pdf").exists() && ui.app().settings.watched().is_empty());
+
+    // Once more, after a look at the duplicates, with a file that is new since.
+    ui.rt.update(|app, _| app.set_tab(Tab::Duplicates));
+    ui.wait();
+    std::fs::write(elsewhere.join("Bill 2.pdf"), "bill 2").unwrap();
+    for _ in 0..2 {
+        let folder = elsewhere.clone();
+        ui.rt.update(move |app, _| app.sort_from_outside(&[folder]));
+        ui.wait();
+        assert_eq!((ui.app().folder.tab, ui.app().selected()), (Tab::Sort, 2));
+    }
+}
+
+#[test]
+fn a_folder_from_the_right_click_menu_waits_for_a_move() {
+    let mut ui = Ui::open();
+    let elsewhere = ui.downloads.parent().unwrap().join("Elsewhere");
+    std::fs::create_dir(&elsewhere).unwrap();
+    let folder = elsewhere.clone();
+    ui.rt.update(move |app, _| {
+        app.apply();
+        app.sort_from_outside(&[folder]);
+        assert!(app.is_applying() && app.folder.path != elsewhere);
+    });
+    ui.wait();
+    ui.wait();
+    assert!(ui.app().folder.path.ends_with("Elsewhere") && ui.has("Documents/Invoice March.pdf"));
+}
+
+#[test]
 fn sorting_automatically_is_off_until_switched_on() {
     let mut ui = Ui::open();
     assert!(!ui.app().watched.contains(&ui.downloads));
