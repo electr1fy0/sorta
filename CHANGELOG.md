@@ -5,6 +5,9 @@
 - New condition: **Not used for**, such as `2 days`. Opening a file starts the time again, so what you are still working with stays put. A Mac notes every time you open a file. Windows and Linux don't always, and there it counts from the last change too. In a rules file it is `older_than: unused(2 days)`, and `sorta config add` has `--not-used-for`.
 - Ages can be minutes and hours, such as `30 minutes` or `2 hours`.
 - **Wait before sorting** is gone from Settings. If you had it on, the rules of your folders now ask for **Not used for** that long.
+- The menu bar window is half as tall, with one line for each file. Point at a file for the time and **Undo**. **Folders…** and **Quit** are under ⋯.
+- **Copy prompt**, in **Settings** and in the setup, takes the place of **Add** for the agent skill. Paste the prompt into any agent, and it adds the skill itself with the new `sorta skill` command. A skill that you already have keeps working, and **Remove** still takes it away.
+- **Settings** is in groups, with switches. The keyboard shortcuts are behind **Show**.
 
 ## 0.11.1
 
