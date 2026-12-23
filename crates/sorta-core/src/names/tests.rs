@@ -205,3 +205,18 @@ fn names_that_no_system_allows_are_refused() {
         assert_eq!((plan.operations.len(), plan.skipped.len()), (0, 1), "{with}");
     }
 }
+
+#[test]
+fn a_plan_says_which_files_keep_their_names() {
+    let bench = Bench::new(&["trip.HEIC", "trip.MOV", "b.txt", "beach.jpg", "a/beach.jpg", "a/c.txt"]);
+    let replace = Some(Replace { find: "beach".into(), with: "Sea".into(), regex: false });
+    let request = Request { root: bench.root.clone(), max_depth: 9, ..Default::default() };
+    let plan = |replace| {
+        let recipe = Recipe { replace, ..Default::default() };
+        bench.sorta.plan_rename(&request, &recipe, &Job::default()).unwrap()
+    };
+    // Also the video that belongs to a photo.
+    assert_eq!(plan(replace).unmatched, ["a/c.txt", "b.txt", "trip.HEIC", "trip.MOV"]);
+    let replace = Some(Replace { find: "trip".into(), with: "Goa".into(), regex: false });
+    assert_eq!(plan(replace).unmatched, ["a/beach.jpg", "a/c.txt", "b.txt", "beach.jpg"]);
+}

@@ -11,6 +11,7 @@ use sorta_core::config::{Config, Rule};
 
 use super::sidebar::pick_folder;
 use super::{ChildIf, divider, heading, muted, rule as editor, small};
+use crate::right_click;
 use crate::rows::file_name;
 use crate::rule::{exact_words, files_in_list, names_like, place_of, verdict_words};
 use crate::shortcuts::Command;
@@ -286,6 +287,7 @@ fn setting(k: &Kit, title: &str, detail: &str, control: El) -> El {
     row().w_full().gap(24.0).center_y().child(words).child(control)
 }
 
+const RIGHT_CLICK: &str = "Right-click a folder and choose Sort with Sorta. Nothing moves before you press Move.";
 const WATCHING: &str = if cfg!(target_os = "macos") {
     "So folders you watch are sorted. Sorta stays in the menu bar after you close its window."
 } else {
@@ -370,6 +372,13 @@ pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .on_press(move |app: &mut App| if ready { app.remove_skill() } else { app.add_skill() })
         .build(k)
         .key("skill");
+    let shown = !app.settings.no_right_click;
+    let right_click = Checkbox::new(shown)
+        .label("Right-click menu")
+        .hide_label()
+        .on_toggle(move |app: &mut App| app.set_right_click(!shown))
+        .build(k)
+        .key("right-click");
     let automatic = !app.settings.no_updates;
     let updates = Checkbox::new(automatic)
         .label("Update automatically")
@@ -392,6 +401,8 @@ pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
             .child_if(dropping)
             .child(setting(k, "Open at login", WATCHING, login))
             .child(divider(k))
+            .child_if(right_click::is_offered().then(|| setting(k, "Right-click menu", RIGHT_CLICK, right_click)))
+            .child_if(right_click::is_offered().then(|| divider(k)))
             .child(setting(k, "The sorta command", "Do the same things from a terminal or a script.", install))
             .child(divider(k))
             .child(setting(k, "Skill for AI agents", &about_skill, skill))

@@ -389,9 +389,13 @@ impl Sorta {
                     with: String::new(),
                 }),
                 Some(Err(reason)) => draft.skipped.push(Skipped { path: file.rel.clone(), reason }),
-                _ => {}
+                _ => draft.unmatched.push(file.rel.clone()),
             }
         }
+        let same: HashSet<String> = draft.unmatched.iter().cloned().collect();
+        let staying = draft.following.extract_if(.., |(_, leader)| same.contains(leader));
+        draft.unmatched.extend(staying.map(|(file, _)| file.rel));
+        draft.unmatched.sort();
         draft.add(candidates, job)?;
         draft.finish()
     }

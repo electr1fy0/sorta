@@ -135,19 +135,7 @@ fn content(app: &App, k: &Kit) -> El {
     if folder.rows.is_empty() {
         let (title, detail) = match plan.mode {
             Mode::Duplicates => ("No duplicates", "Every file here is different."),
-            Mode::Rename => match (app.rename.way, app.rename.kind) {
-                (Way::Build, Kind::Photos) => {
-                    ("No photos to rename", "There are none here, or their names already look like that.")
-                }
-                (Way::Build, Kind::Music) => {
-                    ("No music to rename", "There is none here, or the names already look like that.")
-                }
-                (Way::Build, Kind::Documents) => {
-                    ("No documents to rename", "There are none here, or their names already look like that.")
-                }
-                (Way::Replace, _) => ("Nothing found", "No name here has that in it."),
-                _ => ("Nothing to rename", "Every name already looks like that."),
-            },
+            Mode::Rename => nothing_to_rename(app),
             _ => return show::all_sorted(k).key("empty"),
         };
         return centered(k, &glyphs::CIRCLE_CHECK, title, detail).key("empty");
@@ -170,21 +158,35 @@ fn content(app: &App, k: &Kit) -> El {
         )
         .virtual_rows_version(folder.version);
     let nothing = plan.operations.is_empty().then(|| {
-        row().w_full().px(24.0).pb(8.0).child(
-            muted(
-                k,
-                if plan.mode == Mode::Rename {
-                    "Nothing to rename. These files keep their names."
-                } else {
-                    "Nothing to move. These files stay where they are."
-                },
-            )
-            .key("empty"),
-        )
+        let why = match plan.mode {
+            // Files that are left alone say why themselves.
+            Mode::Rename if plan.skipped.is_empty() => {
+                let (title, detail) = nothing_to_rename(app);
+                format!("{title}. {detail}")
+            }
+            Mode::Rename => "Nothing to rename. These files keep their names.".to_owned(),
+            _ => "Nothing to move. These files stay where they are.".to_owned(),
+        };
+        row().w_full().px(24.0).pb(8.0).child(muted(k, why).key("empty"))
     });
     let scroll =
         col().key("list").w_full().grow(1.0).min_h(0.0).px(16.0).scroll(ScrollSpec { stick_bottom: false }).child(list);
     col().w_full().child_if(nothing).child(scroll)
+}
+
+/// Says that no name would change, and why.
+fn nothing_to_rename(app: &App) -> (&'static str, &'static str) {
+    match (app.rename.way, app.rename.kind) {
+        (Way::Build, Kind::Photos) => {
+            ("No photos to rename", "There are none here, or their names already look like that.")
+        }
+        (Way::Build, Kind::Music) => ("No music to rename", "There is none here, or the names already look like that."),
+        (Way::Build, Kind::Documents) => {
+            ("No documents to rename", "There are none here, or their names already look like that.")
+        }
+        (Way::Replace, _) => ("Nothing found", "No name here has that in it."),
+        _ => ("Nothing to rename", "Every name already looks like that."),
+    }
 }
 
 /// There is no list, so the page says why, with what helps.
@@ -325,6 +327,12 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
             let picture = files::thumbnail(app, k, &member);
             let content = base().child(indent()).child(picture).child(name).child(row().grow(1.0)).child(side);
             files::line(app, k, &line.key(plan), &member, content)
+        }
+        Row::Unmatched(i) if plan.mode == Mode::Rename => {
+            let rel = &plan.unmatched[*i];
+            let name = muted(k, rel.clone()).truncate_middle().shrink();
+            let content = base().child(indent()).child(files::thumbnail(app, k, rel)).child(name);
+            files::line(app, k, &line.key(plan), rel, content)
         }
         Row::Unmatched(i) => {
             let rel = plan.unmatched[*i].clone();

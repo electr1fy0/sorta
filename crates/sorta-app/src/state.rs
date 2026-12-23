@@ -220,6 +220,8 @@ pub struct App {
     pub sidebar: PaneState,
     pub page: Page,
     pub folder: Folder,
+    /// Opens when the files that are being moved have arrived.
+    pub next_folder: Option<PathBuf>,
     pub rename: Rename,
     pub rules: RulesPage,
     pub rule: RuleEditor,
@@ -269,6 +271,7 @@ impl App {
             sidebar: PaneState::new(220.0).range(180.0, 340.0),
             page: if settings.setup_due { Page::Setup(Step::Hello) } else { Page::Welcome },
             folder: Folder::default(),
+            next_folder: None,
             rename: Rename::default(),
             rules: RulesPage {
                 root: None,
@@ -441,10 +444,7 @@ impl App {
 
     pub fn open_folder(&mut self, path: PathBuf) {
         let path = if path.is_file() { path.parent().map(Path::to_path_buf).unwrap_or(path) } else { path };
-        if self.settings.folder(&path).is_none() {
-            self.settings.folders.push(SavedFolder { path: path.clone(), ..Default::default() });
-            self.save_settings();
-        }
+        self.remember_folder(&path);
         self.end_setup();
         self.page = Page::Folder;
         if self.folder.path != path || self.folder.plan.is_none() {
@@ -455,6 +455,14 @@ impl App {
             self.folder = Folder { path, request: self.folder.request, ..Default::default() };
             self.rename.forget_files();
             self.preview();
+        }
+    }
+
+    /// Puts a folder in the list, without watching it.
+    pub fn remember_folder(&mut self, path: &Path) {
+        if self.settings.folder(path).is_none() {
+            self.settings.folders.push(SavedFolder { path: path.to_owned(), ..Default::default() });
+            self.save_settings();
         }
     }
 
@@ -996,6 +1004,7 @@ impl App {
         }
         self.folder.show = result.as_ref().ok().and_then(|record| self.show_of(record));
         self.preview();
+        let went_well = result.is_ok();
         match result {
             Ok(record) if !self.shows(&record) => {}
             Ok(record) => self.folder.finished = Some(Finished::change(record)),
@@ -1003,6 +1012,9 @@ impl App {
             Err(_) => self.folder.error = self.history_note.clone(),
         }
         self.load_history();
+        if let Some(next) = self.next_folder.take().filter(|_| went_well) {
+            self.sort_from_outside(&[next]);
+        }
     }
 
     /// Lets the toast go when it had its time, and moves the show on. Nobody sees them on another page.

@@ -245,6 +245,24 @@ a message says why.
 Choices count for one move. They are forgotten when the file has moved or another folder is opened, and
 nothing is learned from them. ⌘Z takes back the last choice before it undoes a move.
 
+## The right-click menu of folders
+
+**Sort with Sorta** starts the app with `--sort <folder>`, or sends that to the app that is open
+(`crates/sorta-app/src/right_click.rs`). The folder joins the list without being watched, and protected
+folders are refused as always. If files are being moved, it opens after that.
+
+- On a Mac it is a Service in the app's `Info.plist`, which `scripts/package.sh` adds. Unlike a Finder
+  extension, it needs no Apple certificate. macOS decides whether it is in the menu itself or under
+  **Services** or **Quick Actions**, and has the switch for it.
+- On Windows it is in the registry of the user. The first page of the menu in Windows 11 only takes apps with
+  a certificate, so it is under **Show more options**. The setup program's cleanup removes it.
+- On Linux it is a file for each file manager that is installed. GNOME's Files and Caja have it under
+  **Scripts**. There is no `inode/directory` in the app's desktop entry, because some desktops would then open
+  every folder with Sorta.
+
+The app writes the entry again at each start, because it may have moved. **Right-click menu** in Settings turns
+it off on Windows and Linux.
+
 ## The keyboard
 
 `crates/sorta-app/src/shortcuts.rs` has every shortcut in one place. The menus and the list in Settings

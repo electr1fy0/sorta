@@ -103,14 +103,9 @@ case $(uname) in
     not_watching || { echo "the menu bar didn't turn watching off" >&2; exit 1; }
     mkdir "$home/Work"
     echo plan >"$home/Work/Plan.pdf"
-    drop_on_icon "$home/Work" Plan.pdf || true
+    drop_on_icon "$home/Work" Plan.pdf
     screencapture -x dist/dropped.png
-    # For now this only says so.
-    if [ -e "$home/Downloads/Documents/Plan.pdf" ]; then
-      echo "A file dropped on the icon was sorted. The list is open: $(ask "exists $list")"
-    else
-      echo "::warning::dropping a file on the icon didn't sort it"
-    fi
+    [ -e "$home/Downloads/Documents/Plan.pdf" ] || { echo "a file dropped on the icon wasn't sorted" >&2; exit 1; }
     osascript -e 'tell application "Finder" to close every window'
     [ "$(ask "exists $list")" = true ] || click "$icon" 0.5 0.5
     click "$list" 0.82 0.91
@@ -124,6 +119,14 @@ case $(uname) in
     not_watching || { echo "the system tray didn't turn watching off" >&2; exit 1; }
     ;;
 esac
+
+# A folder from the right-click menu goes to the app that is open.
+mkdir "$home/Other folder"
+echo note >"$home/Other folder/Note.pdf"
+SORTA_DIR=$home/data "$app" --sort "$home/Other folder"
+sleep 3
+grep -q "Other folder" "$home/data/app.json" || { echo "the folder from the right-click menu didn't open" >&2; exit 1; }
+[ -e "$home/Other folder/Note.pdf" ] || { echo "it moved files without asking" >&2; exit 1; }
 
 kill -0 $pid || { echo "the app closed by itself" >&2; exit 1; }
 echo "The app is running and sorted the new file."

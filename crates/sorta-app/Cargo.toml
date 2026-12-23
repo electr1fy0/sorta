@@ -21,6 +21,7 @@ sorta-thumbnail.workspace = true
 
 [target.'cfg(windows)'.dependencies]
 rune-update.workspace = true
+windows-registry = "0.6"
 
 [dev-dependencies]
 tempfile = "3"
