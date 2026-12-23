@@ -6,6 +6,7 @@
 | `sorta-cli` | The `sorta` command |
 | `sorta-update` | Finding, checking and installing new versions, for both programs |
 | `sorta-thumbnail` | Small pictures of files, from macOS and Windows |
+| `sorta-read` | Text in pictures and scans, read by the system |
 | `sorta-app` | The desktop app, built with [Rune](https://github.com/anomalyco/rune) |
 
 Both programs call `sorta-core` directly. The app does slow work on other threads and sends the
@@ -85,11 +86,22 @@ opened when a rule with a condition could win.
 - **Age** counts from when a file arrived where it is, or last changed if that was later. A download can
   say it last changed years ago, so its own date isn't enough.
 - **Website** is what the browser noted on the file. A Mac and Windows keep it. Few browsers on Linux do.
-- **Text** is on the first 20 pages of a PDF. Scans and PDFs with a password have none.
+- **Text** is read by `sorta-core/src/document.rs`: the first 20 pages of a PDF or of an office document, and
+  whole text files, up to half a megabyte. PDFs with a password have none. See **Pictures and scans**.
 - A condition that can't be read turns its rule off, because the rule would take too many files without it.
 - Files in the folders that rules fill are looked at again, but only a rule about age may move them.
 - Files go to the system's Trash last. That step isn't rolled back after a crash, and the files are safe
   there. Undo takes them out again where the system allows it.
+
+## Pictures and scans
+
+`sorta-read` reads the text in pictures, and in the first 3 pages of a PDF that has hardly any text of its own.
+Nothing leaves the computer and nothing is downloaded. A Mac uses Vision, Windows its own `Windows.Media.Ocr`,
+and Linux runs `tesseract` (and `pdftoppm` for PDFs) if they are installed. If a rule needs text and it can't
+be read, the plan says what to install. What was read is kept while the program runs, not on disk.
+
+A name can take `{found date}`, the first date written in the file, and `{after:WORDS}`
+(`names/found.rs`). Dates that could be two days, such as 03-04-2026, are not guessed.
 
 ## Files that people move themselves
 

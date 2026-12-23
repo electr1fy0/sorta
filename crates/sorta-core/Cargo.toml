@@ -19,8 +19,10 @@ serde = { version = "1", features = ["derive"] }
 serde-saphyr = "3"
 serde_json = "1"
 sha2 = "0.10"
+sorta-read.workspace = true
 unicode-normalization = "0.1"
 uuid = { version = "1", features = ["v4"] }
+zip = { version = "8", default-features = false, features = ["deflate"] }
 
 [target.'cfg(unix)'.dependencies]
 rustix = { version = "1", features = ["fs", "process"] }

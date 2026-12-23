@@ -49,8 +49,13 @@ too, and a file must meet them all:
   --older-than "30 days"       Days, weeks, months or years since it arrived or last changed.
   --larger-than "100 MB"       Also --smaller-than.
   --from example.com           Downloaded from this site. Repeat it for any of several.
-  --text "account statement"   A PDF with this in its text. Repeat it for any of several.
+  --text "account statement"   This is in the file's text. Repeat it for any of several.
   --trash                      To the system's Trash instead of a folder: config add ".dmg" --trash
+
+Text is read from PDFs, Word, Excel, PowerPoint, OpenDocument, EPUB, web pages and text files, and on
+this computer from pictures and scans. A Mac and Windows do that themselves. Linux needs Tesseract
+(tesseract-ocr), and pdftoppm (poppler-utils) for scanned PDFs. Only the first 3 pages of a scan are
+read.
 
 "Archive =" has no words, so with a condition it takes files with any name. "Archive/{year}-{month}"
 makes a folder for each month.
@@ -83,6 +88,9 @@ Blocks in a pattern
   folder      The folder the file is in, or that a rule moves it to.
   place region country camera          From photos and videos. Places are looked up on this computer.
   artist album title track             From music. PDFs can have a title and author too.
+  found date  The first date written in the file's text.
+  after:WORDS What follows these words in the text: a number or code, a date, or the rest of the line.
+              "{found date} Invoice {after:Invoice No}" gives "2026-03-14 Invoice INV-204.pdf".
 
 {place|name} uses the first one a file has. A file that lacks a block is skipped, with the reason.
 When two files would get the same name, the second gets a 2. Doing the same rename again changes

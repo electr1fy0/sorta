@@ -988,6 +988,21 @@ mod tests {
     }
 
     #[test]
+    fn office_files_are_read_too() {
+        let letter =
+            "<w:p><w:r><w:t>Invoice No: INV-204</w:t></w:r></w:p><w:p><w:r><w:t>14 March 2026</w:t></w:r></w:p>";
+        let bench = Bench::new(&[("notes.txt", "shopping")]);
+        let docx = crate::document::samples::packed(&[("word/document.xml", letter)]);
+        std::fs::write(bench.root.join("scan.docx"), docx).unwrap();
+        let rules = "rules:
+  - {folder: Bills, text: [invoice], rename: '{found date} {after:Invoice No}'}";
+        let request = Request { rules: Rules::Text(rules.into()), ..bench.request() };
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let moves: Vec<_> = plan.operations.iter().map(|op| (&*op.source, &*op.destination)).collect();
+        assert_eq!(moves, [("scan.docx", "Bills/2026-03-14 INV-204.docx")]);
+    }
+
+    #[test]
     fn the_trash_gives_files_back() {
         let mut bench = Bench::new(&[("a.dmg", "a"), ("sub/a.dmg", "b"), ("c.dmg", "c"), ("d.png", "d")]);
         bench.sorta.clock = later;

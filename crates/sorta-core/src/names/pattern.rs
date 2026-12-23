@@ -24,10 +24,16 @@ pub enum Block {
     Title,
     Track,
     Author,
+    /// The first date written in the file.
+    FoundDate,
+    /// What is written after some words in the file, written `{after:Invoice No}`. The number says which
+    /// words of its pattern.
+    After(u8),
 }
 
 impl Block {
-    pub const ALL: [Block; 17] = [
+    /// Every block that is a word on its own.
+    pub const ALL: [Block; 18] = [
         Block::Name,
         Block::Number,
         Block::Date,
@@ -45,6 +51,7 @@ impl Block {
         Block::Title,
         Block::Track,
         Block::Author,
+        Block::FoundDate,
     ];
 
     /// The word between the braces.
@@ -67,7 +74,14 @@ impl Block {
             Block::Title => "title",
             Block::Track => "track",
             Block::Author => "author",
+            Block::FoundDate => "found date",
+            Block::After(_) => "after",
         }
+    }
+
+    /// Whether the value comes from the words inside the file.
+    pub(crate) fn needs_text(self) -> bool {
+        matches!(self, Block::FoundDate | Block::After(_))
     }
 
     /// Whether the value comes from the file's date.
@@ -90,6 +104,8 @@ pub(crate) enum Part {
 pub struct Pattern {
     text: String,
     pub(crate) parts: Vec<Part>,
+    /// The words of each [`Block::After`].
+    pub(crate) labels: Vec<String>,
 }
 
 impl Pattern {
@@ -97,6 +113,7 @@ impl Pattern {
         let bad = |message: String| Error::new("invalid_pattern", message);
         let text = text.trim();
         let mut parts = Vec::new();
+        let mut labels = Vec::new();
         let mut rest = text;
         while !rest.is_empty() {
             let (plain, after) = rest.split_once('{').map_or((rest, None), |(plain, after)| (plain, Some(after)));
@@ -111,13 +128,13 @@ impl Pattern {
             }
             let Some(after) = after else { break };
             let (inside, after) = after.split_once('}').ok_or_else(|| bad("a { needs a } after it".into()))?;
-            parts.push(parse_block(inside).map_err(bad)?);
+            parts.push(parse_block(inside, &mut labels).map_err(bad)?);
             rest = after;
         }
         if parts.is_empty() {
             return Err(bad("the pattern is empty".into()));
         }
-        Ok(Pattern { text: text.to_owned(), parts })
+        Ok(Pattern { text: text.to_owned(), parts, labels })
     }
 
     pub fn as_str(&self) -> &str {
@@ -154,9 +171,9 @@ impl std::str::FromStr for Pattern {
     }
 }
 
-fn parse_block(inside: &str) -> std::result::Result<Part, String> {
-    let inside = inside.trim().to_lowercase();
-    if let Some(digits) = inside.strip_prefix("number") {
+fn parse_block(inside: &str, labels: &mut Vec<String>) -> std::result::Result<Part, String> {
+    let inside = inside.trim();
+    if let Some(digits) = inside.to_lowercase().strip_prefix("number") {
         let digits = match digits.trim().strip_prefix(':') {
             Some(digits) => digits.trim().parse().ok().filter(|digits| (1..=9).contains(digits)),
             None if digits.trim().is_empty() => Some(3),
@@ -164,14 +181,26 @@ fn parse_block(inside: &str) -> std::result::Result<Part, String> {
         };
         return digits.map(Part::Number).ok_or_else(|| "write a number as {number}, or {number:2} for 01".to_owned());
     }
-    let block = |word: &str| {
-        let word = word.trim();
+    let mut block = |written: &str| {
+        let written = written.trim();
+        let word = written.to_lowercase();
+        if let Some((start, label)) = written.split_once(':')
+            && start.trim().eq_ignore_ascii_case("after")
+        {
+            let label = label.trim();
+            if label.is_empty() || label.contains('{') {
+                return Err("write the words that come before the value, as in {after:Invoice No}".to_owned());
+            }
+            let number = u8::try_from(labels.len()).map_err(|_| "there are too many {after:} blocks".to_owned())?;
+            labels.push(label.to_owned());
+            return Ok(Block::After(number));
+        }
         Block::ALL.into_iter().find(|block| block.word() == word && *block != Block::Number).ok_or_else(|| {
             let words: Vec<_> = Block::ALL.iter().map(|block| block.word()).collect();
-            format!("there is no {{{word}}}. You can use {}", words.join(", "))
+            format!("there is no {{{word}}}. You can use {} and after:WORDS", words.join(", "))
         })
     };
-    inside.split('|').map(block).collect::<std::result::Result<_, _>>().map(Part::Blocks)
+    inside.split('|').map(&mut block).collect::<std::result::Result<_, _>>().map(Part::Blocks)
 }
 
 #[cfg(test)]

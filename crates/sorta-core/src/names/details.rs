@@ -20,16 +20,13 @@ use nom_exif::{ExifTag, GPSInfo, TrackInfoTag};
 use super::Pattern;
 use super::places::{Place, nearest};
 use crate::conditions::squash;
+use crate::document;
 use crate::scan::FoundFile;
 use crate::sorta::Job;
 use crate::{Error, Result};
 
 /// PDFs are read whole, and larger ones are seldom worth the wait.
 const MAX_PDF_BYTES: u64 = 100_000_000;
-
-/// What a document is about is said near its start.
-const TEXT_PAGES: usize = 20;
-const MAX_TEXT_BYTES: usize = 500_000;
 
 /// Files that are named in a similar way.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -107,11 +104,20 @@ pub(crate) struct Details {
     pub author: Option<String>,
 }
 
+/// The words inside a file.
+#[derive(Debug, Default)]
+pub(crate) struct Text {
+    /// With its lines, to take values from.
+    pub written: String,
+    /// To look for words in, as [`squash`] leaves it.
+    pub squashed: String,
+}
+
 /// What was read before, so a preview can follow every key someone types.
 #[derive(Debug, Default)]
 pub(crate) struct Cache {
     details: Mutex<HashMap<Key, Arc<Details>>>,
-    texts: Mutex<HashMap<Key, Arc<str>>>,
+    texts: Mutex<HashMap<Key, Arc<Text>>>,
 }
 
 type Key = (u64, u64, u64, i64);
@@ -140,33 +146,17 @@ impl Cache {
         Ok(files.iter().map(|file| known.get(&key(file)).cloned().unwrap_or_default()).collect())
     }
 
-    /// The text on the first pages of a PDF, as [`squash`] leaves it. Empty for a scan without text, for
-    /// a PDF that needs a password and for any other file.
-    pub fn text(&self, file: &FoundFile) -> Arc<str> {
-        if ending(&file.rel) != "pdf" || file.fingerprint.size > MAX_PDF_BYTES {
-            return Arc::default();
-        }
+    /// The text near the start of a file. Empty if it has none, or it can't be read.
+    pub fn text(&self, file: &FoundFile) -> Arc<Text> {
         if let Some(text) = lock(&self.texts).get(&key(file)) {
             return text.clone();
         }
-        let text = catch_unwind(AssertUnwindSafe(|| pdf_text(&file.path))).ok().flatten().unwrap_or_default();
-        let text: Arc<str> = squash(&text).into();
+        let read = || document::text_of(&file.path, &ending(&file.rel), file.fingerprint.size);
+        let written = catch_unwind(AssertUnwindSafe(read)).unwrap_or_default();
+        let text = Arc::new(Text { squashed: squash(&written), written });
         lock(&self.texts).insert(key(file), text.clone());
         text
     }
-}
-
-fn pdf_text(path: &Path) -> Option<String> {
-    let file = lopdf::Document::load(path).ok()?;
-    let pages: Vec<u32> = file.get_pages().into_keys().take(TEXT_PAGES).collect();
-    let mut text = String::new();
-    for part in file.extract_text_chunks(&pages).into_iter().flatten() {
-        text += &part;
-        if text.len() > MAX_TEXT_BYTES {
-            break;
-        }
-    }
-    Some(text)
 }
 
 fn read(path: &Path, size: u64) -> Details {
@@ -189,7 +179,7 @@ fn read(path: &Path, size: u64) -> Details {
 }
 
 /// Text from inside a file, made fit for a file name on any system.
-fn tidy(text: &str) -> Option<String> {
+pub(super) fn tidy(text: &str) -> Option<String> {
     let text = text.replace(": ", " - ");
     let safe = text.chars().filter(|c| !"<>\"?*".contains(*c)).map(|c| match c {
         '/' | '\\' | ':' | '|' => '-',

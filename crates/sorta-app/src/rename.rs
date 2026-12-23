@@ -75,16 +75,19 @@ impl Kind {
     pub fn blocks(self) -> &'static [Block] {
         use Block::*;
         match self {
-            Kind::All => &[Date, Time, Year, Month, Day, Folder, Number, Name],
+            Kind::All => &[Date, Time, Year, Month, Day, FoundDate, Folder, Number, Name],
             Kind::Photos => &[Date, Time, Place, Region, Country, Camera, Folder, Number, Name],
             Kind::Music => &[Artist, Title, Album, Track, Year, Folder, Number, Name],
-            Kind::Documents => &[Date, Year, Month, Title, Author, Folder, Number, Name],
+            Kind::Documents => &[Date, FoundDate, Year, Month, Title, Author, Folder, Number, Name],
         }
     }
 }
 
 /// The word for a part on screen.
 pub fn title(word: &str) -> String {
+    if word == Block::FoundDate.word() {
+        return "Date in the text".to_owned();
+    }
     word.get(..1).map(|first| first.to_uppercase() + &word[1..]).unwrap_or_default()
 }
 
@@ -97,12 +100,21 @@ fn first_word(block: &str) -> String {
 /// What a piece says instead of `{title|name}`. Something that isn't a block has none.
 fn piece_label(block: &str) -> Option<String> {
     Pattern::parse(block).ok()?;
-    let inside = block.trim_matches(['{', '}']).to_lowercase();
-    if let Some((word, digits)) = inside.split_once(':') {
+    let written = block.trim_matches(['{', '}']);
+    let inside = written.to_lowercase();
+    if let Some((word, digits)) = inside.split_once(':').filter(|(word, _)| word.trim() == "number") {
         let digits = digits.trim().parse().unwrap_or(1);
         return Some(format!("{} {:0digits$}", title(word.trim()), 1));
     }
-    let words: Vec<_> = inside.split('|').map(str::trim).collect();
+    // The words after `after:` keep their capitals.
+    let words: Vec<_> = written
+        .split('|')
+        .map(|word| match word.split_once(':') {
+            Some((_, words)) => format!("after \u{201c}{}\u{201d}", words.trim()),
+            None if word.trim().eq_ignore_ascii_case(Block::FoundDate.word()) => "date in the text".to_owned(),
+            None => word.trim().to_lowercase(),
+        })
+        .collect();
     Some(title(&words.join(" or ")))
 }
 
@@ -169,7 +181,8 @@ impl NameField {
 
     /// Whether the old name is somewhere in the new one.
     pub fn uses_name(&self) -> bool {
-        self.edit.pills().any(|(_, id)| id.to_lowercase().contains(Block::Name.word()))
+        let name = |part: &str| part.trim().eq_ignore_ascii_case(Block::Name.word());
+        self.edit.pills().any(|(_, id)| id.trim_matches(['{', '}']).split('|').any(name))
     }
 
     /// Takes a part out, or puts it where the caret is.
@@ -182,7 +195,12 @@ impl NameField {
         }
         // Without a title or place, a file keeps its own name, unless that is in there anyway.
         let or_name = matches!(block, Block::Title | Block::Place) && !self.uses_name();
-        let written = if or_name { format!("{{{}|name}}", block.word()) } else { format!("{{{}}}", block.word()) };
+        let written = match block {
+            _ if or_name => format!("{{{}|name}}", block.word()),
+            // A file with no date in its text still has a date of its own.
+            Block::FoundDate => format!("{{{}|date}}", block.word()),
+            _ => format!("{{{}}}", block.word()),
+        };
         let label = piece_label(&written).unwrap_or_default();
         let (_, at) = self.edit.range();
         self.edit.set_selection(at, at);

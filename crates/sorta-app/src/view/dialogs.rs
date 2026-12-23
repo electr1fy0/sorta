@@ -99,7 +99,7 @@ pub fn rule(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .on_submit(|app: &mut App, _| app.save_rule())
         .build(k)
         .key("rule-pattern");
-    let blocks = [Block::Date, Block::Year, Block::Month, Block::Title, Block::Number, Block::Name];
+    let blocks = [Block::Date, Block::FoundDate, Block::Year, Block::Month, Block::Title, Block::Number, Block::Name];
     let add = |app: &mut App, block, tx: &mut Tx| {
         app.add_rule_block(block);
         tx.focus("rule-pattern", true);

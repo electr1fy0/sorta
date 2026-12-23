@@ -3,6 +3,8 @@
 ## 0.11.0
 
 - A rule can send files anywhere, not only into folders inside the one that it sorts. Write its folder in full, such as `~/Pictures` or `/Volumes/Backup`. **Undo** brings the files back, also from another disk. While a disk isn't connected, the files stay where they are.
+- Rules that look for text now find it in scans, photos of receipts and screenshots too, and in Word, Excel, PowerPoint, OpenDocument, EPUB, web pages and text files. Everything is read on your computer. On Linux, pictures and scans need the free Tesseract package.
+- New names can use what is written inside a file: **Date in the text** gives the first date in it, and `{after:Invoice No}` gives what follows those words, such as `INV-204`.
 - Drop files on the menu bar icon on a Mac, from anywhere, and your rules sort them right away. Files that are in one of your folders stay in it. Files from anywhere else go into Downloads, or into the folder that you choose in **Settings**. On Linux, drop them on **Today's Files** instead. Windows doesn't let apps take files on their icon.
 - Dropped files that no rule fits stay where they are, and Sorta says so. So do files in a project, and files on another disk. A dropped folder opens, so that you see what would move first.
 - The menu bar icon hops once when new files are sorted, on Mac and Windows. When many take a while, the icon fills up.

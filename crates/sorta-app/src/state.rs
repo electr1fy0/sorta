@@ -243,7 +243,7 @@ impl Ask {
             Ask::LargerThan => "Larger than",
             Ask::SmallerThan => "Smaller than",
             Ask::From => "Downloaded from",
-            Ask::Text => "Text in a PDF",
+            Ask::Text => "Text inside",
         }
     }
 
@@ -254,7 +254,7 @@ impl Ask {
             Ask::LargerThan => "Larger",
             Ask::SmallerThan => "Smaller",
             Ask::From => "Website",
-            Ask::Text => "PDF text",
+            Ask::Text => "Text inside",
         }
     }
 

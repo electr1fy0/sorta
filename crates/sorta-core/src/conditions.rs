@@ -1,5 +1,6 @@
 //! What a rule can ask about a file besides its name: its age, its size, where it was downloaded from
-//! and the text in it.
+//! and the text in it,
+//! which `document.rs` reads.
 
 use std::fmt;
 use std::str::FromStr;
@@ -131,7 +132,7 @@ pub struct Conditions {
     pub smaller_than: Option<Size>,
     /// It was downloaded from any of these sites.
     pub from: Vec<String>,
-    /// It is a PDF with any of these in its text.
+    /// Any of these is in its text, also the text in a picture or a scan.
     pub text: Vec<String>,
 }
 
@@ -160,7 +161,7 @@ impl Conditions {
             })
             && (self.text.is_empty() || {
                 let text = cache.text(file);
-                self.text.iter().any(|words| text.contains(&squash(words)))
+                self.text.iter().any(|words| text.squashed.contains(&squash(words)))
             })
     }
 

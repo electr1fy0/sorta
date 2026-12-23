@@ -49,7 +49,8 @@ Pick a folder. Sorta shows where each file would go. Untick what should stay, th
 - **Sort** puts files into folders by your rules.
 - **Duplicates** finds identical files and sets the extra copies aside, or moves them to the Trash.
 - **Rename** cleans up names, or builds new ones from what is inside a file: the date and place of a
-  photo, the artist and title of a song, the title of a PDF. It can also find and replace text.
+  photo, the artist and title of a song, the title of a PDF, or a date or invoice number written in a
+  document. It can also find and replace text.
 - **Watch for new files** sorts files as they arrive. Sorta stays in the menu bar or system tray
   after you close its window. Click it there to see what arrived today and where it is now, to put
   a file back, and to turn watching on or off. **Settings** has a switch for each folder.
@@ -126,14 +127,17 @@ it in the app, or add it on the command line:
 sorta config add "Invoices = invoice" --rename "{year}-{month} {name}" --clean
 ```
 
-It can ask for more than a name: a file's age, its size, the website it came from, or text inside a
-PDF. Files can go to the Trash, or to a folder for each month:
+It can ask for more than a name: a file's age, its size, the website it came from, or text inside it,
+also in a scan or a photo of a receipt. Files can go to the Trash, or to a folder for each month:
 
 ```bash
 sorta config add ".dmg, .pkg" --older-than "30 days" --trash
 sorta config add "Archive/{year}-{month} = Screenshot" --older-than "1 month"
 sorta config add "Bank =" --text "account statement"
 ```
+
+Text is read on your computer. On Linux, pictures and scans need Tesseract (`tesseract-ocr`), and
+scanned PDFs need `poppler-utils` too.
 
 `sorta guide` lists everything a name can be built from. Photo places are looked up on your computer,
 in a list of towns from [GeoNames](https://www.geonames.org) ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)).
