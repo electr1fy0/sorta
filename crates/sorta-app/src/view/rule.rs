@@ -11,7 +11,7 @@ use sorta_core::Trial;
 use sorta_core::case::Case;
 use sorta_core::config::Config;
 
-use super::{ChildIf, centered_under, divider, drawings, files, folder, label, muted, rename, small};
+use super::{ChildIf, SEARCH, centered_under, divider, drawings, files, folder, label, muted, rename, small};
 use crate::builder::{Act, Ask, Hit, Line, Menu as Open, PAGE, Preview, Split};
 use crate::ideas::Idea;
 use crate::rows::{self, file_name};
@@ -135,7 +135,7 @@ fn search(app: &App, k: &Kit) -> El {
             "Add another condition\u{2026}"
         })
         .leading_icon(&glyphs::SEARCH)
-        .height(36.0)
+        .height(SEARCH)
         .width(None)
         .on_edit(|app: &mut App| &mut app.rule.query)
         .on_change(|app: &mut App, _| app.search_changed())

@@ -9,7 +9,7 @@ use sorta_core::{Operation, Record};
 
 use super::files::{kind, small_picture};
 use super::pages::{scrolling, sheet};
-use super::{ChildIf, centered_under, drawings, label, small};
+use super::{ChildIf, SEARCH, centered_under, drawings, label, small};
 use crate::history::{At, Entry, Line, day, day_name, note, now};
 use crate::rows::{file_name, files};
 use crate::state::App;
@@ -37,6 +37,7 @@ pub fn page(app: &App, k: &Kit) -> El {
         .label("Find a file")
         .placeholder("Find a file")
         .leading_icon(&glyphs::SEARCH)
+        .height(SEARCH)
         .width(None)
         .on_edit(|app: &mut App| &mut app.finding)
         .on_change(|app: &mut App, _| app.find_files())
@@ -55,7 +56,7 @@ pub fn page(app: &App, k: &Kit) -> El {
         let stop = Button::new("Stop").on_press(|app: &mut App| app.cancel()).build(k).key("stop");
         row().gap(12.0).center_y().child(small(k, work.label.clone()).key("working").role("status")).child(stop)
     });
-    let top = row().w_full().max_w(720.0).px(24.0).pt(16.0).pb(8.0).gap(16.0).center_y();
+    let top = row().w_full().max_w(720.0).px(24.0).pt(12.0).pb(8.0).gap(16.0).center_y();
     let top = top.child(find).child_if(work);
     if app.history_lines.is_empty() {
         let words = app.finding.text.trim();

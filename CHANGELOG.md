@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The search above the files of a folder is for doing something once, like **Rename files** and **Find extra copies**. That is the main button there now, and **Save as rule** is next to it. A rule that you add on **Rules** is still for keeping.
+- Every search in the app has the same height and look, and the buttons next to one are as high.
 
 ## 0.11.0
 

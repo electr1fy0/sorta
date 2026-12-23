@@ -1,10 +1,12 @@
 use std::borrow::Cow;
 
 use rune::{Anim, Cursor, Curve, Easing, El, GrowthSpec, Icon, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Progress, Spinner, glyphs};
+use rune_kit::{
+    Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, Progress, Spinner, glyphs,
+};
 use sorta_core::Mode;
 
-use super::{ChildIf, centered_under, drawings, files, label, messages, muted, rename, show, small, trouble};
+use super::{ChildIf, SEARCH, centered_under, drawings, files, label, messages, muted, rename, show, small, trouble};
 use crate::builder::Start;
 use crate::rows::{GroupIcon, Row, describe, file_name, group_target, target};
 use crate::shortcuts::Command;
@@ -65,14 +67,12 @@ fn find_bar(k: &Kit) -> El {
         .grow(1.0)
         .flex_basis(0.0)
         .min_w(200.0)
-        .h(32.0)
-        .px(10.0)
-        .gap(8.0)
+        .h(SEARCH)
+        .px(8.0)
+        .gap(6.0)
         .center_y()
         .radius(k.radius.md)
         .fill(k.c.bg_base)
-        .border(1.0, k.c.border_muted)
-        .hover_fill(k.c.hover)
         .cursor(Cursor::Text)
         .role("button")
         .label("Find files to move, rename or clear out")
@@ -83,10 +83,12 @@ fn find_bar(k: &Kit) -> El {
         .key("find-files")
         .child(icon(&glyphs::SEARCH, 16.0).color(k.c.icon_muted))
         .child(muted(k, "Find files to move, rename or clear out").truncate().shrink());
+    let find = k.elevate(find, k.elevation.input());
     let start = |start: Start, name: &str, symbol: &'static Icon, command: Command, key: &str| {
         Button::new(name.to_owned())
             .icon(symbol)
             .variant(ButtonVariant::Outline)
+            .control_size(ControlSize::Large)
             .shortcut(command.keys())
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 app.start_with(start);

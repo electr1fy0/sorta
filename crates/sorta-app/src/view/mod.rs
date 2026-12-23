@@ -103,6 +103,9 @@ fn theme(dark: bool) -> Kit {
     k
 }
 
+/// Every search is this high, and so are the buttons next to one. It is what the kit gives a field.
+const SEARCH: f32 = 28.0;
+
 /// Drawn like the glyphs of the kit, which has none for this.
 static TRASH: rune::Icon = rune::Icon {
     name: "sorta-trash",

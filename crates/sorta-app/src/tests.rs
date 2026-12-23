@@ -986,6 +986,24 @@ fn everything_starts_from_one_list() {
 }
 
 #[test]
+fn every_search_is_as_high_as_what_is_next_to_it() {
+    let mut ui = Ui::open();
+    let height = |ui: &Ui, key: &str| {
+        let tree = ui.rt.accessibility_tree();
+        let node = tree.nodes.iter().find(|(_, node)| node.author_id() == Some(key));
+        node.unwrap_or_else(|| panic!("{key} is not on screen")).1.bounds().unwrap().height()
+    };
+    let search = height(&ui, "find-files");
+    assert_eq!((height(&ui, "start-rename"), height(&ui, "start-copies")), (search, search));
+    ui.click("find-files");
+    assert_eq!(height(&ui, "rule-search"), search);
+    ui.press(Key::Escape);
+    ui.click("apply");
+    ui.history();
+    assert_eq!(height(&ui, "find-file"), search);
+}
+
+#[test]
 fn a_search_on_the_page_of_a_folder_is_for_once() {
     let mut ui = Ui::open();
     ui.click("find-files");
