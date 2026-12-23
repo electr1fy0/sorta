@@ -103,14 +103,9 @@ case $(uname) in
     not_watching || { echo "the menu bar didn't turn watching off" >&2; exit 1; }
     mkdir "$home/Work"
     echo plan >"$home/Work/Plan.pdf"
-    drop_on_icon "$home/Work" Plan.pdf || true
+    drop_on_icon "$home/Work" Plan.pdf
     screencapture -x dist/dropped.png
-    # For now this only says so.
-    if [ -e "$home/Downloads/Documents/Plan.pdf" ]; then
-      echo "A file dropped on the icon was sorted. The list is open: $(ask "exists $list")"
-    else
-      echo "::warning::dropping a file on the icon didn't sort it"
-    fi
+    [ -e "$home/Downloads/Documents/Plan.pdf" ] || { echo "a file dropped on the icon wasn't sorted" >&2; exit 1; }
     osascript -e 'tell application "Finder" to close every window'
     [ "$(ask "exists $list")" = true ] || click "$icon" 0.5 0.5
     click "$list" 0.82 0.91
