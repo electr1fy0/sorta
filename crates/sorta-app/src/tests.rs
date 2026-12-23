@@ -547,6 +547,9 @@ fn folders_are_watched_from_settings_and_all_of_them_from_the_menu_bar() {
     let mut bar = Ui::showing(scenes::demo(), arrivals::view);
     bar.click("watch");
     assert!(watched(&bar).is_empty(), "there is nothing to turn on yet");
+    assert!(!bar.sees("choose-watched") && !bar.sees("quit"), "they are in the menu");
+    bar.click("more");
+    assert!(bar.sees("quit"));
     bar.click("choose-watched");
     assert_eq!(bar.app().page, Page::Settings);
 

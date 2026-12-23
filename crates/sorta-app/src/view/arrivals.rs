@@ -1,29 +1,45 @@
 //! The small window at the menu bar icon: what arrived today, where it is now, a way back, and a switch
 //! for watching. It has to stay small, so the folders have their switches in the app.
 
+use std::path::Path;
+
 use jiff::tz::TimeZone;
-use rune::{Cx, El, Icon, ScrollSpec, SystemMaterial, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Kit, Switch, glyphs};
+use rune::{Cx, El, ScrollSpec, SurfaceFit, SystemMaterial, Tx, col, icon, row, text};
+use rune_kit::{Button, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Switch, glyphs};
 use sorta_core::Past;
 
+use super::files::kind;
 use super::{ChildIf, divider, muted, small, theme, trouble};
-use crate::rows::{file_name, files, folder_of, folders, whereabouts};
+use crate::rows::{file_name, files, folder_of, whereabouts};
 use crate::state::{App, Arrival, Today};
 use crate::tray;
 
 pub const WIDTH: f32 = 360.0;
-const BAR: f32 = 44.0;
-const LINE: f32 = 52.0;
+const BAR: f32 = 38.0;
+const LINE: f32 = 30.0;
+/// The space above and below the list.
+const PAD: f32 = 4.0;
+/// A message of up to two lines.
+const NOTE: f32 = 48.0;
+/// The most files in sight before the list scrolls.
+const MOST: usize = 10;
+/// The size of the picture of a file.
+const PICTURE: f32 = 20.0;
+/// How wide the end of a line is: the folder, or what points at the line shows instead.
+const END: f32 = 92.0;
+/// The same for a line that says what became of the file.
+const LONG_END: f32 = 148.0;
 /// The corners of the window, which the glass follows.
 pub const RADIUS: f32 = 12.0;
 
-/// Tall enough for a handful of files. The rest scroll.
+/// Tall enough for the files of an ordinary day. The rest scroll.
 pub fn height(app: &App) -> f32 {
-    let trouble = if app.troubles.is_empty() { 0.0 } else { LINE };
+    let trouble = if app.troubles.is_empty() { 0.0 } else { NOTE };
     // What was just dropped comes on top of the others.
     let more = if app.drops.is_busy() { 2 } else { 0 };
-    let note = if app.drops.is_busy() || app.drops.note.is_some() { LINE } else { 0.0 };
-    3.0 * BAR + trouble + note + LINE * (app.today().len() + more).clamp(2, 6) as f32
+    let note = if app.drops.is_busy() || app.drops.note.is_some() { NOTE } else { 0.0 };
+    // With one file there is still room for the menu of the bar.
+    BAR + 1.0 + 2.0 * PAD + trouble + note + LINE * (app.today().len() + more).clamp(2, MOST) as f32
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -32,27 +48,19 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     // Switches that are off, which the kit draws white on white.
     k.c.layer_04 = k.c.text_muted.alpha(0.4);
     let arrivals = app.arrivals();
-    let count = (!arrivals.is_empty()).then(|| small(&k, files(arrivals.len())));
-    let header = row()
-        .w_full()
-        .h(BAR)
-        .px(14.0)
-        .gap(8.0)
-        .center_y()
-        .child(text("Today").font(k.ty.ui_medium).color(k.c.text_base).role("heading"))
-        .child(row().grow(1.0))
-        .child_if(count);
     let list = if arrivals.is_empty() {
         nothing(app, &k)
     } else {
         let busy = app.is_applying() || app.drops.is_busy();
-        let mut list = col().w_full();
+        let mut list = col().w_full().px(6.0).py(PAD).role("list").focus_group();
         // The folder says little when every file arrived in the same one.
         let several = arrivals.iter().any(|arrival| arrival.record.folder() != arrivals[0].record.folder());
-        for today in app.today() {
+        for (i, today) in app.today().into_iter().enumerate() {
+            // The newest can be undone without pointing at it, which also shows that the others can.
+            let newest = i == 0;
             list = list.child(match today {
-                Today::File(arrival) => line(&arrival, several, busy, &k),
-                Today::Many { past, count } => many(past, count, busy, &k),
+                Today::File(arrival) => line(app, &arrival, several, busy, newest, &k),
+                Today::Many { past, count } => many(past, count, busy, newest, &k),
             });
         }
         col().key("arrivals").w_full().scroll(ScrollSpec { stick_bottom: false }).child(list)
@@ -74,25 +82,23 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let line = row().key("trouble").w_full().px(14.0).py(8.0).gap(10.0).center_y();
         Some(line.child(title).child(show.build(&k).key("show-trouble")))
     });
+    let mut layer = Vec::new();
+    let bar = bar(app, &k, &mut layer);
     // Only a see-through window shows the glass, in place of the fill. That is the one on a Mac.
-    col()
+    let body = col()
         .w_full()
         .h_full()
         .radius(RADIUS)
         .fill(k.c.bg_base)
         .system_material(SystemMaterial::Glass)
-        .child(header)
-        .child(divider(&k))
         .child_if(trouble)
         .child_if(sorting(app, &k))
         .child_if(stayed)
         .child(list.grow(1.0).min_h(0.0))
         .child_if(note)
         .child(divider(&k))
-        .child(watching(app, &k))
-        .child(divider(&k))
-        .child(footer(app, &k))
-        .on_drop_files(|app: &mut App, paths, _| app.drop_files(paths.to_vec()))
+        .child(bar);
+    rune_kit::root(body, layer).on_drop_files(|app: &mut App, paths, _| app.drop_files(paths.to_vec()))
 }
 
 /// How far a drop is that takes a while.
@@ -108,46 +114,35 @@ fn sorting(app: &App, k: &Kit) -> Option<El> {
 }
 
 fn nothing(app: &App, k: &Kit) -> El {
-    let watched = app.settings.watched();
-    const DROP: &str = if cfg!(target_os = "macos") {
-        " You can also drop files on the icon."
-    } else if cfg!(target_os = "linux") {
-        " You can also drop files here."
-    } else {
-        ""
-    };
-    let (title, detail) = if !watched.is_empty() {
-        ("Nothing new today", format!("Files that arrive in {} are sorted and listed here.", folders(&watched)))
+    let title = if !app.settings.watched().is_empty() {
+        "Nothing new today"
     } else if app.settings.paused {
-        ("Watching is off", "Files that arrive now stay where they are.".to_owned())
+        "Watching is off"
     } else {
-        ("No folder is watched", "Open one in Sorta and turn on Watch for new files.".to_owned())
+        "No folder is watched"
     };
-    col()
-        .key("arrivals-empty")
-        .w_full()
-        .items_center()
-        .justify_center()
-        .gap(4.0)
-        .px(28.0)
-        .child(text(title).font(k.ty.ui_medium).color(k.c.text_base))
-        .child(muted(k, detail + DROP).wrap().align(rune::Align::Center))
+    // There is no icon to drop files on there.
+    let title =
+        if cfg!(target_os = "linux") { format!("{title}. Drop files here to sort them.") } else { title.into() };
+    col().key("arrivals-empty").w_full().items_center().justify_center().px(14.0).child(muted(k, title).truncate())
 }
 
 /// A change of many files, which has its files in the history.
-fn many(past: &Past, count: usize, busy: bool, k: &Kit) -> El {
+fn many(past: &Past, count: usize, busy: bool, newest: bool, k: &Kit) -> El {
     let record = &past.record;
-    let time = record.created_at.to_zoned(TimeZone::system()).strftime("%H:%M");
+    let time = record.created_at.to_zoned(TimeZone::system()).strftime("%H:%M").to_string();
     let (name, id) = (files(count), record.id.clone());
-    let detail = format!("{time}  {}", file_name(&record.folder()));
+    let place = file_name(&record.folder()).to_owned();
     let undo = past.can_undo().then(|| {
         let id = record.id.clone();
         let undo = Button::new("Undo").disabled(busy).on_press(move |app: &mut App| app.undo(&id));
-        undo.build(k).key(format!("undo:{}", record.id)).label(format!("Undo {name}"))
+        let undo = undo.build(k).focus_group_item(false);
+        undo.key(format!("undo:{}", record.id)).label(format!("Undo {name}"))
     });
-    let show = file_line(k, &glyphs::COPY, name.clone(), detail.clone())
+    let picture = picture_box().child(icon(&glyphs::COPY, 16.0).color(k.c.icon_base));
+    let show = file_line(k, picture, name.clone())
         .role("button")
-        .label(format!("Show {name}, {detail}"))
+        .label(format!("Show {name}, {place}, {time}"))
         .help("Show these files in History")
         .key(format!("show:{}", record.id))
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -155,37 +150,67 @@ fn many(past: &Past, count: usize, busy: bool, k: &Kit) -> El {
             tx.close_window();
             tray::show();
         });
-    row().w_full().h(LINE).px(14.0).gap(10.0).center_y().hover_fill(k.c.hover).child(show).child_if(undo)
+    entry(k, show, place, time, END, undo, newest)
 }
 
-/// An icon with a name and what there is to know about it.
-fn file_line(k: &Kit, symbol: &'static Icon, name: String, detail: String) -> El {
-    let words = col()
-        .grow(1.0)
-        .min_w(0.0)
-        .gap(1.0)
-        .child(text(name).font(k.ty.ui).color(k.c.text_base).truncate())
-        .child(small(k, detail).truncate());
-    let line = row().grow(1.0).min_w(0.0).h_full().gap(10.0).center_y();
-    line.child(icon(symbol, 16.0).color(k.c.icon_base)).child(words)
+fn picture_box() -> El {
+    row().w(PICTURE).min_w(PICTURE).h(PICTURE).center_y().justify_center()
 }
 
-fn line(arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El {
+/// A picture of the file, or what kind of file it is.
+fn picture(app: &App, k: &Kit, name: &str, path: Option<&Path>) -> El {
+    let pixels = path.and_then(|path| app.pictures.get(path, &app.link));
+    let picture = match pixels {
+        Some(pixels) => {
+            let (width, height) = pixels.size();
+            let scale = PICTURE / width.max(height).max(1) as f32;
+            let (width, height) = ((width as f32 * scale).max(2.0), (height as f32 * scale).max(2.0));
+            row().w(width).h(height).radius(3.0).pixels_fit(&pixels, SurfaceFit::Fill).border(1.0, k.c.border_muted)
+        }
+        None => icon(kind(app, name), 16.0).color(k.c.icon_base),
+    };
+    picture_box().child(picture)
+}
+
+/// The picture and the name. A long name is cut in the middle, so its end still shows.
+fn file_line(k: &Kit, picture: El, name: String) -> El {
+    let line = row().grow(1.0).min_w(0.0).h_full().gap(8.0).center_y();
+    line.child(picture).child(text(name).font(k.ty.ui).color(k.c.text_base).truncate_middle().shrink().min_w(0.0))
+}
+
+/// A line of the list. At its end is where the file is. Pointing at the line, or reaching it with the
+/// keyboard, shows when it arrived there instead, and the way back.
+fn entry(k: &Kit, show: El, place: String, time: String, width: f32, button: Option<El>, stays: bool) -> El {
+    let end = || row().w(width).min_w(width).h(LINE).gap(6.0).center_y().justify_end();
+    let place = end().group_opacity(1.0, 0.0).child(small(k, place).truncate_middle().shrink().min_w(0.0));
+    let mut over = end().absolute(0.0, 0.0).group_opacity(0.0, 1.0).child(small(k, time));
+    let mut always = None;
+    match button {
+        Some(button) if stays => always = Some(button),
+        Some(button) => over = over.child(button),
+        None => {}
+    }
+    let end = row().w(width).min_w(width).h(LINE).child(place).child(over);
+    let line = row().w_full().h(LINE).px(8.0).gap(8.0).center_y().radius(k.radius.md);
+    line.hover_fill(k.c.hover).hover_group().child(show).child(end).child_if(always)
+}
+
+fn line(app: &App, arrival: &Arrival, several: bool, busy: bool, newest: bool, k: &Kit) -> El {
     let (record, op, file) = (arrival.record, arrival.operation, arrival.file);
     let (id, destination) = (record.id.clone(), op.destination.clone());
     let root = record.folder();
     let root = file_name(&root);
-    let time = record.created_at.to_zoned(TimeZone::system()).strftime("%H:%M");
+    let time = record.created_at.to_zoned(TimeZone::system()).strftime("%H:%M").to_string();
     let folder = |rel: &str| match record.inside(rel) {
         Some(inside) if several && inside.contains('/') => format!("{root}/{}", folder_of(record, rel)),
         _ => folder_of(record, rel),
     };
-    let (old, new) = (file_name(&op.source), file_name(&op.destination));
+    let old = file_name(&op.source);
     let (name, became) = whereabouts(arrival.past, arrival.index, folder);
-    let place = became.unwrap_or_else(|| match folder(&op.destination) {
-        place if old == new => place,
-        place => format!("{place}, was {old}"),
-    });
+    let width = if became.is_some() { LONG_END } else { END };
+    // What it was called before is too much for the line.
+    let was = if became.is_some() || old == name { String::new() } else { format!(", was {old}") };
+    let place = became.unwrap_or_else(|| folder(&op.destination));
     let side = if file.can_undo() {
         let undo = Button::new("Undo").on_press(move |app: &mut App| app.undo_file(&id, &destination));
         Some((undo, "undo", format!("Undo {name}")))
@@ -193,15 +218,19 @@ fn line(arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El {
         let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_file_again(&id, &destination));
         file.can_sort.then(|| (again, "sort-again", format!("Sort {name} again")))
     };
+    // A way to sort again isn't offered until the line is pointed at.
+    let stays = newest && file.can_undo();
     let side = side.map(|(button, key, label)| {
-        button.disabled(busy).build(k).key(format!("{key}:{}:{}", record.id, op.destination)).label(label)
+        let button = button.disabled(busy).build(k).focus_group_item(false);
+        button.key(format!("{key}:{}:{}", record.id, op.destination)).label(label)
     });
-    let mut show = file_line(k, &glyphs::FILE, name.to_owned(), format!("{time}  {place}"));
+    // Only what the line may not have room for, because the tip covers the lines below.
+    let cut = name.chars().count() > 24 || !was.is_empty();
+    let mut show = file_line(k, picture(app, k, name, file.path.as_deref()), name.to_owned());
     if let Some(path) = file.path.clone() {
         show = show
             .role("button")
-            .label(format!("Show {name}, {place}, {time}"))
-            .help("Show this file")
+            .label(format!("Show {name}, {place}{was}, {time}"))
             .key(format!("show:{}:{}", record.id, op.destination))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Err(e) = tx.reveal_path(&path) {
@@ -209,11 +238,14 @@ fn line(arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El {
                 }
             });
     }
-    row().w_full().h(LINE).px(14.0).gap(10.0).center_y().hover_fill(k.c.hover).child(show).child_if(side)
+    if cut {
+        show = show.help(format!("{name}\n{place}{was}"));
+    }
+    entry(k, show, place, time, width, side, stays)
 }
 
-/// The switch for everything, and the way to the ones for each folder.
-fn watching(app: &App, k: &Kit) -> El {
+/// The switch for everything, the way into Sorta, and what is rarely needed.
+fn bar(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let on = !app.settings.watched().is_empty();
     let switch = Switch::new(on)
         .label("Watch your folders")
@@ -222,25 +254,12 @@ fn watching(app: &App, k: &Kit) -> El {
         .on_toggle(move |app: &mut App| app.set_paused(on))
         .build(k)
         .key("watch");
-    let choose = Button::new("Folders…")
-        .variant(ButtonVariant::Ghost)
-        .on_press(|app: &mut App, tx: &mut Tx| {
-            app.open_settings();
-            tx.close_window();
-            tray::show();
-        })
-        .build(k)
-        .key("choose-watched");
-    let title = text("Watch for new files").font(k.ty.ui_medium).color(k.c.text_base);
-    let title = title.grow(1.0).min_w(0.0);
-    row().w_full().h(BAR).px(14.0).gap(10.0).center_y().child(title).child(choose).child(switch)
-}
-
-fn footer(app: &App, k: &Kit) -> El {
     let restart = app.updates.is_ready().then(|| {
         let restart = Button::new("Restart to update").on_press(|app: &mut App| app.restart_to_update());
-        restart.build(k).key("restart-to-update").mr(8.0)
+        restart.build(k).key("restart-to-update")
     });
+    // The button for an update needs the room of the word.
+    let word = restart.is_none().then(|| small(k, if on { "Watching" } else { "Not watching" }));
     let open = Button::new("Open Sorta")
         .on_press(|_: &mut App, tx: &mut Tx| {
             tx.close_window();
@@ -248,10 +267,22 @@ fn footer(app: &App, k: &Kit) -> El {
         })
         .build(k)
         .key("open-sorta");
-    let quit = Button::new("Quit")
-        .variant(ButtonVariant::Ghost)
-        .on_press(|_: &mut App, tx: &mut Tx| tx.quit())
-        .build(k)
-        .key("quit");
-    row().w_full().h(BAR).pl(4.0).pr(14.0).center_y().child(quit).child(row().grow(1.0)).child_if(restart).child(open)
+    let more = IconButton::new(&super::MORE)
+        .variant(IconButtonVariant::GhostMuted)
+        .help("More")
+        .on_press(|app: &mut App| app.menu_bar.more = !app.menu_bar.more);
+    let more = Menu::new("more")
+        .trigger(more.build(k).key("more"))
+        .open(app.menu_bar.more)
+        .on_close(|app: &mut App| app.menu_bar.more = false)
+        .item(MenuItem::new("Folders…").key("choose-watched").on_select_tx(|app: &mut App, tx| {
+            app.menu_bar.more = false;
+            app.open_settings();
+            tx.close_window();
+            tray::show();
+        }))
+        .item(MenuItem::new("Quit").key("quit").on_select_tx(|_: &mut App, tx| tx.quit()))
+        .build(k, layer);
+    let line = row().w_full().h(BAR).pl(14.0).pr(8.0).gap(8.0).center_y().child(switch).child_if(word);
+    line.child(row().grow(1.0)).child_if(restart).child(open).child(more)
 }

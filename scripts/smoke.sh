@@ -94,12 +94,12 @@ case $(uname) in
     icon='menu bar item 1 of menu bar 2' list='window "Today in Sorta"'
     click "$icon" 0.5 0.5
     screencapture -x dist/today.png
-    click "$list" 0.88 0.30
+    click "$list" 0.88 0.18
     [ -e "$home/Downloads/Bill.pdf" ] || { echo "the menu bar didn't put the file back" >&2; exit 1; }
     click "$icon" 0.5 0.5
     [ "$(ask "exists $list")" = false ] || { echo "the list didn't close" >&2; exit 1; }
     click "$icon" 0.5 0.5 right
-    click "$list" 0.91 0.72
+    click "$list" 0.09 0.82
     not_watching || { echo "the menu bar didn't turn watching off" >&2; exit 1; }
     mkdir "$home/Work"
     echo plan >"$home/Work/Plan.pdf"
@@ -108,7 +108,7 @@ case $(uname) in
     [ -e "$home/Downloads/Documents/Plan.pdf" ] || { echo "a file dropped on the icon wasn't sorted" >&2; exit 1; }
     osascript -e 'tell application "Finder" to close every window'
     [ "$(ask "exists $list")" = true ] || click "$icon" 0.5 0.5
-    click "$list" 0.82 0.91
+    click "$list" 0.76 0.82
     keys o
     screencapture -x dist/screen.png
     pickers=$(osascript -e 'tell application "System Events" to count sheets of window 1 of process "sorta-app"')

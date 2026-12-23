@@ -119,6 +119,13 @@ static PENCIL: Icon = Icon {
     body: r#"<path d="M2.5 13.5L3.2 10.6L10.9 2.9A1.5 1.5 0 0 1 13.1 5.1L5.4 12.8L2.5 13.5ZM9.6 4.2L11.8 6.4" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
+/// Three dots, for what is rarely needed.
+static MORE: rune::Icon = rune::Icon {
+    name: "sorta-more",
+    view: 16.0,
+    body: r#"<g fill="currentColor"><circle cx="3" cy="8" r="1.25"/><circle cx="8" cy="8" r="1.25"/><circle cx="13" cy="8" r="1.25"/></g>"#,
+};
+
 /// Six dots, to drag something by.
 static GRIP: rune::Icon = rune::Icon {
     name: "sorta-grip",

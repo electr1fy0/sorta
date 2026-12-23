@@ -30,6 +30,8 @@ pub struct MenuBar {
     tooltip: String,
     /// The window with today's files.
     today: Option<WindowHandle>,
+    /// Its menu of what is rarely needed is open.
+    pub more: bool,
     /// When a click elsewhere closed it.
     left: Option<Instant>,
     /// When the icon started to bounce.
@@ -223,6 +225,7 @@ fn show_today(app: &mut App) {
         return;
     }
     app.load_history();
+    app.menu_bar.more = false;
     let size = (arrivals::WIDTH, arrivals::height(app));
     let icon = app.menu_bar.icon.as_ref();
     let position = icon.and_then(Tray::rect).and_then(|icon| beside(icon, size, &rune::displays()));
@@ -237,8 +240,9 @@ fn show_today(app: &mut App) {
 /// The window with today's files. Linux doesn't say where the icon is, so there it is a normal one.
 pub fn today(size: (f32, f32), position: Option<(i32, i32)>) -> SharedWindowSpec<App> {
     let spec = SharedWindowSpec::new("today", "Today in Sorta", size, arrivals::view)
-        .on_key(|_, key: &KeyEvent, tx: &mut Tx| {
-            let escape = key.key == Key::Escape;
+        .on_key(|app: &mut App, key: &KeyEvent, tx: &mut Tx| {
+            // With the menu open, it closes first.
+            let escape = key.key == Key::Escape && !app.menu_bar.more;
             if escape {
                 tx.close_window();
             }
@@ -246,6 +250,7 @@ pub fn today(size: (f32, f32), position: Option<(i32, i32)>) -> SharedWindowSpec
         })
         .on_close(|app, _| {
             app.menu_bar.today = None;
+            app.menu_bar.more = false;
             // It has been read, unless it is about files that are still on their way.
             if !app.drops.is_busy() {
                 app.drops.note = None;
