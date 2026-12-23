@@ -131,10 +131,94 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
   }
 }
 @keyframes rise { from { transform: perspective(1400px) rotateX(20deg) scale(.93); } to { transform: perspective(1400px); } }
-.shot { position: relative; display: block; width: 100%; height: auto; border-radius: clamp(8px, 1.6vw, 13px); box-shadow: 0 0 0 1px #ffffff17, 0 40px 80px -20px #000; }
-/* The app leaves this corner free for the window's own buttons. */
-.lights { position: absolute; z-index: 1; left: 2.1%; top: 2.9%; width: 5.4%; display: flex; justify-content: space-between; }
-.lights i { width: 22%; aspect-ratio: 1; border-radius: 50%; background: #3a3b3f; }
+/* The app itself, drawn with its own sizes and colors. One --u is one of its points. */
+.window { container-type: inline-size; }
+.app { --w: 940; --u: calc(100cqw / var(--w)); --muted: #a2a5aa; --faint: #a2a5aacc; --edge: #ffffff0e; --mark: #4392f7; position: relative; display: grid; grid-template-columns: calc(220 * var(--u)) minmax(0, 1fr); height: calc(640 * var(--u)); font-size: calc(13 * var(--u)); line-height: calc(20 * var(--u)); color: #eff0f2; background: #121314; border-radius: clamp(8px, 1.6vw, 13px); box-shadow: 0 0 0 1px #ffffff17, 0 40px 80px -20px #000; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; }
+.app svg { display: block; flex: none; width: calc(16 * var(--u)); height: calc(16 * var(--u)); fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; }
+.app button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: default; -webkit-tap-highlight-color: transparent; }
+.app button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
+.app b { font-weight: 500; white-space: nowrap; }
+.app small { font-size: calc(12 * var(--u)); line-height: calc(16 * var(--u)); color: var(--muted); white-space: nowrap; }
+.app .bar { position: absolute; inset: 0 0 auto; height: calc(48 * var(--u)); color: var(--muted); }
+.app .bar > * { position: absolute; top: calc(16 * var(--u)); }
+.app .lights { left: calc(20 * var(--u)); top: calc(18.5 * var(--u)); display: flex; gap: calc(9 * var(--u)); }
+.app .lights i { width: calc(11 * var(--u)); height: calc(11 * var(--u)); border-radius: 50%; background: #3a3b3f; }
+.app .bar b { left: calc(220 * var(--u)); right: 0; top: calc(14 * var(--u)); text-align: center; color: #eff0f2; }
+.app .side { padding: calc(48 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)); display: flex; flex-direction: column; color: var(--muted); }
+.app .side span { flex: none; display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(28 * var(--u)); padding: 0 calc(8 * var(--u)); border-radius: calc(6 * var(--u)); }
+.app .side .here { color: #eff0f2; background: #ffffff08; }
+.app .side .low { margin-top: auto; }
+.app .side .low, .app .side .low ~ span { height: calc(30 * var(--u)); }
+.app .pane { position: relative; margin: calc(48 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)) 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #1c1d20; border-radius: calc(8 * var(--u)); box-shadow: inset 0 0 0 1px var(--edge); overflow: hidden; }
+.app .tabs { justify-self: start; display: flex; margin: calc(12 * var(--u)) calc(24 * var(--u)); border-radius: calc(6 * var(--u)); background: #121314; box-shadow: inset 0 0 0 1px var(--edge); color: var(--muted); }
+.app .tabs span { width: calc(88.7 * var(--u)); line-height: calc(28 * var(--u)); text-align: center; border-radius: calc(6 * var(--u)); }
+.app .tabs span:first-child { color: #eff0f2; background: #ffffff24; }
+.app .rows { position: relative; margin: 0 calc(16 * var(--u)); overflow: hidden auto; scrollbar-width: none; }
+.app .line { position: absolute; inset: 0 0 auto; height: calc(36 * var(--u)); padding: 0 calc(8 * var(--u)); display: flex; align-items: center; gap: calc(8 * var(--u)); border-radius: calc(6 * var(--u)); transform: translateY(calc(var(--y) * 36 * var(--u))); transition: transform .32s cubic-bezier(.3, .8, .3, 1), opacity .2s, visibility .2s, background .12s; }
+.app .line:hover { background: #ffffff0a; }
+.app .line.gone { opacity: 0; visibility: hidden; }
+.app .line.over { background: #4392f724; }
+.app .line.held { opacity: .4; }
+.app .entry { padding-left: calc(40 * var(--u)); }
+.app .entry.off b { color: var(--faint); }
+.app .entry b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
+.app .open { flex: 1; align-self: stretch; display: flex; align-items: center; gap: calc(8 * var(--u)); }
+.app .open svg:first-child { color: var(--muted); transition: rotate .2s; }
+.app .open[aria-expanded="true"] svg:first-child { rotate: 90deg; }
+.app .open :is(b, small:not(.hint)) { flex: none; }
+.app .open[aria-expanded="true"] .hint { display: none; }
+.app .open .hint { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
+.app .line .wide, .app .line.over .shut { display: none; }
+.app .line.over .wide { display: block; }
+.app .tick { flex: none; position: relative; width: calc(16 * var(--u)); height: calc(16 * var(--u)); border-radius: calc(4 * var(--u)); box-shadow: inset 0 0 0 1px #a2a5aa99; }
+.app .tick::after { content: ""; position: absolute; inset: calc(-8 * var(--u)); }
+.app .tick svg { width: 100%; height: 100%; padding: calc(3 * var(--u)); color: #fff; stroke-width: 1.5; opacity: 0; }
+.app .tick:is([aria-checked="true"], [aria-checked="mixed"]) { background: var(--mark); box-shadow: none; }
+.app .tick[aria-checked="true"] .yes, .app .tick[aria-checked="mixed"] .some { opacity: 1; }
+.app .tick .some { position: absolute; inset: 0; }
+.app .look { flex: none; width: calc(28 * var(--u)); height: calc(28 * var(--u)); display: grid; place-items: center; color: var(--muted); }
+.app .look svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+.app .look img { display: block; max-width: 100%; max-height: 100%; border-radius: calc(3 * var(--u)); box-shadow: 0 0 0 1px var(--edge); }
+.app .look .slip { width: auto; height: calc(28 * var(--u)); stroke: none; border-radius: calc(2 * var(--u)); }
+.app .done { position: absolute; inset: 0 0 calc(52 * var(--u)); display: grid; place-content: center; justify-items: center; color: var(--muted); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
+.app .done.on { opacity: 1; visibility: visible; }
+.app .done svg { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+.app .done b { margin: calc(12 * var(--u)) 0 calc(6 * var(--u)); font-size: calc(20 * var(--u)); line-height: calc(26 * var(--u)); color: #eff0f2; }
+.app .foot { display: flex; align-items: center; gap: calc(16 * var(--u)); height: calc(53 * var(--u)); padding: 0 calc(24 * var(--u)); border-top: 1px solid var(--edge); }
+.app .foot span { display: flex; align-items: center; gap: calc(12 * var(--u)); white-space: nowrap; }
+.app .foot .go { margin-left: auto; height: calc(24 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); background: #eff0f2; color: #1c1d20; font-weight: 500; white-space: nowrap; transition: scale .12s, background .12s; }
+.app .foot .go:hover { background: #fff; }
+.app :is(.go, .undo).down { scale: .94; }
+.app .foot .busy { display: none; flex: 1; color: var(--muted); }
+.app .foot .busy i { flex: 1; height: calc(4 * var(--u)); border-radius: calc(9 * var(--u)); background: #ffffff14; overflow: hidden; }
+.app .foot .busy i::before { content: ""; display: block; height: 100%; border-radius: inherit; background: var(--mark); transform-origin: 0 0; scale: var(--part, 0) 1; transition: scale .1s linear; }
+.app .foot.moving > * { display: none; }
+.app .foot.moving > .busy { display: flex; }
+.app .toast { position: absolute; left: 50%; bottom: calc(67 * var(--u)); display: flex; align-items: center; gap: calc(10 * var(--u)); height: calc(40 * var(--u)); padding: 0 calc(6 * var(--u)) 0 calc(14 * var(--u)); border-radius: calc(12 * var(--u)); background: #27282b; box-shadow: 0 0 0 1px #ffffff0d, 0 calc(8 * var(--u)) calc(20 * var(--u)) #0007; white-space: nowrap; translate: -50% calc(10 * var(--u)); opacity: 0; visibility: hidden; transition: opacity .2s, translate .25s cubic-bezier(.2, .8, .2, 1), visibility .2s; }
+.app .toast.on { translate: -50% 0; opacity: 1; visibility: visible; }
+.app .toast span { color: var(--muted); margin-left: calc(5 * var(--u)); }
+.app .toast button { height: calc(28 * var(--u)); padding: 0 calc(10 * var(--u)); border-radius: calc(6 * var(--u)); transition: scale .12s, background .12s; }
+.app .toast button:hover { background: #ffffff12; }
+.app .toast .undo { font-weight: 500; margin-left: calc(10 * var(--u)); }
+.app .toast .hide { padding: 0 calc(6 * var(--u)); color: var(--muted); margin-left: calc(-6 * var(--u)); }
+.app .drop { position: relative; }
+.app .drop i { position: absolute; left: calc((3 + 1.7 * var(--n)) * var(--u)); top: calc(5 * var(--u)); width: calc(5 * var(--u)); height: calc(6 * var(--u)); border-radius: calc(1 * var(--u)); background: var(--mark); opacity: 0; }
+.app .toast.on .drop i { animation: sheet .44s calc(.15s + .09s * var(--n)); }
+.app .toast.on .drop svg { animation: catch .8s .15s; }
+@keyframes sheet { from { opacity: 0; transform: translateY(calc(-13 * var(--u))) rotate(-28deg); } 27% { opacity: 1; transform: translateY(calc(-10 * var(--u))) rotate(-20deg); animation-timing-function: ease-in; } 82% { opacity: 1; transform: none; } to { opacity: 0; transform: translateY(calc(2 * var(--u))); } }
+@keyframes catch { 40% { transform: none; } 50% { transform: translateY(calc(1.5 * var(--u))) scale(.94); } 78% { transform: translateY(calc(-.5 * var(--u))) scale(1.05); } }
+.app .ghost { position: absolute; z-index: 2; left: 0; top: 0; display: flex; align-items: center; gap: calc(8 * var(--u)); height: calc(36 * var(--u)); padding: 0 calc(12 * var(--u)) 0 calc(6 * var(--u)); border-radius: calc(6 * var(--u)); background: #1c1d20; box-shadow: 0 0 0 1px #ffffff1f, 0 calc(6 * var(--u)) calc(16 * var(--u)) #0008; white-space: nowrap; pointer-events: none; opacity: 0; transition: opacity .12s; }
+.app .ghost.on { opacity: 1; }
+.app .pointer { position: absolute; z-index: 3; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .25s; }
+.app .pointer.on { opacity: 1; }
+.app .pointer svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); fill: #000; stroke: #fff; stroke-width: 1.2; transition: scale .12s; transform-origin: 10% 5%; filter: drop-shadow(0 1px 2px #0008); }
+.app .pointer.down svg { scale: .82; }
+/* With little room the app closes its side bar, like the real one. */
+@container (max-width: 560px) {
+  .app { --w: 420; grid-template-columns: calc(8 * var(--u)) minmax(0, 1fr); border-radius: 10px; }
+  .app :is(.side > *, .toggle, .bar .spare, .foot .spare) { display: none; }
+  .app .bar b { left: 0; }
+}
 
 .features { padding-top: clamp(80px, 12vw, 128px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .card { position: relative; border-radius: 22px; overflow: hidden; background: linear-gradient(var(--from), var(--to)); box-shadow: inset 0 0 0 1px #ffffff12; }
@@ -376,7 +460,24 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
     <button class="play" id="play" type="button">Tidy up</button>
   </div>
 
-    <div class="window"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><img class="shot" src="assets/app.webp" width="1880" height="1280" alt="Sorta showing which folder each file in Downloads will move to, with a button to move 15 files"></div>
+    <div class="window">
+      <div class="app" id="app" role="group" aria-label="The Sorta app, to try out: the files in Downloads, and the folder each will move to">
+        <div class="bar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><svg class="toggle" style="left: calc(88 * var(--u))" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M5.5 2.5V13.5"/></svg><b>Downloads</b><span class="spare" style="right: calc(52 * var(--u)); top: calc(14 * var(--u))">Rules</span><span style="right: calc(16 * var(--u))"><svg viewBox="0 0 16 16"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg></span></div>
+        <div class="side" aria-hidden="true">
+          <span class="here"><svg viewBox="0 0 16 16"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg>Downloads</span><span><svg viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg>Desktop</span><span><svg viewBox="0 0 16 16"><path d="M8 3.5V12.5M3.5 8H12.5"/></svg>Add folder…</span>
+          <span class="low"><svg viewBox="0 0 16 16"><path d="M3.5 1.5H9.5L12.5 4.5V14.5H3.5V1.5ZM9.5 1.5V4.5H12.5M5.5 8.5H10.5M5.5 10.5H10.5M5.5 12.5H8.5"/></svg>Rules</span><span><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8L10.5 9.5"/></svg>History</span><span><svg viewBox="0 0 16 16"><path d="M2.5 5H13.5M2.5 11H13.5"/><circle cx="6" cy="5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10.5" cy="11" r="1.75" fill="currentColor" stroke="none"/></svg>Settings</span>
+        </div>
+        <div class="pane">
+          <div class="tabs" aria-hidden="true"><span>Sort</span><span>Duplicates</span><span>Rename</span></div>
+          <div class="rows"></div>
+          <div class="done"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path d="M5.25 8.25L7.25 10.5L11 5.75"/></svg><b>All sorted</b><span>Every file here is where your rules want it.</span></div>
+          <div class="foot"><span class="spare" aria-hidden="true"><i class="tick"></i>Include subfolders</span><span aria-hidden="true"><i class="tick"></i>Watch for new files</span><button class="go" type="button"></button><span class="busy">Moving…<i></i></span></div>
+          <div class="toast"><div class="drop"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><svg viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg></div><div role="status"></div><button class="undo" type="button">Undo</button><button class="hide" type="button" aria-label="Close this message"><svg viewBox="0 0 16 16"><path d="M4.25 11.75L11.75 4.25M11.75 11.75L4.25 4.25"/></svg></button></div>
+        </div>
+        <div class="ghost" aria-hidden="true"></div>
+        <div class="pointer" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M2 1.5V15.5L5.6 12.3L8 17.8L10.6 16.7L8.2 11.3H13Z"/></svg></div>
+      </div>
+    </div>
 
   <section class="features" aria-label="What Sorta does">
     <div class="card">
@@ -769,6 +870,270 @@ Put back 10 files.</span></pre>
   if (!still) {
     if (document.hidden) document.addEventListener("visibilitychange", open, { once: true });
     else open();
+  }
+
+  // The app window works like the app: tick files, open folders, drag a file to another folder, move them and undo it.
+  // Whenever it comes into view, a pointer shows how, until someone takes over.
+  {
+    const app = document.getElementById("app");
+    const part = (name) => app.querySelector(name);
+    const [list, go, foot, toast, said, ghost, pointer] = [".rows", ".go", ".foot", ".toast", ".toast [role]", ".ghost", ".pointer"].map(part);
+    const line = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+    const text = line("M3.5 1.5H9.5L12.5 4.5V14.5H3.5V1.5ZM9.5 1.5V4.5H12.5M5.5 8.5H10.5M5.5 10.5H10.5M5.5 12.5H8.5");
+    const picture = (data) => `<img alt="" src="data:image/webp;base64,${data}">`;
+    const drawn = [
+      ["Archives", "photos-export.zip", line("M2 3H14V6H2V3ZM3 6V13H13V6M6.5 8.75H9.5")],
+      ["Documents", "Budget 2026.xlsx", line("M2.5 3H13.5V13H2.5V3ZM2.5 6.33H13.5M2.5 9.67H13.5M6.5 3V13")],
+      ["Documents", "Invoice March.pdf", text],
+      ["Documents", "Lease agreement.docx", text],
+      ["Images", "IMG_2041.HEIC", picture("UklGRqIBAABXRUJQVlA4IJYBAABQDQCdASpUADgAPmEoj0UkIqEYCq4AQAYEoA0QB3TwU/8JrnL/il/31RS6CUjTEga3MrgjUO5CNcLVNDqHZ2Qd4GjoGkTxWTrAjsy0H+Mgw226Bkun5MCwxGUG6FvCJA6JhC6b16gPfrRVvzrj5nS8eYWwAP791C0NeTl1NZ/h3neSWxntmTqaS4X337iZK/iOd3240sptaxPXq+YMGGmcMJRXYnPsYEYwpXzFRHH2s6004KzeDML3z5McIpf0TUdGQfrSOoItfp4bnAB+20+IVP4ZC0iO4CO0j2haGWpmGqi0jzvoD9003gdUXwlJjWOfd+P/fbbxXAaE8UOKEOcv11RoV+0vtLQ1eXQN3Xfn0B2f4RmvHnnimlcU3fdaZ6bnGNSN+LFIZItzeqRb4S9AKBAy9Cbp6g2qkXYJ4gYgj1PbizzVBtv4gWzJxsi+f6Vz80/FlvIVcV52Tcm4dfXnS86jnn8ETZYetnLa533GOB2nOLtymIwNtge6TDI+zUVfed5jayAIPAoJE8VaZd8AACQTsAAA")],
+      ["Images", "Receipt.jpg", '<svg class="slip" viewBox="0 0 34 56" aria-hidden="true"><path d="M0 0H34V54L29.7 51L25.5 54L21.2 51L17 54L12.8 51L8.5 54L4.3 51L0 54Z" fill="#f4f3ef"/><path d="M9 8H25V11H9ZM6 18H18V20H6ZM24 18H28V20H24ZM6 24H16V26H6ZM24 24H28V26H24ZM6 30H19V32H6ZM24 30H28V32H24Z" fill="#a9a8a2"/><path d="M6 39H15V42H6ZM21 39H28V42H21Z" fill="#33343b"/></svg>'],
+      ["Images", "Screenshot 2026-12-02 at 09.14.png", picture("UklGRtQCAABXRUJQVlA4IMgCAAAQEQCdASpUADgAPmEqkUUkIqGWDHZkQAYEoAz0m2/k+YmcBtr/MB+sHpAfrd7gPQA/sf+A6wD9mfZJ8sX2Uf8lgl/X5ImFm3lP9up70zjy4J69qvLLMh3d7D+P4EyWVx4PObc+qw5CXZxPbj6H9YBH7cHXsf8r7Ctvj2fVgJEK+OtQgUITHcaHDfTQJGPAZEmgAP7xX8a+7WrJtWCX195iDWG4oLrzA95NlrD+ZLMrUlb0XuHC2DDwzG6e+0vEIs5g8mcxQFfxHaJaMJIdEI1r8qMS6EQ/q3vgc/zL7SVdy9hEfVUvWgz8DSqoiAt63Fi+jF7fsSvC6gkqoElnTOp6Sei4QK4iI+d+kgYtigd6CuALNHu5xiv4JuN55dNdYJEJNecpwSZtd1itVkpcQyTO9C94HVpqr6j/uswsHkIDt/mNROS164RYG3VYXys241ieVQ272Y6+Z+3/O95DrColNjILOznor5cLkbNIfXVzJwiTDoHfqAsqgZBg7qYgZ7not+5lC9r8Oz5852SETu4UI2dwugYX7aO7vu27otVsJ2XQgMX3/0s5BWAOgMAFfZHrCVYN/txHW9jRB2SYlSB3jJEANuvCeQHniSJm5/7Emcvf9loi2jp84kjF/5VpGotNWVh9FbCvH4x3KsEDr5ptPDpVXYymjGBPfkr6pQ8HRpf/yW+H3GB1V8v6BH9Fw/K/k5lQjQX48PeP8xkT21TbKPh4eAOw6jaki4iUijMMkIXRBjU+VIu6VYGsrDDFyNFA5zI31K5aXpJTuriQnqtViJUv0iL/V4k7G9ZU7lW7ys3UDY3trxNvJRLUdPRQaMoz8NtuX3KEBCWvu1Yb4AOTBsucVnVnt+X8fhL+hf2PH9Agpn80Za2Qxytp3P7TkYTSBP4323+tAo8bd+VfTuOMkHZ1qHGKNOX7bR76LGIkTyEwvz402AAA")],
+      ["Images", "beach.jpg", picture("UklGRqABAABXRUJQVlA4IJQBAADwDACdASpUADgAPmEkkEUkIiGZ/MwAQAYEoAzIyAyue9b2FHf/pZHf7liA8//TANyVdN6J2R1a3DumMcq0KjDCVudUi7gAzjUlJ3oZnb6TKrpOOJVwWbF/jJLFdKXoVLleKOsLyiL/TjXm6pOM0ugAAP7HgTvVQZ//h/U/lizC//F3a7m8eNl7gSvFy+cZIMmTrjLRBlScj1eZT9mcy2Fxj5TZjaP2o6zlzBtereDxfbY5KbghNIE3bR0gaRWjNHLcwhLTjgkS/+ctMD5nvNBVyoqOzvXWLfvnYfC9JmYTpO3btU/wL71pwhQIJbNzi1eSk74bTFmfCsEWRjlFimcPYLs8HXwSxSl43eyHRSe+Z/cHU6//S2Rniuc964t5jPWAl8dFdoxl7iKPLnjIeyHiNndCcsfOXjJDbUcsNsjCB6H2QylVsjumMaRJyTYv7WezSll8785l6PUueZ/liLXNoTfnSKHi5CrAyHwnfz59NiTxgkkmtmTwRwYbHsXkthBkHuMy1BNSkziCQdl34lMDQAAAAA==")],
+      ["Installers", "Sorta-0.10.0.dmg", line("M8 2L13.5 5V11L8 14L2.5 11V5L8 2ZM2.5 5L8 8L13.5 5M8 8V14")],
+      ["Music", "Rain sounds.mp3", line("M6 11.5V3.5L13 2V10M6 11.5A2 1.75 0 1 1 2 11.5A2 1.75 0 1 1 6 11.5M13 10A2 1.75 0 1 1 9 10A2 1.75 0 1 1 13 10")],
+      ["Videos", "Demo day.mov", line("M2 3H14V13H2V3ZM5 3V13M11 3V13M2 6.33H5M2 9.67H5M11 6.33H14M11 9.67H14")],
+    ];
+    const count = (n) => (n === 1 ? "1 file" : `${n} files`);
+    const box = (name) => `<button class="tick" type="button" role="checkbox" aria-label="${name}"><svg class="yes" viewBox="1 1 10 10" aria-hidden="true"><path d="M3 7.2L5 8.85L9 3.5"/></svg><svg class="some" viewBox="1 1 10 10" aria-hidden="true"><path d="M3 6H9"/></svg></button>`;
+    const add = (kind, html) => {
+      const el = document.createElement("div");
+      el.className = `line ${kind}`;
+      el.innerHTML = html;
+      list.append(el);
+      return el;
+    };
+    const entries = drawn.map(([home, name, look]) => ({
+      home, name, look,
+      el: add("entry", `${box(name)}<span class="look">${look}</span><b>${name}</b><small hidden>You chose this folder</small>`),
+    }));
+    const groups = [...new Set(drawn.map(([home]) => home))].map((name) => ({
+      name,
+      el: add("group", `${box(name)}<button class="open" type="button">${line("M6.5 5L9.5 8L6.5 11")}<svg class="shut" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg><svg class="wide" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg><b>${name}</b><small></small><small class="hint"></small></button>`),
+    }));
+    let last = [], busy = false;
+
+    const within = (group) => entries.filter((entry) => entry.to === group.name && !entry.gone);
+    const show = () => {
+      let y = 0;
+      for (const group of groups) {
+        const mine = within(group);
+        const ticked = mine.filter(({ on }) => on).length;
+        const { el } = group;
+        el.style.setProperty("--y", y);
+        el.classList.toggle("gone", !mine.length);
+        const [size, names] = el.querySelectorAll("small");
+        if (mine.length) {
+          size.textContent = count(mine.length);
+          names.textContent = mine.map(({ name }) => name).join(", ");
+        }
+        el.querySelector(".tick").ariaChecked = ticked === mine.length ? "true" : ticked ? "mixed" : "false";
+        el.querySelector(".open").ariaExpanded = String(group.open);
+        // A file that has gone, or whose folder is closed, waits behind the line of its folder.
+        for (const entry of entries) if (entry.to === group.name) {
+          const here = group.open && !entry.gone;
+          entry.el.style.setProperty("--y", here ? y + 1 + mine.indexOf(entry) : y);
+          entry.el.classList.toggle("gone", !here);
+          entry.el.classList.toggle("off", !entry.on);
+          entry.el.querySelector(".tick").ariaChecked = String(entry.on);
+          entry.el.querySelector("small").hidden = entry.to === entry.home;
+        }
+        if (mine.length) y += 1 + (group.open ? mine.length : 0);
+      }
+      const ready = entries.filter(({ on, gone }) => on && !gone).length;
+      go.hidden = !ready;
+      if (ready && !busy) go.textContent = `Move ${count(ready)}`;
+      part(".done").classList.toggle("on", !y);
+    };
+    const reset = () => {
+      for (const entry of entries) Object.assign(entry, { to: entry.home, on: true, gone: false });
+      for (const group of groups) group.open = group.name === "Documents" || group.name === "Images";
+      toast.classList.remove("on");
+      list.scrollTop = 0;
+      show();
+    };
+    reset();
+
+    const choose = (entry, folder) => {
+      if (entry.to === folder) return;
+      entry.to = folder;
+      entry.on = true;
+      show();
+    };
+    const move = async () => {
+      if (busy) return;
+      busy = true;
+      last = groups.flatMap(within).filter(({ on }) => on);
+      toast.classList.remove("on");
+      foot.style.setProperty("--part", 0);
+      foot.classList.add("moving");
+      for (const [n, entry] of last.entries()) {
+        if (!still) await wait(90);
+        entry.gone = true;
+        foot.style.setProperty("--part", (n + 1) / last.length);
+        show();
+      }
+      if (!still) await wait(200);
+      busy = false;
+      foot.classList.remove("moving");
+      const places = [...new Set(last.map(({ to }) => to))];
+      said.innerHTML = `<b>Moved ${count(last.length)}</b> <span>to ${places.length === 1 ? places[0] : `${places.length} folders`}</span>`;
+      toast.classList.add("on");
+      show();
+    };
+    // A chosen folder counts for one move, so after an undo the file is back where the rules want it.
+    const undo = () => {
+      for (const entry of last) Object.assign(entry, { gone: false, to: entry.home });
+      toast.classList.remove("on");
+      show();
+    };
+
+    // Places are in the app's own points, whatever size it is drawn at.
+    const place = (x, y) => {
+      const frame = app.getBoundingClientRect(), scale = app.offsetWidth / frame.width;
+      return [(x - frame.left) * scale, (y - frame.top) * scale];
+    };
+    const unit = () => app.offsetWidth / getComputedStyle(app).getPropertyValue("--w");
+    const carry = (entry, [x, y]) => {
+      if (!ghost.classList.contains("on")) {
+        ghost.innerHTML = `<span class="look">${entry.look}</span>${entry.name}`;
+        ghost.classList.add("on");
+        entry.el.classList.add("held");
+      }
+      ghost.style.transform = `translate(${x + 14 * unit()}px, ${y + 28 * unit()}px)`;
+    };
+    const hover = (folder) => {
+      for (const { name, el } of groups) el.classList.toggle("over", name === folder);
+      for (const { to, el } of entries) el.classList.toggle("over", to === folder);
+    };
+    const letGo = () => {
+      ghost.classList.remove("on");
+      for (const { el } of entries) el.classList.remove("held");
+      hover(null);
+    };
+
+    // Taking over ends the show at once, with everything as it is.
+    let turn = 0, taken = false;
+    const take = () => {
+      if (taken) return;
+      taken = true;
+      turn++;
+      pointer.classList.remove("on", "down");
+      letGo();
+    };
+    app.addEventListener("pointerdown", take, true);
+    app.addEventListener("click", take, true);
+
+    go.addEventListener("click", move);
+    part(".undo").addEventListener("click", undo);
+    part(".hide").addEventListener("click", () => toast.classList.remove("on"));
+    for (const group of groups) {
+      group.el.querySelector(".open").addEventListener("click", () => { group.open = !group.open; show(); });
+      group.el.querySelector(".tick").addEventListener("click", () => {
+        if (busy) return;
+        const mine = within(group), on = !mine.every((entry) => entry.on);
+        for (const entry of mine) entry.on = on;
+        show();
+      });
+    }
+    for (const entry of entries) {
+      entry.el.querySelector(".tick").addEventListener("click", () => {
+        if (busy) return;
+        entry.on = !entry.on;
+        show();
+      });
+      entry.el.addEventListener("dragstart", (event) => event.preventDefault());
+      entry.el.addEventListener("pointerdown", (event) => {
+        // A finger scrolls the page.
+        if (event.button || busy || event.pointerType === "touch" || event.target.closest(".tick")) return;
+        entry.el.setPointerCapture(event.pointerId);
+        const stop = new AbortController();
+        let folder = null, dragging = false;
+        const follow = (e) => {
+          if (!dragging && Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) < 4) return;
+          dragging = true;
+          carry(entry, place(e.clientX, e.clientY));
+          const under = document.elementFromPoint(e.clientX, e.clientY)?.closest(".app .line");
+          const to = groups.find(({ el }) => el === under)?.name ?? entries.find(({ el }) => el === under)?.to;
+          folder = to === entry.to ? null : to ?? null;
+          hover(folder);
+        };
+        const end = (e) => {
+          stop.abort();
+          letGo();
+          if (folder && e.type === "pointerup") choose(entry, folder);
+        };
+        entry.el.addEventListener("pointermove", follow, { signal: stop.signal });
+        entry.el.addEventListener("pointerup", end, { signal: stop.signal });
+        entry.el.addEventListener("pointercancel", end, { signal: stop.signal });
+      });
+    }
+
+    // The show: a receipt is not really a picture, so it goes to Documents, and then everything moves.
+    const middle = (el, x = .5) => {
+      const spot = el.getBoundingClientRect();
+      return place(spot.left + spot.width * x, spot.top + spot.height * .5);
+    };
+    const perform = async () => {
+      const mine = ++turn;
+      const receipt = entries.find(({ name }) => name === "Receipt.jpg");
+      const documents = groups.find(({ name }) => name === "Documents");
+      let at = [app.offsetWidth * .72, app.offsetHeight * .8];
+      const put = ([x, y]) => { pointer.style.transform = `translate(${x}px, ${y}px)`; };
+      const glide = async (to, time, along) => {
+        const from = at, start = performance.now();
+        for (let t = 0; t < 1 && turn === mine;) {
+          await new Promise(requestAnimationFrame);
+          t = Math.min(1, (performance.now() - start) / time);
+          const e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2, bend = Math.sin(Math.PI * e) * (to[1] - from[1]) * .12;
+          at = [from[0] + (to[0] - from[0]) * e + bend, from[1] + (to[1] - from[1]) * e];
+          if (turn !== mine) return;
+          put(at);
+          along?.(at);
+        }
+      };
+      const rest = async (ms) => { await wait(ms); return turn === mine; };
+      put(at);
+      pointer.classList.add("on");
+      await glide(middle(receipt.el, innerWidth > 640 ? .24 : .42), 900);
+      if (!await rest(160)) return;
+      pointer.classList.add("down");
+      if (!await rest(200)) return;
+      const goal = middle(documents.el, innerWidth > 640 ? .3 : .5), edge = middle(receipt.el)[1] - 2.4 * 36 * unit();
+      await glide(goal, 1400, (spot) => {
+        carry(receipt, spot);
+        hover(spot[1] < edge ? "Documents" : null);
+      });
+      if (!await rest(350)) return;
+      pointer.classList.remove("down");
+      letGo();
+      choose(receipt, "Documents");
+      if (!await rest(900)) return;
+      await glide(middle(go), 900);
+      if (!await rest(150)) return;
+      pointer.classList.add("down");
+      go.classList.add("down");
+      await wait(140);
+      go.classList.remove("down");
+      if (turn !== mine) return;
+      pointer.classList.remove("down");
+      move();
+      if (!await rest(500)) return;
+      pointer.classList.remove("on");
+    };
+    let playing = false;
+    new IntersectionObserver(([{ intersectionRatio: seen }]) => {
+      if (seen >= .55 && !playing) {
+        playing = true;
+        if (!taken && !still) perform();
+      } else if (!seen && playing && !busy) {
+        playing = false;
+        turn++;
+        pointer.classList.remove("on", "down");
+        letGo();
+        reset();
+      }
+    }, { threshold: [0, .55] }).observe(app);
   }
 
   // Undo: every file's place follows from the slider alone, so it runs both ways.
