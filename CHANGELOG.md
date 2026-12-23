@@ -1,6 +1,6 @@
 # Changes
 
-## Next
+## 0.10.0
 
 - Every file in a list has a small picture, so you can tell what `IMG_2041.HEIC` is. Files without one show what kind they are. A file that is only in the cloud is never downloaded for it.
 - Press <kbd>Space</kbd> or the small picture to look at a file. On a Mac that is Quick Look.
