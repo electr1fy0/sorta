@@ -46,8 +46,15 @@ nav a:hover, footer a:hover { color: var(--ink); }
 
 .hero { position: relative; text-align: center; padding-top: clamp(8px, 15svh - 72px, 96px); }
 h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-height: 1; }
-#sorted { white-space: nowrap; }
-#sorted i { display: inline-block; font-style: normal; transition: transform .55s cubic-bezier(.3, 1.5, .5, 1); }
+/* Every letter of "sorted" is a file of its own. */
+#sorted { display: inline-flex; align-items: flex-end; height: 1.2em; margin-top: .14em; letter-spacing: 0; white-space: nowrap; cursor: default; }
+#sorted i { position: relative; display: grid; place-items: center; font-style: normal; transition: transform .55s cubic-bezier(.3, 1.5, .5, 1), translate .3s cubic-bezier(.3, 1.6, .5, 1), rotate .3s; }
+#sorted .tile { width: .98em; height: 1.17em; margin-right: -.1em; rotate: var(--lie); color: #fff; }
+#sorted .dark { color: #17181b; }
+#sorted svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 .08em .12em #0007); }
+#sorted b { position: relative; margin-top: -.1em; font-weight: 400; font-size: .92em; line-height: 1; }
+#sorted .dot { width: .3em; height: 1.02em; margin-left: .14em; align-content: end; }
+@media (hover: hover) { #sorted .tile:hover { translate: 0 -.12em; rotate: calc(var(--lie) * -2); } }
 .hero p { font-size: clamp(15px, calc(var(--v) * 2.1), 17px); line-height: 1.5; max-width: 29em; margin: calc(var(--v) * 2) auto calc(var(--v) * 1.8); }
 .install { max-width: 500px; margin-inline: auto; }
 .install button { font: 500 14px Inter, system-ui, sans-serif; color: var(--soft); background: none; border: 0; min-height: 44px; cursor: pointer; transition: color .15s; }
@@ -292,7 +299,7 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
 @media (max-width: 760px) {
   .hero small span { display: none; }
   .features { grid-template-columns: minmax(0, 1fr); }
-  .pile { height: calc(var(--v) * 21); }
+  .pile { height: calc(var(--v) * 18.5); }
   .terminal { width: 90%; }
   pre { padding-inline: 16px; }
   nav { gap: 20px; }
@@ -561,18 +568,34 @@ Put back 10 files.</span></pre>
     return { x: m.e, y: m.f, turn: Math.atan2(m.b, m.a) * 180 / Math.PI, size: Math.hypot(m.a, m.b) };
   };
   let touched = false;
-  // The word "sorted" is as tidy as the files: crooked after an undo, straight once they are all in.
+  // The word "sorted" is made of files, and is as tidy as they are: crooked after an undo, straight once they are all in.
   const word = document.getElementById("sorted");
-  if (!still) word.replaceChildren(...[...word.textContent].map((letter) => Object.assign(document.createElement("i"), { textContent: letter })));
+  const frame = '<rect y="3" width="84" height="94" rx="5" fill="#f4f3ef"/>';
+  const reel = [18, 32, 46, 60, 73].map((y) => `<rect x="4.5" y="${y}" width="7" height="7" rx="1.5"/><rect x="72.5" y="${y}" width="7" height="7" rx="1.5"/>`).join("");
+  const tiles = [
+    `${frame}<rect x="5" y="8" width="74" height="78" rx="2" fill="url(#dusk)"/><path d="M5 72 24 52l17 16 12-9 26 21v4a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2z" fill="#2a2048" opacity=".6"/>`,
+    page(lines("#d9d8d1", 54, 54, 54, 54, 34)),
+    '<rect y="5" width="84" height="90" rx="9" fill="#f0643c"/><path d="M12 84v-5M20 84v-12M28 84v-7M36 84v-15M44 84v-9M52 84v-13M60 84v-6M68 84v-10M75 84v-4" stroke="#fff" stroke-opacity=".5" stroke-width="3.5" stroke-linecap="round"/>',
+    `<rect y="7" width="84" height="86" rx="7" fill="#33343b"/><g fill="#8b8c96">${reel}</g><rect x="16" y="12" width="52" height="76" rx="2" fill="#7a5cff"/>`,
+    `${frame}<rect x="5" y="8" width="74" height="78" rx="2" fill="#ffd34e"/>`,
+    '<g transform="translate(-6 2) scale(.6 .8)"><use href="#back" width="160" height="120"/><use href="#lid" width="160" height="120"/></g>',
+  ];
+  word.replaceChildren(...[...word.textContent].map((letter, n) => {
+    const el = document.createElement("i");
+    el.className = tiles[n] ? (letter === "o" || letter === "e" ? "tile dark" : "tile") : "dot";
+    el.style.setProperty("--lie", `${[-2, 1.5, -1.5, 2, -2, 1.5][n]}deg`);
+    el.innerHTML = `${tiles[n] ? `<svg viewBox="0 0 84 100">${tiles[n]}</svg>` : ""}<b>${letter}</b>`;
+    return el;
+  }));
   const letters = [...word.children];
-  const crooked = [[-.05, -9], [.06, 8], [-.04, 12], [.05, -7], [-.06, -12], [.04, 9], [0, 0]];
+  const crooked = [[-.06, -13], [.07, 10], [-.09, 9], [.04, -12], [-.05, 14], [.06, -10], [0, 0]];
   const label = () => {
     const tidy = cards.every(({ filed }) => filed);
     play.textContent = tidy ? "Undo" : "Tidy up";
     letters.forEach((letter, n) => {
       const [drop, turn] = crooked[n];
       letter.style.transitionDelay = `${n * (tidy ? 70 : 30)}ms`;
-      letter.style.transform = tidy || !touched ? "" : `translateY(${drop}em) rotate(${turn}deg)`;
+      letter.style.transform = still || tidy || !touched ? "" : `translateY(${drop}em) rotate(${turn}deg)`;
     });
   };
   const rest = (card) => {
@@ -693,10 +716,10 @@ Put back 10 files.</span></pre>
     let left = letters[0].offsetLeft;
     [..."otsedr"].forEach((name) => {
       const n = "sorted".indexOf(name), letter = letters[n], x = left - letter.offsetLeft, [drop, turn] = crooked[n];
-      left += letter.offsetWidth;
+      left += letters[1].offsetLeft - letters[0].offsetLeft;
       const steps = Array.from({ length: 21 }, (_, k) => {
         const t = k / 20, e = 1 - (1 - t) ** 3, u = 1 - e;
-        return { transform: `translate(${x * u}px, ${drop * u + (n % 2 ? .28 : -.45) * Math.sin(Math.PI * e)}em) rotate(${turn * u}deg)` };
+        return { transform: `translate(${x * u}px, ${drop * u + (n % 2 ? .3 : -.5) * Math.sin(Math.PI * e)}em) rotate(${turn * u}deg)` };
       });
       letter.animate(steps, { duration: 700, delay: 950 + n * 170, fill: "backwards" });
     });
