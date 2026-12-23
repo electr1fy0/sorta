@@ -552,6 +552,12 @@ fn history(app: &mut App) {
     app.read_history();
 }
 
+fn history_empty(app: &mut App) {
+    open(app);
+    app.open_history();
+    app.settle();
+}
+
 /// Some days of watching, a change by hand with its files, and what someone did to those since.
 pub fn history_files(app: &mut App) {
     open(app);
@@ -761,6 +767,7 @@ pub const ALL: &[Scene] = &[
     ("trying", trying),
     ("switched-off", switched_off),
     ("history", history),
+    ("history-empty", history_empty),
     ("history-files", history_files),
     ("history-long", history_long),
     ("history-find", history_find),
