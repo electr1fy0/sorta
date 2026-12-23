@@ -175,6 +175,55 @@ fn moved(app: &mut App) {
     app.settle();
 }
 
+/// The first sort, or a later one, at the moment that Move is pressed.
+fn sorting(app: &mut App, seen: bool) {
+    open(app);
+    app.settings.seen_show = seen;
+    move_all(app);
+}
+
+fn move_all(app: &mut App) {
+    // The page isn't laid out yet, and the pictures come from another thread.
+    app.stage = [704.0, 458.0];
+    std::thread::sleep(std::time::Duration::from_millis(600));
+    app.receive();
+    app.apply();
+    app.settle();
+}
+
+fn first_sort(app: &mut App) {
+    sorting(app, false);
+}
+
+fn next_sort(app: &mut App) {
+    sorting(app, true);
+}
+
+/// Three files, of which nothing is left to sort.
+fn all_sorted(app: &mut App) {
+    open(app);
+    for (name, _) in FILES {
+        if !["Invoice March.pdf", "IMG_2041.HEIC", "beach.jpg"].contains(&name) {
+            fs::remove_file(app.folder.path.join(name)).expect("a removal");
+        }
+    }
+    app.preview();
+    app.settle();
+    move_all(app);
+}
+
+/// A move of a thousand files.
+fn many(app: &mut App) {
+    open(app);
+    for i in 0..1000 {
+        let ending = ["jpg", "pdf", "mp3", "mov", "zip"][i % 5];
+        fs::write(app.folder.path.join(format!("File {i:04}.{ending}")), i.to_string()).expect("a temporary file");
+    }
+    app.preview();
+    app.settle();
+    move_all(app);
+}
+
 /// One file was unticked, and another changed while the list was on screen.
 fn some_stayed(app: &mut App) {
     open(app);
@@ -529,6 +578,10 @@ pub const ALL: &[Scene] = &[
     ("file-menu", file_menu),
     ("look", look),
     ("moved", moved),
+    ("first-sort", first_sort),
+    ("next-sort", next_sort),
+    ("all-sorted", all_sorted),
+    ("many", many),
     ("some-stayed", some_stayed),
     ("arrived", arrived),
     ("missing", missing),

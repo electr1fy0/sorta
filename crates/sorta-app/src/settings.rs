@@ -19,6 +19,8 @@ pub struct Settings {
     pub inbox: Option<PathBuf>,
     /// The first launch isn't finished yet.
     pub setup_due: bool,
+    /// The long show after a sort was on once. From then on it is short.
+    pub seen_show: bool,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

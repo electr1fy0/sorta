@@ -1,6 +1,7 @@
 //! What the window shows and what every button does. Slow work runs on other threads and comes
 //! back as messages, so nothing here waits for a disk.
 
+use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,11 +27,14 @@ use crate::rename::Rename;
 use crate::rows::{PastRow, Row, file_name, files, past_rows, rows, size, target};
 use crate::rule::RuleEditor;
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
+use crate::show::{self, Show};
 use crate::skill::{self, Agents};
 use crate::system::{self, Trouble, Watched};
 use crate::tray::{self, MenuBar};
 use crate::update::Updates;
 
+/// The height of a line in the list of files.
+pub const ROW_HEIGHT: f32 = 36.0;
 /// Older changes are still in the command's history.
 const SHOWN_CHANGES: usize = 200;
 
@@ -159,6 +163,10 @@ pub struct Folder {
     /// Why Sorta won't move anything here, and whether the user may insist.
     pub closed: Option<(String, bool)>,
     pub finished: Option<Finished>,
+    /// The files flying into their folders, for a moment after a sort.
+    pub show: Option<Show>,
+    /// Pictures for the show, by file.
+    portraits: HashMap<String, Pixels>,
     /// Results of an older request are ignored.
     request: u64,
 }
@@ -230,6 +238,10 @@ pub struct App {
     pub deleting: Option<Record>,
     pub pictures: Pictures,
     pub look: Option<Look>,
+    /// The size of the part of the page with the list.
+    pub stage: [f32; 2],
+    /// The system asks for less motion.
+    pub still: Cell<bool>,
     pub settings_note: Option<String>,
     pub inbox_picker: SelectState,
     pub open_at_login: Option<bool>,
@@ -282,6 +294,8 @@ impl App {
             deleting: None,
             pictures: Pictures::default(),
             look: None,
+            stage: [0.0; 2],
+            still: Cell::new(false),
             settings_note: None,
             inbox_picker: SelectState::default(),
             open_at_login: None,
@@ -522,6 +536,7 @@ impl App {
         }
         self.folder.tab = tab;
         self.folder.finished = None;
+        self.folder.show = None;
         self.folder.left_out.clear();
         self.rename.forget_files();
         self.show(None);
@@ -645,6 +660,7 @@ impl App {
         folder.plan = plan;
         self.pictures.look_again();
         self.redraw_rows();
+        self.draw_portraits();
     }
 
     fn redraw_rows(&mut self) {
@@ -953,6 +969,7 @@ impl App {
         let cancel = self.start(label.to_owned());
         self.folder.request = u64::MAX;
         self.folder.finished = None;
+        self.folder.show = None;
         self.history_note = None;
         self.run(move |sorta, link| {
             let progress = folder_reporter(link.clone(), u64::MAX);
@@ -977,6 +994,7 @@ impl App {
                 self.folder.chosen_before.clear();
             }
         }
+        self.folder.show = result.as_ref().ok().and_then(|record| self.show_of(record));
         self.preview();
         match result {
             Ok(record) if !self.shows(&record) => {}
@@ -987,9 +1005,94 @@ impl App {
         self.load_history();
     }
 
-    /// Lets the toast go when it had its time. Nobody sees it on another page.
+    /// Lets the toast go when it had its time, and moves the show on. Nobody sees them on another page.
     pub fn tick(&mut self, tx: &mut Tx) -> bool {
-        self.page == Page::Folder && self.folder.finished.as_mut().is_some_and(|done| done.tick(tx))
+        if self.page != Page::Folder {
+            self.folder.show = None;
+            return false;
+        }
+        let toast = self.folder.finished.as_mut().is_some_and(|done| done.tick(tx));
+        self.tick_show(tx) | toast
+    }
+
+    fn tick_show(&mut self, tx: &mut Tx) -> bool {
+        let Some(show) = &mut self.folder.show else { return false };
+        if self.still.get() || show.is_over(tx.clock()) {
+            self.folder.show = None;
+            tx.animated();
+            return true;
+        }
+        let begins = !show.is_on();
+        let changed = show.tick(tx.clock(), self.stage);
+        // The next frame.
+        tx.wake_at(tx.clock());
+        if begins && !self.settings.seen_show {
+            self.settings.seen_show = true;
+            self.save_settings();
+        }
+        changed
+    }
+
+    /// The files of a plan or of a change that would be in its show.
+    fn cast<'a>(&self, ops: impl Iterator<Item = &'a Operation>) -> Vec<show::Group> {
+        let root = file_name(&self.folder.path.to_string_lossy()).to_owned();
+        let moves =
+            ops.filter_map(|op| target(op).map(|to| (op.source.as_str(), if to.is_empty() { &root } else { to })));
+        show::cast(moves, !self.settings.seen_show)
+    }
+
+    /// The show for a change that was just made from the list on screen, before that is read again.
+    fn show_of(&self, record: &Record) -> Option<Show> {
+        let watching = self.page == Page::Folder && self.folder.tab == Tab::Sort && !self.still.get();
+        if !watching || record.mode != Mode::Sort || self.stage[1] <= 0.0 || !self.shows(record) {
+            return None;
+        }
+        // Where each file is in the list: on its own line, or behind the one of its closed folder.
+        let plan = self.folder.plan.as_ref()?;
+        let mut lines = HashMap::new();
+        for (i, row) in self.folder.rows.iter().enumerate() {
+            let middle = ROW_HEIGHT * (i as f32 + 0.5);
+            match row {
+                Row::Group { operations, .. } => {
+                    lines.extend(operations.iter().map(|op| (plan.operations[*op].source.as_str(), middle)));
+                }
+                Row::Change(op) => _ = lines.insert(plan.operations[*op].source.as_str(), middle),
+                _ => {}
+            }
+        }
+        let cast = self.cast(record.operations.iter().filter(|op| lines.contains_key(op.source.as_str())));
+        let first = !self.settings.seen_show;
+        (!cast.is_empty()).then(|| Show::new(cast, &lines, &self.folder.portraits, self.stage, first))
+    }
+
+    pub fn end_show(&mut self) {
+        self.folder.show = None;
+    }
+
+    /// Draws the few files that the show would have, larger than in the list, so that it can begin at once.
+    fn draw_portraits(&mut self) {
+        let Some(plan) = self.folder.plan.as_ref().filter(|plan| plan.mode == Mode::Sort) else { return };
+        if self.still.get() {
+            return;
+        }
+        let files = self.cast(plan.operations.iter()).into_iter().flat_map(|group| group.files);
+        let files: Vec<String> = files.filter(|file| !self.folder.portraits.contains_key(file)).collect();
+        if files.is_empty() {
+            return;
+        }
+        let root = self.folder.path.clone();
+        self.run(move |_, link| {
+            for file in files {
+                if let Some(picture) = pictures::draw(&root.join(&file), show::PICTURE) {
+                    let root = root.clone();
+                    link.send(move |app| {
+                        if app.folder.path == root {
+                            app.folder.portraits.insert(file, picture);
+                        }
+                    });
+                }
+            }
+        });
     }
 
     /// New files were moved, by the watcher or because someone dropped them.

@@ -10,6 +10,7 @@ pub mod pages;
 mod rename;
 mod rule;
 mod setup;
+mod show;
 mod sidebar;
 
 pub use sidebar::pick_folder;
@@ -27,6 +28,7 @@ use crate::system::Trouble;
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     crate::tray::set_still(cx.system_reduced_motion());
     let k = theme(cx.system_dark());
+    app.still.set(cx.is_reduced_motion());
     let mut layer = Vec::new();
     let (title, page) = match app.page {
         Page::Setup(step) => (String::new(), setup::page(app, step, &k)),
