@@ -8,6 +8,7 @@ use std::str::FromStr;
 use jiff::{Span, Timestamp, Zoned};
 use unicode_normalization::UnicodeNormalization;
 
+use crate::duplicates::Copies;
 use crate::names::details::Cache;
 use crate::platform;
 use crate::scan::FoundFile;
@@ -142,6 +143,15 @@ pub struct Conditions {
     pub text: Vec<String>,
     /// None of these is.
     pub not_text: Vec<String>,
+    /// Another file that stays has the same content. It is never the last one.
+    pub extra_copy: bool,
+}
+
+/// What answers need besides the file.
+pub(crate) struct Look<'a> {
+    pub cache: &'a Cache,
+    pub now: &'a Zoned,
+    pub copies: &'a Copies,
 }
 
 impl Conditions {
@@ -165,17 +175,14 @@ impl Conditions {
         ages || !self.from.is_empty() || !self.not_from.is_empty() || self.reads_text()
     }
 
-    pub(crate) fn hold(&self, file: &FoundFile, cache: &Cache, now: &Zoned) -> bool {
-        self.why_not(file, cache, now).is_none()
-    }
-
     /// The first condition that a file doesn't meet. The quick questions come first, so few files are opened.
-    pub(crate) fn why_not(&self, file: &FoundFile, cache: &Cache, now: &Zoned) -> Option<&'static str> {
+    /// Copies in subfolders count if `deep` is set.
+    pub(crate) fn why_not(&self, file: &FoundFile, deep: bool, look: &Look) -> Option<&'static str> {
         let size = file.fingerprint.size;
         // Each of these is `None` if nobody asks, and says otherwise if the file fits and why it doesn't.
         type Answer = Option<(bool, &'static str)>;
         let past = |age: Age| {
-            let limit = age.before(now).map(|limit| limit.as_nanosecond());
+            let limit = age.before(look.now).map(|limit| limit.as_nanosecond());
             let arrived = i128::from(platform::arrived(&file.path, file.fingerprint.mod_time));
             limit.is_some_and(|limit| arrived < limit)
         };
@@ -184,12 +191,13 @@ impl Conditions {
             sites.iter().any(|site| sources.iter().any(|source| is_from(source, site)))
         };
         let says = |list: &[String]| {
-            let text = cache.text(file);
+            let text = look.cache.text(file);
             list.iter().any(|words| text.squashed.contains(&squash(words)))
         };
-        let asks: [&dyn Fn() -> Answer; 8] = [
+        let asks: [&dyn Fn() -> Answer; 9] = [
             &|| self.larger_than.map(|limit| (size > limit.0, "too small")),
             &|| self.smaller_than.map(|limit| (size < limit.0, "too large")),
+            &|| self.extra_copy.then(|| (look.copies.is_extra(&file.rel, deep), "not an extra copy")),
             &|| self.older_than.map(|age| (past(age), "not old enough yet")),
             &|| self.newer_than.map(|age| (!past(age), "too old")),
             &|| (!self.from.is_empty()).then(|| (came_from(&self.from), "from somewhere else")),
@@ -207,6 +215,7 @@ impl Conditions {
     /// Each condition the way someone would say it, such as `older than 30 days`.
     pub fn describe(&self) -> Vec<String> {
         let mut out = Vec::new();
+        out.extend(self.extra_copy.then(|| "that are extra copies".to_owned()));
         out.extend(self.older_than.map(|age| format!("older than {age}")));
         out.extend(self.newer_than.map(|age| format!("newer than {age}")));
         out.extend(self.larger_than.map(|size| format!("larger than {size}")));

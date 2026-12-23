@@ -290,7 +290,7 @@ impl Sorta {
             .filter_map(|(record, op)| Some((record.inside(&op.destination)?, op.fingerprint.inode)))
             .collect();
         sorted.retain(|file| placed.contains(&(file.rel.as_str(), file.fingerprint.inode)));
-        let mut ready = draft.sort_candidates(settled, sorted, &BTreeMap::new(), self, job)?;
+        let mut ready = draft.sort_candidates(settled, sorted, &Request::default(), self, job)?;
 
         // A file that Sorta moved before and that is back was put back by the user.
         let moved: BTreeSet<(&str, u64)> = history()
@@ -331,7 +331,7 @@ impl Sorta {
         if ready.is_empty() {
             return Ok(None);
         }
-        draft.name_candidates(&mut ready, &self.details, job)?;
+        draft.name_candidates(&mut ready, &BTreeMap::new(), &self.details, job)?;
         draft.add(ready, job)?;
         let plan = draft.finish()?;
         if plan.operations.is_empty() {

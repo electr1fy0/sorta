@@ -10,7 +10,7 @@ use crate::compile::blocked_parent;
 use crate::ignore::Ignore;
 use crate::platform::stat;
 use crate::scan::{Scan, scan_files};
-use crate::sorta::{Draft, Job, Root, Rules, Sorta};
+use crate::sorta::{Draft, Job, Request, Root, Rules, Sorta};
 use crate::together::Together;
 use crate::watch::is_partial;
 use crate::{Error, Mode, Plan, Result, Skipped, guard, paths};
@@ -136,8 +136,8 @@ impl Sorta {
             copies: Default::default(),
         };
         let files = std::mem::take(&mut draft.scan.files);
-        let mut candidates = draft.sort_candidates(files, Vec::new(), &BTreeMap::new(), self, job)?;
-        draft.name_candidates(&mut candidates, &self.details, job)?;
+        let mut candidates = draft.sort_candidates(files, Vec::new(), &Request::default(), self, job)?;
+        draft.name_candidates(&mut candidates, &BTreeMap::new(), &self.details, job)?;
         draft.add(candidates, job)?;
         let mut plan = draft.finish()?;
         let named: HashSet<&String> = plan.operations.iter().map(|op| &op.source).collect();

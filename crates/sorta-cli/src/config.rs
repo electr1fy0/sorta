@@ -122,6 +122,9 @@ pub struct OnlyIf {
     /// Not files with this in their text
     #[arg(long, value_name = "WORDS")]
     not_text: Vec<String>,
+    /// Only files with the same content as another one, which stays
+    #[arg(long)]
+    extra_copy: bool,
     /// One of the words or conditions is enough, instead of all of them
     #[arg(long)]
     any: bool,
@@ -129,10 +132,32 @@ pub struct OnlyIf {
 
 impl From<OnlyIf> for Conditions {
     fn from(only_if: OnlyIf) -> Self {
-        let OnlyIf { older_than, newer_than, larger_than, smaller_than, from, not_from, text, not_text, any } = only_if;
+        let OnlyIf {
+            older_than,
+            newer_than,
+            larger_than,
+            smaller_than,
+            from,
+            not_from,
+            text,
+            not_text,
+            extra_copy,
+            any,
+        } = only_if;
         let words = |list: Vec<String>| list.iter().map(|w| w.trim().to_owned()).filter(|w| !w.is_empty()).collect();
         let (from, not_from, text, not_text) = (words(from), words(not_from), words(text), words(not_text));
-        Conditions { any, older_than, newer_than, larger_than, smaller_than, from, not_from, text, not_text }
+        Conditions {
+            any,
+            older_than,
+            newer_than,
+            larger_than,
+            smaller_than,
+            from,
+            not_from,
+            text,
+            not_text,
+            extra_copy,
+        }
     }
 }
 

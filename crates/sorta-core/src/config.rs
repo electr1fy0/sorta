@@ -10,8 +10,9 @@ use serde_json::Value;
 
 use crate::actions::Extras;
 use crate::case::Case;
-use crate::conditions::{Age, Conditions};
+use crate::conditions::{Age, Conditions, Look};
 use crate::names::{Pattern as NamePattern, Recipe, Replace};
+use crate::scan::FoundFile;
 use crate::{Error, Result, paths};
 
 /// The rules used until someone writes their own.
@@ -391,6 +392,16 @@ impl Rule {
         missing.map(Vec::as_slice)
     }
 
+    /// Whether it may also take files from folders that rules fill, if it looks into subfolders.
+    pub(crate) fn goes_anywhere(&self) -> bool {
+        self.stay || self.only_if.extra_copy && !self.only_if.any
+    }
+
+    /// Whether a file meets everything besides what the rule asks about its name.
+    pub(crate) fn holds(&self, file: &FoundFile, look: &Look) -> bool {
+        self.only_if.why_not(file, self.subfolders, look).is_none()
+    }
+
     /// Why a name doesn't fit, or `None` if it does.
     pub(crate) fn why_not(&self, filename: &str) -> Option<String> {
         if self.only_if.any {
@@ -507,6 +518,9 @@ impl Config {
                     out += &format!("    {name}: [{}]\n", list(words));
                 }
             }
+            if only_if.extra_copy {
+                out += "    extra_copy: true\n";
+            }
             if rule.subfolders {
                 out += "    subfolders: true\n";
             }
@@ -601,12 +615,12 @@ impl Config {
 
     /// The rule that wants a file, by index: the first that fits. `holds` is asked about as few rules as
     /// possible, because it can be slow.
-    pub(crate) fn rule_for(&self, filename: &str, holds: impl Fn(&Conditions) -> bool) -> Option<usize> {
+    pub(crate) fn rule_for(&self, filename: &str, holds: impl Fn(&Rule) -> bool) -> Option<usize> {
         let lower = filename.to_lowercase();
         let mut fits = self.fits(filename);
         let winner = fits.find(|i| {
             let rule = &self.rules[*i];
-            rule.is_settled(filename, &lower) || holds(&rule.only_if)
+            rule.is_settled(filename, &lower) || holds(rule)
         })?;
         let rule = &self.rules[winner];
         (rule.trash || rule.stay || !rule.folder.is_empty()).then_some(winner)
@@ -738,6 +752,8 @@ struct YamlRule {
     from: Option<Words>,
     #[serde(default)]
     text: Option<Words>,
+    #[serde(default)]
+    extra_copy: Option<bool>,
 }
 
 /// One text, or a list of them.
@@ -748,7 +764,7 @@ enum Words {
     Many(Vec<Option<String>>),
 }
 
-const RULE_FIELDS: [&str; 26] = [
+const RULE_FIELDS: [&str; 27] = [
     "stay",
     "subfolders",
     "fit",
@@ -775,6 +791,7 @@ const RULE_FIELDS: [&str; 26] = [
     "smaller_than",
     "from",
     "text",
+    "extra_copy",
 ];
 
 fn condition<T: FromStr<Err = Error>>(value: Option<Value>) -> std::result::Result<Option<T>, String> {
@@ -844,6 +861,7 @@ fn conditions(rule: &mut YamlRule) -> std::result::Result<Conditions, String> {
         not_from,
         text,
         not_text,
+        extra_copy: rule.extra_copy.take().unwrap_or_default(),
     })
 }
 

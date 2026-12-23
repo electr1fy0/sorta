@@ -13,7 +13,9 @@ use uuid::Uuid;
 
 use crate::actions::{Extras, can_unzip};
 use crate::compile::{Candidate, compile, number_taken};
+use crate::conditions::Look;
 use crate::config::{self, Config, Rule, TRASH};
+use crate::duplicates::Copies;
 use crate::hash::write_atomic;
 use crate::ignore::{Ignore, IgnoreRule};
 use crate::names::Block;
@@ -431,8 +433,8 @@ impl Sorta {
             draft.inner = found.files.iter().map(|file| file.rel.clone()).collect();
             sorted.extend(found.files);
         }
-        let mut candidates = draft.sort_candidates(files, sorted, &request.folders, self, job)?;
-        draft.name_candidates(&mut candidates, &self.details, job)?;
+        let mut candidates = draft.sort_candidates(files, sorted, request, self, job)?;
+        draft.name_candidates(&mut candidates, &request.names, &self.details, job)?;
         draft.add(candidates, job)?;
         draft.finish()
     }
@@ -485,15 +487,53 @@ impl Sorta {
         let root = Root::open(root)?;
         let config = Config { rules: vec![rule.clone()], ..Config::default() };
         let now = (self.clock)();
-        let fits = job.each("rules", files, |rel| {
-            let name = paths::name(rel);
-            config.fits(name).next()?;
+        let found = job.each("rules", files, |rel| {
+            config.fits(paths::name(rel)).next()?;
             let path = paths::on_disk(&root.path, rel);
             let found = stat(&path).ok().filter(|found| found.is_file() && paths::validate(rel).is_ok())?;
-            let file = FoundFile { rel: rel.clone(), path, fingerprint: (&found).into() };
-            config.rule_for(name, |only_if| only_if.hold(&file, &self.details, &now)).map(|_| rel.clone())
+            Some(FoundFile { rel: rel.clone(), path, fingerprint: (&found).into() })
+        })?;
+        let found: Vec<FoundFile> = found.into_iter().flatten().collect();
+        let copies = self.copies(&root.path, "", &config, &found, &BTreeMap::new(), job)?;
+        let look = Look { cache: &self.details, now: &now, copies: &copies };
+        let fits = job.each("rules", &found, |file| {
+            config.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look)).map(|_| file.rel.clone())
         })?;
         Ok(fits.into_iter().flatten().collect())
+    }
+
+    /// Which of the `asked` files are the same as another one below `root` in the folder `into`, if a rule wants to
+    /// know. Files that such a rule set aside don't count, or a file could be the copy of its own copy.
+    fn copies(
+        &self,
+        root: &Path,
+        into: &str,
+        config: &Config,
+        asked: &[FoundFile],
+        keepers: &BTreeMap<String, String>,
+        job: &Job,
+    ) -> Result<Copies> {
+        let asking: Vec<&Rule> = config.rules.iter().filter(|rule| rule.only_if.extra_copy && !rule.off).collect();
+        if asking.is_empty() || asked.is_empty() {
+            return Ok(Copies::default());
+        }
+        let ignore = Ignore::load(root, &config.ignore, &self.data_dir, false)?;
+        let folder = if into.is_empty() { root.to_owned() } else { paths::on_disk(root, into) };
+        let mut files = scan(&folder, usize::MAX, false, &ignore, job)?.files;
+        for file in &mut files {
+            file.rel = paths::join(Some(into).filter(|into| !into.is_empty()), &file.rel);
+        }
+        let known: HashSet<String> = files.iter().map(|file| file.rel.clone()).collect();
+        files.extend(asked.iter().filter(|file| !known.contains(&file.rel)).cloned());
+        let is_set_aside = |file: &FoundFile| {
+            let folder = paths::parent(&file.rel).and_then(|folder| paths::inside(into, folder));
+            folder.is_some_and(|folder| {
+                paths::ancestors(folder).any(|folder| asking.iter().any(|rule| rule.could_fill(folder)))
+            })
+        };
+        files.retain(|file| !is_set_aside(file));
+        let scopes = (asking.iter().any(|rule| rule.subfolders), asking.iter().any(|rule| !rule.subfolders));
+        Copies::find(&files, asked, scopes, keepers, &self.data_dir.join("cache"), job)
     }
 
     /// Where a rule puts these files, with the names it gives them. The path starts at `root`, and for the Trash
@@ -538,8 +578,20 @@ impl Sorta {
     pub fn try_rule(&self, request: &Request, rule: &Rule, config: &Config, above: usize, job: &Job) -> Result<Trying> {
         let rule = Rule { off: false, ..rule.clone() };
         let only = Config { rules: vec![rule.clone()], ignore: config.ignore.clone(), warnings: Vec::new() };
-        let request = Request { rules: Rules::Text(only.to_yaml()), ..request.clone() };
-        let plan = self.plan_sort(&request, job)?;
+        // The others don't take anything now, but it matters which folders they fill.
+        let mut with_others = only.clone();
+        with_others.rules.extend(config.rules.iter().map(|rule| Rule { off: true, ..rule.clone() }));
+        let request = Request { rules: Rules::Text(with_others.to_yaml()), ..request.clone() };
+        let mut plan = self.plan_sort(&request, job)?;
+        // So that the list and the history say what this is.
+        if !plan.operations.is_empty() {
+            if plan.operations.iter().all(|op| op.kind == Kind::Rename) {
+                plan.mode = Mode::Rename;
+            } else if plan.operations.iter().all(|op| op.is_extra_copy() || !op.with.is_empty()) {
+                plan.mode = Mode::Duplicates;
+            }
+            plan.summary = summary(plan.mode, &plan.operations);
+        }
         let root = Root::open(&request.root)?;
         let ignore = self.ignore(&root, &only, false)?;
         let changing: HashSet<&str> = plan
@@ -559,15 +611,24 @@ impl Sorta {
         let settled =
             if rule.only_if.reads_text() { Vec::new() } else { self.matches(&root.path, &others, &rule, job)? };
 
-        let before = Config { rules: config.rules.iter().take(above).cloned().collect(), ..Config::default() };
+        let before = Config {
+            rules: config.rules.iter().take(above).cloned().collect(),
+            ignore: config.ignore.clone(),
+            warnings: Vec::new(),
+        };
         let now = (self.clock)();
-        let first: Vec<&Operation> = plan.operations.iter().filter(|op| op.with.is_empty()).collect();
-        let taken = job.each("rules", &first, |op| {
-            let path = paths::on_disk(&root.path, &op.source);
-            let file = FoundFile { rel: op.source.clone(), path, fingerprint: op.fingerprint.clone() };
-            let deep = op.source.contains('/') && request.max_depth == 0;
-            let by = before.rule_for(paths::name(&op.source), |only_if| only_if.hold(&file, &self.details, &now))?;
-            (!deep || before.rules[by].subfolders).then(|| (op.source.clone(), by))
+        let first = plan.operations.iter().filter(|op| op.with.is_empty()).map(|op| FoundFile {
+            rel: op.source.clone(),
+            path: paths::on_disk(&root.path, &op.source),
+            fingerprint: op.fingerprint.clone(),
+        });
+        let first: Vec<FoundFile> = first.collect();
+        let copies = self.copies(&root.path, "", &before, &first, &BTreeMap::new(), job)?;
+        let look = Look { cache: &self.details, now: &now, copies: &copies };
+        let taken = job.each("rules", &first, |file| {
+            let deep = file.rel.contains('/') && request.max_depth == 0;
+            let by = before.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look))?;
+            (!deep || before.rules[by].subfolders).then(|| (file.rel.clone(), by))
         })?;
         Ok(Trying { settled, taken: taken.into_iter().flatten().collect(), plan })
     }
@@ -584,11 +645,15 @@ impl Sorta {
         let ignore = Ignore::load(root, &config.ignore, &self.data_dir, false)?;
         let file = FoundFile { rel: name.to_owned(), path: path.to_owned(), fingerprint: (&stat).into() };
         let now = (self.clock)();
+        let near = Root::open(root)?;
+        let copies =
+            self.copies(&near.path, "", config, std::slice::from_ref(&file), &BTreeMap::new(), &Job::default())?;
+        let look = Look { cache: &self.details, now: &now, copies: &copies };
         let mut takes = None;
         let mut verdicts = Vec::new();
         for (i, rule) in config.rules.iter().enumerate() {
             let why = if rule.off { Some("off".to_owned()) } else { rule.why_not(name) };
-            let why = why.or_else(|| rule.only_if.why_not(&file, &self.details, &now).map(str::to_owned));
+            let why = why.or_else(|| rule.only_if.why_not(&file, rule.subfolders, &look).map(str::to_owned));
             verdicts.push(match why {
                 Some(why) => Verdict::No(why),
                 None if takes.is_some() => Verdict::TooLate,
@@ -801,15 +866,16 @@ impl Draft {
     ///
     /// Only a rule about age may take one of the `sorted` files out of its folder, and only one that looks into
     /// subfolders one of the `inner` ones. That one leaves the folders alone that rules fill, with all that is in
-    /// them. The `folders` that someone chose come before every rule.
+    /// them. The folders in the request, which someone chose, come before every rule.
     pub fn sort_candidates(
         &mut self,
         mut files: Vec<FoundFile>,
         sorted: Vec<FoundFile>,
-        folders: &BTreeMap<String, String>,
+        request: &Request,
         sorta: &Sorta,
         job: &Job,
     ) -> Result<Vec<Candidate>> {
+        let folders = &request.folders;
         let asked = files.len();
         self.together.add(sorted.iter());
         files.extend(sorted);
@@ -856,15 +922,21 @@ impl Draft {
             *known.entry(folder.to_owned()).or_insert_with(|| paths::ancestors(folder).any(fills))
         };
         let now = (sorta.clock)();
-        let choose = |file: &FoundFile| {
-            self.config.rule_for(paths::name(&file.rel), |only_if| only_if.hold(file, &sorta.details, &now))
-        };
+        let copies = sorta.copies(&self.root.path, &self.into, &self.config, &files, &request.keepers, job)?;
+        let look = Look { cache: &sorta.details, now: &now, copies: &copies };
+        let choose = |file: &FoundFile| self.config.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look));
         let chosen = if rules.iter().any(|rule| rule.only_if.read_the_file()) {
             job.each("rules", &files, choose)?
         } else {
             files.iter().map(choose).collect()
         };
 
+        // What goes to the Trash. A file that belongs with an extra copy only goes along if it is one too.
+        let thrown = files.iter().zip(&chosen).filter_map(|(file, rule)| {
+            let rule = rule.map(|rule| &rules[rule]).filter(|rule| rule.trash)?;
+            Some((file.rel.clone(), rule.only_if.extra_copy))
+        });
+        let thrown: HashMap<String, bool> = thrown.collect();
         let mut wanted = Vec::new();
         let mut moved_by_hand = Vec::new();
         let mut with_rule = HashSet::new();
@@ -872,7 +944,9 @@ impl Draft {
             let by_age = rule.is_some_and(|rule| rules[rule].only_if.by_age());
             let is_inner = self.inner.contains(&file.rel);
             let deep = rule.is_some_and(|rule| rules[rule].subfolders);
-            let deep = deep && (is_inner || i >= asked) && (by_age || !is_filled(&file));
+            // A new name keeps a file in its folder, and of an extra copy one is left.
+            let anywhere = by_age || rule.is_some_and(|rule| rules[rule].goes_anywhere());
+            let deep = deep && (is_inner || i >= asked) && (anywhere || !is_filled(&file));
             if is_inner && !deep {
                 continue;
             }
@@ -880,6 +954,10 @@ impl Draft {
             if let Some(leader) = self.together.leader(&file.rel)
                 && (!trash || by_hand.contains_key(leader.as_str()))
             {
+                if thrown.get(leader) == Some(&true) && !by_hand.contains_key(leader.as_str()) {
+                    self.unmatched.push(file.rel);
+                    continue;
+                }
                 if rule.is_some() {
                     with_rule.insert(file.rel.clone());
                 }
@@ -895,7 +973,9 @@ impl Draft {
                 moved_by_hand.push((file, folder.clone(), rule.filter(|_| !trash)));
                 continue;
             }
-            if rule.is_some_and(|rule| rules[rule].stay && rules[rule].has_named(&file.rel)) {
+            if rule.is_some_and(|rule| rules[rule].stay && rules[rule].has_named(&file.rel))
+                && !request.names.contains_key(&file.rel)
+            {
                 continue;
             }
             let named_by = named_by(&file);
@@ -959,8 +1039,23 @@ impl Draft {
             });
         }
         let mut trashed = BTreeSet::new();
-        for (file, index) in wanted {
+        for (mut file, index) in wanted {
             let rule = &self.config.rules[index];
+            let group = copies.group(&file.rel, rule.subfolders).filter(|_| rule.only_if.extra_copy);
+            if let Some(group) = group {
+                if thrown.contains_key(&group.keeper) {
+                    let reason = format!("{}, which has the same content, goes to the Trash", group.keeper);
+                    self.skipped.push(Skipped { path: file.rel.clone(), reason });
+                    stay.insert(file.rel);
+                    continue;
+                }
+                // It is compared with the one that stays once more before it goes.
+                file.fingerprint = group.fingerprints[&file.rel].clone();
+                if !self.groups.iter().any(|known| known.id == group.id) {
+                    self.groups.push(group.clone());
+                }
+            }
+            let group_id = group.map(|group| group.id.clone()).unwrap_or_default();
             let name = paths::name(&file.rel);
             let date = date_of(&file);
             let placed = if rule.trash {
@@ -996,7 +1091,7 @@ impl Draft {
                         destination,
                         kind,
                         reason,
-                        group_id: String::new(),
+                        group_id,
                         rule: Some(index),
                         with: String::new(),
                     });
@@ -1039,9 +1134,17 @@ impl Draft {
     }
 
     /// Gives files the names that their rules want. A file that can't have one still moves.
-    pub fn name_candidates(&self, candidates: &mut Vec<Candidate>, cache: &Cache, job: &Job) -> Result<()> {
+    /// `typed` has the names that someone wrote themselves, by path.
+    pub fn name_candidates(
+        &mut self,
+        candidates: &mut Vec<Candidate>,
+        typed: &BTreeMap<String, String>,
+        cache: &Cache,
+        job: &Job,
+    ) -> Result<()> {
+        let mut refused = HashSet::new();
         for (index, rule) in self.config.rules.iter().enumerate() {
-            if rule.trash || rule.names.changes_nothing() {
+            if rule.trash || rule.names.changes_nothing() && typed.is_empty() {
                 continue;
             }
             let chosen: Vec<usize> = (0..candidates.len()).filter(|i| candidates[*i].rule == Some(index)).collect();
@@ -1050,14 +1153,23 @@ impl Draft {
                 .map(|i| &candidates[*i])
                 .map(|item| Wish { file: &item.file, folder: paths::parent(&item.destination) })
                 .collect();
-            let names = name_files(&self.root.path, &rule.names, &wishes, &BTreeMap::new(), cache, job)?;
+            let names = name_files(&self.root.path, &rule.names, &wishes, typed, cache, job)?;
             for (i, name) in chosen.into_iter().zip(names) {
-                if let Some(Ok(name)) = name {
-                    let destination = paths::join(paths::parent(&candidates[i].destination), &name);
-                    candidates[i].destination = destination;
+                match name {
+                    Some(Ok(name)) => {
+                        let destination = paths::join(paths::parent(&candidates[i].destination), &name);
+                        candidates[i].destination = destination;
+                    }
+                    Some(Err(reason)) if typed.contains_key(&candidates[i].file.rel) => {
+                        let path = candidates[i].file.rel.clone();
+                        refused.insert(path.clone());
+                        self.skipped.push(Skipped { path, reason });
+                    }
+                    _ => {}
                 }
             }
         }
+        candidates.retain(|item| !refused.contains(&item.file.rel));
         candidates.retain(|item| item.kind != Kind::Rename || item.destination != item.file.rel);
         Ok(())
     }

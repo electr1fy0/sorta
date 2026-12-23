@@ -343,8 +343,8 @@ impl Sorta {
         let set = |rel: &String| draft.together.leader(rel).unwrap_or(rel).clone();
         let sets: HashSet<String> = found.iter().flatten().map(set).collect();
         let files = files.into_iter().filter(|file| sets.contains(&set(&file.rel))).collect();
-        let mut candidates = draft.sort_candidates(files, Vec::new(), &BTreeMap::new(), self, job)?;
-        draft.name_candidates(&mut candidates, &self.details, job)?;
+        let mut candidates = draft.sort_candidates(files, Vec::new(), &Request::default(), self, job)?;
+        draft.name_candidates(&mut candidates, &BTreeMap::new(), &self.details, job)?;
         draft.add(candidates, job)?;
         Ok((found, draft.finish()?))
     }

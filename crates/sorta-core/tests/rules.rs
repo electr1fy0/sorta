@@ -66,6 +66,7 @@ rules:
     larger_than: 1 MB
     from: [bank.com, \"not(shop.com)\"]
     text: [total, \"not(draft)\"]
+    extra_copy: true
     subfolders: true
     clean: true
     replace: IMG_
@@ -220,4 +221,105 @@ rules:
   - {folder: 'Years/{year}', keywords: [year], priority: -1}
 ";
     assert_eq!(bench.plan(rules), ["Trip/b.pdf > Papers/b.pdf", "a.pdf > Papers/a.pdf"]);
+}
+
+/// Files with this content in each group, the oldest first.
+fn copies(groups: &[&[&str]]) -> Bench {
+    let bench = Bench::new(&[]);
+    for (i, group) in groups.iter().enumerate() {
+        for name in *group {
+            let path = bench.files.path().join(name);
+            std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+            std::fs::write(&path, format!("content {i}")).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(15));
+        }
+    }
+    bench
+}
+
+const TRASH_COPIES: &str = "top_rule_wins: true
+rules:
+  - {trash: true, extra_copy: true, subfolders: true}
+  - {folder: Papers, keywords: [.pdf]}
+";
+
+#[test]
+fn a_rule_can_ask_for_extra_copies() {
+    let bench =
+        copies(&[&["a.pdf", "a copy.pdf", "Trip/a (1).pdf", "Papers/a 2.pdf"], &["b.pdf"], &["c.txt", "c (1).txt"]]);
+    let away = |rules: &str| -> Vec<String> { bench.plan(rules).iter().map(|l| l.replace(" > ", ">")).collect() };
+    let gone = away(TRASH_COPIES);
+    let kept = ["a.pdf>Papers/a.pdf", "b.pdf>Papers/b.pdf"];
+    assert_eq!(gone.len(), 6, "{gone:?}");
+    assert!(kept.iter().all(|line| gone.contains(&(*line).to_owned())), "{gone:?}");
+    // Without subfolders, only files next to each other count.
+    let flat = away(&TRASH_COPIES.replace(", subfolders: true", ""));
+    assert!(!flat.iter().any(|line| line.starts_with("Trip") || line.starts_with("Papers")), "{flat:?}");
+    assert_eq!(flat.len(), 4);
+    // Together with something else.
+    assert_eq!(away("rules:\n  - {folder: Old, keywords: [.txt], extra_copy: true}\n"), ["c (1).txt>Old/c (1).txt"]);
+    assert_eq!(
+        bench.sorta().config(None, &Rules::Text(TRASH_COPIES.into())).unwrap().config.rules[0].only_if.describe(),
+        ["that are extra copies"]
+    );
+}
+
+#[test]
+fn extra_copies_that_were_set_aside_stay_there() {
+    let rules = "rules:\n  - {folder: Extra, extra_copy: true, subfolders: true}\n";
+    let bench = copies(&[&["a.pdf", "a copy.pdf", "a copy 2.pdf"]]);
+    // Keep another one than Sorta would, so that the one set aside looks more like the original.
+    let plan = bench.sorta().plan_sort(&bench.request(rules), &Job::default()).unwrap();
+    let keepers = [(plan.duplicate_groups[0].id.clone(), "a copy 2.pdf".to_owned())].into();
+    let request = Request { keepers, ..bench.request(rules) };
+    let plan = bench.sorta().plan_sort(&request, &Job::default()).unwrap();
+    let record = bench.sorta().apply(&plan, None, &Job::default()).unwrap();
+    assert!(bench.has("a copy 2.pdf") && bench.has("Extra/a.pdf") && bench.has("Extra/a copy.pdf"));
+    assert_eq!(bench.sort(rules), 0, "it isn't the copy of its own copy");
+    let undo = bench.sorta().undo_plan(&record.id).unwrap();
+    bench.sorta().apply(&undo, None, &Job::default()).unwrap();
+    assert!(bench.has("a.pdf") && bench.has("a copy.pdf") && bench.has("a copy 2.pdf"));
+}
+
+#[test]
+fn rules_never_remove_the_last_copy() {
+    // The one to keep goes to the Trash because of another rule, so the copy stays.
+    let bench = copies(&[&["old.pdf", "new.pdf"]]);
+    let rules = "top_rule_wins: true
+rules:
+  - {trash: true, keywords: [old]}
+  - {trash: true, extra_copy: true, subfolders: true}
+";
+    let plan = bench.sorta().plan_sort(&bench.request(rules), &Job::default()).unwrap();
+    let going: Vec<_> = plan.operations.iter().map(|op| op.source.as_str()).collect();
+    assert_eq!(going, ["old.pdf"]);
+    assert_eq!(plan.skipped[0].path, "new.pdf");
+
+    // The one to keep changes after the list was made.
+    let bench = copies(&[&["a.txt", "a copy.txt"]]);
+    let plan = bench.sorta().plan_sort(&bench.request(TRASH_COPIES), &Job::default()).unwrap();
+    assert_eq!(plan.operations.len(), 1);
+    std::fs::write(bench.files.path().join("a.txt"), "content 9").unwrap();
+    assert!(bench.sorta().apply(&plan, None, &Job::default()).is_err());
+    assert!(bench.has("a copy.txt"));
+}
+
+#[test]
+fn what_belongs_with_a_copy_only_goes_if_it_is_one_too() {
+    let bench = copies(&[&["x.jpg", "x copy.jpg"], &["x copy.xmp"]]);
+    let plan = bench.sorta().plan_sort(&bench.request(TRASH_COPIES), &Job::default()).unwrap();
+    let going: Vec<_> = plan.operations.iter().map(|op| op.source.as_str()).collect();
+    assert_eq!(going, ["x copy.jpg"]);
+}
+
+#[test]
+fn one_file_can_get_a_name_by_hand() {
+    let bench = Bench::new(&["report copy.pdf", "b.pdf", "c copy.pdf"]);
+    let rules = "rules:\n  - {stay: true, clean: true, catch_all: true}\n";
+    let names = [("b.pdf", "Bills.pdf"), ("c copy.pdf", "a/b.pdf")].map(|(old, new)| (old.to_owned(), new.to_owned()));
+    let request = Request { names: names.into(), ..bench.request(rules) };
+    let plan = bench.sorta().plan_sort(&request, &Job::default()).unwrap();
+    let new: Vec<_> = plan.operations.iter().map(|op| op.destination.as_str()).collect();
+    assert_eq!(new, ["Bills.pdf", "report.pdf"]);
+    assert_eq!(plan.skipped[0].path, "c copy.pdf");
 }

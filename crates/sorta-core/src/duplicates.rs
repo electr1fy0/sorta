@@ -1,6 +1,6 @@
 //! Finding files with identical contents.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use crate::compile::Candidate;
@@ -49,13 +49,7 @@ pub(crate) fn find(
                 "Duplicate group {id} contains hard-linked files; moving one link may not free disk space"
             ));
         }
-        found.groups.push(DuplicateGroup {
-            id: id.clone(),
-            keeper: keeper.clone(),
-            members: members.iter().map(|file| file.rel.clone()).collect(),
-            fingerprints: members.iter().map(|file| (file.rel.clone(), file.fingerprint.clone())).collect(),
-            size: members[0].fingerprint.size,
-        });
+        found.groups.push(group_of(id.clone(), keeper.clone(), &members));
         for file in members.into_iter().filter(|file| file.rel != keeper) {
             found.candidates.push(Candidate {
                 rule: None,
@@ -70,6 +64,86 @@ pub(crate) fn find(
     }
     found.groups.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.keeper.cmp(&b.keeper)));
     Ok(found)
+}
+
+/// Files that are the same as another one that stays, for rules that ask for them.
+#[derive(Default)]
+pub(crate) struct Copies {
+    /// With the files in subfolders, and without them.
+    deep: Extras,
+    flat: Extras,
+}
+
+#[derive(Default)]
+struct Extras {
+    groups: Vec<DuplicateGroup>,
+    /// The group of each file that isn't the one to keep.
+    of: HashMap<String, usize>,
+}
+
+impl Copies {
+    /// Compares files with each other, all of them if `deep` is set and only those next to each other if `flat` is.
+    /// Every file that isn't as large as one of the `asked` is left out, because nobody wants to know.
+    pub fn find(
+        files: &[FoundFile],
+        asked: &[FoundFile],
+        (deep, flat): (bool, bool),
+        keepers: &BTreeMap<String, String>,
+        cache_dir: &Path,
+        job: &Job,
+    ) -> Result<Self> {
+        let sizes: HashSet<u64> = asked.iter().map(|file| file.fingerprint.size).collect();
+        let folders: HashSet<_> = asked.iter().map(|file| paths::parent(&file.rel)).collect();
+        let files = files.iter().filter(|file| sizes.contains(&file.fingerprint.size));
+        let look = |files: Vec<FoundFile>, mark: &str| -> Result<Extras> {
+            let mut extras = Extras::default();
+            for (id, members) in group_by_content(&files, cache_dir, &mut Found::default(), job)? {
+                let id = format!("{id}{mark}");
+                let chosen = keepers.get(&id).filter(|keeper| members.iter().any(|file| file.rel == **keeper));
+                let keeper = chosen.cloned().or_else(|| original(&members).map(|file| file.rel.clone()));
+                let group = group_of(id, keeper.unwrap_or_default(), &members);
+                let others = group.members.iter().filter(|rel| **rel != group.keeper);
+                extras.of.extend(others.map(|rel| (rel.clone(), extras.groups.len())));
+                extras.groups.push(group);
+            }
+            Ok(extras)
+        };
+        let mut copies = Copies::default();
+        if deep {
+            copies.deep = look(files.clone().cloned().collect(), "")?;
+        }
+        if flat {
+            for folder in folders {
+                let near: Vec<_> = files.clone().filter(|file| paths::parent(&file.rel) == folder).cloned().collect();
+                let start = copies.flat.groups.len();
+                // The same content can be in two folders, and each keeps one.
+                let found = look(near, &format!("_{}", folder.unwrap_or_default()))?;
+                copies.flat.of.extend(found.of.into_iter().map(|(rel, group)| (rel, start + group)));
+                copies.flat.groups.extend(found.groups);
+            }
+        }
+        Ok(copies)
+    }
+
+    pub fn is_extra(&self, rel: &str, deep: bool) -> bool {
+        self.group(rel, deep).is_some()
+    }
+
+    /// The files that are the same as this one, if it isn't the one to keep.
+    pub fn group(&self, rel: &str, deep: bool) -> Option<&DuplicateGroup> {
+        let extras = if deep { &self.deep } else { &self.flat };
+        extras.of.get(rel).map(|group| &extras.groups[*group])
+    }
+}
+
+fn group_of(id: String, keeper: String, members: &[FoundFile]) -> DuplicateGroup {
+    DuplicateGroup {
+        id,
+        keeper,
+        members: members.iter().map(|file| file.rel.clone()).collect(),
+        fingerprints: members.iter().map(|file| (file.rel.clone(), file.fingerprint.clone())).collect(),
+        size: members[0].fingerprint.size,
+    }
 }
 
 /// The file that the others were most likely copied from: the one with the fewest marks of a copy in
