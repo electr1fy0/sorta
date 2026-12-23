@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use rune::Tx;
 use sorta_core::{Kind, Mode, Operation, Record};
 
-use crate::rows::{file_name, files, size};
+use crate::rows::{file_name, files, folder_of, size};
 
 /// How long a toast stays, in seconds.
 const SHOWN: f64 = 8.0;
@@ -25,10 +25,7 @@ impl Place {
         match op.kind {
             Kind::Trash if record.mode != Mode::Undo => Some(Place::Trash),
             Kind::Rename | Kind::Dedupe if record.mode != Mode::Undo => None,
-            _ => Some(Place::Folder(match op.destination.rsplit_once('/') {
-                Some((folder, _)) => folder.to_owned(),
-                None => file_name(&record.root).to_owned(),
-            })),
+            _ => Some(Place::Folder(folder_of(record, &op.destination))),
         }
     }
 }
@@ -124,7 +121,8 @@ impl Finished {
     pub fn arrival(record: &Record) -> Self {
         let title = match record.operations.as_slice() {
             [one] => format!("Sorted {}", file_name(&one.destination)),
-            several => format!("Sorted {} new files", several.len()),
+            several if record.dropped => format!("Sorted {}", files(several.len())),
+            several => format!("Sorted {}", files(several.len()).replace(" files", " new files")),
         };
         Finished { undo: record.can_undo().then(|| record.id.clone()), to: "into", ..Finished::of(title, record) }
     }

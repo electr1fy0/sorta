@@ -151,6 +151,8 @@ is off, new files are left alone too.
   a folder open, and then an external drive can't be ejected.
 - Files that were there are known by name, not by inode. Many apps save a file as a new one, and some
   disks number their files again each time they are connected.
+- When 20 or more files arrive together, those that are complete wait for the others, but for half a minute at
+  most. So a folder's worth of files becomes one change with one undo.
 - A file that can't be moved is tried again after 5 seconds, then 10, 20 and so on up to ten minutes. It is
   tried alone, so it doesn't hold up the rest.
 - Each folder has a thread of its own. If a folder can't be read, the app says so where the switch
@@ -164,6 +166,26 @@ own undo, and one switch for watching. Each folder has its own switch in Setting
 say `arrivals`. On a Mac the window is Liquid Glass, or the older see-through material before macOS
 26. It is solid on Windows and Linux. Linux doesn't tell an app where its icon is, so there it is a
 normal window, and the icon also has a short menu.
+
+## Files that are dropped on the icon
+
+`crates/sorta-app/src/dropped.rs` sorts them at once, without a preview, because dropping them there asks for it.
+`sorta-core/src/dropped.rs` makes a plan for just these files.
+
+- A file goes by the rules of the closest folder in the list that it is in, and stays in that folder. A file from
+  anywhere else goes into the one that **Settings** names, which is Downloads unless someone chose another.
+- The plan for files from elsewhere starts at the folder that holds both, such as the home folder, and `into`
+  says which folder below it they go to. So undo, recovery and the checks are the same as for any other plan.
+- Files on another disk stay, because moving them would be a copy and a deletion. Files in projects, apps and
+  system folders stay too. Whatever stays is named with the reason.
+- A folder isn't sorted. It opens, with the preview that shows what would move. A project isn't opened.
+- One drop is one change with one undo, however many files it has. Drops wait for each other.
+- Only a Mac tells an app about files that are dropped on its icon. On Linux the window with today's files takes
+  them. On Windows that window closes before anyone gets there.
+
+The icon hops once when files were sorted, and not again while more keep arriving within ten seconds. During
+something longer its rows fill up one by one. Linux only gets the second, because it sends each picture to another
+program. With reduced motion the icon doesn't hop.
 
 ## Messages
 

@@ -10,6 +10,10 @@
 - **Name** is now called **Current name**, and **Title** says whose it is: **Document title** or **Song title**.
 - The list of rules is in plain words, and shows what new names look like. Hold the pointer over a line for every type and word.
 - Drop a file on **Rules**, or press **Try a file**, to see which rule takes it and why the others don't. It stays where it is.
+- Drop files on the menu bar icon on a Mac, from anywhere, and your rules sort them right away. Files that are in one of your folders stay in it. Files from anywhere else go into Downloads, or into the folder that you choose in **Settings**. On Linux, drop them on **Today's Files** instead. Windows doesn't let apps take files on their icon.
+- Dropped files that no rule fits stay where they are, and Sorta says so. So do files in a project, and files on another disk. A dropped folder opens, so that you see what would move first.
+- The menu bar icon hops once when new files are sorted, on Mac and Windows. When many take a while, the icon fills up.
+- Ten or more files that were sorted together are one line in the menu bar window, with one **Undo**. A click shows them in **History**. Many files that arrive together in a watched folder are now sorted together too.
 - **Settings** can run the setup from the first launch again. Your folders, rules and history stay as they are.
 
 ## 0.10.0

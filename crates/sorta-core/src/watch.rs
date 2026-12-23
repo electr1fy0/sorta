@@ -33,9 +33,15 @@ struct Pace {
     gap_times: u32,
     /// Some disks only note the time of a change to within this long.
     coarse: Duration,
+    /// How long files that are complete wait for others that are still arriving, so that a thousand files that
+    /// are copied into the folder become one change and not a hundred.
+    batch: Duration,
     /// Whether to ask the system at all.
     listen: bool,
 }
+
+/// From how many files on that is worth the wait.
+const BATCH: usize = 20;
 
 const PACE: Pace = Pace {
     settle: Duration::from_secs(5),
@@ -45,6 +51,7 @@ const PACE: Pace = Pace {
     gap: Duration::from_secs(1),
     gap_times: 20,
     coarse: Duration::from_secs(3),
+    batch: Duration::from_secs(30),
     listen: true,
 };
 
@@ -272,18 +279,19 @@ impl Sorta {
             return Ok(None);
         }
         let records = self.records(Some(&watch.root))?;
-        let history = || records.iter().flat_map(|record| &record.operations);
+        let history = || records.iter().flat_map(|record| record.operations.iter().map(move |op| (record, op)));
+        // Some of them came from other folders.
         let placed: BTreeSet<(&str, u64)> = history()
-            .filter(|op| op.kind == Kind::Move)
-            .map(|op| (op.destination.as_str(), op.fingerprint.inode))
+            .filter(|(_, op)| op.kind == Kind::Move)
+            .filter_map(|(record, op)| Some((record.inside(&op.destination)?, op.fingerprint.inode)))
             .collect();
         sorted.retain(|file| placed.contains(&(file.rel.as_str(), file.fingerprint.inode)));
         let mut ready = draft.sort_candidates(settled, sorted, &BTreeMap::new(), self, job)?;
 
         // A file that Sorta moved before and that is back was put back by the user.
         let moved: BTreeSet<(&str, u64)> = history()
-            .filter(|op| matches!(op.kind, Kind::Move | Kind::Trash))
-            .map(|op| (op.source.as_str(), op.fingerprint.inode))
+            .filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Trash))
+            .filter_map(|(record, op)| Some((record.inside(&op.source)?, op.fingerprint.inode)))
             .collect();
         ready.retain(|item| {
             let returned = moved.contains(&(item.file.rel.as_str(), item.file.fingerprint.inode));
@@ -462,6 +470,9 @@ impl Watch {
             ready.truncate(1);
         } else {
             ready.retain(|set| set.failures == 0);
+            if self.more_to_come(now, &ready) {
+                ready.clear();
+            }
         }
         // Counted before trying, so that a crash counts too.
         for file in ready.iter().flat_map(|set| &set.files) {
@@ -472,6 +483,16 @@ impl Watch {
         }
         ready.retain(|set| !set.files.iter().any(|file| is_in_use(&file.path)));
         (ready.into_iter().flat_map(|set| set.files).collect(), trying_again)
+    }
+
+    /// Whether these files are part of many that are arriving together, and not all of those are complete.
+    fn more_to_come(&self, now: Instant, ready: &[Set]) -> bool {
+        let new = || self.waiting.values().filter(|arrival| arrival.tried.is_none() && !arrival.unfinished);
+        let files = ready.iter().flat_map(|set| &set.files);
+        let mut since = files.filter_map(|file| Some(self.waiting.get(&file.rel)?.since));
+        new().count() >= BATCH
+            && new().any(|arrival| now < arrival.next(now, &self.pace))
+            && since.all(|since| now - since < self.pace.batch)
     }
 
     fn plan_next(&mut self, now: Instant) {
@@ -584,6 +605,31 @@ mod tests {
         assert_eq!(t.look(), 1);
         assert!(t.root.join("Documents/new.pdf").exists());
         assert!(t.root.join("old.pdf").exists());
+    }
+
+    #[test]
+    fn many_files_that_arrive_together_are_one_change() {
+        let mut t = setup();
+        t.watch.pace.settle = Duration::from_millis(400);
+        let write = |t: &Setup, from: usize| {
+            (from..from + 15).for_each(|i| fs::write(t.root.join(format!("{i}.pdf")), "a").unwrap());
+        };
+        write(&t, 0);
+        assert_eq!(t.look(), 0);
+        std::thread::sleep(Duration::from_millis(250));
+        write(&t, 100);
+        assert_eq!(t.look(), 0);
+        std::thread::sleep(Duration::from_millis(200));
+        assert_eq!(t.look(), 0, "the first ones wait for the others");
+        std::thread::sleep(Duration::from_millis(400));
+        assert_eq!(t.look(), 30);
+
+        write(&t, 200);
+        assert_eq!(t.look(), 0);
+        std::thread::sleep(Duration::from_millis(410));
+        write(&t, 300);
+        t.watch.pace.batch = Duration::ZERO;
+        assert_eq!(t.look(), 15, "but not for ever");
     }
 
     #[test]

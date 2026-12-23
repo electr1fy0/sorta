@@ -531,6 +531,87 @@ fn files_the_user_sorted_did_not_arrive() {
     assert!(ui.app().arrivals().is_empty());
 }
 
+/// With files outside of Downloads, and the window at the icon.
+fn with_dropped(names: &[&str]) -> (Ui, Vec<PathBuf>) {
+    let mut ui = Ui::showing(scenes::demo(), arrivals::view);
+    let home = ui.downloads.parent().unwrap().to_path_buf();
+    let paths: Vec<PathBuf> = names.iter().map(|name| home.join(name)).collect();
+    for path in &paths {
+        std::fs::create_dir_all(path.parent().unwrap()).unwrap();
+        if !path.exists() {
+            std::fs::write(path, "dropped").unwrap();
+        }
+    }
+    let dropped = paths.clone();
+    ui.rt.update(|app, _| app.drop_files(dropped));
+    ui.wait();
+    ui.rt.update(|app, _| app.read_history());
+    ui.wait();
+    (ui, paths)
+}
+
+#[test]
+fn dropped_files_are_sorted_listed_and_put_back() {
+    let (mut ui, paths) = with_dropped(&["Work/plan.pdf", "Work/odd.qqq", "Downloads/beach.jpg"]);
+    assert!(ui.has("Documents/plan.pdf") && ui.has("Images/beach.jpg") && ui.has("Invoice March.pdf"));
+    assert!(!paths[0].exists() && paths[1].exists());
+    assert_eq!(ui.app().drops.note.as_deref(), Some("No rule fits odd.qqq, so it stayed."));
+    assert!(ui.sees("drop-note"));
+    let arrivals = ui.app().arrivals();
+    let plan = arrivals.iter().find(|arrival| arrival.operation.source.ends_with("plan.pdf")).unwrap();
+    let undo = format!("undo:{}:{}", plan.record.id, plan.operation.destination);
+    ui.click(&undo);
+    assert!(paths[0].exists() && !ui.has("Documents/plan.pdf") && ui.has("Images/beach.jpg"));
+}
+
+#[test]
+fn many_dropped_files_are_one_line_with_one_undo() {
+    let names: Vec<String> = (0..1000).map(|i| format!("Work/{i}.pdf")).collect();
+    let names: Vec<&str> = names.iter().map(String::as_str).collect();
+    let (mut ui, paths) = with_dropped(&names);
+    assert_eq!((ui.app().today().len(), ui.app().history.as_ref().unwrap().len()), (1, 1));
+    let id = ui.app().arrivals()[0].record.id.clone();
+    ui.click(&format!("show:{id}"));
+    assert!(ui.app().page == Page::History && ui.app().opened.contains(&id));
+    ui.click(&format!("undo:{id}"));
+    assert!(paths.iter().all(|path| path.exists()));
+}
+
+#[test]
+fn a_dropped_folder_opens_and_a_project_does_not() {
+    let (ui, _) = with_dropped(&["Trip/beach.png"]);
+    let trip = ui.downloads.with_file_name("Trip");
+    let mut ui = ui;
+    ui.rt.update(|app, _| app.drop_files(vec![trip.clone()]));
+    ui.wait();
+    assert!(ui.app().page == Page::Folder && ui.app().folder.path == trip);
+
+    let code = trip.with_file_name("code");
+    std::fs::create_dir_all(code.join(".git")).unwrap();
+    ui.rt.update(|app, _| app.drop_files(vec![code.clone()]));
+    ui.wait();
+    assert!(ui.app().settings.folder(&code).is_none() && ui.app().folder.path == trip);
+    assert!(ui.app().drops.note.as_ref().unwrap().contains("is a project"));
+}
+
+#[test]
+fn drops_wait_for_each_other_and_go_to_the_chosen_folder() {
+    let (mut ui, paths) = with_dropped(&["Work/a.pdf"]);
+    let desktop = ui.app().settings.folders[1].path.clone();
+    let (b, c) = (paths[0].with_file_name("b.pdf"), paths[0].with_file_name("c.pdf"));
+    std::fs::write(&b, "b").unwrap();
+    std::fs::write(&c, "c").unwrap();
+    ui.rt.update(|app, _| {
+        app.set_inbox(desktop.clone());
+        app.drop_files(vec![b]);
+        app.drop_files(vec![c]);
+    });
+    ui.wait();
+    assert!(desktop.join("Documents/b.pdf").exists() && desktop.join("Documents/c.pdf").exists());
+    ui.rt.update(|app, _| app.read_history());
+    assert_eq!(ui.app().history.as_ref().unwrap().len(), 3);
+}
+
 #[test]
 fn copies_are_set_aside_put_back_and_deleted() {
     let mut ui = Ui::open();
@@ -827,6 +908,7 @@ fn a_file_is_tried_on_the_rules_and_stays() {
     let unfinished = ui.downloads.join("film.mp4.part");
     std::fs::write(&unfinished, "x").unwrap();
     ui.rt.drop_files(vec![unfinished], Some((500.0, 300.0)));
+    ui.wait();
     ui.wait_for("trial");
     assert_eq!(ui.app().rules.trial.as_ref().unwrap().ignored.as_deref(), Some("*.part"));
     ui.click("stop-trying");

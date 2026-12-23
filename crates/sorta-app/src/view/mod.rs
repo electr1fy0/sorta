@@ -25,6 +25,7 @@ use crate::state::{App, Page};
 use crate::system::Trouble;
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
+    crate::tray::set_still(cx.system_reduced_motion());
     let k = theme(cx.system_dark());
     let mut layer = Vec::new();
     let (title, page) = match app.page {
@@ -33,7 +34,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Page::Folder => (file_name(&app.folder.path.to_string_lossy()).to_owned(), folder::page(app, &k)),
         Page::Rules => ("Rules".to_owned(), pages::rules(app, &k, &mut layer)),
         Page::History => ("History".to_owned(), history::page(app, &k)),
-        Page::Settings => ("Settings".to_owned(), pages::settings(app, &k)),
+        Page::Settings => ("Settings".to_owned(), pages::settings(app, &k, &mut layer)),
     };
     let standing = messages::standing(app, &k);
     let footer = (app.page == Page::Folder).then(|| folder::footer(app, &k)).flatten();

@@ -38,6 +38,39 @@ click() {
   sleep 3
 }
 
+# On a Mac, drags a file from a Finder window onto the icon in the menu bar.
+drop_on_icon() {
+  osascript -e "tell application \"Finder\"
+    activate
+    open (POSIX file \"$1\" as alias)
+    delay 2
+    set current view of front window to icon view
+    set toolbar visible of front window to false
+    set bounds of front window to {100, 200, 700, 600}
+    set position of item \"$2\" of (POSIX file \"$1\" as alias) to {150, 100}
+    delay 2
+  end tell"
+  osascript -l JavaScript -e 'function run([place, size]) {
+    ObjC.import("CoreGraphics")
+    const [x, y] = place.split(", ").map(Number), [width, height] = size.split(", ").map(Number)
+    const post = (type, x, y) =>
+      $.CGEventPost($.kCGHIDEventTap, $.CGEventCreateMouseEvent($(), type, { x, y }, $.kCGMouseButtonLeft))
+    // The window has a title bar above its files.
+    const from = [250, 325], to = [x + width / 2, y + height / 2], steps = 40
+    post($.kCGEventMouseMoved, ...from)
+    delay(0.3)
+    post($.kCGEventLeftMouseDown, ...from)
+    delay(0.6)
+    for (let i = 1; i <= steps; i++) {
+      post($.kCGEventLeftMouseDragged, ...from.map((start, n) => start + ((to[n] - start) * i) / steps))
+      delay(0.03)
+    }
+    delay(0.8)
+    post($.kCGEventLeftMouseUp, ...to)
+  }' "$(ask "get position of $icon")" "$(ask "get size of $icon")"
+  sleep 4
+}
+
 not_watching() { tr -d ' \n' <"$home/data/app.json" | grep -q '"paused":true'; }
 
 SORTA_DIR=$home/data "$app" &
@@ -68,6 +101,18 @@ case $(uname) in
     click "$icon" 0.5 0.5 right
     click "$list" 0.91 0.72
     not_watching || { echo "the menu bar didn't turn watching off" >&2; exit 1; }
+    mkdir "$home/Work"
+    echo plan >"$home/Work/Plan.pdf"
+    drop_on_icon "$home/Work" Plan.pdf || true
+    screencapture -x dist/dropped.png
+    # For now this only says so.
+    if [ -e "$home/Downloads/Documents/Plan.pdf" ]; then
+      echo "A file dropped on the icon was sorted. The list is open: $(ask "exists $list")"
+    else
+      echo "::warning::dropping a file on the icon didn't sort it"
+    fi
+    osascript -e 'tell application "Finder" to close every window'
+    [ "$(ask "exists $list")" = true ] || click "$icon" 0.5 0.5
     click "$list" 0.82 0.91
     keys o
     screencapture -x dist/screen.png

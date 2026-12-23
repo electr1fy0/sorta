@@ -1,7 +1,7 @@
 //! What the window shows and what every button does. Slow work runs on other threads and comes
 //! back as messages, so nothing here waits for a disk.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::{Receiver, Sender, channel};
@@ -19,6 +19,7 @@ use sorta_core::{
     Rules, Sorta, Status, Trial,
 };
 
+use crate::dropped::Drops;
 use crate::finished::Finished;
 use crate::pictures::{self, Pictures};
 use crate::rename::Rename;
@@ -27,7 +28,7 @@ use crate::rule::RuleEditor;
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::skill::{self, Agents};
 use crate::system::{self, Trouble, Watched};
-use crate::tray::MenuBar;
+use crate::tray::{self, MenuBar};
 use crate::update::Updates;
 
 /// Older changes are still in the command's history.
@@ -90,10 +91,15 @@ pub struct Work {
     pub completed: usize,
     pub total: usize,
     started: Instant,
-    cancel: Arc<AtomicBool>,
+    pub cancel: Arc<AtomicBool>,
 }
 
 impl Work {
+    pub fn new(label: String) -> (Self, Arc<AtomicBool>) {
+        let cancel = Arc::new(AtomicBool::new(false));
+        (Work { label, completed: 0, total: 0, started: Instant::now(), cancel: cancel.clone() }, cancel)
+    }
+
     /// Whether it takes long enough to say so. Saying it for a moment would only flicker.
     pub fn is_slow(&self) -> bool {
         self.started.elapsed() > Duration::from_millis(300)
@@ -108,6 +114,19 @@ pub struct Arrival<'a> {
     pub operation: &'a Operation,
     pub file: &'a FileNow,
 }
+
+/// A line in the list of today's files.
+pub enum Today<'a> {
+    File(Arrival<'a>),
+    /// So many files of one change that they are one line, with one way back.
+    Many {
+        past: &'a Past,
+        count: usize,
+    },
+}
+
+/// From how many files on a change is one line.
+const MANY: usize = 10;
 
 /// The folder on screen.
 #[derive(Default)]
@@ -212,6 +231,7 @@ pub struct App {
     pub pictures: Pictures,
     pub look: Option<Look>,
     pub settings_note: Option<String>,
+    pub inbox_picker: SelectState,
     pub open_at_login: Option<bool>,
     pub agents: Agents,
     pub changing_skill: bool,
@@ -220,6 +240,7 @@ pub struct App {
     /// Watched folders whose new files aren't sorted now, and why.
     pub troubles: BTreeMap<PathBuf, Trouble>,
     pub menu_bar: MenuBar,
+    pub drops: Drops,
     pub updates: Updates,
     pub link: Link,
     inbox: Receiver<Message>,
@@ -262,6 +283,7 @@ impl App {
             pictures: Pictures::default(),
             look: None,
             settings_note: None,
+            inbox_picker: SelectState::default(),
             open_at_login: None,
             agents: Agents::find(&home),
             changing_skill: false,
@@ -269,6 +291,7 @@ impl App {
             watched,
             troubles: BTreeMap::new(),
             menu_bar: MenuBar::default(),
+            drops: Drops::default(),
             updates: Updates::default(),
             link: Link { messages, waker: Arc::default() },
             inbox,
@@ -305,7 +328,7 @@ impl App {
     /// Waits for running work, for tests and pictures.
     #[cfg(any(test, debug_assertions))]
     pub fn settle(&mut self) {
-        while self.folder.work.is_some() || self.changing_skill {
+        while self.folder.work.is_some() || self.changing_skill || self.drops.is_busy() {
             match self.inbox.recv_timeout(Duration::from_secs(20)) {
                 Ok(message) => message(self),
                 Err(_) => panic!("the work never finished"),
@@ -320,6 +343,7 @@ impl App {
             self.link.send(|app| {
                 app.folder.work = None;
                 app.folder.request = 0;
+                app.drops.work = None;
                 app.changing_skill = false;
                 app.folder.error = Some("This computer is too busy to start that.".into());
             });
@@ -529,9 +553,8 @@ impl App {
 
     fn start(&mut self, label: String) -> Arc<AtomicBool> {
         self.stop();
-        let cancel = Arc::new(AtomicBool::new(false));
-        self.folder.work =
-            Some(Work { label, completed: 0, total: 0, started: Instant::now(), cancel: cancel.clone() });
+        let (work, cancel) = Work::new(label);
+        self.folder.work = Some(work);
         self.folder.error = None;
         self.folder.closed = None;
         cancel
@@ -576,7 +599,7 @@ impl App {
         };
         let cancel = self.start(label);
         self.run(move |sorta, link| {
-            let progress = reporter(link.clone(), request_number);
+            let progress = folder_reporter(link.clone(), request_number);
             let job = Job { cancelled: Some(&cancel), progress: Some(&progress) };
             let result = match tab {
                 Tab::Sort => sorta.plan_sort(&request, &job),
@@ -932,7 +955,7 @@ impl App {
         self.folder.finished = None;
         self.history_note = None;
         self.run(move |sorta, link| {
-            let progress = reporter(link.clone(), u64::MAX);
+            let progress = folder_reporter(link.clone(), u64::MAX);
             let result = work(sorta, &Job { cancelled: Some(&cancel), progress: Some(&progress) });
             link.send(move |app| app.changed(result));
         });
@@ -969,8 +992,9 @@ impl App {
         self.page == Page::Folder && self.folder.finished.as_mut().is_some_and(|done| done.tick(tx))
     }
 
-    /// The watcher moved new files.
+    /// New files were moved, by the watcher or because someone dropped them.
     pub fn arrived(&mut self, record: Record) {
+        tray::bounce(self, record.dropped);
         self.load_history();
         if self.shows(&record) && self.folder.work.is_none() && self.selected_is_untouched() {
             self.preview();
@@ -998,7 +1022,8 @@ impl App {
     /// Whether the record is about the folder on screen. Records have the real path, and the folder may
     /// have been opened through a link.
     fn shows(&self, record: &Record) -> bool {
-        let root = Path::new(&record.root);
+        let root = record.folder();
+        let root = Path::new(&*root);
         self.folder.path == root || dunce::canonicalize(&self.folder.path).is_ok_and(|path| path == root)
     }
 
@@ -1073,13 +1098,15 @@ impl App {
         self.redraw_history();
     }
 
-    /// The files that watching sorted today, newest first. A file that Sorta moved again since is listed once
+    /// The files that were sorted today because they arrived or were dropped, newest first. A file that Sorta moved again since is listed once
     /// or, if that was done by hand, not at all.
     pub fn arrivals(&self) -> Vec<Arrival<'_>> {
         let zone = TimeZone::system();
         let today = Zoned::now().date();
         let arrived = |record: &Record| {
-            record.arrivals && record.status == Status::Done && record.created_at.to_zoned(zone.clone()).date() == today
+            (record.arrivals || record.dropped)
+                && record.status == Status::Done
+                && record.created_at.to_zoned(zone.clone()).date() == today
         };
         let past = self.history.iter().flatten().filter(|past| arrived(&past.record));
         past.flat_map(|past| {
@@ -1088,6 +1115,27 @@ impl App {
         })
         .filter(|arrival| !arrival.file.is_old_news && arrival.file.place != Place::MovedOn)
         .collect()
+    }
+
+    /// The same, with one line for a change of many files.
+    pub fn today(&self) -> Vec<Today<'_>> {
+        let mut counts: HashMap<&str, usize> = HashMap::new();
+        let arrivals = self.arrivals();
+        for arrival in &arrivals {
+            *counts.entry(&arrival.record.id).or_default() += 1;
+        }
+        let mut lines = Vec::new();
+        for arrival in arrivals {
+            match counts.get_mut(arrival.record.id.as_str()) {
+                Some(count) if *count >= MANY => {
+                    lines.push(Today::Many { past: arrival.past, count: *count });
+                    *count = 0;
+                }
+                Some(0) => {}
+                _ => lines.push(Today::File(arrival)),
+            }
+        }
+        lines
     }
 
     pub fn recover(&mut self, id: &str, put_back: bool) {
@@ -1238,6 +1286,12 @@ impl App {
         }
     }
 
+    /// Chooses the folder for dropped files from elsewhere.
+    pub fn set_inbox(&mut self, path: PathBuf) {
+        self.settings.inbox = Some(path);
+        self.save_settings();
+    }
+
     pub fn set_open_at_login(&mut self, on: bool) {
         self.run(move |_, link| {
             let result = system::set_open_at_login(on);
@@ -1276,7 +1330,14 @@ fn next_request() -> u64 {
 }
 
 /// Passes progress on, but not more often than anyone can see.
-fn reporter(link: Link, request: u64) -> impl Fn(Progress) + Sync {
+fn folder_reporter(link: Link, request: u64) -> impl Fn(Progress) + Sync {
+    reporter(link, move |app| app.folder.work.as_mut().filter(|_| app.folder.request == request))
+}
+
+pub fn reporter(
+    link: Link,
+    work: impl Fn(&mut App) -> Option<&mut Work> + Copy + Send + Sync + 'static,
+) -> impl Fn(Progress) + Sync {
     let last = Mutex::new(Instant::now());
     move |progress| {
         let Ok(mut last) = last.lock() else { return };
@@ -1285,9 +1346,7 @@ fn reporter(link: Link, request: u64) -> impl Fn(Progress) + Sync {
         }
         *last = Instant::now();
         link.send(move |app| {
-            if app.folder.request == request
-                && let Some(work) = &mut app.folder.work
-            {
+            if let Some(work) = work(app) {
                 (work.completed, work.total) = (progress.completed, progress.total);
             }
         });

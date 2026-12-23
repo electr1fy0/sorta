@@ -330,6 +330,23 @@ impl Sorta {
         Ok(())
     }
 
+    /// Fails if Sorta leaves the files in this folder alone unless someone insists, and says why.
+    pub fn check_folder(&self, root: &Path) -> Result<()> {
+        self.may_change(&Root::open(root)?, false).map(|_| ())
+    }
+
+    /// Whether the folder is a project that the user wants sorted all the same. Fails if Sorta shouldn't move
+    /// files there.
+    pub(crate) fn may_change(&self, root: &Root, anyway: bool) -> Result<bool> {
+        match guard::check(&root.path) {
+            Ok(()) => Ok(false),
+            Err(error) if error.code == "system_folder" || !anyway && !self.allowed().contains(&root.text) => {
+                Err(error)
+            }
+            Err(_) => Ok(true),
+        }
+    }
+
     /// Proposes moving files into folders by rule.
     pub fn plan_sort(&self, request: &Request, job: &Job) -> Result<Plan> {
         let mut draft = Draft::new(self, request, Mode::Sort, job)?;
@@ -555,6 +572,8 @@ pub(crate) struct Draft {
     pub id: String,
     pub mode: Mode,
     pub root: Root,
+    /// The folder below the root that has the rules and their folders. Empty for the root itself.
+    pub into: String,
     pub config: Config,
     pub scan: Scan,
     pub ignore: Ignore,
@@ -565,7 +584,7 @@ pub(crate) struct Draft {
     pub warnings: Vec<String>,
     pub together: Together,
     /// Files that go where another one goes, with its path.
-    following: Vec<(FoundFile, String)>,
+    pub following: Vec<(FoundFile, String)>,
 }
 
 /// Why a saved web page stays.
@@ -574,14 +593,9 @@ const PAGE: &str = "the folder next to it belongs with it";
 impl Draft {
     pub fn new(sorta: &Sorta, request: &Request, mode: Mode, job: &Job) -> Result<Self> {
         let root = Root::open(&request.root)?;
-        let guarded = guard::check(&root.path);
-        if let Err(error) = &guarded
-            && (error.code == "system_folder" || !request.anyway && !sorta.allowed().contains(&root.text))
-        {
-            return Err(error.clone());
-        }
+        let guarded = sorta.may_change(&root, request.anyway)?;
         let document = sorta.config(Some(&root.path), &request.rules)?;
-        let ignore = sorta.ignore(&root, &document.config, guarded.is_err())?;
+        let ignore = sorta.ignore(&root, &document.config, guarded)?;
         let mut scan = scan(&root.path, request.max_depth, false, &ignore, job)?;
         let mut together = Together::default();
         together.add(scan.files.iter());
@@ -591,6 +605,7 @@ impl Draft {
             id: Uuid::new_v4().to_string(),
             mode,
             root,
+            into: String::new(),
             config: document.config,
             operations: Vec::new(),
             groups: Vec::new(),
@@ -652,8 +667,11 @@ impl Draft {
         // A file that a rule named may not have the words of that rule in its name any more.
         let made: Vec<_> =
             rules.iter().enumerate().filter_map(|(i, rule)| Some((i, rule, rule.names.made()?))).collect();
+        let into = self.into.clone();
         let named_by = |file: &FoundFile| -> Vec<usize> {
-            let Some(folder) = paths::parent(&file.rel) else { return Vec::new() };
+            let Some(folder) = paths::parent(&file.rel).and_then(|folder| paths::inside(&into, folder)) else {
+                return Vec::new();
+            };
             let stem = names::split(paths::name(&file.rel)).0;
             let by = made.iter().filter(|(_, rule, made)| made.is_match(stem) && rule.could_fill(folder));
             by.map(|(i, ..)| *i).collect()
@@ -746,7 +764,8 @@ impl Draft {
                     rule.folder.clone()
                 };
                 let folder = rule_folder(&folder)?;
-                (format!("{folder}/{name}"), Kind::Move, format!("Matches your {folder} rule"))
+                let into = Some(self.into.as_str()).filter(|into| !into.is_empty());
+                (format!("{}/{name}", paths::join(into, &folder)), Kind::Move, format!("Matches your {folder} rule"))
             };
             // On most disks `images` and `Images` are the same folder, and on others one of them is enough.
             let there = paths::collision_key(&destination) == paths::collision_key(&file.rel);
@@ -813,6 +832,8 @@ impl Draft {
                 warnings: self.warnings,
                 duplicate_groups: self.groups,
                 undo_of: None,
+                into: self.into,
+                dropped: false,
             })
         } else {
             Err(Error::new("stale_plan", "the folder was replaced while it was being read").recovery("preview_again"))
@@ -820,9 +841,22 @@ impl Draft {
     }
 }
 
+/// Such as "1 file" or "1,000 files".
+pub fn count_files(count: usize) -> String {
+    let digits = count.to_string();
+    let mut text = String::new();
+    for (i, digit) in digits.chars().enumerate() {
+        if i > 0 && (digits.len() - i).is_multiple_of(3) {
+            text.push(',');
+        }
+        text.push(digit);
+    }
+    text + if count == 1 { " file" } else { " files" }
+}
+
 pub(crate) fn summary(mode: Mode, operations: &[Operation]) -> String {
     let count = operations.len();
-    let files = if count == 1 { "1 file".to_owned() } else { format!("{count} files") };
+    let files = count_files(count);
     match mode {
         Mode::Duplicates if operations.iter().any(|op| op.kind == Kind::Trash) => format!("Move {files} to the Trash"),
         Mode::Sort => format!("Move {files}"),
