@@ -124,76 +124,60 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .play:hover { background: #222327; }
 .play:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
 
-.window { position: relative; width: min(980px, 100vw - 40px); margin: clamp(80px, 12vw, 128px) 0 0 50%; translate: -50%; }
-/* The desk around the window, and the camera that looks at it. */
-.scene { position: relative; overflow: hidden; border-radius: clamp(14px, 2.4vw, 24px); isolation: isolate; box-shadow: 0 0 0 1px #ffffff14, 0 40px 120px -40px #6a48ea66; }
-.cam { position: relative; padding: clamp(14px, 4.2%, 44px); transform-origin: 0 0; transition: transform 1.15s cubic-bezier(.6, 0, .12, 1); }
-.cam > svg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.caption { position: relative; height: 1.5em; margin-top: 22px; font: 400 clamp(19px, 2.6vw, 25px)/1.5 Fraunces, Georgia, serif; letter-spacing: -.01em; text-align: center; color: var(--ink); }
+.window { margin: clamp(56px, 8vw, 88px) 0 0 calc(50% - 50vw); width: 100vw; }
+/* The window stands in a soft light, and the files and folders of the show move around it. The window and the caption fit on one screen. */
+.scene { position: relative; display: grid; justify-items: center; padding: 24px 0; overflow-x: clip; }
+.scene::before { content: ""; position: absolute; inset: -12% calc(50% - min(50vw, 620px)); background: radial-gradient(closest-side, #2f7ff03d, #2f7ff014 55%, #0000); pointer-events: none; }
+.prop { position: absolute; left: 0; top: 0; z-index: 4; width: 84px; margin: -50px 0 0 -42px; opacity: 0; pointer-events: none; will-change: transform; }
+.prop > div { animation: drift var(--slow) ease-in-out infinite alternate; }
+.prop svg { display: block; width: 84px; height: 100px; filter: drop-shadow(0 8px 14px #0009); }
+.shelf { position: absolute; left: 0; top: 0; z-index: 3; width: 120px; margin: -45px 0 0 -60px; opacity: 0; pointer-events: none; }
+.shelf svg { display: block; width: 100%; height: 90px; overflow: visible; transform-origin: 50% 100%; }
+.shelf.front { z-index: 5; }
+.shelf span { display: block; margin-top: 4px; font-size: 14px; line-height: 1.4; text-align: center; color: var(--soft); transition: opacity .25s; }
+.shelf.bare span { opacity: 0; }
+.caption { position: relative; height: 1.5em; margin-top: 4px; font: 400 clamp(20px, 2.6vw, 26px)/1.5 Fraunces, Georgia, serif; letter-spacing: -.01em; text-align: center; color: var(--ink); }
 .caption span { position: absolute; inset: 0; opacity: 0; transform: translateY(8px); transition: opacity .3s, transform .45s cubic-bezier(.2, .8, .2, 1); }
 .caption span.on { opacity: 1; transform: none; transition-delay: .18s; }
-@supports (animation-timeline: view()) {
-  @media (prefers-reduced-motion: no-preference) {
-    .window { animation: rise linear both; animation-timeline: view(); animation-range: entry 0% cover 42%; transform-origin: 50% 100%; }
-  }
+/* With no room at its sides, the folders stand above the window. */
+@media (max-width: 1040px) {
+  .scene { padding-top: 112px; }
+  .shelf span { font-size: 21px; }
 }
-@keyframes rise { from { transform: perspective(1400px) rotateX(20deg) scale(.93); } to { transform: perspective(1400px); } }
 /* The app itself, drawn with its own sizes and colors. One --u is one of its points. */
-.pictured { position: relative; container-type: inline-size; }
-.app { --w: 940; --u: calc(100cqw / var(--w)); --muted: #a2a5aa; --faint: #a2a5aacc; --edge: #ffffff0e; --mark: #4392f7; position: relative; display: grid; grid-template-columns: calc(220 * var(--u)) minmax(0, 1fr); height: calc(640 * var(--u)); font-size: calc(13 * var(--u)); line-height: calc(20 * var(--u)); color: #eff0f2; background: #121314; border-radius: clamp(8px, 1.6vw, 13px); box-shadow: 0 0 0 1px #ffffff17, 0 40px 80px -20px #000; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; }
+.pictured { --wide: 620; --high: 496; position: relative; z-index: 1; width: min(660px, 100vw - 40px, (100svh - 190px) * var(--wide) / var(--high)); container-type: inline-size; transition: scale .6s cubic-bezier(.3, .9, .3, 1); }
+.pictured.back { scale: .95; }
+/* The search steps out of the window while the rule is written. */
+.veil { position: absolute; inset: 0; z-index: 1; border-radius: 13px; background: #070708; opacity: 0; pointer-events: none; transition: opacity .45s; }
+.back .veil { opacity: .8; }
+.ask { position: absolute; left: 50%; top: 50%; z-index: 2; display: flex; align-items: center; gap: 12px; width: min(420px, 90%); height: 60px; margin-top: -30px; padding: 0 18px; border-radius: 16px; background: #1c1d20; box-shadow: 0 0 0 1px #4392f7, 0 0 0 5px #4392f72e, 0 24px 60px -12px #2f7ff080; font-size: 21px; line-height: 1; white-space: nowrap; color: var(--ink); translate: -50% 0; opacity: 0; transform: translateY(-120px) scale(.8); pointer-events: none; transition: opacity .2s, transform .55s cubic-bezier(.25, 1.25, .4, 1); }
+.back .ask { opacity: 1; transform: none; }
+.ask svg { flex: none; width: 20px; height: 20px; fill: none; stroke: #a2a5aa; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+.ask .folder { display: none; }
+.ask.goes :is(.lens, small) { display: none; }
+.ask.goes .folder { display: block; }
+.ask i { font-style: normal; color: #a2a5aa; }
+.ask small { margin-left: auto; font-size: 14px; color: #a2a5aa; opacity: 0; transition: opacity .2s; }
+.ask.found small { opacity: 1; }
+.ask b { font-weight: 500; margin-left: -4px; }
+.ask b::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -.2em; background: var(--blue); animation: blink 1.1s steps(1) infinite; }
+.app { --w: var(--wide); --u: calc(100cqw / var(--w)); --muted: #a2a5aa; --faint: #a2a5aacc; --edge: #ffffff0e; --mark: #4392f7; position: relative; display: grid; grid-template-columns: calc(8 * var(--u)) minmax(0, 1fr); height: calc(var(--high) * var(--u)); font-size: calc(13 * var(--u)); line-height: calc(20 * var(--u)); color: #eff0f2; background: #121314; border-radius: clamp(8px, 1.6vw, 13px); box-shadow: 0 0 0 1px #ffffff17, 0 30px 80px -20px #1b5fd066, 0 40px 80px -20px #000; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; }
 .app svg { display: block; flex: none; width: calc(16 * var(--u)); height: calc(16 * var(--u)); fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; }
 .app button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: default; -webkit-tap-highlight-color: transparent; }
 .app button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
 .app b { font-weight: 500; white-space: nowrap; }
 .app small { font-size: calc(12 * var(--u)); line-height: calc(16 * var(--u)); color: var(--muted); white-space: nowrap; }
 .app .bar { position: absolute; inset: 0 0 auto; height: calc(48 * var(--u)); color: var(--muted); }
-.app .build { position: absolute; z-index: 2; inset: 0; display: grid; grid-template: minmax(0, 1fr) calc(52 * var(--u)) / repeat(2, minmax(0, 1fr)); background: #1c1d20; opacity: 0; visibility: hidden; transform: translateY(calc(10 * var(--u))); transition: opacity .12s, transform .3s cubic-bezier(.2, .8, .2, 1), visibility .12s; }
-.app .build.on { opacity: 1; visibility: visible; transform: none; }
-.app .build > div { padding: calc(12 * var(--u)) calc(16 * var(--u)); overflow: hidden; }
-.app .form { background: #27282b; border-left: 1px solid var(--edge); }
-.app .find { display: flex; align-items: center; gap: calc(8 * var(--u)); height: calc(36 * var(--u)); padding: 0 calc(10 * var(--u)); border-radius: calc(6 * var(--u)); box-shadow: inset 0 0 0 1px #a2a5aa73; white-space: nowrap; }
-.app .find svg, .app .ask svg { color: var(--muted); }
-.app .find.at { box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 calc(3 * var(--u)) #4392f733; }
-.app .typing::after { content: ""; display: inline-block; width: calc(1.5 * var(--u)); height: calc(15 * var(--u)); margin-left: calc(1 * var(--u)); vertical-align: calc(-3 * var(--u)); background: #eff0f2; animation: blink 1.1s steps(1) infinite; }
-.app .idea { display: flex; align-items: center; gap: calc(10 * var(--u)); height: calc(34 * var(--u)); padding: 0 calc(10 * var(--u)); border-radius: calc(6 * var(--u)); white-space: nowrap; }
-.app .idea:first-child { background: #4392f724; }
-.app .idea small, .app .ask > small { margin-left: auto; }
-.app .ideas:not(:empty) { margin-top: calc(8 * var(--u)); padding: calc(4 * var(--u)); border-radius: calc(8 * var(--u)); box-shadow: inset 0 0 0 1px var(--edge); }
-.app .hits { padding-top: calc(14 * var(--u)); }
-.app .hits > small { display: block; margin-bottom: calc(6 * var(--u)); }
-.app .hit { display: flex; align-items: center; gap: calc(10 * var(--u)); height: calc(42 * var(--u)); }
-.app .hit > div:last-child { display: grid; min-width: 0; }
-.app .hit b { font-weight: 400; overflow: hidden; text-overflow: ellipsis; }
-.app .hit small { overflow: hidden; text-overflow: ellipsis; }
-.app .hit small i { font-style: normal; color: #6cb0ff; }
-.app .form h3 { font: 500 calc(14 * var(--u))/calc(22 * var(--u)) Inter, system-ui, sans-serif; margin: calc(4 * var(--u)) 0 calc(8 * var(--u)); }
-.app .form h3 ~ h3 { margin-top: calc(18 * var(--u)); }
-.app .ask { display: flex; align-items: center; gap: calc(8 * var(--u)); height: calc(36 * var(--u)); margin-bottom: calc(6 * var(--u)); padding: 0 calc(10 * var(--u)); border-radius: calc(6 * var(--u)); background: #1c1d20; box-shadow: inset 0 0 0 1px var(--edge); white-space: nowrap; }
-.app .ask.at { box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 calc(3 * var(--u)) #4392f733; }
-.app .more { display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(28 * var(--u)); padding: 0 calc(10 * var(--u)); color: var(--muted); }
-.app .none { height: calc(36 * var(--u)); padding: 0 calc(10 * var(--u)); font-size: calc(12 * var(--u)); line-height: calc(36 * var(--u)); color: var(--muted); }
-.app .build > .end { grid-column: 1 / -1; display: flex; align-items: center; justify-content: flex-end; gap: calc(8 * var(--u)); padding: 0 calc(16 * var(--u)); border-top: 1px solid var(--edge); font-weight: 500; }
-.app .end span { height: calc(26 * var(--u)); padding: 0 calc(12 * var(--u)); line-height: calc(26 * var(--u)); border-radius: calc(6 * var(--u)); transition: opacity .15s, scale .12s; }
-.app .end span:first-child { margin-right: auto; }
-.app .end .once { background: #ffffff0f; }
-.app .end .keep { background: #eff0f2; color: #1c1d20; }
-.app .end .keep.down { scale: .94; }
-.app .build:not(.ready) :is(.once, .keep) { opacity: .45; }
 .app .line.fresh::before { content: ""; position: absolute; inset: 0; border-radius: inherit; background: #4392f72e; animation: fade 1.4s .5s both; }
 @keyframes fade { to { opacity: 0; } }
 .app .bar > * { position: absolute; top: calc(16 * var(--u)); }
 .app .lights { left: calc(20 * var(--u)); top: calc(18.5 * var(--u)); display: flex; gap: calc(9 * var(--u)); }
 .app .lights i { width: calc(11 * var(--u)); height: calc(11 * var(--u)); border-radius: 50%; background: #3a3b3f; }
-.app .bar b { left: calc(220 * var(--u)); right: 0; top: calc(14 * var(--u)); text-align: center; color: #eff0f2; }
-.app .side { padding: calc(48 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)); display: flex; flex-direction: column; color: var(--muted); }
-.app .side span { flex: none; display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(28 * var(--u)); padding: 0 calc(8 * var(--u)); border-radius: calc(6 * var(--u)); }
-.app .side .here { color: #eff0f2; background: #ffffff08; }
-.app .side .low { margin-top: auto; }
-.app .side .low, .app .side .low ~ span { height: calc(30 * var(--u)); }
+.app .bar b { left: 0; right: 0; top: calc(14 * var(--u)); text-align: center; color: #eff0f2; }
 .app .pane { position: relative; margin: calc(48 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)) 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #1c1d20; border-radius: calc(8 * var(--u)); box-shadow: inset 0 0 0 1px var(--edge); overflow: hidden; }
 .app .top { display: flex; gap: calc(8 * var(--u)); padding: calc(12 * var(--u)) calc(24 * var(--u)); }
-.app .top > * { flex: none; display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(32 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); box-shadow: inset 0 0 0 1px #ffffff14; white-space: nowrap; }
-.app .top > button { flex: 1; gap: calc(8 * var(--u)); padding: 0 calc(10 * var(--u)); color: var(--muted); cursor: text; transition: background .12s; }
+.app .top > * { flex: none; display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(28 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); box-shadow: inset 0 0 0 1px #ffffff14; white-space: nowrap; }
+.app .top > button { flex: 1; padding: 0 calc(8 * var(--u)); color: var(--muted); cursor: text; transition: background .12s; }
 .app .top > button:hover { background: #ffffff0a; }
 .app .top > button span { overflow: hidden; text-overflow: ellipsis; }
 .app .rows { position: relative; margin: 0 calc(16 * var(--u)); overflow: hidden auto; scrollbar-width: none; }
@@ -211,11 +195,10 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .open :is(b, small:not(.hint)) { flex: none; }
 .app .open[aria-expanded="true"] .hint { display: none; }
 .app .open .hint { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
-.app .line .wide, .app .line:is(.over, .catching) .shut { display: none; }
-.app .line:is(.over, .catching) .wide { display: block; }
-.app .line.catching .hint { display: none; }
+.app .line .wide, .app .line.over .shut { display: none; }
+.app .line.over .wide { display: block; }
 .app .line.away { opacity: 0; transition: none; }
-.app .flying { position: absolute; left: calc(-14 * var(--u)); top: calc(-14 * var(--u)); pointer-events: none; opacity: 0; }
+.app.waiting :is(.line, .go) { opacity: 0; transition: none; }
 .app .tick { flex: none; position: relative; width: calc(16 * var(--u)); height: calc(16 * var(--u)); border-radius: calc(4 * var(--u)); box-shadow: inset 0 0 0 1px #a2a5aa99; }
 .app .tick::after { content: ""; position: absolute; inset: calc(-8 * var(--u)); }
 .app .tick svg { width: 100%; height: 100%; padding: calc(3 * var(--u)); color: #fff; stroke-width: 1.5; opacity: 0; }
@@ -255,14 +238,7 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .pointer.on { opacity: 1; }
 .app .pointer svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); fill: #000; stroke: #fff; stroke-width: 1.2; transition: scale .12s; transform-origin: 10% 5%; filter: drop-shadow(0 1px 2px #0008); }
 .app .pointer.down svg { scale: .82; }
-/* With little room the app closes its side bar, like the real one. */
-@container (max-width: 560px) {
-  .app { --w: 420; grid-template-columns: calc(8 * var(--u)) minmax(0, 1fr); border-radius: 10px; }
-  .app :is(.side > *, .toggle, .bar .spare, .top .spare) { display: none; }
-  .app .bar b { left: 0; }
-  .app .build { grid-template: minmax(0, 1.2fr) minmax(0, 1fr) calc(52 * var(--u)) / minmax(0, 1fr); }
-  .app .form { border-left: 0; border-top: 1px solid var(--edge); }
-}
+@media (max-width: 560px) { .pictured { --wide: 400; } .veil { border-radius: 10px; } .app { border-radius: 10px; } }
 
 .features { padding-top: clamp(80px, 12vw, 128px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .card { position: relative; border-radius: 22px; overflow: hidden; background: linear-gradient(var(--from), var(--to)); box-shadow: inset 0 0 0 1px #ffffff12; }
@@ -563,30 +539,24 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
   </div>
 
     <div class="window">
-      <div class="scene"><div class="cam">
-      <svg viewBox="0 0 980 690" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><linearGradient id="evening" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#1c1a45"/><stop offset=".45" stop-color="#5b3f8c"/><stop offset=".75" stop-color="#d9667b"/><stop offset="1" stop-color="#ffb67a"/></linearGradient><path d="M0 0h980v690H0z" fill="url(#evening)"/><circle cx="842" cy="470" r="86" fill="#ffe3ad"/><path d="M0 560l150-150 120 110 110-80 190 190 130-110 120 90 160-130v210H0z" fill="#4a2f6b"/><path d="M0 640l210-110 180 90 200-70 170 80 220-90v150H0z" fill="#2a2048"/></svg>
+      <div class="scene">
       <div class="pictured"><div class="app" id="app" role="group" aria-label="The Sorta app, to try out: the files in Downloads, and the folder each will move to">
-        <div class="bar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><svg class="toggle" style="left: calc(88 * var(--u))" viewBox="0 0 16 16"><rect x="1.5" y="2.5" width="13" height="11" rx="2"/><path d="M5.5 2.5V13.5"/></svg><b>Downloads</b><span class="spare" style="right: calc(52 * var(--u)); top: calc(14 * var(--u))">Rules</span><span style="right: calc(16 * var(--u))"><svg viewBox="0 0 16 16"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg></span></div>
-        <div class="side" aria-hidden="true">
-          <span class="here"><svg viewBox="0 0 16 16"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg>Downloads</span><span><svg viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg>Desktop</span><span><svg viewBox="0 0 16 16"><path d="M8 3.5V12.5M3.5 8H12.5"/></svg>Add folder…</span>
-          <span class="low"><svg viewBox="0 0 16 16"><path d="M3.5 1.5H9.5L12.5 4.5V14.5H3.5V1.5ZM9.5 1.5V4.5H12.5M5.5 8.5H10.5M5.5 10.5H10.5M5.5 12.5H8.5"/></svg>Rules</span><span><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8L10.5 9.5"/></svg>History</span><span><svg viewBox="0 0 16 16"><path d="M2.5 5H13.5M2.5 11H13.5"/><circle cx="6" cy="5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10.5" cy="11" r="1.75" fill="currentColor" stroke="none"/></svg>Settings</span>
-        </div>
+        <div class="bar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><b>Downloads</b><span style="right: calc(16 * var(--u))"><svg viewBox="0 0 16 16"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg></span></div>
+        <div aria-hidden="true"></div>
         <div class="pane">
-          <div class="top"><button type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><span>Find files to move, rename or clear out</span></button><span class="spare" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 13.5L3.2 10.6L10.9 2.9A1.5 1.5 0 0 1 13.1 5.1L5.4 12.8ZM9.6 4.2L11.8 6.4"/></svg>Rename files</span><span class="spare" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 4.5V2.5H13.5V11.5H11.5M2.5 4.5H11.5V13.5H2.5Z"/></svg>Find extra copies</span></div>
+          <div class="top"><button type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><span>Find files to move, rename or clear out</span></button></div>
           <div class="rows"></div>
           <div class="done"><svg class="full" viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><g fill="#fff" stroke="#0000001f" stroke-width="1"><rect x="26" y="12" width="59" height="73" rx="5" transform="rotate(-6 55 48)"/><rect x="77" y="12" width="59" height="73" rx="5" transform="rotate(5 106 48)"/><rect x="51" y="4" width="59" height="73" rx="5"/></g><path d="M37 29l29-3M37 39l37-4" stroke="#f0a58c" stroke-width="3.5"/><path d="M96 26l29 3M100 36l24 2" stroke="#9cc9ae" stroke-width="3.5"/><path d="M61 20h31M61 31h38" stroke="#9dbbe8" stroke-width="3.5"/><use href="#lid"/></svg><b>All sorted</b><span>Every file here is where your rules want it.</span></div>
           <div class="foot"><span aria-hidden="true"><i class="tick"></i>Watch for new files</span><button class="go" type="button"></button></div>
           <div class="toast"><div class="drop"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><svg viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg></div><div role="status"></div><button class="undo" type="button">Undo</button><button class="hide" type="button" aria-label="Close this message"><svg viewBox="0 0 16 16"><path d="M4.25 11.75L11.75 4.25M11.75 11.75L4.25 4.25"/></svg></button></div>
-          <div class="build" aria-hidden="true">
-            <div><div class="find at"><svg viewBox="0 0 16 16"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><span class="typing"></span></div><div class="ideas"></div><div class="hits"></div></div>
-            <div class="form"><h3>Which files</h3><div class="asks"></div><div class="more"><svg viewBox="0 0 16 16"><path d="M8 3.5V12.5M3.5 8H12.5"/></svg>Condition</div><h3>What happens</h3><div class="ask goes"><svg viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg><b>Move to</b><span></span></div><div class="more"><svg viewBox="0 0 16 16"><path d="M8 3.5V12.5M3.5 8H12.5"/></svg>Action</div></div>
-            <div class="end"><span>Cancel</span><span class="once">Do it once</span><span class="keep">Save as rule</span></div>
-          </div>
         </div>
         <div class="ghost" aria-hidden="true"></div>
         <div class="pointer" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M2 1.5V15.5L5.6 12.3L8 17.8L10.6 16.7L8.2 11.3H13Z"/></svg></div>
-      </div></div>
-      </div></div>
+      </div>
+      <div class="veil"></div>
+      <div class="ask" aria-hidden="true"><svg class="lens" viewBox="0 0 16 16"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><svg class="folder" viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg><i></i><b></b><small>3 files</small></div>
+      </div>
+      </div>
       <p class="caption" aria-hidden="true"><span class="on">Your Downloads, already figured out.</span><span>Say which files you mean.</span><span>Say where they belong.</span><span>Then move it all at once.</span><span>Changed your mind? Undo.</span><span>Go ahead, it works.</span></p>
     </div>
 
@@ -776,7 +746,11 @@ Put back 10 files.</span></pre>
   const wait = (ms) => new Promise((done) => setTimeout(done, ms));
 
   // The cards further down use the same drawings, and two of their own.
+  const screen = (ground, inside) => `<rect y="16" width="84" height="66" rx="6" fill="${ground}"/><rect x="9" y="26" width="66" height="47" rx="4" fill="#fff"/><path d="M9 30a4 4 0 0 1 4-4h58a4 4 0 0 1 4 4v4H9z" fill="#dcdde2"/><circle cx="14" cy="30" r="1.5" fill="#ee6a5f"/><circle cx="19" cy="30" r="1.5" fill="#f5bd4f"/><circle cx="24" cy="30" r="1.5" fill="#61c454"/>${inside}`;
   const extras = {
+    bars: screen("#2f9e8a", '<path d="M16 66V54h8v12zM29 66V44h8v22zM42 66V50h8v16zM55 66V39h8v27z" fill="#3fb39d"/>'),
+    news: screen("#7a5cff", '<path d="M15 41h22v26H15z" fill="#d9d2ff"/><path d="M42 42h27v4H42zM42 50h22v4H42zM42 58h25v4H42z" fill="#c9cad1"/>'),
+    chart: screen("#f0643c", '<circle cx="42" cy="53" r="13" fill="#ffd0bf"/><path d="M42 53V40a13 13 0 0 1 12 18z" fill="#f0643c"/>'),
     invoice: page(`<text x="13" y="31" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#1f6fe5">Invoice</text>${lines("#b9b8b2", 54, 48, 54, 30)}`),
     old: page(`<path d="M2 60q14 8 10 38H8a6 6 0 0 1-6-6zM40 2q6 14 18 12V2z" fill="#8a6a3a55"/><circle cx="56" cy="72" r="13" fill="none" stroke="#8a6a3a66" stroke-width="3"/><rect x="14" y="22" width="30" height="6" rx="2" fill="#7d6238"/>${lines("#a78a5c", 54, 48, 40)}`, "#dcc598"),
   };
@@ -1024,19 +998,16 @@ Put back 10 files.</span></pre>
     const part = (name) => app.querySelector(name);
     const [list, go, toast, said, ghost, pointer] = [".rows", ".go", ".toast", ".toast [role]", ".ghost", ".pointer"].map(part);
     const drawn = [
-      ["Archives", "photos-export.zip", looks.archive],
-      ["Documents", "Budget 2026.xlsx", looks.table],
-      ["Documents", "Invoice March.pdf", looks.text],
-      ["Documents", "Lease agreement.docx", looks.text],
-      ["Images", "IMG_2041.HEIC", looks.dusk],
-      ["Images", "Receipt.jpg", looks.receipt],
-      ["Images", "Screenshot 2026-12-02 at 09.14.png", looks.window],
-      ["Images", "Screenshot 2026-12-09 at 17.40.png", looks.chart],
-      ["Images", "Screenshot 2026-12-11 at 11.32.png", looks.bars],
-      ["Images", "beach.jpg", looks.beach],
-      ["Installers", "Sorta-0.11.0.dmg", looks.program],
-      ["Music", "Rain sounds.mp3", looks.music],
-      ["Videos", "Demo day.mov", looks.film],
+      ["Documents", "Budget 2026.xlsx", looks.table, "taxes??.xlsx"],
+      ["Documents", "Invoice March.pdf", looks.text, "invoice"],
+      ["Documents", "Lease agreement.docx", looks.text, "Untitled 7.docx"],
+      ["Images", "IMG_2041.HEIC", looks.dusk, "IMG_2041.HEIC"],
+      ["Images", "Screenshot 2026-12-02 at 09.14.png", looks.window, "news"],
+      ["Images", "Screenshot 2026-12-09 at 17.40.png", looks.chart, "chart"],
+      ["Images", "Screenshot 2026-12-11 at 11.32.png", looks.bars, "bars"],
+      ["Images", "beach.jpg", looks.beach, "beach (3).jpg"],
+      ["Music", "Rain sounds.mp3", looks.music, "Rain sounds.mp3"],
+      ["Music", "Slow morning.m4a", looks.music, "New Recording 12.m4a"],
     ];
     const count = (n) => (n === 1 ? "1 file" : `${n} files`);
     const box = (name) => `<button class="tick" type="button" role="checkbox" aria-label="${name}"><svg class="yes" viewBox="1 1 10 10" aria-hidden="true"><path d="M3 7.2L5 8.85L9 3.5"/></svg><svg class="some" viewBox="1 1 10 10" aria-hidden="true"><path d="M3 6H9"/></svg></button>`;
@@ -1047,11 +1018,11 @@ Put back 10 files.</span></pre>
       list.append(el);
       return el;
     };
-    const entries = drawn.map(([home, name, look]) => ({
-      home, name, look, first: home,
+    const entries = drawn.map(([home, name, look, art]) => ({
+      home, name, look, art, first: home,
       el: add("entry", `${box(name)}<span class="look">${look}</span><b>${name}</b><small hidden>You chose this folder</small>`),
     }));
-    const groups = ["Archives", "Documents", "Images", "Installers", "Music", "Screenshots", "Videos"].map((name) => ({
+    const groups = ["Documents", "Images", "Music", "Screenshots"].map((name) => ({
       name,
       el: add("group", `${box(name)}<button class="open" type="button">${glyph("M6.5 5L9.5 8L6.5 11")}<svg class="shut" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg><svg class="wide" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg><b>${name}</b><small></small><small class="hint"></small></button>`),
     }));
@@ -1104,23 +1075,75 @@ Put back 10 files.</span></pre>
       entry.on = true;
       show();
     };
-    // Small pictures of the files go into the folders, between the lines and not over the names.
-    const fly = (entry, group, nth, delay) => {
-      const at = (el) => +el.style.getPropertyValue("--y") * 36 + 18;
-      const [x, y] = [64, at(group.el)];
-      const spots = group.open
-        ? [[78, at(entry.el)], [72, (at(entry.el) + y) / 2 + 6], [66, y + 14], [x, y]]
-        : [[330 + nth * 34, y], [270 + nth * 26, y - 18], [96, y - 18], [x, y]];
-      const card = document.createElement("div");
-      card.className = "flying look";
-      card.innerHTML = entry.look;
-      list.append(card);
-      const scale = unit();
-      card.animate(spots.map(([left, top], n) => ({
-        transform: `translate(${left * scale}px, ${top * scale}px) scale(${n === 3 ? .45 : 1})`,
-        opacity: n === 3 || (!n && !group.open) ? 0 : 1,
-        offset: [0, .25, .82, 1][n],
-      })), { duration: 620, delay, easing: "cubic-bezier(.45, .1, .4, 1)", fill: "backwards" }).onfinish = () => card.remove();
+    // The stage around the window: a drawing of every file, and a folder for every place. Both lie at a point, with a size and a turn.
+    const scene = app.closest(".scene"), frame = app.parentElement;
+    const thing = (kind, html) => {
+      scene.insertAdjacentHTML("beforeend", `<div class="${kind}" aria-hidden="true">${html}</div>`);
+      return scene.lastElementChild;
+    };
+    for (const [i, entry] of entries.entries()) {
+      entry.prop = { els: [thing("prop", `<div style="--slow:${2.4 + (i * 5) % 4 * .4}s">${draw(extras[entry.art] ?? files.find(([name]) => name === entry.art)[2], `s${i}`)}</div>`)], at: { x: 0, y: 0, size: 1, turn: 0, seen: 0 } };
+    }
+    for (const group of groups) {
+      group.shelf = { els: ["back", "lid"].map((half, n) => thing(`shelf ${n ? "front" : ""}`, `<svg viewBox="0 0 160 120"><use href="#${half}"/></svg>${n ? `<span>${group.name}</span>` : ""}`)), at: { x: 0, y: 0, size: 1, turn: 0, seen: 0 } };
+    }
+    const smooth = (t) => t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+    const spring = (t) => 1 - Math.exp(-6.5 * t) * Math.cos(7 * t) * (1 - t);
+    // Everything is timed ahead and moves only by transform and opacity, so it stays smooth. "lift" bends the way, "fade" is the part of it for coming or going.
+    const send = (thing, to, time, { delay = 0, lift = 0, ease = smooth, fade = .15 } = {}) => {
+      const from = thing.at;
+      thing.at = { ...from, ...to };
+      const steps = Array.from({ length: 31 }, (_, n) => {
+        const t = n / 30, e = ease(t), mix = (key) => from[key] + (thing.at[key] - from[key]) * e;
+        const seen = from.seen === thing.at.seen ? from.seen : thing.at.seen ? Math.min(1, t / fade) : Math.min(1, (1 - t) / fade);
+        return { transform: `translate(${mix("x")}px, ${mix("y") - lift * Math.sin(Math.PI * t)}px) rotate(${mix("turn")}deg) scale(${mix("size")})`, opacity: seen };
+      });
+      thing.runs?.forEach((run) => run.cancel());
+      thing.runs = thing.els.map((el) => el.animate(steps, { duration: time, delay, fill: "both" }));
+    };
+    const put = (thing, at) => send(thing, at, 1);
+    const roomy = matchMedia("(min-width: 1041px)");
+    const wide = () => scene.clientWidth;
+    // Where the picture of a file is in the list, or its folder if that is closed.
+    const row = ({ to, el }) => {
+      const group = groups.find(({ name }) => name === to), line = group.open ? el : group.el, pane = part(".pane");
+      return {
+        x: frame.offsetLeft + pane.offsetLeft + list.offsetLeft + (group.open ? 78 : 64) * unit(),
+        y: frame.offsetTop + pane.offsetTop + list.offsetTop + (+line.style.getPropertyValue("--y") * 36 + 18) * unit(),
+        size: .3 * unit(), turn: 0,
+      };
+    };
+    const shelf = (n) => {
+      if (!roomy.matches) return { x: wide() / 2 + (n - 1.5) * Math.min(150, (wide() - 24) / 4), y: 48, size: wide() < 560 ? .56 : .8 };
+      const side = n < 2 ? -1 : 1, out = Math.min(150, (wide() - frame.offsetWidth) / 4);
+      return { x: wide() / 2 + side * (frame.offsetWidth / 2 + out), y: frame.offsetTop + frame.offsetHeight * (n % 2 ? .7 : .3), size: 1.15 };
+    };
+    const inside = (at, nth, of) => ({ x: at.x + (nth - (of - 1) / 2) * 25 * at.size, y: at.y - 26 * at.size, size: at.size * .72, turn: (nth - (of - 1) / 2) * 9 });
+    const clap = ({ shelf: { els: [, lid] } }, delay) => lid.firstChild.animate([{ transform: "none" }, { transform: "perspective(400px) rotateX(-34deg) scaleY(.96)", offset: .3 }, { transform: "scale(1.03, .97)", offset: .65 }, { transform: "none" }], { duration: 460, delay, easing: "ease-out" });
+    // Before the show the files lie around the window.
+    const mess = () => entries.forEach(({ prop }, i) => {
+      const side = i % 2 ? 1 : -1, n = i >> 1, room = (wide() - frame.offsetWidth) / 2;
+      put(prop, roomy.matches
+        ? { x: wide() / 2 + side * (frame.offsetWidth / 2 + Math.min(230, room - 40) * [.32, .84, .36, .9, .4][n]), y: frame.offsetTop + frame.offsetHeight * [.08, .27, .5, .7, .92][n], size: 1.1, turn: side * [-9, 7, 12, -8, 10][n], seen: 1 }
+        : { x: wide() / 2 + (i - 4.5) * Math.min(64, wide() / 10.5), y: i % 2 ? 80 : 38, size: wide() < 560 ? .52 : .75, turn: (i * 7) % 5 * 6 - 12, seen: 1 });
+    });
+    const clear = () => {
+      frame.classList.remove("back");
+      app.classList.remove("waiting");
+      for (const { shelf } of groups) if (shelf.at.seen) send(shelf, { seen: 0 }, 250, { fade: 1 });
+      for (const { prop, el } of entries) {
+        if (prop.at.seen) send(prop, { seen: 0 }, 250, { fade: 1 });
+        el.classList.remove("away");
+      }
+    };
+    // The files that move, folder by folder, each with its turn.
+    const each = (does) => {
+      let turn = 0;
+      groups.forEach((group, n) => {
+        const mine = last.filter(({ to }) => to === group.name);
+        mine.forEach((entry, nth) => does(entry, group, n, nth, mine.length, turn++));
+      });
+      return turn;
     };
     const move = async () => {
       if (busy) return;
@@ -1132,16 +1155,20 @@ Put back 10 files.</span></pre>
       toast.classList.add("on");
       go.hidden = true;
       if (!still) {
-        for (const [n, group] of places.entries()) {
-          group.el.classList.add("catching");
-          last.filter(({ to }) => to === group.name).forEach((entry, nth) => {
-            entry.el.classList.add("away");
-            fly(entry, group, nth, n * 40 + nth * 70);
-          });
-        }
-        await wait(1150);
-        for (const { el } of groups) el.classList.remove("catching");
-        await wait(180);
+        groups.forEach((group, n) => {
+          if (!places.includes(group)) return;
+          const at = shelf(n);
+          group.shelf.els[1].classList.remove("bare");
+          put(group.shelf, { ...at, x: at.x + (roomy.matches ? (n < 2 ? 90 : -90) : 0), y: at.y + (roomy.matches ? 0 : 50), size: at.size * .5, seen: 0 });
+          send(group.shelf, { ...at, seen: 1 }, 700, { delay: n * 50, ease: spring });
+        });
+        const count = each((entry, group, n, nth, of, turn) => {
+          put(entry.prop, { ...row(entry), seen: 0 });
+          send(entry.prop, { ...inside(shelf(n), nth, of), seen: 1 }, 760, { delay: 200 + turn * 75, lift: 70, fade: .1 });
+          clap(group, 200 + turn * 75 + 560);
+          wait(200 + turn * 75).then(() => busy && entry.el.classList.add("away"));
+        });
+        await wait(200 + count * 75 + 420);
       }
       for (const entry of last) entry.gone = true;
       busy = false;
@@ -1151,9 +1178,20 @@ Put back 10 files.</span></pre>
     // A chosen folder counts for one move, so after an undo the file is back where the rules want it.
     const undo = () => {
       if (busy) return;
+      const back = !still && last.every(({ prop }) => prop.at.seen);
+      if (back) each((entry, group, n, nth, of, turn) => {
+        entry.gone = false;
+        clap(group, turn * 45);
+      });
       for (const entry of last) Object.assign(entry, { gone: false, to: entry.home });
       toast.classList.remove("on");
       show();
+      if (!back) return clear();
+      last.forEach((entry, n) => {
+        send(entry.prop, { ...row(entry), seen: 0 }, 620, { delay: n * 45, lift: 60, fade: .1 });
+        entry.el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 180, delay: n * 45 + 520, fill: "backwards" });
+      });
+      groups.forEach(({ shelf }, n) => { if (shelf.at.seen) send(shelf, { size: shelf.at.size * .6, seen: 0 }, 350, { delay: 480 + n * 40, fade: .6 }); });
     };
 
     // Places are in the app's own points, whatever size it is drawn at.
@@ -1188,8 +1226,8 @@ Put back 10 files.</span></pre>
       turn++;
       pointer.classList.remove("on", "down");
       letGo();
-      close();
-      watch();
+      if (!busy) clear();
+      show();
       say(5);
     };
     app.addEventListener("pointerdown", take, true);
@@ -1244,89 +1282,89 @@ Put back 10 files.</span></pre>
 
     const captions = [...document.querySelectorAll(".caption span")];
     const say = (n) => captions.forEach((line, i) => line.classList.toggle("on", i === n));
-    // The camera goes near a place in the window, and never past the edge of the picture.
-    const cam = app.closest(".cam"), frame = app.parentElement;
-    const watch = (zoom = 1, [x, y] = [0, 0]) => {
-      if (still) return;
-      const near = app.offsetWidth < 560 ? 1 + (zoom - 1) * .5 : zoom, wide = cam.offsetWidth, high = cam.offsetHeight;
-      const keep = (at, room) => Math.min(0, Math.max(room - room * near, room / 2 - at * near));
-      cam.style.transform = near === 1 ? "none" : `translate(${keep(x + frame.offsetLeft, wide)}px, ${keep(y + frame.offsetTop, high)}px) scale(${near})`;
-    };
     const middle = (el, x = .5) => {
       const spot = el.getBoundingClientRect();
       return place(spot.left + spot.width * x, spot.top + spot.height * .5);
     };
 
-    // The rule builder of the app, as far as the show needs it.
-    const build = part(".build"), typed = part(".typing"), ideas = part(".ideas"), hits = part(".hits"), asks = part(".asks"), goes = part(".goes"), title = part(".bar b");
-    const cursor = glyph("M5.5 2.500H10.500M8 2.500V13.500M5.5 13.500H10.5");
-    const fill = (word, asked, folder) => {
-      const fit = entries.filter(({ name }) => name.toLowerCase().includes(word));
-      typed.innerHTML = asked ? "" : word;
-      ideas.innerHTML = asked || !word ? "" : [["Name contains", cursor, 0], ["Name starts with", cursor, 0], ["Text inside contains", looks.text, 1]].map(([says, icon, last]) => `<div class="idea">${icon}<span>${says} ${word}</span>${last ? "" : `<small>${count(fit.length)}</small>`}</div>`).join("");
-      hits.innerHTML = `<small>${word ? `${count(fit.length)} fit` : `${entries.length} files in Downloads`}</small>${fit.slice(0, 7).map(({ name, look }) => `<div class="hit"><div class="look">${look}</div><div><b>${name}</b>${folder ? `<small><i>→</i> ${folder}/${name}</small>` : ""}</div></div>`).join("")}`;
-      asks.innerHTML = asked ? `<div class="ask">${cursor}<b>Name</b><span>contains</span><span>${word}</span></div>` : '<div class="none">Search for files, or add a condition.</div>';
-      goes.lastElementChild.innerHTML = folder || (goes.classList.contains("at") ? "" : "<small>Folder name</small>");
-      build.classList.toggle("ready", !!folder);
-      part(".once").textContent = folder ? `Move ${count(fit.length)} once` : "Do it once";
+    // The files fall into the list, and every line comes with its first file.
+    const land = () => {
+      app.classList.remove("waiting");
+      const seen = new Set();
+      const come = (el, delay) => el.animate([{ opacity: 0, scale: .96 }, { opacity: 1, scale: 1 }], { duration: 260, delay, easing: "ease-out", fill: "backwards" });
+      entries.forEach((entry, i) => {
+        const group = groups.find(({ name }) => name === entry.to), delay = i * 85;
+        send(entry.prop, { ...row(entry), seen: 0 }, 820, { delay, lift: roomy.matches ? 60 : 20, fade: .12 });
+        if (!seen.has(group)) come(group.el, delay + 640);
+        seen.add(group);
+        if (group.open) come(entry.el, delay + 740);
+      });
+      come(go, 1600);
     };
-    const close = () => {
-      build.classList.remove("on");
-      title.textContent = "Downloads";
-    };
-    // Writes the rule from the first letter to the new folder in the list. The pointer comes along if there is one.
-    const write = async (mine, reach = async () => true) => {
+    // The search steps forward and finds the screenshots, then they get a folder of their own.
+    const ask = frame.querySelector(".ask"), [says, typed] = ask.querySelectorAll("i, b");
+    const write = async (mine) => {
       const rest = async (ms) => { await wait(ms); return turn === mine; };
-      const find = part(".find");
-      goes.classList.remove("at");
-      fill("", false, "");
-      find.classList.add("at");
-      typed.classList.add("typing");
-      goes.lastElementChild.classList.remove("typing");
-      title.textContent = "New rule for Downloads";
-      build.classList.add("on");
+      const type = async (word, ms, does) => {
+        for (let n = 1; n <= word.length; n++) {
+          typed.textContent = word.slice(0, n);
+          does?.(n);
+          if (!await rest(ms)) return;
+        }
+        return true;
+      };
+      const shots = entries.filter(({ name }) => /^Screenshot/.test(name)), group = groups.find(({ name }) => name === "Screenshots");
+      const x = wide() / 2, y = frame.offsetTop + frame.offsetHeight / 2, big = Math.min(1.25, frame.offsetWidth / 420), step = 118 * big;
+      groups.forEach(({ shelf }) => put(shelf, { seen: 0 }));
+      ask.classList.remove("goes", "found");
+      says.textContent = typed.textContent = "";
+      frame.classList.add("back");
       say(1);
-      if (!await rest(550)) return;
-      for (let n = 1; n <= 10; n++) {
-        fill("screenshot".slice(0, n), false, "");
-        if (!await rest(75)) return;
-      }
-      if (!await rest(750)) return;
-      fill("screenshot", true, "");
-      find.classList.remove("at");
-      if (!await rest(350)) return;
+      if (!await rest(420)) return;
+      if (!await type("screenshot", 62, (n) => {
+        const shot = shots[(n - 4) / 2];
+        if (!shot) return;
+        const i = shots.indexOf(shot) - 1;
+        put(shot.prop, { ...row(shot), seen: 0 });
+        shot.el.classList.add("away");
+        send(shot.prop, { x: x + i * step, y: y - 118 * big + Math.abs(i) * 12, size: big, turn: i * 8, seen: 1 }, 800, { ease: spring });
+      })) return;
+      ask.classList.add("found");
+      if (!await rest(950)) return;
       say(2);
-      watch(1.55, middle(goes));
-      if (!await reach(goes, .6)) return;
-      goes.classList.add("at");
-      goes.lastElementChild.classList.add("typing");
-      goes.lastElementChild.innerHTML = "";
-      for (let n = 1; n <= 11; n++) {
-        fill("screenshot", true, "Screenshots".slice(0, n));
-        if (!await rest(70)) return;
-      }
-      if (!await rest(450)) return;
-      const keep = part(".keep");
-      watch(1.4, middle(keep));
-      if (!await reach(keep, .5)) return;
-      keep.classList.add("down");
-      if (!await rest(150)) return;
-      keep.classList.remove("down");
-      close();
-      watch();
-      if (!await rest(380)) return;
-      // The files go to their new folder in the list.
-      for (const entry of entries) if (/^Screenshot/.test(entry.name)) Object.assign(entry, { home: "Screenshots", to: "Screenshots" });
+      ask.classList.add("goes");
+      says.textContent = "Move to";
+      typed.textContent = "";
+      const home = { x, y: y + 118 * big, size: big * 1.15 };
+      group.shelf.els[1].classList.add("bare");
+      put(group.shelf, { ...home, y: home.y + 60, size: big * .6, turn: 0, seen: 0 });
+      send(group.shelf, { ...home, seen: 1 }, 750, { ease: spring });
+      if (!await type("Screenshots", 52)) return;
+      if (!await rest(180)) return;
+      shots.forEach(({ prop }, n) => {
+        send(prop, inside(home, n, 3), 680, { delay: n * 130, lift: 70 });
+        clap(group, n * 130 + 520);
+      });
+      if (!await rest(1180)) return;
+      // The folder takes its place in the list.
+      for (const entry of shots) Object.assign(entry, { home: "Screenshots", to: "Screenshots" });
       show();
-      const { el } = groups.find(({ name }) => name === "Screenshots");
-      el.classList.add("fresh");
-      wait(2200).then(() => el.classList.remove("fresh"));
-      return true;
+      const line = { x: row({ to: "Images", el: shots[0].el }).x, y: row(shots[0]).y - 36 * unit() };
+      frame.classList.remove("back");
+      send(group.shelf, { ...line, size: .2, seen: 0 }, 620, { fade: .15 });
+      shots.forEach(({ prop, el }, n) => {
+        send(prop, { ...row(shots[n]), seen: 0 }, 620, { delay: 60 + n * 60, fade: .15 });
+        wait(560 + n * 60).then(() => el.classList.remove("away"));
+      });
+      if (!await rest(520)) return;
+      group.el.classList.add("fresh");
+      wait(2200).then(() => group.el.classList.remove("fresh"));
+      return rest(250);
     };
     const perform = async () => {
       const mine = ++turn;
       let at = [app.offsetWidth * .72, app.offsetHeight * .8];
-      const put = ([x, y]) => { pointer.style.transform = `translate(${x}px, ${y}px)`; };
+      const point = ([x, y]) => { pointer.style.transform = `translate(${x}px, ${y}px)`; };
       const glide = async (goal, time) => {
         const from = at, start = performance.now();
         for (let t = 0; t < 1 && turn === mine;) {
@@ -1334,7 +1372,7 @@ Put back 10 files.</span></pre>
           t = Math.min(1, (performance.now() - start) / time);
           const e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2, bend = Math.sin(Math.PI * e) * (goal[1] - from[1]) * .12;
           at = [from[0] + (goal[0] - from[0]) * e + bend, from[1] + (goal[1] - from[1]) * e];
-          if (turn === mine) put(at);
+          if (turn === mine) point(at);
         }
         return turn === mine;
       };
@@ -1347,36 +1385,46 @@ Put back 10 files.</span></pre>
         return true;
       };
       say(0);
-      put(at);
+      point(at);
+      if (app.classList.contains("waiting")) {
+        land();
+        if (!await rest(1500)) return;
+      }
       pointer.classList.add("on");
-      if (!await rest(700)) return;
-      const search = part(".top button");
-      watch(1.55, middle(search));
-      if (!await reach(search, .5)) return;
-      if (!await write(mine, reach)) return;
-      if (!await rest(1100)) return;
-      say(3);
-      watch(1.22, middle(go));
-      go.classList.remove("down");
-      if (!await reach(go, .5)) return;
-      watch();
-      move();
-      if (!await rest(2700)) return;
-      say(4);
-      const back = part(".undo");
-      watch(1.4, middle(back));
-      if (!await reach(back, .5)) return;
-      undo();
-      watch();
       if (!await rest(500)) return;
+      if (!await reach(part(".top button"), .4)) return;
       pointer.classList.remove("on");
-      if (!await rest(2600)) return;
+      if (!await write(mine)) return;
+      at = [app.offsetWidth * .6, app.offsetHeight * .7];
+      point(at);
+      pointer.classList.add("on");
+      if (!await reach(go, .5)) return;
+      say(3);
+      move();
+      if (!await rest(2900)) return;
+      say(4);
+      if (!await reach(part(".undo"), .5)) return;
+      undo();
+      if (!await rest(400)) return;
+      pointer.classList.remove("on");
+      if (!await rest(1900)) return;
       reset();
-      if (!await rest(500)) return;
       perform();
     };
+    if (!still) {
+      app.classList.add("waiting");
+      mess();
+      let was = wide();
+      addEventListener("resize", () => {
+        if (wide() === was) return;
+        was = wide();
+        if (app.classList.contains("waiting")) mess();
+        else if (!busy) clear();
+      });
+    }
     let playing = false;
-    new IntersectionObserver(([{ intersectionRatio: seen }]) => {
+    new IntersectionObserver((news) => {
+      const seen = news.at(-1).intersectionRatio;
       if (seen >= .55 && !playing) {
         playing = true;
         if (!taken && !still) perform();
@@ -1385,10 +1433,13 @@ Put back 10 files.</span></pre>
         turn++;
         pointer.classList.remove("on", "down");
         letGo();
-        close();
-        watch();
+        clear();
         say(taken ? 5 : 0);
         reset();
+        if (!taken && !still) {
+          app.classList.add("waiting");
+          mess();
+        }
       }
     }, { threshold: [0, .55] }).observe(app);
   }
@@ -1441,15 +1492,14 @@ Put back 10 files.</span></pre>
     const picks = [...document.querySelectorAll(".makes .picks button")];
     const art = (name) => files.find((file) => file[0] === name)[2];
     const due = (x, y) => `<rect class="found" x="${x - 2.5}" y="${y - 7.5}" width="45" height="10.5" rx="2.5" fill="#8dc0ff"/><text x="${x}" y="${y}" font-family="Inter, sans-serif" font-size="7.4" font-weight="600" fill="#1f1e1c">Amount due</text>`;
-    const screen = (ground, inside) => `<rect y="16" width="84" height="66" rx="6" fill="${ground}"/><rect x="9" y="26" width="66" height="47" rx="4" fill="#fff"/><path d="M9 30a4 4 0 0 1 4-4h58a4 4 0 0 1 4 4v4H9z" fill="#dcdde2"/><circle cx="14" cy="30" r="1.5" fill="#ee6a5f"/><circle cx="19" cy="30" r="1.5" fill="#f5bd4f"/><circle cx="24" cy="30" r="1.5" fill="#61c454"/>${inside}`;
     const zip = (light, dark) => `<path d="M10 4h64a7 7 0 0 1 7 7v78a7 7 0 0 1-7 7H10a7 7 0 0 1-7-7V11a7 7 0 0 1 7-7z" fill="${light}"/><path d="M34 4h16v44H34z" fill="${dark}"/><path d="${[8, 18, 28, 38].map((y) => `M36 ${y}h6v4h-6zM42 ${y + 5}h6v4h-6z`).join("")}" fill="#fff"/><rect x="33" y="47" width="18" height="24" rx="5" fill="#fff"/><rect x="38.5" y="58" width="7" height="8" rx="2" fill="${dark}"/>`;
     const drawings = {
       bill: page(`<text x="13" y="31" font-family="Inter, sans-serif" font-size="13" font-weight="700" fill="#1f6fe5">Invoice</text>${lines("#b9b8b2", 54, 48, 54)}${due(14, 82)}`),
       receipt: photo(`<rect width="84" height="100" fill="#8a5b3c"/><path d="M0 30h84M0 52h84M0 72h84" stroke="#0002" stroke-width="2"/><g transform="rotate(-5 42 50)"><path d="M16 18h52v70H16z" fill="#fbfaf6"/><path d="M22 28h30M22 36h40M22 44h34M22 52h40" stroke="#b9b8b2" stroke-width="3" stroke-linecap="round"/>${due(21, 70)}</g>`),
       notice: page(`<rect x="14" y="16" width="28" height="13" rx="3" fill="#e5484d"/>${lines("#b9b8b2", 54, 40, 48)}${due(14, 82)}`),
-      bars: screen("#2f9e8a", '<path d="M16 66V54h8v12zM29 66V44h8v22zM42 66V50h8v16zM55 66V39h8v27z" fill="#3fb39d"/>'),
-      news: screen("#7a5cff", '<path d="M15 41h22v26H15z" fill="#d9d2ff"/><path d="M42 42h27v4H42zM42 50h22v4H42zM42 58h25v4H42z" fill="#c9cad1"/>'),
-      chart: screen("#f0643c", '<circle cx="42" cy="53" r="13" fill="#ffd0bf"/><path d="M42 53V40a13 13 0 0 1 12 18z" fill="#f0643c"/>'),
+      bars: extras.bars,
+      news: extras.news,
+      chart: extras.chart,
       record: '<rect y="8" width="84" height="84" rx="7" fill="#e9c46a"/><circle cx="42" cy="50" r="32" fill="#1b1b1d"/><g fill="none" stroke="#fff2" stroke-width="1.2"><circle cx="42" cy="50" r="26"/><circle cx="42" cy="50" r="20"/></g><circle cx="42" cy="50" r="11" fill="#d9483b"/><circle cx="42" cy="50" r="2.5" fill="#e9c46a"/>',
     };
     // From left to right over the folder: the drawing, its kind, days old, and megabytes. "due" is the year on a bill.
