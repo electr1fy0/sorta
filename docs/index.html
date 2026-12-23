@@ -1114,7 +1114,7 @@ Put back 10 files.</span></pre>
       };
     };
     const shelf = (n) => {
-      if (!roomy.matches) return { x: wide() / 2 + (n - 1.5) * Math.min(150, (wide() - 24) / 4), y: 48, size: wide() < 560 ? .56 : .8 };
+      if (!roomy.matches) return { x: wide() / 2 + (n - 1.5) * Math.min(150, (wide() - 24) / 4), y: wide() < 560 ? 48 : 40, size: wide() < 560 ? .56 : .8 };
       const side = n < 2 ? -1 : 1, out = Math.min(150, (wide() - frame.offsetWidth) / 4);
       return { x: wide() / 2 + side * (frame.offsetWidth / 2 + out), y: frame.offsetTop + frame.offsetHeight * (n % 2 ? .7 : .3), size: 1.15 };
     };
