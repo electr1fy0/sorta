@@ -9,6 +9,7 @@
 - Names in rules are built from the same pieces as in **Rename**, without braces.
 - **Name** is now called **Current name**, and **Title** says whose it is: **Document title** or **Song title**.
 - The list of rules is in plain words, and shows what new names look like. Hold the pointer over a line for every type and word.
+- Each rule has a switch. A rule that is off keeps its place and takes no files, so the next one that fits does. `sorta config off` and `on` do the same.
 - Drop a file on **Rules**, or press **Try a file**, to see which rule takes it and why the others don't. It stays where it is.
 - Drop files on the menu bar icon on a Mac, from anywhere, and your rules sort them right away. Files that are in one of your folders stay in it. Files from anywhere else go into Downloads, or into the folder that you choose in **Settings**. On Linux, drop them on **Today's Files** instead. Windows doesn't let apps take files on their icon.
 - Dropped files that no rule fits stay where they are, and Sorta says so. So do files in a project, and files on another disk. A dropped folder opens, so that you see what would move first.

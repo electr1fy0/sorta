@@ -39,8 +39,8 @@ pub struct Rule {
     pub folder: String,
     /// Its files go to the system's Trash.
     pub trash: bool,
-    /// Below zero, the rule is off. Reading a file turns the rest into the order of the rules.
-    pub priority: i64,
+    /// It keeps its place and takes no files. A file says so with a priority below zero, which every version knows.
+    pub off: bool,
     /// What to look for in names. One word of each of these lists has to fit. Without any, every name fits.
     pub words: Vec<Vec<Matcher>>,
     /// What else has to be true.
@@ -323,8 +323,8 @@ impl Config {
             if let Some(pattern) = &rule.names.pattern {
                 out += &format!("    rename: {}\n", scalar(pattern.as_str()));
             }
-            if rule.priority != 0 {
-                out += &format!("    priority: {}\n", rule.priority);
+            if rule.off {
+                out += "    priority: -1\n";
             }
             out.push('\n');
         }
@@ -339,26 +339,27 @@ impl Config {
         out
     }
 
-    /// Puts the rules in the order in which they win.
+    /// Puts the rules, which come with their priorities, in the order in which they win.
     ///
     /// The highest priority comes first. In a file that doesn't say that the top rule wins, a specific
     /// rule then beats a catch-all, and the lower of two rules wins. Up to v0.9.1 every file meant that.
-    fn arrange(&mut self, top_wins: bool) {
+    fn arrange(&mut self, mut rules: Vec<(i64, Rule)>, top_wins: bool) {
         if !top_wins {
-            self.rules.reverse();
+            rules.reverse();
         }
-        self.rules.sort_by_key(|rule| {
-            let last = !top_wins && rule.is_fallback();
-            (rule.priority < 0, std::cmp::Reverse(rule.priority), last)
+        rules.sort_by_key(|(priority, rule)| {
+            // One that is off stays where it is.
+            (std::cmp::Reverse(*priority.max(&0)), !top_wins && rule.is_fallback())
         });
-        for rule in &mut self.rules {
-            rule.priority = rule.priority.min(0);
-        }
+        self.rules = rules.into_iter().map(|(_, rule)| rule).collect();
+        // Up to v0.10.0, rules that are off were written below everything else, where they could never win again.
+        let last = self.rules.iter().rposition(|rule| !rule.off && !rule.is_fallback()).map_or(0, |last| last + 1);
+        self.rules[last..].sort_by_key(Rule::is_fallback);
     }
 
-    /// How many rules can change places. Below them are only rules for everything else, and ones that are off.
+    /// How many rules can change places. Below them are only rules for everything else.
     pub fn movable(&self) -> usize {
-        self.rules.iter().rposition(|rule| rule.priority >= 0 && !rule.is_fallback()).map_or(0, |last| last + 1)
+        self.rules.iter().rposition(|rule| !rule.is_fallback()).map_or(0, |last| last + 1)
     }
 
     /// Adds a rule at the top, where it wins. One for everything else goes below the others.
@@ -399,8 +400,7 @@ impl Config {
     pub(crate) fn fits(&self, filename: &str) -> impl Iterator<Item = usize> {
         let lower = filename.to_lowercase();
         let rules = self.rules.iter().enumerate();
-        // The Go version ignores rules with a negative priority, so existing files may rely on it.
-        rules.filter(move |(_, rule)| rule.priority >= 0 && rule.matches(filename, &lower)).map(|(i, _)| i)
+        rules.filter(move |(_, rule)| !rule.off && rule.matches(filename, &lower)).map(|(i, _)| i)
     }
 }
 
@@ -557,6 +557,7 @@ fn parse_yaml(text: &str) -> Result<Config> {
     }
 
     let unknown = unknown_in_rules(text);
+    let mut rules = Vec::new();
     for (n, mut rule) in yaml.rules.unwrap_or_default().into_iter().enumerate() {
         let trash = rule.trash.unwrap_or_default();
         // A misspelled condition must never send more files to the Trash.
@@ -633,9 +634,9 @@ fn parse_yaml(text: &str) -> Result<Config> {
         });
         let names = Recipe { clean: rule.clean.unwrap_or_default(), pattern, ..Default::default() };
         let priority = rule.priority.unwrap_or_default();
-        config.rules.push(Rule { folder, trash, priority, words, only_if, names });
+        rules.push((priority, Rule { folder, trash, off: priority < 0, words, only_if, names }));
     }
-    config.arrange(yaml.top_rule_wins.unwrap_or_default());
+    config.arrange(rules, yaml.top_rule_wins.unwrap_or_default());
     config.ignore = texts(yaml.ignore).collect();
     Ok(config)
 }
@@ -751,10 +752,11 @@ mod tests {
     }
 
     /// How v0.9.1 chose a rule, given the rules in the order of the file.
-    fn v0_9_1(rules: &[Rule], name: &str) -> Option<String> {
+    fn v0_9_1(rules: &[(i64, Rule)], name: &str) -> Option<String> {
         let lower = name.to_lowercase();
-        let fits = rules.iter().enumerate().filter(|(_, rule)| rule.priority >= 0 && rule.matches(name, &lower));
-        let winner = fits.max_by_key(|(i, rule)| (rule.priority, !rule.is_fallback(), *i))?.1;
+        let fits =
+            rules.iter().enumerate().filter(|(_, (priority, rule))| *priority >= 0 && rule.matches(name, &lower));
+        let winner = &fits.max_by_key(|(i, (priority, rule))| (*priority, !rule.is_fallback(), *i))?.1.1;
         (winner.trash || !winner.folder.is_empty()).then(|| winner.place().to_owned())
     }
 
@@ -774,12 +776,12 @@ mod tests {
             let chosen = (0..4).map(|place| kinds[number / kinds.len().pow(place) % kinds.len()]);
             let lines: Vec<String> = chosen.map(|rule| format!("  - {rule}\n")).collect();
             let text = format!("rules:\n{}", lines.concat());
-            let one = |line: &String| Config::parse(&format!("rules:\n{line}")).unwrap().rules.remove(0);
-            let mut rules: Vec<Rule> = lines.iter().map(one).collect();
-            for (rule, line) in rules.iter_mut().zip(&lines) {
+            let one = |line: &String| {
                 let priority = line.split_once("priority: ").map(|(_, rest)| rest.trim_end().trim_end_matches('}'));
-                rule.priority = priority.map_or(0, |priority| priority.parse().unwrap());
-            }
+                let rule = Config::parse(&format!("rules:\n{line}")).unwrap().rules.remove(0);
+                (priority.map_or(0, |priority| priority.parse().unwrap()), rule)
+            };
+            let rules: Vec<_> = lines.iter().map(one).collect();
             let config = Config::parse(&text).unwrap();
             let saved = Config::parse(&config.to_yaml()).unwrap();
             for name in ["tax.pdf", "tax.txt", "b.pdf", "a.x", "none", "z"] {
@@ -805,23 +807,48 @@ rules:
         assert!(config.warnings.is_empty() && !has_extras(text));
         let places =
             |config: &Config| config.rules.iter().map(|rule| rule.folder.clone()).collect::<Vec<_>>().join(" ");
-        assert_eq!(places(&config), "Urgent First Second Rest Off");
-        assert_eq!((folder(&config, "a.pdf"), config.movable()), ("First", 3));
+        assert_eq!(places(&config), "Urgent First Second Off Rest");
+        assert_eq!((folder(&config, "a.pdf"), config.movable()), ("First", 4));
 
         config.move_rule(2, 0);
-        config.move_rule(0, 3);
-        config.move_rule(3, 0);
-        assert_eq!(places(&config), "Second Urgent First Rest Off", "nothing goes below the rest");
+        config.move_rule(0, 4);
+        config.move_rule(4, 0);
+        assert_eq!(places(&config), "Second Urgent First Off Rest", "nothing goes below the rest");
         config.add(rule("New", &[".pdf"]).unwrap());
         config.add(rule("Others", &["*"]).unwrap());
-        assert_eq!(places(&config), "New Second Urgent First Others Rest Off");
+        assert_eq!(places(&config), "New Second Urgent First Off Others Rest");
         assert_eq!((folder(&config, "a.pdf"), folder(&config, "z")), ("New", "Others"));
 
         config.replace(0, rule("New", &["*"]).unwrap());
-        assert_eq!(places(&config), "Second Urgent First New Others Rest Off");
-        config.replace(3, rule("New", &["z"]).unwrap());
-        assert_eq!((config.movable(), folder(&config, "z"), folder(&config, "y")), (4, "New", "Others"));
+        assert_eq!(places(&config), "Second Urgent First Off New Others Rest");
+        config.replace(4, rule("New", &["z"]).unwrap());
+        assert_eq!((config.movable(), folder(&config, "z"), folder(&config, "y")), (5, "New", "Others"));
         assert_eq!(places(&Config::parse(&config.to_yaml()).unwrap()), places(&config));
+    }
+
+    #[test]
+    fn a_rule_that_is_off_keeps_its_place() {
+        let text = "top_rule_wins: true
+rules:
+  - {folder: Bills, keywords: [invoice]}
+  - {folder: Papers, keywords: [.pdf]}
+  - {folder: Rest, catch_all: true}";
+        let mut config = Config::parse(text).unwrap();
+        config.rules[0].off = true;
+        assert_eq!(folder(&config, "invoice.pdf"), "Papers", "the next one that fits takes it");
+        config.rules[1].off = true;
+        assert_eq!(folder(&config, "invoice.pdf"), "Rest");
+        config.rules[2].off = true;
+        assert_eq!(folder(&config, "invoice.pdf"), "-");
+
+        let mut again = Config::parse(&config.to_yaml()).unwrap();
+        assert_eq!(format!("{:?}", again.rules), format!("{:?}", config.rules));
+        again.move_rule(1, 0);
+        for rule in &mut again.rules {
+            rule.off = false;
+        }
+        assert_eq!(folder(&again, "invoice.pdf"), "Papers");
+        assert!(!again.to_yaml().contains("priority"));
     }
 
     #[test]

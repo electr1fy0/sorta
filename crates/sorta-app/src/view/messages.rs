@@ -16,7 +16,11 @@ pub fn standing(app: &App, k: &Kit) -> Option<El> {
     let mut lines: Vec<El> = recovery(app, k).into_iter().collect();
     if app.page == Page::Folder {
         lines.extend(not_watching(app, k));
-        lines.extend(warnings(app, k));
+        lines.extend(warnings(app.folder.plan.as_ref().map(|plan| &plan.warnings), k));
+    }
+    if app.page == Page::Rules {
+        // A rule that can't be read isn't in the list, unlike one that is off.
+        lines.extend(warnings(app.rules.document.as_ref().map(|document| &document.warnings), k));
     }
     (!lines.is_empty()).then(|| col().key("messages").w_full().px(24.0).py(12.0).gap(14.0).children(lines))
 }
@@ -133,8 +137,8 @@ fn folder_error(app: &App, k: &Kit) -> Option<El> {
     Some(toast(k, row().child(mark).child(words).child(again).child(close)).key("error"))
 }
 
-fn warnings(app: &App, k: &Kit) -> Option<El> {
-    let warnings = &app.folder.plan.as_ref()?.warnings;
+fn warnings(warnings: Option<&Vec<String>>, k: &Kit) -> Option<El> {
+    let warnings = warnings?;
     (!warnings.is_empty()).then(|| problem(k, &warnings.join("\n"), "", row()).key("warnings"))
 }
 

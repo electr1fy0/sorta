@@ -288,7 +288,9 @@ impl Sorta {
     /// file has comments that this would lose, it is kept next to the new one.
     pub fn save_rules(&self, document: &ConfigDocument, config: &Config) -> Result<ConfigDocument> {
         let path = document.path.clone().unwrap_or_else(|| self.global_config_path());
-        if document.path.is_some() && config::has_extras(&document.text) {
+        // A rule that can't be read isn't among the others, so it would be lost.
+        let lost = config::has_extras(&document.text) || !document.warnings.is_empty();
+        if document.path.is_some() && lost {
             let backup = path.with_extension("backup");
             write_atomic(&backup, document.text.as_bytes()).map_err(|e| Error::io(&backup, &e))?;
         }
@@ -457,7 +459,7 @@ impl Sorta {
         let mut takes = None;
         let mut verdicts = Vec::new();
         for (i, rule) in config.rules.iter().enumerate() {
-            let why = if rule.priority < 0 { Some("off".to_owned()) } else { rule.why_not(name) };
+            let why = if rule.off { Some("off".to_owned()) } else { rule.why_not(name) };
             let why = why.or_else(|| rule.only_if.why_not(&file, &self.details, &now).map(str::to_owned));
             verdicts.push(match why {
                 Some(why) => Verdict::No(why),
@@ -621,13 +623,11 @@ impl Draft {
     /// into subfolders finds them anyway.
     pub fn sorted_files(&self, max_depth: usize, job: &Job) -> Result<Vec<FoundFile>> {
         let mut files = Vec::new();
-        if max_depth > 0 || !self.config.rules.iter().any(|rule| rule.only_if.older_than.is_some()) {
+        let on = || self.config.rules.iter().filter(|rule| !rule.off);
+        if max_depth > 0 || !on().any(|rule| rule.only_if.older_than.is_some()) {
             return Ok(files);
         }
-        let folders: BTreeSet<String> = self
-            .config
-            .rules
-            .iter()
+        let folders: BTreeSet<String> = on()
             .filter(|rule| !rule.trash && !rule.folder.is_empty() && !rule.has_dates())
             .map(|rule| paths::clean(&rule.folder))
             .filter(|folder| paths::validate(folder).is_ok() && !paths::is_reserved(folder))

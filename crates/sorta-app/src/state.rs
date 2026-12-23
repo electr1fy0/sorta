@@ -1353,6 +1353,12 @@ impl App {
         }
     }
 
+    pub fn switch_rule(&mut self, index: usize, on: bool) {
+        if let Err(e) = self.save_rules(|config| config.rules[index].off = !on) {
+            self.rules.error = Some(sentence(&e));
+        }
+    }
+
     pub fn delete_rule(&mut self, index: usize) {
         if self.rules.document.as_ref().is_some_and(|document| document.config.rules.len() <= 1) {
             self.rules.error = Some("Keep at least one rule.".into());

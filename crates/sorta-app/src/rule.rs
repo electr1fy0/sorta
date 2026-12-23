@@ -337,7 +337,7 @@ impl RuleEditor {
     }
 
     /// The rule as it is now. Without a folder, `unnamed` stands for it.
-    fn rule(&self, unnamed: &str, priority: i64) -> Result<Rule> {
+    fn rule(&self, unnamed: &str, off: bool) -> Result<Rule> {
         let (words, only_if) = self.question(unnamed.is_empty())?;
         let folder = self.folder.text.trim().trim_end_matches('/');
         let folder = if folder.is_empty() { unnamed } else { folder };
@@ -345,13 +345,13 @@ impl RuleEditor {
         if folder.is_empty() && !self.trash {
             return Err(Error::new("invalid_config", "choose a folder for these files"));
         }
-        let rule = Rule { folder, trash: self.trash, priority, words, only_if, names: self.names()? };
+        let rule = Rule { folder, trash: self.trash, off, words, only_if, names: self.names()? };
         rule.checked()
     }
 
     /// The rule to show, or what is wrong with it so far.
     pub fn draft(&self) -> Result<Rule> {
-        self.rule(NEW_FOLDER, 0)
+        self.rule(NEW_FOLDER, false)
     }
 
     /// Whether nothing says yet which files it is for.
@@ -410,7 +410,7 @@ impl App {
     pub fn save_rule(&mut self) {
         let index = self.rule.index;
         let old = index.and_then(|i| self.rules.document.as_ref()?.config.rules.get(i));
-        let result = self.rule.rule("", old.map_or(0, |old| old.priority)).and_then(|rule| {
+        let result = self.rule.rule("", old.is_some_and(|old| old.off)).and_then(|rule| {
             self.save_rules(|config| match index {
                 Some(index) => config.replace(index, rule),
                 None => config.add(rule),
@@ -780,12 +780,13 @@ mod tests {
   - {folder: 'Shots/{year}-{month}', keywords: [screenshot], rename: '{date} {name}', clean: true}
   - {folder: '{year}/{month}', larger_than: 1 GB, from: [a.com, b.com]}
   - {trash: true, keywords: ['!keep']}
+  - {folder: Off, keywords: [.txt], priority: -1}
   - {folder: Rest, catch_all: true}";
 
     #[test]
     fn the_editor_never_changes_what_a_rule_means() {
         for rule in rules(RULES) {
-            let again = RuleEditor::of(&rule).rule("", rule.priority).unwrap();
+            let again = RuleEditor::of(&rule).rule("", rule.off).unwrap();
             // The lines can be in another order.
             let words = |rule: &Rule| {
                 let mut lists: Vec<_> = rule.words.iter().map(|words| format!("{words:?}")).collect();
@@ -815,6 +816,7 @@ mod tests {
                  with a new name.",
                 "Move files larger than 1 GB, from a.com or b.com, to year/month.",
                 "Move files without \u{201c}keep\u{201d} in the name to the Trash.",
+                "Move .txt files to Off.",
                 "Move everything else to Rest.",
             ]
         );

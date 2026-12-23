@@ -61,7 +61,10 @@ puts them in that order (`Config::arrange`):
   writes the whole file in the new order, and sorts every file as before.
 - The short format of v0.7.0, `Images = .jpg`, always had the top one win.
 - `priority` in a file moves a rule up while reading. It isn't written again, because the order says the
-  same. A rule below zero is off, and stays off.
+  same. Below zero means that the rule is off: it keeps its place, and takes no files. That is how the switch in the
+  list is written, because older versions know it too.
+- A rule that can't be read isn't used either, but that is a mistake and not a choice. It isn't in the list, the page
+  says what is wrong with it, and `config.backup` keeps it when the rules are saved.
 - A new rule goes to the top. Rules for everything else stay below the ones that can be dragged.
 
 A folder with its own rules follows only those. They start as a copy. When it goes back to the rules for all

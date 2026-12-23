@@ -4,7 +4,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use rune::{Cursor, El, ScrollSpec, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Placement, Select, SelectOption, SortableItem,
-    SortableList, TextInput, glyphs, watch_scroll_viewport,
+    SortableList, Switch, TextInput, glyphs, watch_scroll_viewport,
 };
 use sorta_core::Verdict;
 use sorta_core::config::{Config, Rule};
@@ -104,6 +104,16 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
         .on_press(move |app: &mut App| app.delete_rule(i))
         .build(k)
         .key(format!("delete-rule:{i}"));
+    // The kit draws a switch that is off almost like the page.
+    let mut switches = k.clone();
+    switches.c.layer_04 = k.c.text_muted.alpha(0.4);
+    let on = !rule.off;
+    let switch = Switch::new(on)
+        .label(format!("Use the {} rule", rule.place()))
+        .hide_label()
+        .on_toggle(move |app: &mut App| app.switch_rule(i, !on))
+        .build(&switches)
+        .key(format!("switch-rule:{i}"));
     let open = row()
         .grow(1.0)
         .min_w(0.0)
@@ -111,7 +121,7 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
         .center_y()
         .py(10.0)
         .role("button")
-        .label(format!("Change the {} rule: {words}", place_of(rule)))
+        .label(format!("Change the {} rule{}: {words}", place_of(rule), if rule.off { ", which is off" } else { "" }))
         .key(format!("rule:{i}"))
         .on_press(move |app: &mut App| app.change_rule(i))
         .child(icon(if rule.trash { &super::TRASH } else { &glyphs::FOLDER }, 16.0).color(k.c.icon_base))
@@ -130,12 +140,13 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
                 .key("words")
                 .help(exact_words(rule)),
         )
-        .child_if(names.map(|names| row().grow(1.0).justify_end().child(small(k, names))));
+        .child_if(names.map(|names| row().grow(1.0).justify_end().pr(8.0).child(small(k, names))));
     // What stands out is the rule that takes the file.
-    let open = if verdict.is_some_and(|verdict| *verdict != Verdict::Takes) { open.opacity(0.55) } else { open };
+    let quiet = rule.off || verdict.is_some_and(|verdict| *verdict != Verdict::Takes);
+    let open = if quiet { open.opacity(0.55) } else { open };
     let line = row().w_full().pl(if handle.is_some() { 4.0 } else { 12.0 }).pr(12.0).gap(4.0).center_y();
     let line = if takes { line.fill(k.c.text_accent.alpha(0.14)) } else { line.hover_fill(k.c.hover) };
-    let line = line.child_if(handle).child(open).child(remove);
+    let line = line.child_if(handle).child(open).child(switch).child(remove);
     col().w_full().child_if((i > 0).then(|| divider(k).key("divider"))).child(line.key("line"))
 }
 

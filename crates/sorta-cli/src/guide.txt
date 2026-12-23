@@ -26,7 +26,7 @@ Commands
   recover             Finish after a crash by putting files back.
   config              list, add "Folder = word, .ext", remove FOLDER, check FILE, path, init DIR.
                       add --rename "{year}-{month} {name}" --clean also names the files it moves.
-                      add and remove change the user's rules, so ask first. See below.
+                      add, remove, on and off change the user's rules, so ask first. See below.
                       init gives DIR its own copy, and from then on DIR follows only that.
   large DIR           The largest files.
   check-ignore PATH   Why a file is left alone.
@@ -62,6 +62,9 @@ out of the Trash. A rule about age also looks at files that are already in the f
 In a rules file in YAML, the top rule wins if it says "top_rule_wins: true", as the files that Sorta
 writes do. Without that line the lower one wins, as it did up to 0.9.1. A rule with a higher "priority"
 goes above the others.
+
+"config off Bills" turns off the rules for a folder, and "config on Bills" turns them on again. A rule
+that is off keeps its place and takes no files, so the next one that fits does. In a file it has "priority: -1".
 
 Renaming
 Use one or more of these. They happen in this order, and the file's ending never changes:

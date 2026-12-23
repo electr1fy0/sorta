@@ -40,6 +40,10 @@ pub enum Command {
     /// Remove the rules for a folder, for "Trash", or an ignore pattern such as "!*.tmp"
     #[command(visible_aliases = ["rm", "del", "delete"])]
     Remove { folder: String },
+    /// Turn off the rules for a folder, or for "Trash". They keep their place and take no files
+    Off { folder: String },
+    /// Turn the rules for a folder on again
+    On { folder: String },
     /// Check a rules file for mistakes
     Check { file: PathBuf },
     /// Print where the rules are
@@ -125,10 +129,12 @@ pub fn run(command: Command, sorta: &Sorta, rules: &Rules, output: &Output) -> R
                 None => config.rules.retain(|rule| rule.place() != folder.trim()),
             }
             if config.rules.len() + config.ignore.len() == before {
-                return Err(Error::new("rule_not_found", format!("there is no rule for {folder:?}")));
+                return Err(no_rule(&folder));
             }
             saved(&sorta.save_rules(&document, &config)?, output);
         }
+        Command::Off { folder } => switch(&current()?, &folder, true, sorta, output)?,
+        Command::On { folder } => switch(&current()?, &folder, false, sorta, output)?,
         Command::Path => {
             let document = current()?;
             let path = document.path.clone().unwrap_or_else(|| sorta.global_config_path());
@@ -155,6 +161,23 @@ pub fn run(command: Command, sorta: &Sorta, rules: &Rules, output: &Output) -> R
     Ok(())
 }
 
+fn switch(document: &ConfigDocument, folder: &str, off: bool, sorta: &Sorta, output: &Output) -> Result<()> {
+    let mut config = document.config.clone();
+    let rules: Vec<_> = config.rules.iter_mut().filter(|rule| rule.place() == folder.trim()).collect();
+    if rules.is_empty() {
+        return Err(no_rule(folder));
+    }
+    for rule in rules {
+        rule.off = off;
+    }
+    saved(&sorta.save_rules(document, &config)?, output);
+    Ok(())
+}
+
+fn no_rule(folder: &str) -> Error {
+    Error::new("rule_not_found", format!("there is no rule for {folder:?}"))
+}
+
 fn edit(path: &Path) -> Result<()> {
     let editor = ["VISUAL", "EDITOR"].iter().find_map(|name| std::env::var(name).ok().filter(|v| !v.trim().is_empty()));
     let editor = editor.unwrap_or_else(|| if cfg!(windows) { "notepad".into() } else { "vi".into() });
@@ -172,7 +195,7 @@ fn show(document: &ConfigDocument, output: &Output) {
     };
     let rules = document.config.rules.iter().map(|rule| {
         json!({
-            "folder": rule.folder, "trash": rule.trash, "words": all_of(rule).concat(), "all_of": all_of(rule), "only_if": rule.only_if.describe(), "priority": rule.priority,
+            "folder": rule.folder, "trash": rule.trash, "words": all_of(rule).concat(), "all_of": all_of(rule), "only_if": rule.only_if.describe(), "off": rule.off,
             "match": if rule.words.len() > 1 { "all" } else { "any" },
             "clean": rule.names.clean, "rename": rule.names.pattern.as_ref().map(|pattern| pattern.as_str()),
         })
@@ -197,7 +220,7 @@ fn show(document: &ConfigDocument, output: &Output) {
                 Recipe { clean: true, .. } => "  (names cleaned up)".to_owned(),
                 _ => String::new(),
             };
-            text += &format!("  {:<width$}  {what}{names}\n", rule.place());
+            text += &format!("  {:<width$}  {what}{names}{}\n", rule.place(), if rule.off { "  (off)" } else { "" });
         }
         if !document.config.ignore.is_empty() {
             text += &format!("Left alone: {}\n", document.config.ignore.join(", "));

@@ -880,6 +880,36 @@ fn a_name_can_need_several_words() {
 }
 
 #[test]
+fn a_rule_can_be_switched_off_and_on() {
+    let mut ui = Ui::open();
+    let images = |ui: &Ui| {
+        let rules = &ui.app().rules.document.as_ref().unwrap().config.rules;
+        rules.iter().position(|rule| rule.folder == "Images").unwrap()
+    };
+    ui.click("rules");
+    let place = images(&ui);
+    ui.click(&format!("switch-rule:{place}"));
+    assert_eq!(images(&ui), place, "it stays where it is");
+    ui.click(&format!("folder:{}", ui.downloads.display()));
+    assert_eq!(ui.goes_to("beach.jpg"), None);
+    ui.click("rules");
+    ui.click(&format!("switch-rule:{place}"));
+    ui.click(&format!("folder:{}", ui.downloads.display()));
+    assert_eq!(ui.goes_to("beach.jpg"), Some("Images"));
+
+    // One with a mistake is something else.
+    let path = ui.app().sorta.global_config_path();
+    let text =
+        "top_rule_wins: true\nrules:\n  - {folder: Big, larger_than: huge}\n  - {folder: Papers, keywords: [.pdf]}";
+    std::fs::write(&path, text).unwrap();
+    ui.click("rules");
+    assert!(ui.sees("warnings"));
+    ui.click("switch-rule:0");
+    assert!(!ui.sees("warnings"));
+    assert!(std::fs::read_to_string(path.with_extension("backup")).unwrap().contains("huge"));
+}
+
+#[test]
 fn a_kind_is_written_out_once_it_is_typed() {
     let mut ui = Ui::open();
     ui.click("rules");

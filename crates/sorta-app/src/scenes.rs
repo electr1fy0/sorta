@@ -431,6 +431,13 @@ fn empty_rule(app: &mut App) {
 }
 
 /// A file is tried on the rules.
+/// Two rules are off.
+fn switched_off(app: &mut App) {
+    rules(app);
+    app.switch_rule(0, false);
+    app.switch_rule(4, false);
+}
+
 fn trying(app: &mut App) {
     conditions(app);
     app.try_file(app.place_of("Sorta-0.8.0.dmg"));
@@ -605,6 +612,7 @@ pub const ALL: &[Scene] = &[
     ("rule-names", rule_names),
     ("empty-rule", empty_rule),
     ("trying", trying),
+    ("switched-off", switched_off),
     ("history", history),
     ("history-files", history_files),
     ("today", today),
