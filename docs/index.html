@@ -125,9 +125,8 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .play:focus-visible { outline: 2px solid var(--blue); outline-offset: 4px; }
 
 .window { margin: clamp(56px, 8vw, 88px) 0 0 calc(50% - 50vw); width: 100vw; }
-/* The window stands in a soft light, and the files and folders of the show move around it. The window and the caption fit on one screen. */
+/* The files and folders of the show move around the window. The window and the caption fit on one screen. */
 .scene { position: relative; display: grid; justify-items: center; padding: 24px 0; overflow-x: clip; }
-.scene::before { content: ""; position: absolute; inset: -12% calc(50% - min(50vw, 620px)); background: radial-gradient(closest-side, #2f7ff03d, #2f7ff014 55%, #0000); pointer-events: none; }
 .prop { position: absolute; left: 0; top: 0; z-index: 4; width: 84px; margin: -50px 0 0 -42px; opacity: 0; pointer-events: none; will-change: transform; }
 .prop > div { animation: drift var(--slow) ease-in-out infinite alternate; }
 .prop svg { display: block; width: 84px; height: 100px; filter: drop-shadow(0 8px 14px #0009); }
@@ -150,7 +149,7 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 /* The search steps out of the window while the rule is written. */
 .veil { position: absolute; inset: 0; z-index: 1; border-radius: 13px; background: #070708; opacity: 0; pointer-events: none; transition: opacity .45s; }
 .back .veil { opacity: .8; }
-.ask { position: absolute; left: 50%; top: 50%; z-index: 2; display: flex; align-items: center; gap: 12px; width: min(420px, 90%); height: 60px; margin-top: -30px; padding: 0 18px; border-radius: 16px; background: #1c1d20; box-shadow: 0 0 0 1px #4392f7, 0 0 0 5px #4392f72e, 0 24px 60px -12px #2f7ff080; font-size: 21px; line-height: 1; white-space: nowrap; color: var(--ink); translate: -50% 0; opacity: 0; transform: translateY(-120px) scale(.8); pointer-events: none; transition: opacity .2s, transform .55s cubic-bezier(.25, 1.25, .4, 1); }
+.ask { position: absolute; left: 50%; top: 50%; z-index: 2; display: flex; align-items: center; gap: 12px; width: min(420px, 90%); height: 60px; margin-top: -30px; padding: 0 18px; border-radius: 16px; background: #1c1d20; box-shadow: 0 0 0 1px #ffffff2e, 0 24px 60px -12px #000; font-size: 21px; line-height: 1; white-space: nowrap; color: var(--ink); translate: -50% 0; opacity: 0; transform: translateY(-120px) scale(.8); pointer-events: none; transition: opacity .2s, transform .55s cubic-bezier(.25, 1.25, .4, 1); }
 .back .ask { opacity: 1; transform: none; }
 .ask svg { flex: none; width: 20px; height: 20px; fill: none; stroke: #a2a5aa; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 .ask .folder { display: none; }
@@ -161,7 +160,7 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .ask.found small { opacity: 1; }
 .ask b { font-weight: 500; margin-left: -4px; }
 .ask b::after { content: ""; display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -.2em; background: var(--blue); animation: blink 1.1s steps(1) infinite; }
-.app { --w: var(--wide); --u: calc(100cqw / var(--w)); --muted: #a2a5aa; --faint: #a2a5aacc; --edge: #ffffff0e; --mark: #4392f7; position: relative; display: grid; grid-template-columns: calc(8 * var(--u)) minmax(0, 1fr); height: calc(var(--high) * var(--u)); font-size: calc(13 * var(--u)); line-height: calc(20 * var(--u)); color: #eff0f2; background: #121314; border-radius: clamp(8px, 1.6vw, 13px); box-shadow: 0 0 0 1px #ffffff17, 0 30px 80px -20px #1b5fd066, 0 40px 80px -20px #000; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; }
+.app { --w: var(--wide); --u: calc(100cqw / var(--w)); --muted: #a2a5aa; --faint: #a2a5aacc; --edge: #ffffff0e; --mark: #4392f7; position: relative; display: grid; grid-template-columns: calc(8 * var(--u)) minmax(0, 1fr); height: calc(var(--high) * var(--u)); font-size: calc(13 * var(--u)); line-height: calc(20 * var(--u)); color: #eff0f2; background: #121314; border-radius: clamp(8px, 1.6vw, 13px); box-shadow: 0 0 0 1px #ffffff17, 0 40px 80px -20px #000; overflow: hidden; cursor: default; user-select: none; -webkit-user-select: none; }
 .app svg { display: block; flex: none; width: calc(16 * var(--u)); height: calc(16 * var(--u)); fill: none; stroke: currentColor; stroke-linejoin: round; stroke-linecap: round; }
 .app button { font: inherit; color: inherit; background: none; border: 0; padding: 0; text-align: left; cursor: default; -webkit-tap-highlight-color: transparent; }
 .app button:focus-visible { outline: 2px solid var(--blue); outline-offset: 1px; }
