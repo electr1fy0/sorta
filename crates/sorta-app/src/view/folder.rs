@@ -77,7 +77,7 @@ fn find_bar(k: &Kit) -> El {
         .role("button")
         .label("Find files to move, rename or clear out")
         .on_press(|app: &mut App, tx: &mut Tx| {
-            app.new_rule(None);
+            app.start_with(Start::Search);
             tx.focus("rule-search", false);
         })
         .key("find-files")

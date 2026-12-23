@@ -504,7 +504,7 @@ fn empty_rule(app: &mut App) {
 /// Someone types what they look for.
 fn rule_search(app: &mut App) {
     open(app);
-    app.new_rule(None);
+    app.start_with(Start::Search);
     app.rule.query = TextEdit::new("invoice");
     app.search_changed();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);

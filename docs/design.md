@@ -136,8 +136,8 @@ The builder (`builder.rs`, `ideas.rs` and `view/rule.rs` in the app) replaces th
 - `extra_copy: true` takes every file of a group of same ones but the one that is kept (`Copies` in `duplicates.rs`). If
   another rule throws that one away, the copies stay, so one is always left. The app offers the Trash or a folder. Only
   `sorta duplicates` sets copies aside in `.sorta/duplicates`.
-- Renaming and extra copies had tabs of their own up to v0.10.0. **Rename files** and **Find extra copies** open the
-  builder with the first lines in it (`App::start_with`). The button for doing it once is the main one then, and Return
+- Renaming and extra copies had tabs of their own up to v0.10.0. The search, **Rename files** and
+  **Find extra copies** on the page of a folder open the builder with the first lines in it (`App::start_with`). The button for doing it once is the main one then, and Return
   in a field doesn't save a rule.
 - Files can be unticked, get a typed name, or be kept instead of another copy. That counts for doing it once, and no rule
   remembers it.

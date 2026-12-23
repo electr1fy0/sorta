@@ -282,6 +282,7 @@ pub enum Menu {
 /// What someone can start with on the page of a folder, without knowing about rules.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Start {
+    Search,
     Rename,
     Copies,
 }
@@ -361,8 +362,10 @@ pub struct RuleEditor {
     pub run: Option<TextEdit>,
     /// How many rules come before it.
     pub at: usize,
-    /// Someone wants to do this now, and doesn't have to think about rules. The rule as it was at the start.
+    /// The rule that the builder opened with, if someone started with more than an empty one.
     pub start: Option<Rule>,
+    /// Opened to do something now. Keeping it as a rule comes second then.
+    pub for_now: bool,
     /// Files that are left out when it is done once.
     pub unticked: HashSet<String>,
     /// Names that someone typed, by path, for doing it once.
@@ -429,6 +432,7 @@ impl Default for RuleEditor {
             run: None,
             at: 0,
             start: None,
+            for_now: false,
             unticked: HashSet::new(),
             names: BTreeMap::new(),
             typing: None,
@@ -882,7 +886,9 @@ impl App {
             return;
         }
         let editor = &mut self.rule;
+        editor.for_now = true;
         match start {
+            Start::Search => return,
             Start::Rename => {
                 editor.add(Ask::Every, "");
                 editor.set(Act::Move, false);
@@ -1014,7 +1020,7 @@ impl App {
 
     /// Return in a field of the rule. It saves a rule, but not one that was only meant for once.
     pub fn enter_rule(&mut self) {
-        if self.rule.start.is_none() {
+        if !self.rule.for_now {
             self.save_rule();
         }
     }

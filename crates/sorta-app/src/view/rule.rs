@@ -853,7 +853,7 @@ fn footer(app: &App, k: &Kit) -> El {
         text(error.clone()).font(k.ty.small).color(k.c.danger.fg).wrap().shrink().role("alert").key("rule-error")
     });
     let ready = rule.ready();
-    let now = rule.start.is_some();
+    let now = rule.for_now;
     let once = (!rule.template).then(|| {
         Button::new(rule.once_label())
             .variant(if now { ButtonVariant::Contrast } else { ButtonVariant::default() })
@@ -888,7 +888,7 @@ pub fn heading(app: &App) -> String {
     match app.rule.index {
         _ if app.rule.template => "Change template".to_owned(),
         Some(_) => format!("Change rule for {owner}"),
-        None if app.rule.start.is_some() => owner,
+        None if app.rule.for_now => owner,
         None => format!("New rule for {owner}"),
     }
 }

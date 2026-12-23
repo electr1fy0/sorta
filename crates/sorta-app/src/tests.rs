@@ -971,6 +971,7 @@ fn everything_starts_from_one_list() {
     let tabs = ui.rt.accessibility_tree().nodes.iter().filter(|(_, node)| node.role() == Role::Tab).count();
     assert_eq!(tabs, 0);
     ui.click("find-files");
+    assert!(ui.app().rule.for_now, "doing it once is the main button");
     ui.type_keys("invoice");
     assert!(ui.sees("idea:0"), "the search has the focus");
     ui.press(Key::Escape);
@@ -982,6 +983,25 @@ fn everything_starts_from_one_list() {
         ui.press(Key::Escape);
         assert!(!ui.sees("rule-once") && ui.sees("apply"), "nothing would be lost, so it just closes");
     }
+}
+
+#[test]
+fn a_search_on_the_page_of_a_folder_is_for_once() {
+    let mut ui = Ui::open();
+    ui.click("find-files");
+    ui.type_keys("invoice");
+    ui.press(Key::Enter);
+    ui.type_in("rule-folder", "Bills");
+    ui.press(Key::Enter);
+    ui.look();
+    assert!(ui.sees("rule-once"), "Return in a field keeps no rule");
+    ui.shortcut(Key::Enter);
+    assert!(ui.has("Bills/Invoice March.pdf") && ui.has("beach.jpg"));
+    ui.click("rules");
+    assert!(ui.app().rules.document.as_ref().unwrap().config.rules.iter().all(|rule| rule.folder != "Bills"));
+
+    ui.click("add-rule");
+    assert!(!ui.app().rule.for_now, "a rule from this page is for keeping");
 }
 
 #[test]

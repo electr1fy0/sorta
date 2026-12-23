@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- The search above the files of a folder is for doing something once, like **Rename files** and **Find extra copies**. That is the main button there now, and **Save as rule** is next to it. A rule that you add on **Rules** is still for keeping.
+
 ## 0.11.0
 
 - Making a rule starts with a search. Type `invoice`, `pdf`, `older than 30 days` or `images`, press Return, and it is a condition. Next to it is the rule as a few lines: which files, and what happens to them. The list shows your files with their new place and name while you type.
