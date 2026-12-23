@@ -1,10 +1,12 @@
-// get.trysorta.app, on Cloudflare Pages. It hands out the installer and counts installs in Umami.
+// get.trysorta.app, a Cloudflare Worker. It hands out the installer and counts installs in Umami.
 //
 //   /                 install.sh or install.ps1, by who asks. Browsers go to the website.
 //   /0.10.0/<file>    counts one install, then sends the installer on to that file on GitHub.
 //
 // The app updates itself straight from GitHub, so updates aren't counted. Umami gets the system,
 // processor and version, and nothing about the person: no IP address and no browser.
+//
+// To publish a change: npm install, then npx cf deploy, in this folder.
 
 const scripts = "https://raw.githubusercontent.com/electr1fy0/sorta/main/";
 const releases = "https://github.com/electr1fy0/sorta/releases/download/";
