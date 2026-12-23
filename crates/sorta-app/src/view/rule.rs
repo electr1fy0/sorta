@@ -519,11 +519,11 @@ fn condition(k: &Kit, asked: &Line) -> El {
     }
     // Only a Mac notes every file that someone opens.
     let counts = if cfg!(target_os = "macos") {
-        "Counts from when it came, changed or was last opened."
+        "Since it came, changed or was opened."
     } else {
-        "Counts from when it came or changed. Not every opening is noticed."
+        "Since the last change. Opening may not count."
     };
-    col().w_full().gap(4.0).key(format!("line:{key}:note")).child(line).child(small(k, counts).px(10.0))
+    col().w_full().gap(4.0).key(format!("line:{key}:note")).child(line).child(small(k, counts).wrap().px(10.0))
 }
 
 fn which_files(app: &App, k: &Kit) -> El {
