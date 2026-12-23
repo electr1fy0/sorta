@@ -16,8 +16,8 @@ use rune_kit::shell::PaneState;
 use rune_kit::{SelectState, SortableState};
 use sorta_core::config::{Config, split_words};
 use sorta_core::{
-    ConfigDocument, Error, FileNow, Job, Kind, Mode, Operation, Past, Place, Plan, Progress, Record, Request, Result,
-    Rules, Sorta, Status, Trial,
+    ConfigDocument, Error, FileNow, Job, Mode, Operation, Past, Place, Plan, Progress, Record, Request, Result, Rules,
+    Sorta, Status, Trial,
 };
 
 use crate::builder::RuleEditor;
@@ -25,7 +25,6 @@ use crate::dropped::Drops;
 use crate::finished::Finished;
 use crate::history::{self, Entry, Line};
 use crate::pictures::{self, Pictures};
-use crate::rename::Rename;
 use crate::rows::{GroupIcon, Row, describe, file_name, files, rows, size, target};
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::show::{self, Content, End, Line as ShowLine, Picture, ROW_HEIGHT, Show, Ticked, Trip, Turn};
@@ -81,14 +80,6 @@ impl Step {
     pub const ALL: [Step; 3] = [Step::Hello, Step::Agents, Step::Folder];
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Tab {
-    #[default]
-    Sort,
-    Duplicates,
-    Rename,
-}
-
 /// Something that takes a while.
 pub struct Work {
     pub label: String,
@@ -136,7 +127,6 @@ const MANY: usize = 10;
 #[derive(Default)]
 pub struct Folder {
     pub path: PathBuf,
-    pub tab: Tab,
     pub plan: Option<Plan>,
     pub rows: Vec<Row>,
     /// Changes whenever the list has to be drawn again.
@@ -157,7 +147,6 @@ pub struct Folder {
     pub over: Option<(String, String)>,
     pub menu: Option<FileMenu>,
     pub toggled: HashSet<String>,
-    pub keepers: BTreeMap<String, String>,
     pub work: Option<Work>,
     pub error: Option<String>,
     /// Why Sorta won't move anything here, and whether the user may insist.
@@ -218,7 +207,6 @@ pub struct App {
     pub folder: Folder,
     /// Opens when the files that are being moved have arrived.
     pub next_folder: Option<PathBuf>,
-    pub rename: Rename,
     pub rules: RulesPage,
     pub rule: RuleEditor,
     pub templates: Templates,
@@ -289,7 +277,6 @@ impl App {
             page: if settings.setup_due { Page::Setup(Step::Hello) } else { Page::Welcome },
             folder: Folder::default(),
             next_folder: None,
-            rename: Rename::default(),
             rules: RulesPage {
                 root: None,
                 document: None,
@@ -352,9 +339,6 @@ impl App {
         if !is_shared && !folders.iter().any(|(_, subfolders)| *subfolders) {
             return;
         }
-        for folder in &mut self.settings.folders {
-            folder.look_inside |= folder.subfolders;
-        }
         // A folder on a drive that is gone can take long to answer. It goes by the same rules until it is back.
         self.run(move |sorta, link| {
             for (folder, subfolders) in folders {
@@ -374,7 +358,7 @@ impl App {
             saved.subfolders = false;
         }
         self.save_settings();
-        if self.folder.path == folder && self.folder.tab == Tab::Sort && !self.is_applying() {
+        if self.folder.path == folder && !self.is_applying() {
             self.preview();
         }
     }
@@ -516,7 +500,6 @@ impl App {
             }
             self.stop();
             self.folder = Folder { path, request: self.folder.request, ..Default::default() };
-            self.rename.forget_files();
             self.preview();
         }
     }
@@ -567,18 +550,6 @@ impl App {
         }
     }
 
-    pub fn saved(&self) -> SavedFolder {
-        self.settings.folder(&self.folder.path).cloned().unwrap_or_default()
-    }
-
-    pub fn set_subfolders(&mut self, on: bool) {
-        if let Some(folder) = self.settings.folder_mut(&self.folder.path) {
-            folder.look_inside = on;
-        }
-        self.save_settings();
-        self.preview();
-    }
-
     /// Turns watching on or off for one folder. Turning it on also ends a pause.
     pub fn set_automatic(&mut self, path: &Path, on: bool) {
         if on && self.settings.paused {
@@ -607,24 +578,6 @@ impl App {
     /// Whether new files in the folder on screen are sorted now.
     pub fn is_watched(&self) -> bool {
         self.settings.watched().contains(&self.folder.path)
-    }
-
-    pub fn set_tab(&mut self, tab: Tab) {
-        if self.folder.tab == tab || self.is_applying() {
-            return;
-        }
-        self.folder.tab = tab;
-        self.folder.finished = None;
-        self.folder.show = None;
-        self.folder.left_out.clear();
-        self.rename.forget_files();
-        self.show(None);
-        self.preview();
-    }
-
-    pub fn keep_copy(&mut self, group: &str, member: &str) {
-        self.folder.keepers.insert(group.to_owned(), member.to_owned());
-        self.preview();
     }
 
     /// Whether files are being moved, which must not be stopped by a click elsewhere.
@@ -661,34 +614,11 @@ impl App {
         }
         let request_number = next_request();
         self.folder.request = request_number;
-        let tab = self.folder.tab;
-        self.rename.error = None;
-        let recipe = match self.rename.recipe() {
-            Ok(_) if tab == Tab::Rename && self.rename.is_waiting() => {
-                self.stop();
-                self.show(None);
-                return;
-            }
-            Err(e) if tab == Tab::Rename => {
-                self.stop();
-                self.rename_mistake(&e);
-                return;
-            }
-            recipe => recipe.unwrap_or_default(),
-        };
-        self.rename.update_finder();
         let name = file_name(&self.folder.path.to_string_lossy()).to_owned();
-        let label = match tab {
-            Tab::Duplicates => format!("Comparing files in {name}…"),
-            _ => format!("Looking through {name}…"),
-        };
+        let label = format!("Looking through {name}…");
         let request = Request {
             root: self.folder.path.clone(),
             rules: Rules::Automatic,
-            // Each rule says for itself whether it looks further.
-            max_depth: if tab != Tab::Sort && self.saved().look_inside { usize::MAX } else { 0 },
-            keepers: self.folder.keepers.clone(),
-            names: self.rename.names.clone(),
             folders: self.folder.chosen.clone(),
             ..Request::default()
         };
@@ -696,11 +626,7 @@ impl App {
         self.run(move |sorta, link| {
             let progress = folder_reporter(link.clone(), request_number);
             let job = Job { cancelled: Some(&cancel), progress: Some(&progress) };
-            let result = match tab {
-                Tab::Sort => sorta.plan_sort(&request, &job),
-                Tab::Duplicates => sorta.plan_duplicates(&request, &job),
-                Tab::Rename => sorta.plan_rename(&request, &recipe, &job),
-            };
+            let result = sorta.plan_sort(&request, &job);
             link.send(move |app| {
                 if app.folder.request != request_number {
                     return;
@@ -710,7 +636,6 @@ impl App {
                     Ok(plan) if app.cannot_go(&plan) => {}
                     Ok(plan) => app.show(Some(plan)),
                     Err(e) if e.code == "cancelled" => {}
-                    Err(e) if e.code == "invalid_regex" => app.rename_mistake(&e),
                     Err(e) if e.code == "invalid_folder" && app.can_unchoose() => {
                         app.notice = Some(sentence(&e));
                         app.unchoose();
@@ -775,7 +700,7 @@ impl App {
 
     /// Whether files can go to another folder than the proposed one now.
     pub fn can_choose(&self) -> bool {
-        self.folder.tab == Tab::Sort && self.folder.plan.is_some() && !self.is_applying()
+        self.folder.plan.is_some() && !self.is_applying()
     }
 
     /// Lets a file go to another folder this one time, with the files that belong to it. An empty folder is
@@ -813,9 +738,6 @@ impl App {
 
     /// Whether the file that was just given another folder can't go there. Then everything stays as it was.
     fn cannot_go(&mut self, plan: &Plan) -> bool {
-        if self.folder.tab != Tab::Sort {
-            return false;
-        }
         let Some((file, to)) = self.folder.trying.take() else { return false };
         let Some(skipped) = plan.skipped.iter().find(|skipped| skipped.path == file) else { return false };
         let to = if to.is_empty() { "this folder" } else { &to };
@@ -956,36 +878,17 @@ impl App {
         let Some(plan) = &self.folder.plan else { return String::new() };
         match plan.mode {
             Mode::Rename => format!("Rename {}", files(count)),
-            Mode::Duplicates => {
-                let chosen = plan.operations.iter().filter(|op| !self.folder.unchecked.contains(&op.id));
-                let bytes = chosen.map(|op| op.size).sum();
-                let copies = if count == 1 { "1 extra copy".into() } else { format!("{count} extra copies") };
-                format!("Set aside {copies} ({})", size(bytes))
-            }
-            Mode::Custom if plan.operations.iter().any(|op| op.kind != Kind::Move) => {
-                format!("Change {}", files(count))
-            }
             _ => format!("Move {}", files(count)),
         }
     }
 
     /// Whether the list on screen is what would happen now.
     pub fn is_ready(&self) -> bool {
-        let mistaken = self.folder.tab == Tab::Rename && (self.rename.error.is_some() || self.rename.typing.is_some());
-        self.folder.work.is_none() && !mistaken && self.selected() > 0
+        self.folder.work.is_none() && self.selected() > 0
     }
 
     /// Makes the checked changes.
     pub fn apply(&mut self) {
-        self.apply_with(|plan| plan);
-    }
-
-    /// Moves the checked copies to the Trash instead of setting them aside.
-    pub fn trash_copies(&mut self) {
-        self.apply_with(Plan::with_copies_in_trash);
-    }
-
-    fn apply_with(&mut self, prepare: fn(Plan) -> Plan) {
         if !self.is_ready() {
             return;
         }
@@ -993,15 +896,20 @@ impl App {
         let ids = plan.operations.iter().map(|op| op.id.clone()).filter(|id| !self.folder.unchecked.contains(id));
         let ids: HashSet<String> = ids.collect();
         let label = if plan.mode == Mode::Rename { "Renaming…" } else { "Moving…" };
-        let plan = prepare(plan);
         self.change(label, move |sorta, job| sorta.apply(&plan, Some(&ids), job));
     }
 
-    /// Makes every change of a plan that was shown somewhere else than in the list.
-    pub fn apply_plan(&mut self, plan: Plan) {
-        if !self.is_applying() {
-            self.change("Working…", move |sorta, job| sorta.apply(&plan, None, job));
+    /// Makes the changes of a plan from the rule builder, except to the files in `left_out`. The plan is in the list
+    /// until the folder is read again, so that the show can start from it.
+    pub fn apply_plan(&mut self, plan: Plan, left_out: HashSet<String>) {
+        if self.is_applying() {
+            return;
         }
+        self.stop();
+        let before = std::mem::replace(&mut self.folder.left_out, left_out);
+        self.show(Some(plan));
+        self.folder.left_out = before;
+        self.apply();
     }
 
     pub fn undo(&mut self, id: &str) {
@@ -1059,14 +967,13 @@ impl App {
             true => "Stopped. Every file is back where it was.".to_owned(),
             false => sentence(e),
         });
-        if let Ok(record) = &result {
-            self.rename.forget_files();
-            if record.mode == Mode::Sort {
-                // The choice was for this move. Files that are still here keep theirs.
-                let moved: HashSet<&str> = record.operations.iter().map(|op| op.source.as_str()).collect();
-                self.folder.chosen.retain(|file, _| !moved.contains(file.as_str()));
-                self.folder.chosen_before.clear();
-            }
+        if let Ok(record) = &result
+            && record.mode == Mode::Sort
+        {
+            // The choice was for this move. Files that are still here keep theirs.
+            let moved: HashSet<&str> = record.operations.iter().map(|op| op.source.as_str()).collect();
+            self.folder.chosen.retain(|file, _| !moved.contains(file.as_str()));
+            self.folder.chosen_before.clear();
         }
         self.folder.show = result.as_ref().ok().and_then(|record| self.show_of(record));
         self.preview();
@@ -1121,12 +1028,11 @@ impl App {
 
     /// The show for a change that was just made from the list on screen, before that is read again.
     fn show_of(&self, record: &Record) -> Option<Show> {
-        let mode = match self.folder.tab {
-            Tab::Sort => Mode::Sort,
-            Tab::Duplicates => Mode::Duplicates,
-            Tab::Rename => Mode::Rename,
-        };
-        if self.page != Page::Folder || self.still.get() || record.mode != mode || !self.shows(record) {
+        if self.page != Page::Folder
+            || self.still.get()
+            || !matches!(record.mode, Mode::Sort | Mode::Rename | Mode::Duplicates)
+            || !self.shows(record)
+        {
             return None;
         }
         let plan = self.folder.plan.as_ref()?;
@@ -1221,7 +1127,6 @@ impl App {
                     };
                     let end = match row {
                         Row::Copy(group, _) if plan.duplicate_groups[*group].keeper == file => End::Kept,
-                        Row::Copy(..) => End::KeepThis,
                         Row::Unmatched(_) if plan.mode != Mode::Rename => End::AddRule,
                         _ => End::Nothing,
                     };
@@ -1257,7 +1162,7 @@ impl App {
     pub fn arrived(&mut self, record: Record) {
         tray::bounce(self, record.dropped);
         self.load_history();
-        if self.shows(&record) && self.folder.work.is_none() && self.selected_is_untouched() {
+        if self.shows(&record) && self.folder.work.is_none() {
             self.preview();
             // News must not take away the way back from what the user just did.
             if !self.folder.finished.as_ref().is_some_and(Finished::is_fresh) {
@@ -1286,11 +1191,6 @@ impl App {
         let root = record.folder();
         let root = Path::new(&*root);
         self.folder.path == root || dunce::canonicalize(&self.folder.path).is_ok_and(|path| path == root)
-    }
-
-    /// Whether reading the folder again would throw nothing away.
-    fn selected_is_untouched(&self) -> bool {
-        self.rename.names.is_empty() && self.rename.typing.is_none()
     }
 
     pub fn delete_for_good(&mut self) {
@@ -1485,9 +1385,7 @@ impl App {
 
     /// Shows what the changed rules would do.
     pub fn preview_rules(&mut self) {
-        if self.folder.tab == Tab::Sort {
-            self.preview();
-        }
+        self.preview();
     }
 
     /// Reads the rules for the page and the editor.

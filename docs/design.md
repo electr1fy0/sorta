@@ -44,12 +44,12 @@ History from v0.7.0 can still be read and undone.
 ## Names
 
 `sorta-core/src/names` makes new names. A recipe cleans up, replaces text, fills in a pattern and
-changes the letter case, in that order. The Rename tab, `sorta rename` and rules share it.
+changes the letter case, in that order. `sorta rename` and rules share it.
 
 - Doing the same rename twice changes nothing: a pattern recognises the names it made before.
 - Two files never get the same name. The second one gets a 2.
 - Details come from inside the file. A broken file has no details, and is never an error.
-- The Rename tab shows a pattern as text with pieces. The id of a piece is its block as it is written, so
+- The app shows a pattern as text with pieces. The id of a piece is its block as it is written, so
   the pattern itself is the same as in rules and `sorta rename`.
 - A photo's place comes from `places.bin`, made from GeoNames by `scripts/places.py`. Nothing is sent
   anywhere.
@@ -128,10 +128,19 @@ The builder (`builder.rs`, `ideas.rs` and `view/rule.rs` in the app) replaces th
   in them. Only a rule about age takes a file out of those. It is on for rules that someone makes in the app, off for the
   ones that Sorta comes with, and a file without it means what it did. Watching never looks inside.
 - Up to v0.10.0 a folder could include subfolders for all of its rules (`subfolders` in `app.json`). The app turns it on
-  in each of its rules when it starts (`App::update_rules`). `look_inside` is for duplicates and new names only.
+  in each of its rules when it starts (`App::update_rules`). 
   `sorta sort --recursive` still looks everywhere.
-- `stay: true` only renames. A name that has what the rule adds is left alone, so watching never adds it twice. Older
-  versions skip such a rule.
+- `stay: true` only renames. A name that has what the rule adds is left alone, so watching never adds it twice. For a
+  pattern, only dates, times and words can tell that (`Recipe::surely_made`), as any two words look like
+  `{place} {name}`. Older versions skip such a rule.
+- `extra_copy: true` takes every file of a group of same ones but the one that is kept (`Copies` in `duplicates.rs`). If
+  another rule throws that one away, the copies stay, so one is always left. The app offers the Trash or a folder. Only
+  `sorta duplicates` sets copies aside in `.sorta/duplicates`.
+- Renaming and extra copies had tabs of their own up to v0.10.0. **Rename files** and **Find extra copies** open the
+  builder with the first lines in it (`App::start_with`). The button for doing it once is the main one then, and Return
+  in a field doesn't save a rule.
+- Files can be unticked, get a typed name, or be kept instead of another copy. That counts for doing it once, and no rule
+  remembers it.
 - Parts that few rules need are under **Advanced**. Copies, commands and the like show in the rule itself once they are on.
 - A file that is dropped on the page is tried on the rule, or on all of them on the page with rules
   (`Sorta::try_rules`), and nothing moves.
@@ -297,12 +306,12 @@ just happened into words.
 ## The show after a change
 
 After every sort, small pictures of the files come in from the right and go into the folders of the list, which open to
-catch them. In Duplicates, the extra copies slide into the file that is kept. In Rename, the new names take the place of
+catch them. Extra copies slide into the file that is kept. New names take the place of
 the old ones, line by line. Then lines that are done fade, and the others glide to where the new list has them.
 `crates/sorta-app/src/show.rs` works out where everything is at a moment, and `view/show.rs` draws it.
 
 - It starts when the files have changed, with only files that really did, so nothing waits for it. The toast with
-  **Undo** is there from the start. A press on the show, another change, or another tab or page ends it.
+  **Undo** is there from the start. A press on the show, another change, or another page ends it.
 - It draws the lines where they were, also in a scrolled list, over the new list. That stays hidden until the lines are
   in the same places as its own, so nothing jumps. If reading the folder again takes long, the lines wait for a second
   and then the page goes on without them.

@@ -115,12 +115,14 @@ fn hint<'a>(names: impl Iterator<Item = &'a str>) -> String {
 /// The lines to show. `toggled` holds the groups that were opened, or closed if they start open.
 pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
     let mut rows = Vec::new();
+    let is_copy = |op: &Operation| plan.mode == Mode::Duplicates && op.is_extra_copy();
     if plan.mode == Mode::Rename {
         rows.extend((0..plan.operations.len()).map(Row::Change));
     } else {
         let mut groups: BTreeMap<(u8, &str), Vec<usize>> = BTreeMap::new();
         for (i, op) in plan.operations.iter().enumerate() {
             let group = match op.kind {
+                _ if is_copy(op) => continue,
                 Kind::Move => (0, target(op).unwrap_or_default()),
                 Kind::Rename => (1, ""),
                 Kind::Trash => (2, ""),
@@ -151,7 +153,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
     }
 
     let mut copies: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-    for (i, op) in plan.operations.iter().enumerate().filter(|(_, op)| op.kind == Kind::Dedupe) {
+    for (i, op) in plan.operations.iter().enumerate().filter(|(_, op)| is_copy(op)) {
         copies.entry(&op.group_id).or_default().push(i);
     }
     for (g, group) in plan.duplicate_groups.iter().enumerate() {

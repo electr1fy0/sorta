@@ -20,7 +20,7 @@ pub use sidebar::pick_folder;
 
 use std::path::{Path, PathBuf};
 
-use rune::{Color, Cx, El, Icon, Shadow, TextStyle, Tx, col, icon, row, text};
+use rune::{Color, Cx, El, Icon, Shadow, TextStyle, Tx, col, row, text};
 use rune_kit::shell::{SplitView, Toolbar};
 use rune_kit::{CheckboxColors, Kit};
 
@@ -67,8 +67,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         body.toolbar(toolbar).titlebar_inset(cx.titlebar_inset()).reduced_motion(cx.is_reduced_motion()).build(&k);
     if app.is_building() {
         rule::menus(app, &k, &mut layer);
-    } else if app.page == Page::Folder {
-        rename::menus(app, &k, &mut layer);
     }
     templates::templates(app, &k, &mut layer);
     dialogs::delete_for_good(app, &k, &mut layer);
@@ -104,12 +102,6 @@ fn theme(dark: bool) -> Kit {
     k.ty.small = TextStyle { size: 12.0, ..k.ty.small }.lh(16.0);
     k
 }
-
-static LOCK: rune::Icon = rune::Icon {
-    name: "sorta-lock",
-    view: 16.0,
-    body: r#"<path d="M3.5 7H12.5V13.5H3.5V7ZM5.5 7V4.75C5.5 3.4 6.6 2.5 8 2.5S10.5 3.4 10.5 4.75V7" stroke="currentColor" stroke-linejoin="round"/>"#,
-};
 
 /// Drawn like the glyphs of the kit, which has none for this.
 static TRASH: rune::Icon = rune::Icon {
@@ -182,12 +174,7 @@ fn heading(k: &Kit) -> TextStyle {
     TextStyle { size: 20.0, ..k.ty.body_medium }.lh(26.0)
 }
 
-/// One idea in the middle of an empty page.
-fn centered(k: &Kit, symbol: &'static Icon, title: impl Into<String>, detail: impl Into<String>) -> El {
-    centered_under(k, icon(symbol, 28.0).color(k.c.icon_muted), title, detail)
-}
-
-/// The same with a drawing.
+/// One idea in the middle of an empty page, below a drawing.
 fn centered_under(k: &Kit, drawing: El, title: impl Into<String>, detail: impl Into<String>) -> El {
     col()
         .w_full()

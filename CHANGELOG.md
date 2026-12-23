@@ -3,6 +3,9 @@
 ## 0.11.0
 
 - Making a rule starts with a search. Type `invoice`, `pdf`, `older than 30 days` or `images`, press Return, and it is a condition. Next to it is the rule as a few lines: which files, and what happens to them. The list shows your files with their new place and name while you type.
+- The tabs are gone. A folder is one list, and renaming and extra copies are part of the same search as everything else. **Rename files** and **Find extra copies** above the list start it for you. They do it once, or you keep it as a rule.
+- New condition: **Is an extra copy**. Such files go to the Trash or into a folder, once or whenever they turn up. Copies are listed below the file that is kept, and **Keep** next to one keeps that one instead. A rule never takes the last copy. In a rules file it is `extra_copy: true`, and `sorta config add` has `--extra-copy`. `sorta duplicates` still sets copies aside.
+- Untick files to leave them out of **Do it once**, and press the pencil to type one name yourself.
 - **Do it once** does what the rule says to the files that are there now, without keeping a rule. **Undo** takes it back.
 - A rule can only rename files and leave them where they are. It can also replace text in names and change their letter case.
 - New conditions: names that start with, end with or are something, names that match a pattern, files newer than an age, and types, websites or text that a file must not have.
@@ -12,7 +15,7 @@
 - A rule can ask for a type and words in the name together, such as PDFs with "invoice" in the name. A file has to fit every line, and a comma means "or". Add a line to ask for another word as well, or for a word that must not be there. In a rules file that is `all_of`, and `sorta config add` has `--and`. Your rules mean what they did.
 - `images` as a type means every image type. The same works for documents, videos, music, archives and installers.
 - Subfolders for each year, month or day are a choice, instead of `Archive/{year}-{month}`. That can still be typed.
-- Names in rules are built from the same pieces as in **Rename**, without braces.
+- Names in rules are built from the same pieces as before in **Rename**, without braces.
 - **Name** is now called **Current name**, and **Title** says whose it is: **Document title** or **Song title**.
 - The list of rules is in plain words, and shows what new names look like. Hold the pointer over a line for every type and word.
 - A rule can have a name. It starts as the name of its folder, and you can type another one under **Advanced**. The lists of rules and templates show it, and so does `sorta config`. In a rules file it is `name`, and `sorta config add` has `--name`. A name changes nothing about what a rule does.
@@ -29,9 +32,10 @@
 - Dropped files that no rule fits stay where they are, and Sorta says so. So do files in a project, and files on another disk. A dropped folder opens, so that you see what would move first.
 - The menu bar icon hops once when new files are sorted, on Mac and Windows. When many take a while, the icon fills up.
 - Ten or more files that were sorted together are one line in the menu bar window, with one **Undo**. A click shows them in **History**. Many files that arrive together in a watched folder are now sorted together too.
-- Press **Move** and small pictures of your files slide into the folders in the list. In **Duplicates**, extra copies slide into the one that is kept, and in **Rename** the new names take the place of the old ones. It takes about a second, your files have changed before it starts, and **Undo** is there all along. With reduced motion, nothing moves.
+- Press **Move** and small pictures of your files slide into the folders in the list. Extra copies slide into the one that is kept, and new names take the place of the old ones. It takes about a second, your files have changed before it starts, and **Undo** is there all along. With reduced motion, nothing moves.
 - A folder with nothing left to sort shows a small folder with everything in it.
-- **Rename** shows the files that keep their names too, in one closed line below the others: **Won't change**. Open it to see what you missed.
+- Files that keep their names are in one closed line below the others. Open it to see what you missed.
+- Each empty page has a drawing of its own.
 - Right-click a folder and choose **Sort with Sorta**. Sorta opens with the list of what would move, and nothing moves before you press **Move**. It is in Finder, in Explorer (on Windows 11 under **Show more options**), and in Files, Nemo, Caja and Dolphin on Linux. The folder joins your list, but isn't watched.
 - **Settings** can run the setup from the first launch again. Your folders, rules and history stay as they are.
 - **History** is a short list by day. All new files that were sorted in a folder on one day are one line, and a change with many files says where they went.

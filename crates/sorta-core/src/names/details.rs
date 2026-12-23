@@ -37,9 +37,9 @@ pub enum FileType {
     Documents,
 }
 
-const PHOTOS: [&str; 16] = [
+const PHOTOS: [&str; 18] = [
     "jpg", "jpeg", "heic", "heif", "avif", "png", "webp", "tif", "tiff", "dng", "cr2", "cr3", "nef", "arw", "raf",
-    "gif",
+    "gif", "bmp", "svg",
 ];
 const VIDEOS: [&str; 6] = ["mov", "mp4", "m4v", "3gp", "mkv", "webm"];
 const MUSIC: [&str; 11] = ["mp3", "m4a", "m4b", "flac", "ogg", "opus", "wav", "aac", "aif", "aiff", "wv"];

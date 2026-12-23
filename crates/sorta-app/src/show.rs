@@ -109,7 +109,6 @@ pub struct Turn {
 pub enum End {
     Nothing,
     Kept,
-    KeepThis,
     AddRule,
 }
 

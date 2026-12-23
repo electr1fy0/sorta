@@ -47,8 +47,8 @@ cargo install --git https://github.com/electr1fy0/sorta sorta-cli
 Pick a folder. Sorta shows where each file would go. Untick what should stay, then move the rest.
 
 - **Sort** puts files into folders by your rules.
-- **Duplicates** finds identical files and sets the extra copies aside, or moves them to the Trash.
-- **Rename** cleans up names, or builds new ones from what is inside a file: the date and place of a
+- **Find extra copies** finds identical files and moves all but one to the Trash or a folder.
+- **Rename files** cleans up names, or builds new ones from what is inside a file: the date and place of a
   photo, the artist and title of a song, the title of a PDF, or a date or invoice number written in a
   document. It can also find and replace text.
 - **Watch for new files** sorts files as they arrive. Sorta stays in the menu bar or system tray
@@ -58,8 +58,8 @@ Pick a folder. Sorta shows where each file would go. Untick what should stay, th
   name to tell you where it is now. If you moved a file yourself or put it back, **Sort again** hands it back to
   your rules.
 
-The main actions have keyboard shortcuts, such as <kbd>⌘</kbd><kbd>1</kbd> to <kbd>⌘</kbd><kbd>3</kbd> for the three
-tabs and <kbd>⌘</kbd><kbd>↩</kbd> to move the files. Settings lists them all. On Windows and Linux, use Ctrl.
+The main actions have keyboard shortcuts, such as <kbd>⌘</kbd><kbd>2</kbd> to find extra copies,
+<kbd>⌘</kbd><kbd>3</kbd> to rename and <kbd>⌘</kbd><kbd>↩</kbd> to move the files. Settings lists them all. On Windows and Linux, use Ctrl.
 <kbd>⌘</kbd><kbd>Q</kbd> closes the window and leaves Sorta in the menu bar. **Quit** is there.
 
 ## The command

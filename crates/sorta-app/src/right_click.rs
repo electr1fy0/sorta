@@ -6,7 +6,7 @@
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
-use crate::state::{App, Page, Tab};
+use crate::state::{App, Page};
 use crate::tray;
 
 /// Comes before the folder to open.
@@ -45,12 +45,14 @@ impl App {
         }
         self.look = None;
         self.folder.menu = None;
-        // It may have been on screen for days, or with its duplicates.
+        // A rule that someone started stays, unless there is nothing in it yet.
+        if self.is_building() {
+            self.leave_rule();
+        }
+        // It may have been on screen for days.
         let was_open = self.folder.path == *first && self.folder.plan.is_some();
         self.open_folder(first.clone());
-        if self.folder.tab != Tab::Sort {
-            self.set_tab(Tab::Sort);
-        } else if was_open {
+        if was_open {
             self.preview();
         }
     }

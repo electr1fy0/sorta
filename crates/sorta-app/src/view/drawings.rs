@@ -18,6 +18,89 @@ fn paper() -> Color {
     Color::srgb(0xf4f3ef)
 }
 
+/// One drawing, 160 by 120 in a square like the folder, with its blue to fill things with.
+macro_rules! drawing {
+    ($(#[$about:meta])* $name:ident, $icon:ident, $id:literal, $($body:literal),+) => {
+        static $icon: Icon = Icon {
+            name: $id,
+            view: 160.0,
+            body: concat!(
+                r##"<defs><linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa9ff"/><stop offset="1" stop-color="#1f6fe5"/></linearGradient></defs>"##,
+                $($body),+
+            ),
+        };
+        $(#[$about])*
+        pub fn $name(width: f32) -> El {
+            row().w(width).h(width * 0.75).child(icon(&$icon, width).absolute(0.0, 0.0)).a11y_hidden()
+        }
+    };
+}
+
+drawing!(
+    /// An open folder that waits for its first file.
+    open_folder,
+    OPEN_FOLDER,
+    "sorta-open-folder",
+    r##"<path d="M16 26C16 17 22 12 30 12h28c5 0 9 2 12 5l8 8h52c8 0 14 6 14 14v64H16z" fill="#174a99"/>"##,
+    r##"<path d="M2 62c-1-7 4-12 11-12h134c7 0 12 5 11 12l-9 44c-1.400 7-6 11-13 11H24c-7 0-11.600-4-13-11z" fill="url(#blue)"/>"##,
+    r##"<path d="M3 58c1.500-4.500 5-6.400 10-6.400h134c5 0 8.500 1.900 10 6.400" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.300"/>"##,
+    r##"<path d="M80 70v28M66 84h28" fill="none" stroke="#fff" stroke-opacity=".92" stroke-width="6" stroke-linecap="round"/>"##
+);
+
+drawing!(
+    /// A clock that goes back, for a history that has nothing in it.
+    clock,
+    CLOCK,
+    "sorta-clock",
+    r##"<circle cx="80" cy="64" r="53" fill="#174a99"/><circle cx="80" cy="60" r="53" fill="url(#blue)"/>"##,
+    r##"<path d="M28 52a53 53 0 0 1 104 0" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.300"/>"##,
+    r##"<circle cx="80" cy="60" r="39" fill="#f4f3ef"/>"##,
+    r##"<path d="M80 26v5M80 89v5M46 60h5M109 60h5" fill="none" stroke="#b9c4d6" stroke-width="3" stroke-linecap="round"/>"##,
+    r##"<path d="M80 60V38M80 60L64 69" fill="none" stroke="#174a99" stroke-width="5" stroke-linecap="round"/><circle cx="80" cy="60" r="4.500" fill="#f0a58c"/>"##
+);
+
+drawing!(
+    /// A magnifying glass over a page without what someone looks for.
+    magnifier,
+    MAGNIFIER,
+    "sorta-magnifier",
+    r##"<path d="M30 14c0-4 3-7 7-7h52l20 20v80c0 4-3 7-7 7H37c-4 0-7-3-7-7z" fill="#f4f3ef"/><path d="M89 7l20 20H94c-3 0-5-2-5-5z" fill="#cfd6e2"/>"##,
+    r##"<path d="M43 34h32M43 48h52M43 62h22M43 76h18M43 90h26" fill="none" stroke="#b9c4d6" stroke-width="5" stroke-linecap="round"/>"##,
+    r##"<path d="M113 91l20 20" fill="none" stroke="#174a99" stroke-width="13" stroke-linecap="round"/>"##,
+    r##"<circle cx="94" cy="72" r="27" fill="#9dc8ff" fill-opacity=".8"/><circle cx="94" cy="72" r="27" fill="none" stroke="url(#blue)" stroke-width="9"/>"##,
+    r##"<path d="M78 66a18 18 0 0 1 13-11" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="4" stroke-linecap="round"/>"##
+);
+
+drawing!(
+    /// Two pages that aren't the same.
+    twins,
+    TWINS,
+    "sorta-twins",
+    r##"<path d="M14 26c0-4 3-7 7-7h34l17 17v66c0 4-3 7-7 7H21c-4 0-7-3-7-7z" fill="url(#blue)"/><path d="M55 19l17 17H60c-3 0-5-2-5-5z" fill="#174a99"/>"##,
+    r##"<path d="M27 52h32M27 66h32M27 80h20" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="5" stroke-linecap="round"/>"##,
+    r##"<path d="M88 26c0-4 3-7 7-7h34l17 17v66c0 4-3 7-7 7H95c-4 0-7-3-7-7z" fill="#f4f3ef"/><path d="M129 19l17 17h-12c-3 0-5-2-5-5z" fill="#cfd6e2"/>"##,
+    r##"<circle cx="106" cy="58" r="7" fill="#f0a58c"/><path d="M96 94l14-17 9 9 7-8 12 16z" fill="#9cc9ae"/>"##
+);
+
+drawing!(
+    /// A padlock, for a folder that Sorta leaves alone.
+    padlock,
+    PADLOCK,
+    "sorta-padlock",
+    r##"<path d="M54 56V38a26 26 0 0 1 52 0v18" fill="none" stroke="#174a99" stroke-width="12"/>"##,
+    r##"<rect x="34" y="50" width="92" height="66" rx="14" fill="url(#blue)"/><path d="M35 62c1-7 6-11.400 13-11.400h64c7 0 12 4.400 13 11.400" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.300"/>"##,
+    r##"<circle cx="80" cy="78" r="8" fill="#f4f3ef"/><path d="M80 80v16" stroke="#f4f3ef" stroke-width="7" stroke-linecap="round"/>"##
+);
+
+drawing!(
+    /// Only the outline of a folder, because it isn't there or can't be opened.
+    lost_folder,
+    LOST_FOLDER,
+    "sorta-lost-folder",
+    r##"<path d="M10 24C10 15 16 10 24 10h31c5 0 9 2 12 5l9 9h60c8 0 14 6 14 14v64c0 8-6 14-14 14H24c-8 0-14-6-14-14z" fill="#5aa9ff" fill-opacity=".14" stroke="#3b8bf0" stroke-width="4" stroke-dasharray="9 8" stroke-linecap="round"/>"##,
+    r##"<path d="M66 56a14 14 0 1 1 20 12.500c-4 2-6 4.500-6 9" fill="none" stroke="#3b8bf0" stroke-width="6.500" stroke-linecap="round"/><circle cx="80" cy="92" r="4.500" fill="#3b8bf0"/>"##
+);
+
 /// A folder with a few files in it. It is three quarters as high as it is wide.
 pub fn full_folder(width: f32) -> El {
     // Drawn for 92 points.

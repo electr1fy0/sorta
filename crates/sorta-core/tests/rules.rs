@@ -138,6 +138,18 @@ rules:
 }
 
 #[test]
+fn a_name_of_several_words_still_gets_the_parts_of_a_rule() {
+    let bench = Bench::new(&["beach (1).jpg", "IMG_2041.jpg", "sea.jpg", "2026-12-01 hill.jpg"]);
+    let rename = |name: &str| format!("rules:\n  - {{stay: true, keywords: [.jpg], rename: '{name}'}}\n");
+    assert_eq!(bench.sort(&rename("{date} {name}")), 3, "one has a date already");
+    assert_eq!(bench.sort(&rename("{date} {name}")), 0);
+    assert_eq!(bench.sort(&rename("{place|name} {number:2}")), 4);
+    assert_eq!(bench.sort(&rename("{place|name} {number:2}")), 0, "the numbers stay");
+    assert_eq!(bench.sort(&rename("{name} paid")), 4);
+    assert_eq!(bench.sort(&rename("{name} paid")), 0);
+}
+
+#[test]
 fn a_rule_that_stays_has_to_rename() {
     for rule in ["{stay: true, keywords: [a]}", "{stay: true, keywords: [a], replace: '(', replace_regex: true}"] {
         let text = format!("rules:\n  - {rule}\n  - {{folder: B, keywords: [b]}}\n");

@@ -53,6 +53,7 @@ too, and a file must meet them all:
   --larger-than "100 MB"       Also --smaller-than.
   --from example.com           Downloaded from this site. Repeat it for any of several.
   --text "account statement"   This is in the file's text. Repeat it for any of several.
+  --extra-copy                 The same as another file here. One of them is always kept.
   --trash                      To the system's Trash instead of a folder: config add ".dmg" --trash
 
 Text is read from PDFs, Word, Excel, PowerPoint, OpenDocument, EPUB, web pages and text files, and on

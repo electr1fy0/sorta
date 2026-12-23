@@ -44,7 +44,9 @@ pub fn toasts(app: &App, k: &Kit) -> Option<El> {
         Page::Setup(_) | Page::Welcome => {}
     }
     let stack = col().key("toasts").left_frac(0.0).right_frac(0.0).bottom_frac(0.0);
-    (!toasts.is_empty()).then(|| stack.items_center().px(16.0).pb(14.0).gap(8.0).children(toasts))
+    // The rule builder has its buttons at the end of the page.
+    let above = if app.is_building() { 68.0 } else { 14.0 };
+    (!toasts.is_empty()).then(|| stack.items_center().px(16.0).pb(above).gap(8.0).children(toasts))
 }
 
 /// Dark or light like the app, and only a little in front of it.

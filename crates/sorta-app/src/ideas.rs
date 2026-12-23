@@ -58,6 +58,14 @@ pub fn ideas(query: &str) -> Vec<Idea> {
     if ["*", "all", "all files", "every", "every file", "everything"].contains(&lower.as_str()) {
         push(Ask::Every, "");
     }
+    if lower.len() > 3
+        && ["extra copy", "extra copies", "copies", "duplicates", "same file"]
+            .iter()
+            .any(|word| word.starts_with(&lower))
+        || lower == "copy"
+    {
+        push(Ask::ExtraCopy, "");
+    }
     if is_type(query) {
         push(Ask::Type, &ending(query));
     }

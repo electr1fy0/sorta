@@ -34,8 +34,6 @@ pub struct SavedFolder {
     /// [`crate::state::App::let_rules_decide`].
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     pub subfolders: bool,
-    /// Look into subfolders for duplicates and new names.
-    pub look_inside: bool,
     /// Sort new files as they arrive.
     pub automatic: bool,
 }

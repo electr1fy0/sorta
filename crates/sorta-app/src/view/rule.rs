@@ -1,6 +1,8 @@
 //! The rule builder: the search, the files that fit, and the rule as a few lines next to them.
 
-use rune::{El, FileDialogOptions, Icon, Key, KeyEvent, Mods, ScrollSpec, Tx, col, icon, row, text};
+use std::ops::Range;
+
+use rune::{El, FileDialogOptions, Icon, Key, KeyEvent, Mods, ScrollSpec, Span, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Select,
     SelectOption, Spinner, TextInput, glyphs,
@@ -9,9 +11,8 @@ use sorta_core::Trial;
 use sorta_core::case::Case;
 use sorta_core::config::Config;
 
-use super::folder::INCLUDE_SUBFOLDERS;
-use super::{ChildIf, divider, files, label, muted, rename, small};
-use crate::builder::{Act, Ask, Hit, Line, Menu as Open, Preview, Split};
+use super::{ChildIf, centered_under, divider, drawings, files, folder, label, muted, rename, small};
+use crate::builder::{Act, Ask, Hit, Line, Menu as Open, PAGE, Preview, Split};
 use crate::ideas::Idea;
 use crate::rows::{self, file_name};
 use crate::rule::{rule_sentence, title_of, trial_sentence};
@@ -22,8 +23,6 @@ const LINE: f32 = 36.0;
 const FIELD: f32 = 74.0;
 /// How wide the rule is next to the files.
 const PANEL: f32 = 400.0;
-/// More files than anyone reads.
-const MOST: usize = 200;
 /// In a narrower window the files go below the rule.
 const WIDE: f32 = 900.0;
 
@@ -67,6 +66,7 @@ fn ask_icon(ask: Ask) -> &'static Icon {
         "Size" => &SCALE,
         "Website" => &GLOBE,
         "Text inside" => &glyphs::FILE_TEXT,
+        "Is an extra copy" => &glyphs::COPY,
         _ => &glyphs::CHECK,
     }
 }
@@ -89,7 +89,7 @@ fn act_icon(act: Act) -> &'static Icon {
 
 fn idea_words(idea: &Idea) -> String {
     match idea.ask {
-        Ask::Every => idea.ask.field().to_owned(),
+        ask if !ask.takes_text() => ask.field().to_owned(),
         ask if ask.field() == "Age" || ask.field() == "Size" => format!("{} {}", capital(ask.words()), idea.text),
         ask => format!("{} {} {}", ask.field(), ask.words(), idea.text),
     }
@@ -143,7 +143,7 @@ fn search(app: &App, k: &Kit) -> El {
             app.take_idea(app.rule.picked);
             tx.focus("rule-search", false);
         })
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _| {
+        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             if event.mods != Mods::NONE {
                 return false;
             }
@@ -156,6 +156,7 @@ fn search(app: &App, k: &Kit) -> El {
                 Key::Up if count > 0 => count - 1,
                 Key::Escape => {
                     app.clear_search();
+                    tx.focus("rule-search", false);
                     return true;
                 }
                 _ => return false,
@@ -176,17 +177,93 @@ fn search(app: &App, k: &Kit) -> El {
 
 // The files
 
-fn hit(app: &App, k: &Kit, hit: &Hit, quiet: bool) -> El {
-    let path = app.rule.root.join(&hit.file).to_string_lossy().into_owned();
-    let name = label(k, hit.file.clone()).truncate_middle().shrink();
-    let to = hit.to.as_ref().map(|to| {
-        let arrow = icon(&glyphs::ARROW_RIGHT, 12.0).color(k.c.icon_accent);
-        let to = text(to.clone()).font(k.ty.small).color(k.c.text_muted).truncate_middle().shrink().min_w(0.0);
-        row().w_full().gap(5.0).center_y().child(arrow).child(to)
+/// How a file is shown besides what the rule does with it.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Look<'a> {
+    Plain,
+    /// Nothing happens to it.
+    Quiet,
+    /// The one of its group that stays.
+    Kept,
+    /// It is in a group with this id, and could be the one that stays.
+    Copy(&'a str),
+}
+
+/// The new name of a file, while someone types it.
+fn typed_name(app: &App, k: &Kit, file: &str) -> Option<El> {
+    let typed = app.rule.typing.as_ref().filter(|typed| typed.path == file)?;
+    let input = TextInput::new(&typed.text)
+        .label(format!("New name for {}", file_name(file)))
+        .placeholder("The proposed name")
+        .width(None)
+        .select_all_on_focus(true)
+        .on_edit_opt(|app: &mut App| app.rule.typing.as_mut().map(|typed| &mut typed.text))
+        .on_submit(|app: &mut App, _| app.use_typed_name())
+        .on_blur(|app: &mut App, _| app.use_typed_name())
+        .on_key_preview(|app: &mut App, event, _| {
+            let escape = event.key == Key::Escape;
+            if escape {
+                app.rule.typing = None;
+            }
+            escape
+        })
+        .build(k)
+        .key("typed-name");
+    Some(row().w_full().gap(6.0).center_y().child(input.grow(1.0).min_w(0.0)).child(small(k, typed.ending.clone())))
+}
+
+fn hit(app: &App, k: &Kit, hit: &Hit, look: Look) -> El {
+    let rule = &app.rule;
+    let path = rule.root.join(&hit.file).to_string_lossy().into_owned();
+    let ticked = rule.is_ticked(&hit.file);
+    let check = (hit.changes && !rule.template).then(|| {
+        let file = hit.file.clone();
+        Checkbox::new(ticked)
+            .label(format!("Do it to {}", hit.file))
+            .hide_label()
+            .on_toggle(move |app: &mut App| app.tick_file(&file))
+            .build(k)
+            .key(format!("tick:{}", hit.file))
+    });
+    // A faint tint and no other ink, so the new names stay what the eye goes to. It also shows spaces.
+    let start = hit.file.len() - file_name(&hit.file).len();
+    let mark =
+        |range: Range<usize>| Span::new(start + range.start, start + range.end).bg(k.c.text_base.alpha(0.1), 0.0);
+    let found: Vec<Span> = rule.found(file_name(&hit.file)).into_iter().map(mark).collect();
+    let name = label(k, hit.file.clone()).spans(found).truncate_middle().shrink();
+    let name = if ticked { name } else { name.color(k.c.text_faint) };
+    let to = typed_name(app, k, &hit.file).or_else(|| {
+        let to = hit.to.as_ref()?;
+        let arrow = icon(&glyphs::ARROW_RIGHT, 12.0).color(if ticked { k.c.icon_accent } else { k.c.icon_muted });
+        let ink = if ticked { k.c.text_muted } else { k.c.text_faint };
+        let to = text(to.clone()).font(k.ty.small).color(ink).truncate_middle().shrink().min_w(0.0);
+        let typed = rule.names.contains_key(&hit.file).then(|| small(k, "Typed").color(k.c.text_faint));
+        Some(row().w_full().gap(5.0).center_y().child(arrow).child(to).child_if(typed))
     });
     let note = hit.note.as_ref().map(|note| small(k, note.clone()).color(k.c.text_faint).truncate().shrink());
     let words = col().grow(1.0).min_w(0.0).gap(1.0).child(name).child_if(to).child_if(note);
-    let line = row()
+    let end = match look {
+        Look::Kept => Some(folder::kept(k)),
+        Look::Copy(group) => {
+            let (group, file) = (group.to_owned(), hit.file.clone());
+            let keep = Button::new("Keep").variant(ButtonVariant::GhostMuted);
+            let keep = keep.on_press(move |app: &mut App| app.keep_copy(&group, &file)).build(k);
+            Some(keep.help("Keep this one instead").key(format!("keep:{}", hit.file)))
+        }
+        Look::Plain | Look::Quiet => rule.can_type().then(|| {
+            let file = hit.file.clone();
+            IconButton::new(&super::PENCIL)
+                .variant(IconButtonVariant::GhostMuted)
+                .help("Type a name for this file")
+                .on_press(move |app: &mut App, tx: &mut Tx| app.type_name(&file, tx))
+                .build(k)
+                .key(format!("type:{}", hit.file))
+        }),
+    };
+    let quiet = look == Look::Quiet;
+    let picture = files::thumbnail(app, k, &path);
+    let content = row().grow(1.0).min_w(0.0).gap(10.0).center_y().child(picture).child(words);
+    row()
         .w_full()
         .min_h(LINE)
         .px(8.0)
@@ -194,47 +271,119 @@ fn hit(app: &App, k: &Kit, hit: &Hit, quiet: bool) -> El {
         .gap(10.0)
         .center_y()
         .radius(k.radius.md)
+        .hover_fill(k.c.hover)
         .role("listitem")
         .key(format!("hit:{}", hit.file))
-        .child(files::small_picture(app, k, &path))
-        .child(words);
-    if quiet { line.opacity(0.5) } else { line }
+        .child_if(check)
+        .child(if quiet { content.opacity(0.5) } else { content })
+        .child_if(end)
 }
 
-fn group(k: &Kit, title: String, lines: Vec<El>, count: usize) -> El {
+fn group(k: &Kit, title: El, lines: Vec<El>, count: usize) -> El {
     let more = count.saturating_sub(lines.len());
-    let title = small(k, title).px(8.0).pb(4.0).role("heading");
-    let more = (more > 0).then(|| small(k, format!("and {}", rows::files(more))).px(8.0).pt(4.0));
-    col().w_full().child(title).children(lines).child_if(more)
+    let more = (more > 0).then(|| {
+        let more = Button::new(format!("Show {} more", rows::files(more.min(PAGE)))).variant(ButtonVariant::GhostMuted);
+        row().child(more.on_press(|app: &mut App| app.rule.shown += PAGE).build(k).key("rule-more"))
+    });
+    col().w_full().child(title.pb(4.0)).children(lines).child_if(more)
+}
+
+/// Files that are the same, with the one that stays on top.
+fn copies(app: &App, k: &Kit, preview: &Preview) -> Vec<El> {
+    let rule = &app.rule;
+    let groups = preview.plan.duplicate_groups.iter().take(rule.shown).map(|group| {
+        let kept = Hit { file: group.keeper.clone(), to: None, note: None, changes: false };
+        let others = preview.hits.iter().filter(|one| one.file != group.keeper && group.members.contains(&one.file));
+        let others = others.map(|one| hit(app, k, one, if one.changes { Look::Copy(&group.id) } else { Look::Quiet }));
+        let others: Vec<El> = others.collect();
+        let key = format!("same:{}", group.id);
+        let others = col().w_full().pl(28.0).children(others);
+        col().w_full().pb(8.0).key(key).child(hit(app, k, &kept, Look::Kept)).child(others)
+    });
+    groups.collect()
 }
 
 fn found(app: &App, k: &Kit, preview: &Preview) -> El {
-    let name = file_name(&app.rule.root.to_string_lossy()).to_owned();
+    let rule = &app.rule;
+    let name = file_name(&rule.root.to_string_lossy()).to_owned();
     let count = preview.hits.len();
+    let groups = &preview.plan.duplicate_groups;
+    let asks_copies = rule.lines.iter().any(|line| line.ask == Ask::ExtraCopy);
     let title = match count {
         _ if preview.everything => format!("{} in {name}", rows::files(count)),
         0 => String::new(),
+        _ if !groups.is_empty() => {
+            let bytes = preview.plan.operations.iter().map(|op| op.size).sum();
+            let copies = if count == 1 { "1 extra copy".to_owned() } else { format!("{count} extra copies") };
+            format!("{copies}, {}", rows::size(bytes))
+        }
         1 => "1 file fits".to_owned(),
         _ => format!("{} fit", rows::files(count)),
     };
     let mut list = col().w_full().gap(16.0);
     if count > 0 {
-        let lines = preview.hits.iter().take(MOST).map(|one| hit(app, k, one, false)).collect();
-        list = list.child(group(k, title, lines, count).key("rule-matches"));
+        let changing = preview.plan.operations.len();
+        let chosen = rule.ready();
+        let all =
+            (preview.hits.iter().any(|hit| hit.changes) && !rule.template && rule.query.text.is_empty()).then(|| {
+                Checkbox::new(rule.unticked.is_empty())
+                    .indeterminate(!rule.unticked.is_empty() && chosen > 0 && chosen < changing)
+                    .label("All of them")
+                    .hide_label()
+                    .on_toggle(App::tick_files)
+                    .build(k)
+                    .key("tick-all")
+            });
+        let words = small(k, title).role("heading");
+        let head = row().w_full().px(8.0).gap(10.0).center_y().child_if(all).child(words);
+        let list_of_files = if groups.is_empty() {
+            let lines = preview.hits.iter().take(rule.shown).map(|one| hit(app, k, one, Look::Plain)).collect();
+            group(k, head, lines, count)
+        } else {
+            group(k, head, copies(app, k, preview), groups.len())
+        };
+        list = list.child(list_of_files.key("rule-matches"));
+    } else if asks_copies && preview.settled.is_empty() {
+        let nothing =
+            centered_under(k, drawings::twins(92.0).mb(4.0), "No extra copies", "Every file here is different.");
+        list = list.child(nothing.pt(48.0).key("rule-nothing"));
     } else {
         let why = if preview.settled.is_empty() {
             format!("Nothing in {name} fits now. The rule can still wait for new files.")
-        } else {
+        } else if rule.moves || rule.trash {
             "Nothing left to do. Every file that fits is in its place.".to_owned()
+        } else {
+            "Nothing to rename. Every name already looks like that.".to_owned()
         };
         list = list.child(muted(k, why).wrap().px(8.0).key("rule-nothing"));
     }
     if !preview.settled.is_empty() {
-        let quiet = |file: &String| hit(app, k, &Hit { file: file.clone(), to: None, note: None }, true);
-        let lines = preview.settled.iter().take(MOST / 4).map(quiet).collect();
+        let quiet = |file: &String| {
+            let settled = Hit { file: file.clone(), to: None, note: None, changes: false };
+            hit(app, k, &settled, Look::Quiet)
+        };
         let count = preview.settled.len();
-        list =
-            list.child(group(k, format!("{} already in place, left alone", count), lines, count).key("rule-settled"));
+        let open = rule.settled_open;
+        let words = if rule.moves || rule.trash { "already in place, left alone" } else { "won't change" };
+        let arrow = if open { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT };
+        let head = row()
+            .w_full()
+            .px(8.0)
+            .py(4.0)
+            .gap(6.0)
+            .center_y()
+            .radius(k.radius.md)
+            .hover_fill(k.c.hover)
+            .role("button")
+            .label(format!("{} {words}", rows::files(count)))
+            .expanded(open)
+            .on_press(|app: &mut App| app.rule.settled_open = !app.rule.settled_open)
+            .key("rule-settled")
+            .child(icon(arrow, 16.0).color(k.c.icon_muted))
+            .child(small(k, format!("{} {words}", rows::files(count))));
+        let lines: Vec<El> =
+            if open { preview.settled.iter().take(rule.shown).map(quiet).collect() } else { Vec::new() };
+        list = list.child(if open { group(k, head, lines, count) } else { head });
     }
     list
 }
@@ -339,7 +488,7 @@ fn condition(k: &Kit, asked: &Line) -> El {
     let field = text(ask.field()).font(k.ty.ui_medium).color(k.c.text_base);
     let removes = key.clone();
     let remove = remover(k, ask.field(), format!("remove-{key}"), move |app| app.remove_line(&removes));
-    if ask == Ask::Every {
+    if !ask.takes_text() {
         return line(k, ask_icon(ask), field, Some(remove)).key(format!("line:{key}"));
     }
     let input = TextInput::new(&asked.edit)
@@ -352,7 +501,7 @@ fn condition(k: &Kit, asked: &Line) -> El {
             move |app: &mut App| app.rule.line_mut(&key)
         })
         .on_change(|app: &mut App, _| app.try_rule())
-        .on_submit(|app: &mut App, _| app.save_rule())
+        .on_submit(|app: &mut App, _| app.enter_rule())
         .build(k)
         .key(key.clone());
     let content = row()
@@ -411,7 +560,7 @@ fn part(k: &Kit, input: TextInput, key: &str) -> El {
         .plain()
         .width(None)
         .on_change(|app: &mut App, _| app.try_rule())
-        .on_submit(|app: &mut App, _| app.save_rule())
+        .on_submit(|app: &mut App, _| app.enter_rule())
         .build(k)
         .key(key.to_owned())
         .grow(1.0)
@@ -599,11 +748,15 @@ fn advanced(app: &App, k: &Kit) -> El {
         set_any(true),
     ));
     let deep = Checkbox::new(rule.subfolders)
-        .label(INCLUDE_SUBFOLDERS)
+        .label("Include subfolders")
         .on_toggle(App::toggle_rule_subfolders)
         .build(k)
         .key("rule-subfolders")
-        .help("Projects and the folders that your rules fill are left alone.");
+        .help(if rule.trash || rule.moves {
+            "Projects and the folders that your rules fill are left alone."
+        } else {
+            "Projects are left alone."
+        });
     let deep = row().min_h(24.0).center_y().child(deep);
     let also = Act::RARE.into_iter().filter(|act| rule.allows(*act)).map(|act| {
         let on = rule.has(act);
@@ -628,7 +781,7 @@ fn advanced(app: &App, k: &Kit) -> El {
         .width(None)
         .on_edit(|app: &mut App| &mut app.rule.title)
         .on_change(|app: &mut App, _| app.rule.note = None)
-        .on_submit(|app: &mut App, _| app.save_rule())
+        .on_submit(|app: &mut App, _| app.enter_rule())
         .build(k)
         .key("rule-name");
     let template = (!rule.template).then(|| {
@@ -700,9 +853,10 @@ fn footer(app: &App, k: &Kit) -> El {
         text(error.clone()).font(k.ty.small).color(k.c.danger.fg).wrap().shrink().role("alert").key("rule-error")
     });
     let ready = rule.ready();
+    let now = rule.start.is_some();
     let once = (!rule.template).then(|| {
-        let name = if ready > 0 { format!("Do it once to {}", rows::files(ready)) } else { "Do it once".to_owned() };
-        Button::new(name)
+        Button::new(rule.once_label())
+            .variant(if now { ButtonVariant::Contrast } else { ButtonVariant::default() })
             .disabled(ready == 0 || app.is_applying())
             .help("Does this to the files that are here now, and keeps no rule. You can undo it.")
             .on_press(|app: &mut App| app.do_once())
@@ -714,6 +868,8 @@ fn footer(app: &App, k: &Kit) -> El {
         (_, Some(_)) => "Save",
         _ => "Save as rule",
     };
+    let kind = if now { ButtonVariant::default() } else { ButtonVariant::Contrast };
+    let save = button(save.into(), kind, "rule-save", App::save_rule);
     row()
         .w_full()
         .min_h(52.0)
@@ -723,8 +879,7 @@ fn footer(app: &App, k: &Kit) -> El {
         .center_y()
         .child(button("Cancel".into(), ButtonVariant::Ghost, "rule-cancel", App::close_rule))
         .child(row().grow(1.0).min_w(0.0).justify_end().child_if(error))
-        .child_if(once)
-        .child(button(save.into(), ButtonVariant::Contrast, "rule-save", App::save_rule))
+        .children(if now { [Some(save), once] } else { [once, Some(save)] }.into_iter().flatten())
 }
 
 /// What the builder is open for.
@@ -733,6 +888,7 @@ pub fn heading(app: &App) -> String {
     match app.rule.index {
         _ if app.rule.template => "Change template".to_owned(),
         Some(_) => format!("Change rule for {owner}"),
+        None if app.rule.start.is_some() => owner,
         None => format!("New rule for {owner}"),
     }
 }
@@ -752,7 +908,9 @@ pub fn page(app: &App, k: &Kit, width: f32) -> El {
         let found = col().w_full().grow(1.0).min_h(0.0).mx(-8.0).pb(16.0).child(results(app, k));
         let files = col().key("rule-files").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false });
         let left = col().grow(1.0).flex_basis(0.0).min_w(0.0).h_full().px(16.0).pt(12.0).gap(12.0);
-        let side = col().key("rule-form").w(PANEL).min_w(PANEL).h_full().fill(tint);
+        // The names of files need the room more than the rule does.
+        let panel = PANEL.min(width * 0.36);
+        let side = col().key("rule-form").w(panel).min_w(panel).h_full().fill(tint);
         let side = side.border_sides([0.0, 0.0, 0.0, 1.0], k.c.border_muted).scroll(ScrollSpec { stick_bottom: false });
         row()
             .w_full()
@@ -776,7 +934,7 @@ pub fn page(app: &App, k: &Kit, width: f32) -> El {
 /// The menus of the builder.
 pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let rule = &app.rule;
-    for line in rule.lines.iter().filter(|line| line.ask != Ask::Every) {
+    for line in rule.lines.iter().filter(|line| line.ask.takes_text()) {
         words_select(line).build_overlay(k, layer);
     }
     if rule.moves && rule.split != Split::None {

@@ -1,25 +1,19 @@
 use std::borrow::Cow;
 
-use rune::{Anim, Color, Curve, Easing, El, GrowthSpec, Icon, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{
-    Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Progress, SegmentedControl, SegmentedLook,
-    Spinner, glyphs,
-};
+use rune::{Anim, Cursor, Curve, Easing, El, GrowthSpec, Icon, ScrollSpec, Tx, col, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Progress, Spinner, glyphs};
 use sorta_core::Mode;
 
-use super::{ChildIf, centered, centered_under, drawings, files, label, messages, muted, rename, show, small, trouble};
-use crate::rename::{Kind, Way};
+use super::{ChildIf, centered_under, drawings, files, label, messages, muted, rename, show, small, trouble};
+use crate::builder::Start;
 use crate::rows::{GroupIcon, Row, describe, file_name, group_target, target};
 use crate::shortcuts::Command;
 use crate::show::ROW_HEIGHT;
-use crate::state::{App, Tab, Work};
+use crate::state::{App, Work};
 use crate::system::Trouble;
 
 /// As tall as with its buttons, which come and go.
 const BAR: f32 = 52.0;
-const TABS: [Tab; 3] = [Tab::Sort, Tab::Duplicates, Tab::Rename];
-const LABELS: [&str; 3] = ["Sort", "Duplicates", "Rename"];
-
 pub fn reveal_button(app: &App, k: &Kit) -> El {
     let path = app.folder.path.clone();
     IconButton::new(&glyphs::FOLDER_OPEN)
@@ -47,35 +41,7 @@ pub fn rules_button(app: &App, k: &Kit) -> El {
 
 pub fn page(app: &App, k: &Kit) -> El {
     let folder = &app.folder;
-    let shown = TABS.iter().position(|tab| *tab == folder.tab);
-    // Rune gives a tab under the pointer the same ink as the chosen one. Here only the chosen one is
-    // that bright, on a pill that also stands out in the dark.
-    let look = SegmentedLook { active_ink: k.c.text_base.alpha(0.75), ..SegmentedLook::kit(k) };
-    let tabs = SegmentedControl::new(&LABELS, shown)
-        .label("What to do")
-        .as_tabs()
-        .look(look)
-        .segment_active_tint(
-            shown.unwrap_or(0),
-            if k.dark { Color::WHITE.alpha(0.14) } else { k.c.bg_base },
-            k.c.text_base,
-        )
-        .key("tabs")
-        .segment_key(0, "tab:sort")
-        .segment_key(1, "tab:duplicates")
-        .segment_key(2, "tab:rename")
-        .controls(0, "tab-panel")
-        .controls(1, "tab-panel")
-        .controls(2, "tab-panel")
-        .fit()
-        .shortcut(0, Command::Show(Tab::Sort).keys())
-        .shortcut(1, Command::Show(Tab::Duplicates).keys())
-        .shortcut(2, Command::Show(Tab::Rename).keys())
-        // The scroller would cut off the pill's outline, and three words always fit.
-        .scrolls(false)
-        .on_pick(|app: &mut App, i, _| app.set_tab(TABS[i]))
-        .build(k);
-    let panel = col().w_full().grow(1.0).min_h(0.0).key("tab-panel").role("tabpanel").label(LABELS[shown.unwrap_or(0)]);
+    let panel = col().w_full().grow(1.0).min_h(0.0).key("files");
     // The list waits behind the show, and comes in under the last of it.
     let show = folder.show.as_ref().filter(|show| show.is_on());
     let hidden = show.is_some_and(|show| !show.is_handing_over());
@@ -88,26 +54,64 @@ pub fn page(app: &App, k: &Kit) -> El {
             tx.live_only();
         },
     );
-    col()
+    // A folder that Sorta can't or won't look into has nothing to find.
+    let find = folder.closed.is_none() && folder.unreadable().is_none();
+    col().w_full().child_if(find.then(|| find_bar(k))).child(panel)
+}
+
+/// What else someone can do here, without having to know that it could also be a rule.
+fn find_bar(k: &Kit) -> El {
+    let find = row()
+        .grow(1.0)
+        .flex_basis(0.0)
+        .min_w(200.0)
+        .h(32.0)
+        .px(10.0)
+        .gap(8.0)
+        .center_y()
+        .radius(k.radius.md)
+        .fill(k.c.bg_base)
+        .border(1.0, k.c.border_muted)
+        .hover_fill(k.c.hover)
+        .cursor(Cursor::Text)
+        .role("button")
+        .label("Find files to move, rename or clear out")
+        .on_press(|app: &mut App, tx: &mut Tx| {
+            app.new_rule(None);
+            tx.focus("rule-search", false);
+        })
+        .key("find-files")
+        .child(icon(&glyphs::SEARCH, 16.0).color(k.c.icon_muted))
+        .child(muted(k, "Find files to move, rename or clear out").truncate().shrink());
+    let start = |start: Start, name: &str, symbol: &'static Icon, command: Command, key: &str| {
+        Button::new(name.to_owned())
+            .icon(symbol)
+            .variant(ButtonVariant::Outline)
+            .shortcut(command.keys())
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                app.start_with(start);
+                tx.focus("rule-search", false);
+            })
+            .build(k)
+            .key(key.to_owned())
+    };
+    row()
         .w_full()
-        .child(
-            col()
-                .w_full()
-                .px(24.0)
-                .pt(12.0)
-                .pb(12.0)
-                .gap(12.0)
-                .child(row().w_full().child(tabs))
-                .child_if((folder.tab == Tab::Rename).then(|| rename::options(app, k))),
-        )
-        .child(panel)
+        .px(24.0)
+        .py(12.0)
+        .gap(8.0)
+        .center_y()
+        .flex_wrap()
+        .child(find)
+        .child(start(Start::Rename, "Rename files", &super::PENCIL, Command::Rename, "start-rename"))
+        .child(start(Start::Copies, "Find extra copies", &glyphs::COPY, Command::Copies, "start-copies"))
 }
 
 fn content(app: &App, k: &Kit) -> El {
     let folder = &app.folder;
     if let Some((reason, can_insist)) = &folder.closed {
         let insist = Button::new("Sort it anyway").on_press(|app: &mut App| app.sort_anyway()).build(k).key("anyway");
-        return centered(k, &super::LOCK, "Sorta leaves this folder alone", reason.clone())
+        return centered_under(k, drawings::padlock(92.0).mb(4.0), "Sorta leaves this folder alone", reason.clone())
             .child_if(can_insist.then(|| row().mt(12.0).child(insist)))
             .key("closed");
     }
@@ -116,7 +120,7 @@ fn content(app: &App, k: &Kit) -> El {
     }
     let Some(plan) = &folder.plan else {
         return match &folder.work {
-            Some(work) if work.is_slow() || folder.tab != Tab::Rename => col()
+            Some(work) => col()
                 .w_full()
                 .h_full()
                 .items_center()
@@ -124,28 +128,17 @@ fn content(app: &App, k: &Kit) -> El {
                 .gap(12.0)
                 .child(Spinner::new().build(k))
                 .child(muted(k, work.label.clone()).key("working").role("status")),
-            None if folder.tab == Tab::Rename && app.rename.is_waiting() => {
-                let detail = match app.rename.way {
-                    Way::CleanUp => "Choose what to do above, and see every new name first.",
-                    Way::Replace => "Type what to find, and see every new name first.",
-                    Way::Build => "Pick the parts of the name above, and see every new name first.",
-                };
-                centered(k, &glyphs::SEARCH, "What should change?", detail)
-            }
             _ => col(),
         };
     };
     if folder.rows.is_empty() {
-        let (title, detail) = match plan.mode {
-            Mode::Duplicates => ("No duplicates", "Every file here is different."),
-            Mode::Rename => nothing_to_rename(app),
-            _ => {
-                let drawing = drawings::full_folder(92.0).mb(4.0);
-                return centered_under(k, drawing, "All sorted", "Every file here is where your rules want it.")
-                    .key("empty");
-            }
-        };
-        return centered(k, &glyphs::CIRCLE_CHECK, title, detail).key("empty");
+        match plan.mode {
+            // The change that the rule builder made, just before the folder is read again.
+            Mode::Duplicates | Mode::Rename => return col(),
+            _ => {}
+        }
+        let drawing = drawings::full_folder(92.0).mb(4.0);
+        return centered_under(k, drawing, "All sorted", "Every file here is where your rules want it.").key("empty");
     }
     let kit = k.clone();
     let list = col()
@@ -166,35 +159,12 @@ fn content(app: &App, k: &Kit) -> El {
         .virtual_rows_version(folder.version)
         .drawn_rect_into(&app.list_at);
     let nothing = plan.operations.is_empty().then(|| {
-        let why = match plan.mode {
-            // Files that are left alone say why themselves.
-            Mode::Rename if plan.skipped.is_empty() => {
-                let (title, detail) = nothing_to_rename(app);
-                format!("{title}. {detail}")
-            }
-            Mode::Rename => "Nothing to rename. These files keep their names.".to_owned(),
-            _ => "Nothing to move. These files stay where they are.".to_owned(),
-        };
+        let why = "Nothing to move. These files stay where they are.";
         row().w_full().px(24.0).pb(8.0).child(muted(k, why).key("empty"))
     });
     let scroll =
         col().key("list").w_full().grow(1.0).min_h(0.0).px(16.0).scroll(ScrollSpec { stick_bottom: false }).child(list);
     col().w_full().child_if(nothing).child(scroll)
-}
-
-/// Says that no name would change, and why.
-fn nothing_to_rename(app: &App) -> (&'static str, &'static str) {
-    match (app.rename.way, app.rename.kind) {
-        (Way::Build, Kind::Photos) => {
-            ("No photos to rename", "There are none here, or their names already look like that.")
-        }
-        (Way::Build, Kind::Music) => ("No music to rename", "There is none here, or the names already look like that."),
-        (Way::Build, Kind::Documents) => {
-            ("No documents to rename", "There are none here, or their names already look like that.")
-        }
-        (Way::Replace, _) => ("Nothing found", "No name here has that in it."),
-        _ => ("Nothing to rename", "Every name already looks like that."),
-    }
 }
 
 /// There is no list, so the page says why, with what helps.
@@ -208,7 +178,10 @@ fn unreadable(app: &App, k: &Kit, error: &str) -> El {
             (format!("Sorta can't open {}", file_name(&path.to_string_lossy())), error.to_owned(), again)
         }
     };
-    centered(k, &glyphs::WARNING, title, detail).child(row().mt(12.0).child(buttons)).role("alert").key("error")
+    centered_under(k, drawings::lost_folder(92.0).mb(4.0), title, detail)
+        .child(row().mt(12.0).child(buttons))
+        .role("alert")
+        .key("error")
 }
 
 pub fn symbol(icon: GroupIcon, open: bool) -> &'static Icon {
@@ -231,10 +204,6 @@ pub fn group_name(title: &str, k: &Kit) -> El {
 pub fn kept(k: &Kit) -> El {
     let check = icon(&glyphs::CHECK, 14.0).color(k.c.icon_muted);
     row().gap(4.0).center_y().mr(12.0).child(check).child(small(k, "Kept"))
-}
-
-pub fn keep_this() -> Button {
-    Button::new("Keep this one").variant(ButtonVariant::GhostMuted)
 }
 
 pub fn add_rule() -> Button {
@@ -296,10 +265,10 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
             }
         }
         Row::Change(op) if plan.mode == Mode::Rename => {
-            let i = *op;
-            let op = &plan.operations[i];
-            files::line(app, k, &line.key(plan), &op.source, base().child(rename::line(app, k, i, op)))
-                .on_key(files::on_return(move |app: &mut App| app.check(&[i])))
+            let op = &plan.operations[*op];
+            let check = Checkbox::new(!folder.unchecked.contains(&op.id)).label(describe(op)).hide_label().build(k);
+            let picture = files::thumbnail(app, k, &op.source);
+            files::line(app, k, &line.key(plan), &op.source, base().child(rename::line(k, op, picture, check)))
         }
         Row::Change(op) => {
             let i = *op;
@@ -332,30 +301,12 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
         }
         Row::Copy(group, member) => {
             let group = &plan.duplicate_groups[*group];
-            let member = group.members[*member].clone();
-            let keeping = member == group.keeper;
+            let member = &group.members[*member];
             let name = label(k, member.clone()).truncate_middle().shrink();
-            let side = if keeping {
-                kept(k)
-            } else {
-                let id = group.id.clone();
-                keep_this()
-                    .disabled(app.is_applying())
-                    .on_press({
-                        let member = member.clone();
-                        move |app: &mut App| app.keep_copy(&id, &member)
-                    })
-                    .build(k)
-            };
-            let picture = files::thumbnail(app, k, &member);
-            let content = base().child(indent()).child(picture).child(name).child(row().grow(1.0)).child(side);
-            files::line(app, k, &line.key(plan), &member, content)
-        }
-        Row::Unmatched(i) if plan.mode == Mode::Rename => {
-            let rel = &plan.unmatched[*i];
-            let name = muted(k, rel.clone()).truncate_middle().shrink();
-            let content = base().child(indent()).child(files::thumbnail(app, k, rel)).child(name);
-            files::line(app, k, &line.key(plan), rel, content)
+            let kept = (*member == group.keeper).then(|| kept(k));
+            let picture = files::thumbnail(app, k, member);
+            let content = base().child(indent()).child(picture).child(name).child(row().grow(1.0)).child_if(kept);
+            files::line(app, k, &line.key(plan), member, content)
         }
         Row::Unmatched(i) => {
             let rel = plan.unmatched[*i].clone();
@@ -384,30 +335,18 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
     }
 }
 
-pub const INCLUDE_SUBFOLDERS: &str = "Include subfolders";
-
 /// What holds for the folder, whatever is done with its files.
 fn options(app: &App, k: &Kit) -> El {
-    // Each rule says that for itself.
-    let subfolders = (app.folder.tab != Tab::Sort).then(|| {
-        Checkbox::new(app.saved().look_inside)
-            .label(INCLUDE_SUBFOLDERS)
-            .on_toggle(|app: &mut App| app.set_subfolders(!app.saved().look_inside))
-            .build(k)
-            .key("subfolders")
-    });
-    let automatic = (app.folder.tab == Tab::Sort).then(|| {
-        Checkbox::new(app.is_watched())
-            .label("Watch for new files")
-            .on_toggle(|app: &mut App| {
-                let path = app.folder.path.clone();
-                app.set_automatic(&path, !app.is_watched());
-            })
-            .build(k)
-            .key("automatic")
-            .help("New files here are sorted by your rules, also while this window is closed. You can undo each move.")
-    });
-    row().gap(16.0).center_y().child_if(subfolders).child_if(automatic)
+    let automatic = Checkbox::new(app.is_watched())
+        .label("Watch for new files")
+        .on_toggle(|app: &mut App| {
+            let path = app.folder.path.clone();
+            app.set_automatic(&path, !app.is_watched());
+        })
+        .build(k)
+        .key("automatic")
+        .help("New files here are sorted by your rules, also while this window is closed. You can undo each move.");
+    row().gap(16.0).center_y().child(automatic)
 }
 
 /// Below the list: the choices for the folder and the button that changes files, or how far it is.
@@ -437,14 +376,6 @@ pub fn footer(app: &App, k: &Kit) -> Option<El> {
             .build(k)
             .key("apply")
     });
-    let trash = (ready && folder.tab == Tab::Duplicates).then(|| {
-        Button::new("Move to Trash")
-            .disabled(!app.is_ready())
-            .on_press(|app: &mut App| app.trash_copies())
-            .build(k)
-            .key("trash-copies")
-    });
-    let buttons = row().gap(8.0).center_y().child_if(trash).child_if(go);
     // In a narrow window the buttons go below the choices.
-    Some(bar.flex_wrap().child(options(app, k).grow(1.0)).child(buttons.grow(1.0).justify_end()))
+    Some(bar.flex_wrap().child(options(app, k).grow(1.0)).child(row().gap(8.0).child_if(go).grow(1.0).justify_end()))
 }

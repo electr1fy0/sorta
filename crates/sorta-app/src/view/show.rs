@@ -3,7 +3,7 @@
 use rune::{El, col, icon, row, text};
 use rune_kit::{Checkbox, Kit, glyphs};
 
-use super::{ChildIf, files, folder, label, rename, small};
+use super::{ChildIf, files, folder, label, small};
 use crate::show::{Content, End, Line, Picture, ROW_HEIGHT, Show, Ticked};
 use crate::state::App;
 
@@ -74,7 +74,6 @@ fn on_its_way(app: &App, line: &Line, k: &Kit) -> El {
             .child_if(match end {
                 End::Nothing => None,
                 End::Kept => Some(folder::kept(k)),
-                End::KeepThis => Some(folder::keep_this().build(k)),
                 End::AddRule => Some(folder::add_rule().build(k)),
             }),
         Content::Rename { old, new, ticked, picture: file, turn } => {
@@ -82,14 +81,11 @@ fn on_its_way(app: &App, line: &Line, k: &Kit) -> El {
             let old = text(old.clone()).font(k.ty.ui).color(k.c.text_muted).truncate_middle().shrink();
             let (mut old, mut arrow) = (half().child(old), icon(&glyphs::ARROW_RIGHT, 14.0).color(k.c.icon_muted));
             let mut new = half().child(named(new, Some(*ticked)));
-            let edit = rename::type_button().build(k);
-            let mut edit = row().pin(None, Some(0.0), Some(8.0), Some(0.0)).center_y().child(edit);
             if let Some(turn) = turn {
                 (old, arrow) = (old.live_opacity(&turn.old), arrow.live_opacity(&turn.old));
                 new = new.live_offset(&turn.new);
-                edit = edit.live_opacity(&turn.old);
             }
-            base.child(check(ticked)).child(picture(file)).child(old).child(arrow).child(new).child(edit)
+            base.child(check(ticked)).child(picture(file)).child(old).child(arrow).child(new)
         }
     }
 }

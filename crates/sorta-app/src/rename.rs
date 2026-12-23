@@ -1,44 +1,9 @@
-//! The Rename tab: one way to rename at a time, with what it needs.
+//! New names: the pieces that one is made of, and one that someone types by hand.
 
-use std::collections::BTreeMap;
 use std::ops::Range;
 
-use rune::{TextEdit, Tx};
-use rune_kit::SelectState;
-use sorta_core::Result;
-use sorta_core::case::Case;
-use sorta_core::names::{Block, FileType, Finder, Pattern, Recipe, Replace, split};
-
-use crate::rows::file_name;
-use crate::state::{App, sentence};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub enum Way {
-    #[default]
-    CleanUp,
-    Replace,
-    Build,
-}
-
-impl Way {
-    pub const ALL: [Way; 3] = [Way::CleanUp, Way::Replace, Way::Build];
-
-    pub fn label(self) -> &'static str {
-        match self {
-            Way::CleanUp => "Clean up",
-            Way::Replace => "Replace text",
-            Way::Build => "Build a name",
-        }
-    }
-
-    pub fn key(self) -> &'static str {
-        match self {
-            Way::CleanUp => "way:clean",
-            Way::Replace => "way:replace",
-            Way::Build => "way:build",
-        }
-    }
-}
+use rune::TextEdit;
+use sorta_core::names::{Block, FileType, Pattern};
 
 /// The files that get a built name. Each kind has its own parts, and keeps its own name.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -53,15 +18,6 @@ pub enum Kind {
 impl Kind {
     pub const ALL: [Kind; 4] = [Kind::All, Kind::Photos, Kind::Music, Kind::Documents];
 
-    pub fn label(self) -> &'static str {
-        match self {
-            Kind::All => "All files",
-            Kind::Photos => "Photos and videos",
-            Kind::Music => "Music",
-            Kind::Documents => "Documents",
-        }
-    }
-
     fn files(self) -> Option<FileType> {
         match self {
             Kind::All => None,
@@ -69,6 +25,11 @@ impl Kind {
             Kind::Music => Some(FileType::Music),
             Kind::Documents => Some(FileType::Documents),
         }
+    }
+
+    /// The name that files of this kind get, until someone makes another one.
+    pub fn usual(self) -> String {
+        self.files().map_or_else(|| "{date} {name}".to_owned(), |files| files.pattern().as_str().to_owned())
     }
 
     /// The kind that all of these endings are of.
@@ -254,195 +215,4 @@ pub struct TypedName {
     /// The end of the name, such as `.pdf`, which stays.
     pub ending: String,
     pub text: TextEdit,
-}
-
-pub struct Rename {
-    pub way: Way,
-    /// Clean up: take out leftovers, and write dates one way.
-    pub leftovers: bool,
-    /// The letter case of names that are cleaned up or built.
-    pub case: Option<Case>,
-    pub case_menu: SelectState,
-    pub find: TextEdit,
-    pub with: TextEdit,
-    pub regex: bool,
-    /// Marks what was found in the names on screen.
-    pub finder: Option<Finder>,
-    pub kind: Kind,
-    pub kind_menu: SelectState,
-    /// One for each [`Kind`].
-    fields: [NameField; 4],
-    /// Also clean up the old name that a built name uses.
-    pub clean: bool,
-    /// Names that someone typed, by path.
-    pub names: BTreeMap<String, String>,
-    pub typing: Option<TypedName>,
-    /// What is wrong with the name or the text to find.
-    pub error: Option<String>,
-}
-
-impl Default for Rename {
-    fn default() -> Self {
-        let field = |kind: Kind| match kind.files() {
-            Some(files) => NameField::new(files.pattern().as_str(), kind),
-            None => NameField::new("{date} {name}", kind),
-        };
-        Rename {
-            way: Way::default(),
-            leftovers: true,
-            case: None,
-            case_menu: SelectState::default(),
-            find: TextEdit::new(""),
-            with: TextEdit::new(""),
-            regex: false,
-            finder: None,
-            kind: Kind::default(),
-            kind_menu: SelectState::default(),
-            fields: Kind::ALL.map(field),
-            clean: true,
-            names: BTreeMap::new(),
-            typing: None,
-            error: None,
-        }
-    }
-}
-
-impl Rename {
-    pub fn field(&self) -> &NameField {
-        &self.fields[self.kind as usize]
-    }
-
-    pub fn field_mut(&mut self) -> &mut NameField {
-        &mut self.fields[self.kind as usize]
-    }
-
-    pub fn recipe(&self) -> Result<Recipe> {
-        if self.is_waiting() {
-            return Ok(Recipe::default());
-        }
-        Ok(match self.way {
-            Way::CleanUp => Recipe { clean: self.leftovers, case: self.case, ..Recipe::default() },
-            Way::Replace => {
-                let replace = Replace { find: self.find.text.clone(), with: self.with.text.clone(), regex: self.regex };
-                Recipe { replace: Some(replace), ..Recipe::default() }
-            }
-            Way::Build => Recipe {
-                files: self.kind.files(),
-                clean: self.clean,
-                pattern: Some(Pattern::parse(&self.field().pattern())?),
-                case: self.case,
-                ..Recipe::default()
-            },
-        })
-    }
-
-    /// Whether there is nothing to do yet.
-    pub fn is_waiting(&self) -> bool {
-        match self.way {
-            Way::CleanUp => !self.leftovers && self.case.is_none(),
-            Way::Replace => self.find.text.is_empty(),
-            Way::Build => self.field().edit.text.trim().is_empty(),
-        }
-    }
-
-    /// Marks what the list on screen is about. A mistake in it leaves the marks as they were.
-    pub fn update_finder(&mut self) {
-        let replace = Replace { find: self.find.text.clone(), with: String::new(), regex: self.regex };
-        if let Ok(finder) = replace.finder() {
-            self.finder = finder;
-        }
-    }
-
-    /// The parts of an old name that will be replaced.
-    pub fn found(&self, name: &str) -> Vec<Range<usize>> {
-        let finder = self.finder.as_ref().filter(|_| self.way == Way::Replace);
-        finder.map(|finder| finder.find(name)).unwrap_or_default()
-    }
-
-    /// Forgets what was about the files on screen.
-    pub fn forget_files(&mut self) {
-        self.names.clear();
-        self.typing = None;
-        self.error = None;
-    }
-}
-
-impl App {
-    pub fn set_way(&mut self, way: Way) {
-        if self.is_applying() {
-            return;
-        }
-        self.rename.way = way;
-        self.rename.forget_files();
-        self.preview();
-    }
-
-    pub fn set_kind(&mut self, kind: Kind) {
-        if self.is_applying() {
-            return;
-        }
-        self.rename.kind = kind;
-        self.rename.forget_files();
-        self.preview();
-    }
-
-    pub fn set_case(&mut self, case: Option<Case>) {
-        self.rename.case = case;
-        self.preview();
-    }
-
-    pub fn toggle_block(&mut self, block: Block) {
-        self.rename.field_mut().toggle(block);
-        self.preview();
-    }
-
-    /// The name was typed in.
-    pub fn name_changed(&mut self) {
-        self.rename.field_mut().make_pieces();
-        self.preview();
-    }
-
-    /// Starts typing the name of the file that this change is about.
-    pub fn type_name(&mut self, operation: usize, tx: &mut Tx) {
-        let Some(op) = self.folder.plan.as_ref().and_then(|plan| plan.operations.get(operation)) else { return };
-        let (stem, ending) = split(file_name(&op.destination));
-        let text = TextEdit::new(stem);
-        self.rename.typing = Some(TypedName { path: op.source.clone(), ending: ending.to_owned(), text });
-        self.folder.version += 1;
-        tx.focus("typed-name", true);
-    }
-
-    pub fn stop_typing(&mut self) {
-        self.rename.typing = None;
-        self.folder.version += 1;
-    }
-
-    /// Uses the typed name. Nothing typed brings back the proposed name, and the old name keeps the file as it is.
-    pub fn use_typed_name(&mut self) {
-        let Some(typed) = self.rename.typing.take() else { return };
-        self.folder.version += 1;
-        let stem = typed.text.text.trim();
-        let name = format!("{stem}{}", typed.ending);
-        let shown = self.folder.plan.iter().flat_map(|plan| &plan.operations).find(|op| op.source == typed.path);
-        let Some(op) = shown else { return };
-        if name == file_name(&op.destination) {
-            return;
-        }
-        if name == file_name(&typed.path) {
-            self.folder.unchecked.insert(op.id.clone());
-            self.folder.left_out.insert(typed.path);
-            return;
-        }
-        if stem.is_empty() {
-            self.rename.names.remove(&typed.path);
-        } else {
-            self.rename.names.insert(typed.path, name);
-        }
-        self.preview();
-    }
-
-    /// Shows a mistake in what was typed, and leaves the list as it was.
-    pub fn rename_mistake(&mut self, error: &sorta_core::Error) {
-        self.rename.error = Some(sentence(error));
-    }
 }

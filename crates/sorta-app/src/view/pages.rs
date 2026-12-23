@@ -10,7 +10,7 @@ use sorta_core::Verdict;
 use sorta_core::config::{Config, Rule};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, divider, heading, muted, rule as editor, small};
+use super::{ChildIf, divider, drawings, heading, muted, rule as editor, small};
 use crate::right_click;
 use crate::rows::file_name;
 use crate::rule::{also_words, exact_words, files_in_list, names_like, place_of, title_of, verdict_words};
@@ -40,7 +40,7 @@ pub fn welcome(k: &Kit) -> El {
         .justify_center()
         .gap(8.0)
         .padding(32.0)
-        .child(icon(&glyphs::FOLDER_OPEN, 32.0).color(k.c.icon_muted))
+        .child(drawings::open_folder(108.0))
         .child(text("Which folder needs sorting?").font(heading(k)).color(k.c.text_base).role("heading").mt(6.0))
         .child(muted(k, "Pick one on the left, or drop one here."))
         .child(muted(k, "You see every change first. Nothing moves until you say so, and you can undo it."))

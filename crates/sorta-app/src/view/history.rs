@@ -9,7 +9,7 @@ use sorta_core::{Operation, Record};
 
 use super::files::{kind, small_picture};
 use super::pages::{scrolling, sheet};
-use super::{ChildIf, centered, label, small};
+use super::{ChildIf, centered_under, drawings, label, small};
 use crate::history::{At, Entry, Line, day, day_name, note, now};
 use crate::rows::{file_name, files};
 use crate::state::App;
@@ -24,7 +24,12 @@ const SIDE: f32 = 84.0;
 pub fn page(app: &App, k: &Kit) -> El {
     let Some(past) = &app.history else { return col() };
     if past.is_empty() {
-        return centered(k, &glyphs::CLOCK, "Nothing yet", "Everything Sorta does is listed here, so you can undo it.");
+        return centered_under(
+            k,
+            drawings::clock(92.0).mb(4.0),
+            "Nothing yet",
+            "Everything Sorta does is listed here, so you can undo it.",
+        );
     }
     let find = TextInput::new(&app.finding);
     let find = if app.finding.text.is_empty() { find } else { find.clear_button() };
@@ -59,7 +64,8 @@ pub fn page(app: &App, k: &Kit) -> El {
         } else {
             ("Nothing found", format!("Sorta didn't move a file with \u{201c}{words}\u{201d} in its name."))
         };
-        let nothing = centered(k, &glyphs::SEARCH, title, detail).key("nothing-found").role("status");
+        let drawing = if words.is_empty() { drawings::clock(92.0) } else { drawings::magnifier(92.0) };
+        let nothing = centered_under(k, drawing.mb(4.0), title, detail).key("nothing-found").role("status");
         return col().w_full().child(top).child(nothing.grow(1.0).min_h(0.0));
     }
     let kit = k.clone();

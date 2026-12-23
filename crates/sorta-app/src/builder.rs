@@ -1,22 +1,24 @@
 //! The rule builder: a search that adds conditions, what happens to the files, and what that does right now.
 
+use std::collections::{BTreeMap, HashSet};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use rune::TextEdit;
+use rune::{TextEdit, Tx};
 use rune_kit::SelectState;
 use sorta_core::case::Case;
 use sorta_core::conditions::Conditions;
 use sorta_core::config::{Config, Matcher, Pattern as Word, Place, Rule, name_types, split_words};
-use sorta_core::names::{Block, Pattern, Recipe, Replace};
-use sorta_core::{Error, Extras, Job, Kind as Change, Plan, Request, Result, Verdict, shown};
+use sorta_core::names::{Block, Finder, Pattern, Recipe, Replace, split};
+use sorta_core::{Error, Extras, Job, Kind as Change, Operation, Plan, Request, Result, Verdict, shown};
 
 use crate::ideas::{Idea, ideas};
-use crate::rename::{Kind, NameField};
-use crate::rows::file_name;
+use crate::rename::{Kind, NameField, TypedName};
+use crate::rows::{file_name, files};
 use crate::rule::{place_of, title_of};
-use crate::state::{App, Page, Tab, sentence};
+use crate::state::{App, Page, sentence};
 
 /// Something a rule can ask about a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,11 +39,12 @@ pub enum Ask {
     NotFrom,
     Text,
     NotText,
+    ExtraCopy,
     Every,
 }
 
 impl Ask {
-    pub const ALL: [Ask; 17] = [
+    pub const ALL: [Ask; 18] = [
         Ask::Name,
         Ask::NotName,
         Ask::Starts,
@@ -58,12 +61,13 @@ impl Ask {
         Ask::NotFrom,
         Ask::Text,
         Ask::NotText,
+        Ask::ExtraCopy,
         Ask::Every,
     ];
 
     /// The first way to ask about each thing.
-    pub const FIRST: [Ask; 7] =
-        [Ask::Name, Ask::Type, Ask::OlderThan, Ask::LargerThan, Ask::From, Ask::Text, Ask::Every];
+    pub const FIRST: [Ask; 8] =
+        [Ask::Name, Ask::Type, Ask::OlderThan, Ask::LargerThan, Ask::From, Ask::Text, Ask::ExtraCopy, Ask::Every];
 
     pub fn field(self) -> &'static str {
         match self {
@@ -73,6 +77,7 @@ impl Ask {
             Ask::LargerThan | Ask::SmallerThan => "Size",
             Ask::From | Ask::NotFrom => "Website",
             Ask::Text | Ask::NotText => "Text inside",
+            Ask::ExtraCopy => "Is an extra copy",
             Ask::Every => "Every file",
         }
     }
@@ -91,7 +96,7 @@ impl Ask {
             Ask::NewerThan => "newer than",
             Ask::LargerThan => "larger than",
             Ask::SmallerThan => "smaller than",
-            Ask::Every => "",
+            Ask::ExtraCopy | Ask::Every => "",
         }
     }
 
@@ -111,16 +116,20 @@ impl Ask {
             Ask::SmallerThan => "1 MB",
             Ask::From | Ask::NotFrom => "example.com",
             Ask::Text | Ask::NotText => "account statement",
-            Ask::Every => "",
+            Ask::ExtraCopy | Ask::Every => "",
         }
+    }
+
+    /// Whether there is something to fill in.
+    pub fn takes_text(self) -> bool {
+        !matches!(self, Ask::ExtraCopy | Ask::Every)
     }
 
     /// Whether it takes words with commas between them. An age or a size is only one.
     fn takes_words(self) -> bool {
-        !matches!(
-            self,
-            Ask::OlderThan | Ask::NewerThan | Ask::LargerThan | Ask::SmallerThan | Ask::Every | Ask::Pattern
-        )
+        let is_one =
+            matches!(self, Ask::OlderThan | Ask::NewerThan | Ask::LargerThan | Ask::SmallerThan | Ask::Pattern);
+        self.takes_text() && !is_one
     }
 
     fn place(self) -> Option<Place> {
@@ -210,8 +219,8 @@ impl Act {
     pub const ALL: [Act; 9] =
         [Act::CleanUp, Act::Replace, Act::Rename, Act::Case, Act::Move, Act::Trash, Act::Copy, Act::Unzip, Act::Run];
     /// What most rules do. The others are below "Advanced" until someone adds one.
-    pub const USUAL: [Act; 5] = [Act::Move, Act::Rename, Act::CleanUp, Act::Replace, Act::Trash];
-    pub const RARE: [Act; 4] = [Act::Case, Act::Copy, Act::Unzip, Act::Run];
+    pub const USUAL: [Act; 6] = [Act::Move, Act::Rename, Act::CleanUp, Act::Replace, Act::Case, Act::Trash];
+    pub const RARE: [Act; 3] = [Act::Copy, Act::Unzip, Act::Run];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -270,6 +279,13 @@ pub enum Menu {
     Parts,
 }
 
+/// What someone can start with on the page of a folder, without knowing about rules.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Start {
+    Rename,
+    Copies,
+}
+
 /// A file that the rule takes.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Hit {
@@ -279,6 +295,8 @@ pub struct Hit {
     pub to: Option<String>,
     /// What else there is to know, such as a rule that takes it first.
     pub note: Option<String>,
+    /// Something happens to it, and it isn't left alone.
+    pub changes: bool,
 }
 
 /// What the rule does to the files that are there now.
@@ -288,8 +306,18 @@ pub struct Preview {
     pub settled: Vec<String>,
     /// Nothing says yet which files it is for, so these are all of them.
     pub everything: bool,
-    plan: Plan,
+    pub plan: Plan,
 }
+
+impl Preview {
+    /// The files that change together with this one, by the one that leads them.
+    fn set<'a>(&'a self, file: &'a str) -> &'a str {
+        self.plan.operations.iter().find(|op| op.source == file).map_or(file, |op| op.set(false))
+    }
+}
+
+/// How many files the list shows before someone asks for more.
+pub const PAGE: usize = 200;
 
 /// The rule being added or changed.
 pub struct RuleEditor {
@@ -333,6 +361,21 @@ pub struct RuleEditor {
     pub run: Option<TextEdit>,
     /// How many rules come before it.
     pub at: usize,
+    /// Someone wants to do this now, and doesn't have to think about rules. The rule as it was at the start.
+    pub start: Option<Rule>,
+    /// Files that are left out when it is done once.
+    pub unticked: HashSet<String>,
+    /// Names that someone typed, by path, for doing it once.
+    pub names: BTreeMap<String, String>,
+    pub typing: Option<TypedName>,
+    /// Which of the same files to keep, by the id of their group.
+    keepers: BTreeMap<String, String>,
+    /// Finds the text to replace in the names on screen.
+    finder: Option<Finder>,
+    /// How many files the list shows.
+    pub shown: usize,
+    /// The files that are left as they are are on screen too.
+    pub settled_open: bool,
     pub advanced: bool,
     pub menu: Option<Menu>,
     spare: SelectState,
@@ -385,6 +428,14 @@ impl Default for RuleEditor {
             unzip: false,
             run: None,
             at: 0,
+            start: None,
+            unticked: HashSet::new(),
+            names: BTreeMap::new(),
+            typing: None,
+            keepers: BTreeMap::new(),
+            finder: None,
+            shown: PAGE,
+            settled_open: false,
             advanced: false,
             menu: None,
             spare: SelectState::default(),
@@ -453,6 +504,10 @@ fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Vec<Ve
             words.push(Matcher::list("*")?);
             continue;
         }
+        if ask == Ask::ExtraCopy {
+            only_if.extra_copy = true;
+            continue;
+        }
         if text.is_empty() {
             if finished {
                 let name = format!("{} {}", ask.field(), ask.words());
@@ -494,7 +549,7 @@ fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Vec<Ve
                 }
                 words.extend(list());
             }
-            Ask::Every => {}
+            Ask::ExtraCopy | Ask::Every => {}
         }
     }
     Ok((words, only_if))
@@ -561,6 +616,9 @@ impl RuleEditor {
         ];
         for (ask, text) in asks.iter().filter(|(_, text)| !text.is_empty()) {
             editor.add(*ask, text);
+        }
+        if only_if.extra_copy {
+            editor.add(Ask::ExtraCopy, "");
         }
         (editor.any, editor.subfolders) = (only_if.any, rule.subfolders);
         let (folder, split) = Split::of(&rule.folder);
@@ -642,7 +700,10 @@ impl RuleEditor {
         match act {
             Act::CleanUp => self.clean = on,
             Act::Replace => self.replace = on.then(Swap::default),
-            Act::Rename => self.renames = on,
+            Act::Rename => {
+                self.renames = on;
+                self.name = NameField::new(&self.kind().usual(), self.kind());
+            }
             Act::Case => self.case = on.then_some(Case::Title),
             Act::Move => (self.moves, self.trash) = (on, self.trash && !on),
             Act::Trash => (self.trash, self.moves) = (on, self.moves && !on),
@@ -732,14 +793,45 @@ impl RuleEditor {
 
     /// Whether nothing says yet which files it is for.
     pub fn is_blank(&self) -> bool {
-        self.lines.iter().all(|line| line.ask != Ask::Every && line.edit.text.trim().is_empty())
+        self.lines.iter().all(|line| line.ask.takes_text() && line.edit.text.trim().is_empty())
     }
 
-    /// How many files would change if it was done now, if that is known.
-    pub fn ready(&self) -> usize {
+    /// The changes that doing it now would make, if they are known.
+    fn changes(&self) -> impl Iterator<Item = &Operation> {
         let preview = self.preview.as_ref().filter(|preview| self.is_fresh && !preview.everything);
         let shown = preview.filter(|_| self.query.text.trim().is_empty() && self.does_something());
-        shown.map_or(0, |preview| preview.plan.operations.len())
+        let operations = shown.into_iter().flat_map(|preview| &preview.plan.operations);
+        operations.filter(|op| !self.unticked.contains(op.set(false)))
+    }
+
+    /// How many files would change.
+    pub fn ready(&self) -> usize {
+        if self.typing.is_some() { 0 } else { self.changes().count() }
+    }
+
+    /// What the button for doing it once says.
+    pub fn once_label(&self) -> String {
+        let count = files(self.ready());
+        match self.changes().next().map(|op| op.kind) {
+            None => "Do it once".to_owned(),
+            Some(Change::Trash) => format!("Move {count} to Trash"),
+            Some(Change::Rename) => format!("Rename {count}"),
+            Some(_) => format!("Move {count} once"),
+        }
+    }
+
+    pub fn is_ticked(&self, file: &str) -> bool {
+        !self.unticked.contains(self.preview.as_ref().map_or(file, |preview| preview.set(file)))
+    }
+
+    /// The parts of an old name that will be replaced.
+    pub fn found(&self, name: &str) -> Vec<Range<usize>> {
+        self.finder.as_ref().map(|finder| finder.find(name)).unwrap_or_default()
+    }
+
+    /// Whether files get a name that someone could want to change by hand.
+    pub fn can_type(&self) -> bool {
+        !self.trash && !self.template && self.does_something()
     }
 }
 
@@ -782,6 +874,29 @@ impl App {
         self.open_builder(editor);
     }
 
+    /// Opens the builder on the folder's page with something to do now.
+    pub fn start_with(&mut self, start: Start) {
+        self.open_folder(self.folder.path.clone());
+        self.new_rule(None);
+        if !self.rule.open {
+            return;
+        }
+        let editor = &mut self.rule;
+        match start {
+            Start::Rename => {
+                editor.add(Ask::Every, "");
+                editor.set(Act::Move, false);
+                editor.set(Act::CleanUp, true);
+            }
+            Start::Copies => {
+                editor.add(Ask::ExtraCopy, "");
+                editor.set(Act::Trash, true);
+            }
+        }
+        editor.start = editor.rule(false).ok();
+        self.try_rule();
+    }
+
     pub fn change_rule(&mut self, index: usize) {
         let Some(rule) = self.rules.document.as_ref().and_then(|doc| doc.config.rules.get(index)) else { return };
         let editor = RuleEditor { index: Some(index), at: index, ..RuleEditor::of(rule) };
@@ -811,6 +926,13 @@ impl App {
         };
         let is_same = match old {
             Some(old) => editor.rule(old.off).is_ok_and(|rule| rule.same_as(old) && rule.name == old.name),
+            None if editor.start.is_some() => {
+                let same = |start: &Rule| editor.rule(false).is_ok_and(|rule| rule.same_as(start));
+                editor.start.as_ref().is_some_and(same)
+                    && editor.unticked.is_empty()
+                    && editor.names.is_empty()
+                    && editor.keepers.is_empty()
+            }
             None => editor.is_blank() && !editor.does_something() && editor.query.text.is_empty(),
         };
         let is_same = is_same && (editor.template || editor.at == editor.index.unwrap_or(0));
@@ -882,10 +1004,70 @@ impl App {
         }
         let Some(preview) = self.rule.preview.take() else { return };
         let root = self.rule.root.clone();
+        let sets = &self.rule.unticked;
+        let left_out = preview.plan.operations.iter().filter(|op| sets.contains(op.set(false)));
+        let left_out = left_out.map(|op| op.source.clone()).collect();
         self.close_rule();
         self.open_folder(root);
-        self.set_tab(Tab::Sort);
-        self.apply_plan(preview.plan);
+        self.apply_plan(preview.plan, left_out);
+    }
+
+    /// Return in a field of the rule. It saves a rule, but not one that was only meant for once.
+    pub fn enter_rule(&mut self) {
+        if self.rule.start.is_none() {
+            self.save_rule();
+        }
+    }
+
+    /// Leaves a file out when it is done once, or takes it in again, with what belongs to it.
+    pub fn tick_file(&mut self, file: &str) {
+        let set = self.rule.preview.as_ref().map_or(file, |preview| preview.set(file)).to_owned();
+        if !self.rule.unticked.remove(&set) {
+            self.rule.unticked.insert(set);
+        }
+    }
+
+    /// The same for all of them at once.
+    pub fn tick_files(&mut self) {
+        let Some(preview) = &self.rule.preview else { return };
+        let sets: HashSet<String> = preview.plan.operations.iter().map(|op| op.set(false).to_owned()).collect();
+        let all = sets.is_disjoint(&self.rule.unticked);
+        self.rule.unticked = if all { sets } else { HashSet::new() };
+    }
+
+    /// Keeps this file of a group of same ones instead of the proposed one.
+    pub fn keep_copy(&mut self, group: &str, member: &str) {
+        self.rule.keepers.insert(group.to_owned(), member.to_owned());
+        self.rule.unticked.remove(member);
+        self.try_rule();
+    }
+
+    /// Starts typing the name of one file.
+    pub fn type_name(&mut self, file: &str, tx: &mut Tx) {
+        let operations = self.rule.preview.iter().flat_map(|preview| &preview.plan.operations);
+        let new = operations.clone().find(|op| op.source == file).map_or(file, |op| &op.destination);
+        let (stem, ending) = split(file_name(new));
+        let text = TextEdit::new(stem);
+        self.rule.typing = Some(TypedName { path: file.to_owned(), ending: ending.to_owned(), text });
+        tx.focus("typed-name", true);
+    }
+
+    /// Uses the typed name. Nothing typed brings back the proposed one.
+    pub fn use_typed_name(&mut self) {
+        let Some(typed) = self.rule.typing.take() else { return };
+        let stem = typed.text.text.trim();
+        let name = format!("{stem}{}", typed.ending);
+        let operations = self.rule.preview.iter().flat_map(|preview| &preview.plan.operations);
+        let shown = operations.clone().find(|op| op.source == typed.path).map_or(&typed.path, |op| &op.destination);
+        if name == file_name(shown) {
+            return;
+        }
+        if stem.is_empty() {
+            self.rule.names.remove(&typed.path);
+        } else {
+            self.rule.names.insert(typed.path, name);
+        }
+        self.try_rule();
     }
 
     /// Puts a folder that someone picked into the builder. One inside the folder of the rules is written from there.
@@ -985,7 +1167,14 @@ impl App {
         editor.at = editor.at.min(others.len());
         let kind = editor.kind();
         if kind != editor.name.kind {
-            editor.name = NameField::new(&editor.name.pattern(), kind);
+            let old = editor.name.pattern();
+            let name = if old == editor.name.kind.usual() { kind.usual() } else { old };
+            editor.name = NameField::new(&name, kind);
+        }
+        // A mistake in it leaves the marks as they were.
+        let find = editor.names().ok().and_then(|names| names.replace);
+        if let Ok(finder) = find.map_or(Ok(None), |replace| replace.finder()) {
+            editor.finder = finder;
         }
         let mut asks = editor.asks();
         if let Some(idea) = editor.ideas.get(editor.picked) {
@@ -994,7 +1183,7 @@ impl App {
             }
             with_idea(&mut asks, idea);
         }
-        asks.retain(|(ask, text)| *ask == Ask::Every || !text.trim().is_empty());
+        asks.retain(|(ask, text)| !ask.takes_text() || !text.trim().is_empty());
         let everything = asks.is_empty();
         if everything {
             asks.push((Ask::Every, String::new()));
@@ -1010,12 +1199,13 @@ impl App {
         let above = if editor.template { 0 } else { editor.at };
         let (root, search, tried) = (editor.root.clone(), editor.search.clone(), editor.tried.clone());
         let (guesses, mut own) = (editor.ideas.clone(), editor.asks());
-        own.retain(|(_, text)| !text.trim().is_empty());
+        own.retain(|(ask, text)| !ask.takes_text() || !text.trim().is_empty());
         let (files, any) = (editor.files.clone(), editor.any);
         let titles: Vec<String> = others.iter().map(title_of).collect();
         let ignore = self.rules.document.as_ref().map(|document| document.config.ignore.clone()).unwrap_or_default();
         let config = Config { rules: others, ignore, ..Config::default() };
-        let request = Request { root: root.clone(), ..Request::default() };
+        let (keepers, names) = (self.rule.keepers.clone(), self.rule.names.clone());
+        let request = Request { root: root.clone(), keepers, names, ..Request::default() };
         self.run(move |sorta, link| {
             let job = Job { cancelled: Some(&search), progress: None };
             let result = sorta.try_rule(&request, &rule, &config, above, &job);
@@ -1053,12 +1243,12 @@ impl App {
                         ];
                         let extras: Vec<String> = extras.into_iter().flatten().filter(|_| says).collect();
                         let extras = (!extras.is_empty()).then(|| format!("+ {}", extras.join(", ")));
-                        Hit { file: op.source.clone(), to, note: first(&op.source).or(extras) }
+                        Hit { file: op.source.clone(), to, note: first(&op.source).or(extras), changes: says }
                     })
                     .collect();
                 let stays = |skipped: &sorta_core::Skipped| {
                     let note = Some(format!("Stays: {}", skipped.reason));
-                    Hit { file: skipped.path.clone(), to: None, note }
+                    Hit { file: skipped.path.clone(), to: None, note, changes: false }
                 };
                 if !everything {
                     hits.extend(trying.plan.skipped.iter().map(stays));
@@ -1095,7 +1285,7 @@ impl App {
             for (i, idea) in guesses.iter().enumerate() {
                 let mut asks = own.clone();
                 with_idea(&mut asks, idea);
-                if asks.iter().any(|(ask, _)| matches!(ask, Ask::Text | Ask::NotText)) {
+                if asks.iter().any(|(ask, _)| matches!(ask, Ask::Text | Ask::NotText | Ask::ExtraCopy)) {
                     continue;
                 }
                 let Ok((words, only_if)) = question(&asks, any, false) else { continue };
@@ -1120,6 +1310,7 @@ mod tests {
 
     const RULES: &str = r#"top_rule_wins: true
 rules:
+  - {trash: true, extra_copy: true, keywords: [.jpg], subfolders: true}
   - {folder: Papers, keywords: [.pdf]}
   - {folder: Mixed, keywords: [.pdf, invoice, 'regex(^a{1,2})']}
   - {folder: Acme, all_of: [[.pdf, .docx], [invoice, bill], [acme], ['!draft'], ['!old']], older_than: 30 days}

@@ -6,9 +6,9 @@ use std::path::PathBuf;
 use rune::{PointerPress, TextEdit};
 use sorta_core::{Job, Request, Sorta};
 
-use crate::builder::{Act, Ask, Split};
-use crate::rename::{Kind, NameField, Way};
-use crate::state::{App, Page, Step, Tab};
+use crate::builder::{Act, Ask, Split, Start, Swap};
+use crate::rename::{Kind, NameField};
+use crate::state::{App, Page, Step};
 use crate::system::Trouble;
 use crate::tray;
 use crate::update::Status;
@@ -259,30 +259,44 @@ fn trouble(app: &mut App) {
 
 fn duplicates(app: &mut App) {
     open(app);
-    app.set_tab(Tab::Duplicates);
+    app.start_with(Start::Copies);
     app.settle();
 }
 
-/// The moment after the copies were set aside, and after files got new names.
+/// The moment after the copies went away, and after files got new names.
 fn joining(app: &mut App) {
     duplicates(app);
-    move_all(app);
+    do_once(app);
 }
 
 fn renaming(app: &mut App) {
     rename(app);
-    move_all(app);
+    do_once(app);
 }
 
-fn set_aside(app: &mut App) {
-    duplicates(app);
-    app.apply();
+fn do_once(app: &mut App) {
+    draw_pictures(app);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !app.rule.is_fresh && std::time::Instant::now() < deadline {
+        app.receive();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    // The page isn't laid out yet.
+    app.stage = [0.0, 0.0, 704.0, 458.0];
+    app.do_once();
     app.settle();
 }
 
-fn copies_in_trash(app: &mut App) {
-    duplicates(app);
-    app.trash_copies();
+/// What `sorta duplicates` does, whose copies can still be deleted here.
+pub fn set_copies_aside(app: &mut App) {
+    let request = Request { root: app.folder.path.clone(), max_depth: usize::MAX, ..Request::default() };
+    let plan = app.sorta.plan_duplicates(&request, &Job::default()).expect("a plan");
+    app.apply_plan(plan, Default::default());
+}
+
+fn set_aside(app: &mut App) {
+    open(app);
+    set_copies_aside(app);
     app.settle();
 }
 
@@ -291,37 +305,45 @@ fn delete(app: &mut App) {
     app.deleting = app.folder.finished.as_ref().and_then(|done| done.set_aside.clone());
 }
 
+fn no_copies(app: &mut App) {
+    joining(app);
+    app.start_with(Start::Copies);
+    app.settle();
+}
+
 fn rename(app: &mut App) {
     open(app);
-    app.set_tab(Tab::Rename);
+    app.start_with(Start::Rename);
     app.settle();
 }
 
 fn rename_build(app: &mut App) {
     rename(app);
-    app.set_way(Way::Build);
-    app.set_kind(Kind::Photos);
+    app.rule.lines.clear();
+    app.rule.add(Ask::Type, "images");
+    app.rule.set(Act::Rename, true);
+    app.try_rule();
     app.settle();
 }
 
 fn rename_mistake(app: &mut App) {
     rename_build(app);
-    *app.rename.field_mut() = NameField::new("{date} {plaec}", Kind::Photos);
-    app.preview();
+    app.rule.name = NameField::new("{date} {plaec}", Kind::Photos);
+    app.try_rule();
 }
 
 fn rename_replace(app: &mut App) {
     rename(app);
-    app.set_way(Way::Replace);
-    app.rename.find = TextEdit::new("invoice");
-    app.rename.with = TextEdit::new("Bill");
-    app.preview();
+    app.rule.set(Act::CleanUp, false);
+    app.rule.set(Act::Replace, true);
+    app.rule.replace = Some(Swap { find: TextEdit::new("invoice"), with: TextEdit::new("Bill"), regex: false });
+    app.try_rule();
     app.settle();
 }
 
 fn rename_unchanged(app: &mut App) {
     rename_replace(app);
-    app.toggle_group("unchanged");
+    app.rule.settled_open = true;
 }
 
 /// With a rule that also names its files.
@@ -717,8 +739,8 @@ pub const ALL: &[Scene] = &[
     ("project", project),
     ("duplicates", duplicates),
     ("set-aside", set_aside),
-    ("copies-in-trash", copies_in_trash),
     ("delete", delete),
+    ("no-copies", no_copies),
     ("rename", rename),
     ("rename-build", rename_build),
     ("rename-mistake", rename_mistake),

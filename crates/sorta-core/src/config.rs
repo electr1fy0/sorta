@@ -334,7 +334,7 @@ impl Rule {
     pub(crate) fn has_named(&self, rel: &str) -> bool {
         let stem = crate::names::split(paths::name(rel)).0;
         if self.names.pattern.is_some() {
-            return self.names.made().is_some_and(|made| made.is_match(stem));
+            return self.names.surely_made().is_some_and(|made| made.is_match(stem));
         }
         // Such as the second time that `Goa IMG` takes the place of `IMG`.
         let Some(replace) = &self.names.replace else { return false };

@@ -421,6 +421,18 @@ fn value(block: Block, item: &Item, labels: &[String]) -> std::result::Result<St
     })
 }
 
+/// What the value of a block looks like, if that is always digits.
+fn digits(block: Block) -> Option<&'static str> {
+    match block {
+        Block::Date | Block::FoundDate => Some(r"\d{4}-\d\d-\d\d"),
+        Block::Time => Some(r"\d\d\.\d\d"),
+        Block::Year => Some(r"\d{4}"),
+        Block::Month | Block::Day => Some(r"\d\d"),
+        Block::Track => Some(r"\d{2,3}"),
+        _ => None,
+    }
+}
+
 /// The block that a file uses out of `{place|name}`, with its text.
 fn first_value(blocks: &[Block], item: &Item, labels: &[String]) -> std::result::Result<(Block, String), &'static str> {
     let mut missing = "it has no name";
@@ -550,6 +562,21 @@ impl Recipe {
     /// Matches every name, without its ending, that the pattern could have made.
     pub(crate) fn made(&self) -> Option<Regex> {
         Shape { pattern: self.pattern.as_ref()?, loose: false, files: 1000 }.any()
+    }
+
+    /// The same, but only if a name can tell. `{date} {name}` leaves a date behind, and `{place} {name}` could be
+    /// any two words.
+    pub(crate) fn surely_made(&self) -> Option<Regex> {
+        let pattern = self.pattern.as_ref()?;
+        let tells = pattern.parts.iter().any(|part| match part {
+            Part::Text(text) => text.chars().any(char::is_alphanumeric),
+            Part::Number(_) => false,
+            Part::Blocks(blocks) => blocks.iter().all(|block| digits(*block).is_some()),
+        });
+        let shape = Shape { pattern, loose: false, files: 1000 };
+        let one = |block: &Block| digits(*block).unwrap_or(".+?");
+        let made = shape.regex(|blocks| Some(format!("(?:{})", blocks.iter().map(one).collect::<Vec<_>>().join("|"))));
+        made.filter(|_| tells)
     }
 }
 

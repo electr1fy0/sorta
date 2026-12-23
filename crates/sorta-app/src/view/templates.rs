@@ -1,6 +1,6 @@
 //! The templates to pick rules from, and the question after one was changed.
 
-use rune::{El, ScrollSpec, Tx, col, row, text};
+use rune::{El, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, IconButton, IconButtonVariant, Kit, glyphs};
 use sorta_core::config::Rule;
 
@@ -13,29 +13,29 @@ use crate::state::App;
 /// How wide a template is, so that three fit next to each other.
 const WIDTH: f32 = 236.0;
 
-/// The names of some folders, such as `Downloads and Desktop`.
-fn names(folders: &[std::path::PathBuf]) -> String {
-    let names: Vec<_> = folders.iter().map(|path| file_name(&path.to_string_lossy()).to_owned()).collect();
-    match names.as_slice() {
-        [some @ .., last] if !some.is_empty() => format!("{} and {last}", some.join(", ")),
-        names => names.concat(),
+/// Where a template is, in as many words as fit below it.
+fn used_in(folders: &[std::path::PathBuf]) -> String {
+    match folders {
+        [] => "Not used yet".to_owned(),
+        [one] => format!("In {}", file_name(&one.to_string_lossy())),
+        several => format!("In {} folders", several.len()),
     }
 }
 
 fn template(app: &App, k: &Kit, i: usize, rule: &Rule) -> El {
     let here = app.has_rule(rule);
-    let ticked = here || app.templates.ticked.contains(&i);
-    let used = app.templates.used.get(i).filter(|folders| !folders.is_empty());
-    let used = used.map_or_else(|| "Not used yet".to_owned(), |folders| format!("In {}", names(folders)));
+    let ticked = app.templates.ticked.contains(&i);
+    let folders = app.templates.used.get(i).map(Vec::as_slice).unwrap_or_default();
+    let used = if here { "Added".to_owned() } else { used_in(folders) };
+    let all: Vec<_> = folders.iter().map(|path| file_name(&path.to_string_lossy()).to_owned()).collect();
     let name = title_of(rule);
     let label = format!("{name}: {}", files_in_list(rule));
-    let tick = Checkbox::new(ticked)
-        .label(label)
-        .hide_label()
-        .disabled(here)
-        .on_toggle(move |app: &mut App| app.tick_template(i))
-        .build(k)
-        .key(format!("template:{i}"));
+    let tick = if here {
+        icon(&glyphs::CHECK, 16.0).color(k.c.icon_muted).role("img").label(format!("{label}. Added"))
+    } else {
+        Checkbox::new(ticked).label(label).hide_label().on_toggle(move |app: &mut App| app.tick_template(i)).build(k)
+    };
+    let tick = tick.key(format!("template:{i}"));
     let edit = IconButton::new(&super::PENCIL)
         .variant(IconButtonVariant::GhostMuted)
         .help(format!("Change the {name} template"))
@@ -53,11 +53,12 @@ fn template(app: &App, k: &Kit, i: usize, rule: &Rule) -> El {
         .key(format!("delete-template:{i}"));
     let picture = card(k, rule);
     let picture = if here {
-        picture.opacity(0.55)
+        picture
     } else {
         picture.on_press(move |app: &mut App| app.tick_template(i)).tab_index(-1).a11y_hidden()
     };
     let used = small(k, used).truncate().shrink();
+    let used = if all.is_empty() { used } else { used.help(format!("In {}", all.join(", "))) };
     let line = row().w_full().gap(6.0).center_y().child(tick).child(row().grow(1.0).min_w(0.0).child(used));
     let line = line.child(row().child(edit).child(delete));
     col().w(WIDTH).gap(6.0).child(picture.key("picture")).child(line).key(format!("template-card:{i}"))

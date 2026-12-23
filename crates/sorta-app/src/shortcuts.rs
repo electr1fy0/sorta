@@ -2,7 +2,8 @@
 
 use rune::{KeyEvent, MenuItem, PointerPress, Shortcut, Tx};
 
-use crate::state::{App, Page, Tab};
+use crate::builder::Start;
+use crate::state::{App, Page};
 use crate::tray;
 use crate::view::pick_folder;
 
@@ -13,7 +14,9 @@ pub enum Command {
     Undo,
     Look,
     MoveTo,
-    Show(Tab),
+    Files,
+    Copies,
+    Rename,
     Rules,
     History,
     Find,
@@ -31,9 +34,9 @@ impl Command {
         Command::Undo,
         Command::Look,
         Command::MoveTo,
-        Command::Show(Tab::Sort),
-        Command::Show(Tab::Duplicates),
-        Command::Show(Tab::Rename),
+        Command::Files,
+        Command::Copies,
+        Command::Rename,
         Command::Rules,
         Command::History,
         Command::Find,
@@ -51,9 +54,9 @@ impl Command {
             Command::Undo => "mod+z",
             Command::Look => "space",
             Command::MoveTo => "mod+shift+m",
-            Command::Show(Tab::Sort) => "mod+1",
-            Command::Show(Tab::Duplicates) => "mod+2",
-            Command::Show(Tab::Rename) => "mod+3",
+            Command::Files => "mod+1",
+            Command::Copies => "mod+2",
+            Command::Rename => "mod+3",
             Command::Rules => "mod+4",
             Command::History => "mod+5",
             Command::Find => "mod+f",
@@ -73,9 +76,9 @@ impl Command {
             Command::Undo => "Undo the change you just made",
             Command::Look => "Preview the selected file",
             Command::MoveTo => "Choose another folder for the selected file",
-            Command::Show(Tab::Sort) => "Sort",
-            Command::Show(Tab::Duplicates) => "Duplicates",
-            Command::Show(Tab::Rename) => "Rename",
+            Command::Files => "The files of the folder",
+            Command::Copies => "Find extra copies",
+            Command::Rename => "Rename files",
             Command::Rules => "Rules",
             Command::History => "History",
             Command::Find => "Find a file in History",
@@ -100,6 +103,9 @@ impl Command {
         if self == Command::Close {
             return true;
         }
+        if self == Command::Apply && app.is_building() {
+            return app.rule.start.is_some() && app.rule.ready() > 0;
+        }
         if app.is_building() || app.deleting.is_some() || app.look.is_some() || app.folder.menu.is_some() {
             return false;
         }
@@ -110,7 +116,7 @@ impl Command {
             Command::Undo => app.page == Page::Folder && app.can_unchoose() || self.undoes(app).is_some(),
             Command::Look => app.page == Page::Folder && app.current_file().is_some(),
             Command::MoveTo => app.page == Page::Folder && app.can_choose() && app.current_file().is_some(),
-            Command::Show(_) => !in_setup && !app.folder.path.as_os_str().is_empty(),
+            Command::Files | Command::Copies | Command::Rename => !in_setup && !app.folder.path.as_os_str().is_empty(),
             _ => !in_setup,
         }
     }
@@ -132,6 +138,7 @@ impl Command {
         }
         match self {
             Command::Open => pick_folder(app, tx),
+            Command::Apply if app.is_building() => app.do_once(),
             Command::Apply => app.apply(),
             // A folder that was chosen after a move is what was done last.
             Command::Undo if app.can_unchoose() => app.unchoose(),
@@ -157,9 +164,10 @@ impl Command {
                     });
                 }
             }
-            Command::Show(tab) => {
-                app.open_folder(app.folder.path.clone());
-                app.set_tab(tab);
+            Command::Files => app.open_folder(app.folder.path.clone()),
+            Command::Copies | Command::Rename => {
+                app.start_with(if self == Command::Copies { Start::Copies } else { Start::Rename });
+                tx.focus("rule-search", false);
             }
             Command::Rules => app.open_rules(None),
             Command::History => app.open_history(),
@@ -211,14 +219,14 @@ pub fn menu() -> Vec<MenuItem<App>> {
     vec![
         item(Command::Open, "Open Folder…").menu("File"),
         item(Command::NewRule, "New Rule…").menu("File"),
+        item(Command::Copies, "Find Extra Copies…").menu("File"),
+        item(Command::Rename, "Rename Files…").menu("File"),
         item(Command::Find, "Find in History…").menu("File"),
         // A Mac has it in the menu with the app's name.
         if cfg!(target_os = "macos") { settings } else { settings.menu("File") },
         // There it takes the keys of the system's own Quit, which stays below it and really quits.
         if cfg!(target_os = "macos") { close } else { close.menu("File") },
-        item(Command::Show(Tab::Sort), "Sort").menu("View"),
-        item(Command::Show(Tab::Duplicates), "Duplicates").menu("View"),
-        item(Command::Show(Tab::Rename), "Rename").menu("View"),
+        item(Command::Files, "Files").menu("View"),
         item(Command::Rules, "Rules").menu("View"),
         item(Command::History, "History").menu("View"),
         MenuItem::separator().menu("View"),
