@@ -116,15 +116,10 @@ fn setup_agents(app: &mut App) {
     app.set_step(Step::Agents);
 }
 
-fn setup_added(app: &mut App) {
+fn setup_copied(app: &mut App) {
     setup_agents(app);
-    app.add_skill();
-    app.settle();
-}
-
-fn setup_no_agents(app: &mut App) {
-    setup_agents(app);
-    app.agents = Default::default();
+    // There is no clipboard without a press, so only the words after it are shown.
+    app.settings_note = Some("Copied. Paste it into your agent.".into());
 }
 
 fn setup_folder(app: &mut App) {
@@ -723,8 +718,7 @@ type Scene = (&'static str, fn(&mut App));
 pub const ALL: &[Scene] = &[
     ("setup", setup),
     ("setup-agents", setup_agents),
-    ("setup-added", setup_added),
-    ("setup-no-agents", setup_no_agents),
+    ("setup-copied", setup_copied),
     ("setup-folder", setup_folder),
     ("setup-again", setup_again),
     ("welcome", welcome),

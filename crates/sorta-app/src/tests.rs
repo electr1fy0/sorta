@@ -208,18 +208,15 @@ fn nothing_is_read_before_a_folder_is_chosen() {
 }
 
 #[test]
-fn the_first_launch_adds_the_skill_and_opens_a_folder() {
+fn the_first_launch_hands_out_the_prompt_and_opens_a_folder() {
     let mut ui = Ui::with(scenes::first_launch());
     assert!(ui.sees("setup-next") && !ui.sees("settings"));
     ui.click("setup-next");
     assert_eq!(ui.app().page, Page::Setup(Step::Agents));
     let home = ui.downloads.parent().unwrap().to_path_buf();
-    assert!(!home.join(".claude/skills").exists(), "nobody asked for it yet");
-    ui.click("setup-next");
-    assert!(ui.sees("skill-added"));
-    for agent in [".claude", ".agents"] {
-        assert!(home.join(agent).join("skills/sorta/SKILL.md").is_file());
-    }
+    ui.click("copy-prompt");
+    assert!(ui.sees("skill-note"));
+    assert!(!home.join(".claude/skills").exists() && !home.join(".agents").exists(), "the agent adds it, not Sorta");
     ui.click("setup-next");
     ui.click("setup-folder:0");
     assert_eq!((ui.app().page, &ui.app().folder.path), (Page::Folder, &ui.downloads));
@@ -230,30 +227,19 @@ fn the_first_launch_adds_the_skill_and_opens_a_folder() {
 }
 
 #[test]
-fn the_first_launch_can_be_skipped_and_the_skill_added_later() {
+fn a_skill_that_is_on_the_computer_can_be_removed() {
     let mut ui = Ui::with(scenes::first_launch());
     ui.click("setup-next");
     ui.click("setup-skip");
     ui.click("setup-skip");
-    assert_eq!(ui.app().page, Page::Welcome);
     let skill = ui.downloads.with_file_name(".claude").join("skills/sorta");
-    assert!(!skill.exists());
     ui.click("settings");
-    ui.click("skill");
-    assert!(skill.join("SKILL.md").is_file());
-    ui.click("skill");
-    assert!(!skill.exists());
-}
-
-#[test]
-fn any_other_agent_gets_the_skill_from_a_prompt() {
-    let mut ui = Ui::new();
+    assert!(ui.sees("copy-prompt") && !ui.sees("remove-skill"));
+    std::fs::create_dir_all(&skill).unwrap();
+    std::fs::write(skill.join("SKILL.md"), "the skill").unwrap();
     ui.click("settings");
-    ui.click("copy-prompt");
-    let note = ui.app().settings_note.as_deref().unwrap_or_default();
-    assert!(note.starts_with("Copied. Paste it into your agent."), "{note}");
-    assert!(crate::skill::prompt().contains("name: sorta"));
-    assert!(!ui.app().agents.ready, "it adds no skill here");
+    ui.click("remove-skill");
+    assert!(!skill.exists() && !ui.sees("remove-skill"));
 }
 
 #[test]

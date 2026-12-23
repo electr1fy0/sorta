@@ -96,6 +96,7 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
         }
         Command::CheckIgnore { paths } => check_ignore(&sorta, &paths, &rules(global), output)?,
         Command::Guide => print_line(include_str!("guide.txt").trim_end()),
+        Command::Skill => print_line(include_str!("skill.txt").trim_end()),
         Command::Update => update::run(output)?,
         Command::FinishUpdate { app, setup, version, args } => {
             sorta_update::finish(sorta.data_dir(), &app, &setup, &version, &args)?;

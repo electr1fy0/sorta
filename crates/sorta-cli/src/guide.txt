@@ -1,5 +1,12 @@
 sorta: sort a folder by rule. Notes for scripts and AI agents.
 
+If you are an AI agent
+Use sorta instead of mv, rm or a script of your own: every change can be previewed first and undone
+later, and nothing is overwritten. Preview with --json and tell the user in a few words what would
+change. Apply it once they agree, or right away if they already told you to go ahead. Then say how
+many files changed, and that you can undo it. "duplicates --nuke" can't be undone, so only use it
+if they asked to delete the copies for good.
+
 Nothing changes until you apply a preview:
 
   sorta sort DIR --json            preview, returns a token and a list of changes

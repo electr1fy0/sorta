@@ -28,7 +28,7 @@ use crate::pictures::{self, Pictures};
 use crate::rows::{GroupIcon, Row, describe, file_name, files, rows, size, target};
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::show::{self, Content, End, Line as ShowLine, Picture, ROW_HEIGHT, Show, Ticked, Trip, Turn};
-use crate::skill::{self, Agents};
+use crate::skill;
 use crate::system::{self, Trouble, Watched};
 use crate::templates::Templates;
 use crate::tray::{self, MenuBar};
@@ -240,11 +240,12 @@ pub struct App {
     pub inbox_picker: SelectState,
     pub wait_picker: SelectState,
     pub open_at_login: Option<bool>,
-    pub agents: Agents,
+    /// The folders of agents that have the Sorta skill.
+    pub skills: Vec<PathBuf>,
     pub changing_skill: bool,
     /// The list in Settings is long, so it is closed until asked for.
     pub shortcuts_shown: bool,
-    home: PathBuf,
+    pub home: PathBuf,
     pub watched: Watched,
     /// Watched folders whose new files aren't sorted now, and why.
     pub troubles: BTreeMap<PathBuf, Trouble>,
@@ -313,7 +314,7 @@ impl App {
             inbox_picker: SelectState::default(),
             wait_picker: SelectState::default(),
             open_at_login: None,
-            agents: Agents::find(&home),
+            skills: Vec::new(),
             changing_skill: false,
             shortcuts_shown: false,
             home,
@@ -427,7 +428,7 @@ impl App {
 
     pub fn set_step(&mut self, step: Step) {
         self.settings_note = None;
-        self.agents = Agents::find(&self.home);
+        self.skills = skill::find(&self.home);
         self.page = Page::Setup(step);
     }
 
@@ -447,20 +448,7 @@ impl App {
         }
     }
 
-    /// Adds the skill to the user's agents, and the command they need for it.
-    pub fn add_skill(&mut self) {
-        self.change_skill(|home| {
-            let command = if system::has_command(home) { None } else { Some(system::install_command(home)?.0) };
-            let dirs: Vec<String> = skill::add(home)?.iter().map(|dir| short(dir, home)).collect();
-            let mut note = format!("It is in {}.", dirs.join(" and "));
-            if let Some(command) = &command {
-                note += &format!(" The sorta command, which it needs, is now in {}.", short(&command.path, home));
-            }
-            Ok((command, note))
-        });
-    }
-
-    /// For an agent Sorta doesn't know: a prompt that makes it add the skill itself.
+    /// Copies the prompt that makes an agent add the skill, and installs the command that it needs.
     pub fn copy_skill_prompt(&mut self, tx: &mut Tx) {
         tx.copy(skill::prompt());
         self.change_skill(|home| {
@@ -491,7 +479,7 @@ impl App {
             let result = work(&home);
             link.send(move |app| {
                 app.changing_skill = false;
-                app.agents = Agents::find(&app.home);
+                app.skills = skill::find(&app.home);
                 match result {
                     Ok((command, note)) => {
                         if command.is_some() {
@@ -1500,7 +1488,7 @@ impl App {
     pub fn open_settings(&mut self) {
         self.page = Page::Settings;
         self.settings_note = None;
-        self.agents = Agents::find(&self.home);
+        self.skills = skill::find(&self.home);
         if self.open_at_login.is_none() {
             self.run(|_, link| {
                 let on = system::opens_at_login();
@@ -1548,7 +1536,7 @@ impl App {
 }
 
 /// A path the way people write it, with `~` for their home folder.
-fn short(path: &Path, home: &Path) -> String {
+pub fn short(path: &Path, home: &Path) -> String {
     let rest = path.strip_prefix(home).ok().filter(|_| cfg!(not(windows)));
     rest.map_or_else(|| path.display().to_string(), |rest| format!("~/{}", rest.display()))
 }

@@ -473,31 +473,29 @@ pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
 }
 
 fn agents(app: &App, k: &Kit) -> El {
-    let ready = app.agents.ready;
-    let skill = Button::new(if ready { "Remove" } else { "Add" })
-        .disabled(app.changing_skill)
-        .on_press(move |app: &mut App| if ready { app.remove_skill() } else { app.add_skill() })
-        .build(k)
-        .key("skill");
     let copy = Button::new("Copy prompt")
         .disabled(app.changing_skill)
         .on_press(App::copy_skill_prompt)
         .build(k)
         .key("copy-prompt");
+    let detail = "Paste the prompt into any agent, and it adds the skill itself.";
+    let mut lines = vec![setting(k, "Skill for AI agents", detail, copy)];
+    if !app.skills.is_empty() {
+        let remove = Button::new("Remove")
+            .disabled(app.changing_skill)
+            .on_press(|app: &mut App| app.remove_skill())
+            .build(k)
+            .key("remove-skill");
+        let folders: Vec<_> = app.skills.iter().map(|folder| crate::state::short(folder, &app.home)).collect();
+        let detail = format!("In {}.", folders.join(" and "));
+        lines.push(setting(k, "Skill on this computer", &detail, remove));
+    }
     let install = Button::new(if app.settings.command.is_some() { "Install again" } else { "Install" })
         .on_press(|app: &mut App| app.install_command())
         .build(k)
         .key("install-command");
-    let title = format!("Skill for {}", app.agents.list());
-    group(
-        k,
-        "AI agents and terminal",
-        [
-            setting(k, &title, "Lets them sort files with Sorta when you ask.", skill),
-            setting(k, "Any other agent", "Paste the prompt into it, and it adds the skill itself.", copy),
-            setting(k, "The sorta command", "Sorta in a terminal or a script.", install),
-        ],
-    )
+    lines.push(setting(k, "The sorta command", "Sorta in a terminal or a script.", install));
+    group(k, "AI agents and terminal", lines)
 }
 
 fn general(app: &App, k: &Kit) -> El {

@@ -1,11 +1,11 @@
-//! The first launch: what Sorta does, a skill for the user's AI agents, and a first folder.
+//! The first launch: what Sorta does, a prompt for a skill for the user's AI agents, and a first folder.
 //! Settings can show it again.
 
 use rune::{Align, El, Icon, ScrollSpec, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, Spinner, glyphs};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, divider, heading, label, muted, rename, small};
+use super::{ChildIf, divider, heading, label, muted, small};
 use crate::rows::file_name;
 use crate::state::{App, Step};
 
@@ -103,49 +103,25 @@ fn hello(app: &App, k: &Kit) -> El {
 
 fn agents(app: &App, k: &Kit) -> El {
     let on = |app: &mut App| app.set_step(Step::Folder);
-    let page = col().w_full().items_center().gap(24.0);
-    if app.agents.names.is_empty() && !app.agents.ready {
-        let detail = "Sorta found no Claude Code, Codex, Cursor, Gemini CLI or OpenCode on this computer. If you use \
-                      another agent, paste a prompt into it and it adds the Sorta skill itself.";
-        let copy = Button::new("Copy prompt")
-            .disabled(app.changing_skill)
-            .on_press(App::copy_skill_prompt)
-            .build(k)
-            .key("copy-prompt");
-        let note = app.settings_note.as_ref().map(|note| small(k, note.clone()).wrap().align(Align::Center));
-        return page
-            .child(title(k, "Use an AI agent?", detail))
-            .child(col().w_full().items_center().gap(8.0).child(copy).child_if(note))
-            .child(buttons().child(next(k, "Continue", on)));
-    }
-    let detail = if app.agents.ready {
-        "It knows how to use Sorta now. Just ask:".to_owned()
-    } else {
-        format!("Add the Sorta skill to {}, then just ask:", app.agents.list())
-    };
+    let detail = "Paste a prompt into any agent, and it adds the Sorta skill. Then just ask:";
     let ask = card(k)
         .px(16.0)
         .py(14.0)
         .child(label(k, "“Sort my Downloads, and give the screenshots names that say what’s in them.”").wrap());
-    let page = page.child(title(k, "Let your AI agent sort for you", detail)).child(ask);
-    if app.agents.ready {
-        let added = row()
-            .gap(8.0)
-            .center_y()
-            .child(icon(&glyphs::CIRCLE_CHECK, 16.0).color(k.c.success.fg))
-            .child(label(k, "Skill added"))
-            .key("skill-added")
-            .role("status");
-        let note = app.settings_note.as_ref().map(|note| small(k, note.clone()).wrap().align(Align::Center));
-        let done = col().w_full().items_center().gap(6.0).child(added).child_if(note);
-        return page.child(done).child(buttons().child(next(k, "Continue", on)));
-    }
-    let error = app.settings_note.as_ref().map(|note| rename::mistake(k, note).align(Align::Center).key("skill-error"));
+    let page =
+        col().w_full().items_center().gap(24.0).child(title(k, "Let your AI agent sort for you", detail)).child(ask);
     if app.changing_skill {
         return page.child(Spinner::new().build(k));
     }
-    page.child_if(error)
-        .child(buttons().child(later(k, "Not now", on)).child(next(k, "Add the skill", |app| app.add_skill())))
+    let copy = Button::new("Copy prompt").on_press(App::copy_skill_prompt);
+    // Once copied, going on is the next thing to do.
+    let Some(note) = app.settings_note.as_ref() else {
+        let copy = copy.variant(ButtonVariant::Contrast).build(k).key("copy-prompt");
+        return page.child(buttons().child(later(k, "Not now", on)).child(copy));
+    };
+    let note = small(k, note.clone()).wrap().align(Align::Center).key("skill-note").role("status");
+    let copy = copy.variant(ButtonVariant::Ghost).build(k).key("copy-prompt");
+    page.child(note).child(buttons().child(copy).child(next(k, "Continue", on)))
 }
 
 fn folder(app: &App, k: &Kit) -> El {

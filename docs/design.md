@@ -384,12 +384,14 @@ at the menu bar icon. If there is no icon to come back from, ⌘Q quits too.
 
 ## The skill for agents
 
-`crates/sorta-app/src/skill.txt` is what the app adds to agents. Claude Code reads it from
-`~/.claude/skills`, and the others from `~/.agents/skills`. It is short and sends the agent to
-`sorta guide`, because a skill that was added is never changed by an update.
+The app writes nothing into an agent's folders. **Copy prompt**, in Settings and in the setup, copies a few
+lines that any agent can follow: run `sorta skill` and save what it prints. It also installs the `sorta`
+command if it is missing.
 
-For an agent the app doesn't know, **Copy prompt** in Settings copies the same text with a request to
-save it as a skill. It also installs the `sorta` command if it is missing.
+The skill, `crates/sorta-cli/src/skill.txt`, only says when to use Sorta and to run `sorta guide` first. A saved
+skill is never changed again, so everything that can change goes in the guide, which comes with the command.
+
+An earlier Sorta added the skill itself. Settings shows the folders that have one, with **Remove**.
 
 ## Updates
 

@@ -19,10 +19,6 @@ pub const CASES: [(Case, &str); 7] = [
     (Case::Upper, "MY_FILE"),
 ];
 
-pub fn mistake(k: &Kit, error: &str) -> El {
-    text(error.to_owned()).font(k.ty.small).color(k.c.danger.fg).wrap().role("alert")
-}
-
 /// The field for a name made of pieces.
 pub fn pieces(k: &Kit, field: &NameField) -> TextInput {
     let piece = PillStyle::new().bg(k.c.text_base.alpha(0.1)).fg(k.c.text_base).radius(5.0).pad_x(6.0).margin_x(1.0);

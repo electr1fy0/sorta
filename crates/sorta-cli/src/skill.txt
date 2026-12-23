@@ -1,0 +1,12 @@
+---
+name: sorta
+description: Sort, move and rename files in a folder, and find duplicate files, with a preview and undo. Use when asked to clean up, tidy, sort or organize a folder such as Downloads or Desktop, to give files better names, to deal with duplicate files, or to undo any of that.
+---
+
+# Sorta
+
+Run `sorta guide` before you touch any file, and follow it. It comes with the installed version of
+Sorta, so it says what that version can do and how. Don't go by memory or by an older copy of it.
+
+If `sorta` isn't found, try `~/.local/bin/sorta`. If that is missing too, ask the user to install the
+command from the Sorta app.

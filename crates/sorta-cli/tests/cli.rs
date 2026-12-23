@@ -342,3 +342,15 @@ fn mistakes_are_json_too() {
     let out = bench.command(&["nonsense"]).output().unwrap();
     assert_eq!(out.status.code(), Some(2));
 }
+
+#[test]
+fn agents_can_read_the_skill() {
+    let bench = Bench::new(&[("a", "1")]);
+    let skill = bench.text(&["skill"]);
+    let (head, body) = skill.strip_prefix("---\n").unwrap().split_once("\n---\n").unwrap();
+    let fields: Vec<_> = head.lines().filter_map(|line| line.split_once(": ")).collect();
+    assert_eq!(fields.iter().map(|(name, _)| *name).collect::<Vec<_>>(), ["name", "description"]);
+    assert_eq!(fields[0].1, "sorta");
+    assert!(fields[1].1.len() < 1024 && !fields[1].1.contains(": "), "it must stay plain YAML");
+    assert!(body.contains("sorta guide"));
+}

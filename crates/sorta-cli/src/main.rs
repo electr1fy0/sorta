@@ -185,6 +185,8 @@ enum Command {
     },
     /// Explain this tool to an agent
     Guide,
+    /// Print the skill that teaches an agent to use this tool, to save as sorta/SKILL.md
+    Skill,
     /// Install the latest version, also of the app if this came with it
     Update,
     /// The app runs this on Windows to replace itself
