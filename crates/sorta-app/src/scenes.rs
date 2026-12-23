@@ -176,28 +176,19 @@ fn moved(app: &mut App) {
     app.settle();
 }
 
-/// The first sort, or a later one, at the moment that Move is pressed.
-fn sorting(app: &mut App, seen: bool) {
+/// The moment after Move is pressed, with one folder open.
+fn sorting(app: &mut App) {
     open(app);
-    app.settings.seen_show = seen;
+    app.toggle_group("to:Images");
     move_all(app);
 }
 
 fn move_all(app: &mut App) {
-    // The page isn't laid out yet, and the pictures come from another thread.
-    app.stage = [704.0, 458.0];
-    std::thread::sleep(std::time::Duration::from_millis(600));
-    app.receive();
+    draw_pictures(app);
+    // The page isn't laid out yet.
+    app.stage = [0.0, 0.0, 704.0, 458.0];
     app.apply();
     app.settle();
-}
-
-fn first_sort(app: &mut App) {
-    sorting(app, false);
-}
-
-fn next_sort(app: &mut App) {
-    sorting(app, true);
 }
 
 /// Three files, of which nothing is left to sort.
@@ -270,6 +261,17 @@ fn duplicates(app: &mut App) {
     open(app);
     app.set_tab(Tab::Duplicates);
     app.settle();
+}
+
+/// The moment after the copies were set aside, and after files got new names.
+fn joining(app: &mut App) {
+    duplicates(app);
+    move_all(app);
+}
+
+fn renaming(app: &mut App) {
+    rename(app);
+    move_all(app);
 }
 
 fn set_aside(app: &mut App) {
@@ -661,8 +663,9 @@ pub const ALL: &[Scene] = &[
     ("file-menu", file_menu),
     ("look", look),
     ("moved", moved),
-    ("first-sort", first_sort),
-    ("next-sort", next_sort),
+    ("sorting", sorting),
+    ("joining", joining),
+    ("renaming", renaming),
     ("all-sorted", all_sorted),
     ("many", many),
     ("some-stayed", some_stayed),

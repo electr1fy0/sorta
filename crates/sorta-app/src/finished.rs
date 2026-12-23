@@ -64,6 +64,8 @@ pub struct Finished {
     pub undo: Option<String>,
     /// Extra copies that can be deleted for good.
     pub set_aside: Option<Record>,
+    /// The files went into their folders in the list already, so they don't do it again in the toast.
+    pub still: bool,
     /// Another one each time, so that its files land once.
     pub number: u64,
     at: Instant,
@@ -85,6 +87,7 @@ impl Finished {
             stayed: None,
             undo: None,
             set_aside: None,
+            still: false,
             number: NEXT.fetch_add(1, Ordering::Relaxed),
             at: Instant::now(),
             hidden: false,

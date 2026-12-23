@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use jiff::Zoned;
 use jiff::tz::TimeZone;
-use rune::{Pixels, PointerPress, TextEdit, Tx};
+use rune::{Live, Pixels, PointerPress, TextEdit, Tx};
 use rune_kit::shell::PaneState;
 use rune_kit::{SelectState, SortableState};
 use sorta_core::config::{Config, split_words};
@@ -25,18 +25,16 @@ use crate::finished::Finished;
 use crate::history::{self, Entry, Line};
 use crate::pictures::{self, Pictures};
 use crate::rename::Rename;
-use crate::rows::{Row, file_name, files, rows, size, target};
+use crate::rows::{GroupIcon, Row, describe, file_name, files, rows, size, target};
 use crate::rule::RuleEditor;
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
-use crate::show::{self, Show};
+use crate::show::{self, Content, End, Line as ShowLine, Picture, ROW_HEIGHT, Show, Ticked, Trip, Turn};
 use crate::skill::{self, Agents};
 use crate::system::{self, Trouble, Watched};
 use crate::templates::Templates;
 use crate::tray::{self, MenuBar};
 use crate::update::Updates;
 
-/// The height of a line in the list of files.
-pub const ROW_HEIGHT: f32 = 36.0;
 /// Older changes are still in the command's history.
 const SHOWN_CHANGES: usize = 2000;
 
@@ -165,10 +163,8 @@ pub struct Folder {
     /// Why Sorta won't move anything here, and whether the user may insist.
     pub closed: Option<(String, bool)>,
     pub finished: Option<Finished>,
-    /// The files flying into their folders, for a moment after a sort.
+    /// The files slipping into their folders, for a moment after a sort.
     pub show: Option<Show>,
-    /// Pictures for the show, by file.
-    portraits: HashMap<String, Pixels>,
     /// Results of an older request are ignored.
     request: u64,
 }
@@ -247,8 +243,9 @@ pub struct App {
     pub deleting: Option<Record>,
     pub pictures: Pictures,
     pub look: Option<Look>,
-    /// The size of the part of the page with the list.
-    pub stage: [f32; 2],
+    /// Where the part of the page with the list is in the window, and the whole list, which can be scrolled.
+    pub stage: [f32; 4],
+    pub list_at: Live<[f32; 4]>,
     /// The system asks for less motion.
     pub still: Cell<bool>,
     pub settings_note: Option<String>,
@@ -309,7 +306,8 @@ impl App {
             deleting: None,
             pictures: Pictures::default(),
             look: None,
-            stage: [0.0; 2],
+            stage: [0.0; 4],
+            list_at: Live::new([0.0; 4]),
             still: Cell::new(false),
             settings_note: None,
             inbox_picker: SelectState::default(),
@@ -707,7 +705,7 @@ impl App {
         folder.plan = plan;
         self.pictures.look_again();
         self.redraw_rows();
-        self.draw_portraits();
+        self.look_ahead();
     }
 
     fn redraw_rows(&mut self) {
@@ -1033,7 +1031,12 @@ impl App {
         let went_well = result.is_ok();
         match result {
             Ok(record) if !self.shows(&record) => {}
-            Ok(record) => self.folder.finished = Some(Finished::change(record)),
+            Ok(record) => {
+                let still = self.folder.show.is_some();
+                let mut finished = Finished::change(record);
+                finished.still = still;
+                self.folder.finished = Some(finished);
+            }
             Err(e) if e.code == "cancelled" => self.folder.finished = self.history_note.clone().map(Finished::new),
             Err(_) => self.folder.error = self.history_note.clone(),
         }
@@ -1054,85 +1057,158 @@ impl App {
     }
 
     fn tick_show(&mut self, tx: &mut Tx) -> bool {
+        let clock = tx.clock();
         let Some(show) = &mut self.folder.show else { return false };
-        if self.still.get() || show.is_over(tx.clock()) {
+        if self.still.get() || show.is_over(clock) || show.is_tired_of_waiting(clock) {
             self.folder.show = None;
             tx.animated();
             return true;
         }
-        let begins = !show.is_on();
-        let changed = show.tick(tx.clock(), self.stage);
-        // The next frame.
-        tx.wake_at(tx.clock());
-        if begins && !self.settings.seen_show {
-            self.settings.seen_show = true;
-            self.save_settings();
+        // The new list lies behind the show already.
+        let turns = show.wants_new_list(clock, self.folder.work.is_none());
+        let lines = turns.then(|| self.lines_on_screen(&HashSet::new()));
+        let Some(show) = &mut self.folder.show else { return false };
+        if let Some(lines) = lines {
+            show.turn_to(lines, clock);
         }
+        let changed = show.tick(clock) || turns;
+        // The next frame.
+        tx.wake_at(clock);
         changed
-    }
-
-    /// The files of a plan or of a change that would be in its show.
-    fn cast<'a>(&self, ops: impl Iterator<Item = &'a Operation>) -> Vec<show::Group> {
-        let root = file_name(&self.folder.path.to_string_lossy()).to_owned();
-        // A folder elsewhere goes by its own name.
-        let name = |to| if sorta_core::is_elsewhere(to) { file_name(to) } else { to };
-        let moves = ops
-            .filter_map(|op| target(op).map(|to| (op.source.as_str(), if to.is_empty() { &root } else { name(to) })));
-        show::cast(moves, !self.settings.seen_show)
     }
 
     /// The show for a change that was just made from the list on screen, before that is read again.
     fn show_of(&self, record: &Record) -> Option<Show> {
-        let watching = self.page == Page::Folder && self.folder.tab == Tab::Sort && !self.still.get();
-        if !watching || record.mode != Mode::Sort || self.stage[1] <= 0.0 || !self.shows(record) {
+        let mode = match self.folder.tab {
+            Tab::Sort => Mode::Sort,
+            Tab::Duplicates => Mode::Duplicates,
+            Tab::Rename => Mode::Rename,
+        };
+        if self.page != Page::Folder || self.still.get() || record.mode != mode || !self.shows(record) {
             return None;
         }
-        // Where each file is in the list: on its own line, or behind the one of its closed folder.
         let plan = self.folder.plan.as_ref()?;
-        let mut lines = HashMap::new();
-        for (i, row) in self.folder.rows.iter().enumerate() {
-            let middle = ROW_HEIGHT * (i as f32 + 0.5);
-            match row {
-                Row::Group { operations, .. } => {
-                    lines.extend(operations.iter().map(|op| (plan.operations[*op].source.as_str(), middle)));
-                }
-                Row::Change(op) => _ = lines.insert(plan.operations[*op].source.as_str(), middle),
-                _ => {}
+        let gone: HashSet<&str> = record.operations.iter().map(|op| op.source.as_str()).collect();
+        let mut lines = self.lines_on_screen(&gone);
+        let own = |file: &str| {
+            let is = |line: &ShowLine| match &line.content {
+                Content::File { picture, .. } => picture.file == file,
+                _ => false,
+            };
+            lines.iter().position(is)
+        };
+        let mut trips = Vec::new();
+        for row in &self.folder.rows {
+            let Row::Group { key, operations, icon, .. } = row else { continue };
+            if *icon == GroupIcon::Rename {
+                continue;
+            }
+            let files = operations.iter().map(|op| &plan.operations[*op]).filter(|op| gone.contains(&*op.source));
+            // Copies go to the one that is kept.
+            let kept = files.clone().next().and_then(|op| {
+                let group = plan.duplicate_groups.iter().find(|group| group.id == op.group_id)?;
+                own(&group.keeper).filter(|_| *icon == GroupIcon::Copies)
+            });
+            let Some(to) = kept.or_else(|| lines.iter().position(|line| line.key == *key)) else { continue };
+            // Files don't leave the page.
+            if !(0.0..self.stage[3]).contains(&lines[to].offset.get()[1]) {
+                continue;
+            }
+            let files = files.take(show::FILES).map(|op| (self.picture_of(&op.source), own(&op.source)));
+            trips.push(Trip { to, files: files.collect() });
+        }
+        for line in &mut lines {
+            if let Content::Rename { picture, turn, .. } = &mut line.content {
+                let turned = Turn { old: Live::new(1.0), new: Live::new([0.0; 2]) };
+                *turn = gone.contains(&*picture.file).then_some(turned);
             }
         }
-        let cast = self.cast(record.operations.iter().filter(|op| lines.contains_key(op.source.as_str())));
-        let first = !self.settings.seen_show;
-        (!cast.is_empty()).then(|| Show::new(cast, &lines, &self.folder.portraits, self.stage, first))
+        Show::new(lines, trips, self.stage[2])
+    }
+
+    fn picture_of(&self, file: &str) -> Picture {
+        Picture { file: file.to_owned(), pixels: self.pictures.get(&self.place_of(file), &self.link) }
+    }
+
+    /// What the list has on screen now, for the show. `gone` are the files that aren't there any more.
+    fn lines_on_screen(&self, gone: &HashSet<&str>) -> Vec<ShowLine> {
+        let Some(plan) = &self.folder.plan else { return Vec::new() };
+        let ([_, top, _, height], [_, list, ..]) = (self.stage, self.list_at.get());
+        let ticked = |op: usize| !self.folder.unchecked.contains(&plan.operations[op].id);
+        let mut lines = Vec::new();
+        for (i, row) in self.folder.rows.iter().enumerate() {
+            let y = list - top + ROW_HEIGHT * (i as f32 + 0.5);
+            if y < -ROW_HEIGHT / 2.0 || y > height + ROW_HEIGHT / 2.0 {
+                continue;
+            }
+            let file = row.file(plan).unwrap_or_default();
+            let content = match row {
+                Row::Group { key, title, detail, operations, hint, icon } => {
+                    let chosen = operations.iter().filter(|op| ticked(**op)).count();
+                    let ticked = (!operations.is_empty()).then_some(match chosen {
+                        0 => Ticked::No,
+                        _ if chosen < operations.len() => Ticked::Partly,
+                        _ => Ticked::Yes,
+                    });
+                    Content::Folder {
+                        title: title.clone(),
+                        detail: detail.clone(),
+                        hint: hint.clone(),
+                        icon: *icon,
+                        ticked,
+                        expanded: self.folder.toggled.contains(key) != (*icon == GroupIcon::Copies),
+                        open: false,
+                    }
+                }
+                Row::Change(op) if plan.mode == Mode::Rename => Content::Rename {
+                    old: file_name(file).to_owned(),
+                    new: file_name(&plan.operations[*op].destination).to_owned(),
+                    ticked: if ticked(*op) { Ticked::Yes } else { Ticked::No },
+                    picture: self.picture_of(file),
+                    turn: None,
+                },
+                _ => {
+                    let (name, reason) = match row {
+                        Row::Change(op) => (describe(&plan.operations[*op]), String::new()),
+                        Row::Skipped(i) => (file_name(file).to_owned(), plan.skipped[*i].reason.clone()),
+                        _ => (file.to_owned(), String::new()),
+                    };
+                    let ticked = match row {
+                        Row::Change(op) => Some(if ticked(*op) { Ticked::Yes } else { Ticked::No }),
+                        _ => None,
+                    };
+                    let end = match row {
+                        Row::Copy(group, _) if plan.duplicate_groups[*group].keeper == file => End::Kept,
+                        Row::Copy(..) => End::KeepThis,
+                        Row::Unmatched(_) if plan.mode != Mode::Rename => End::AddRule,
+                        _ => End::Nothing,
+                    };
+                    Content::File { name, reason, ticked, picture: self.picture_of(file), end }
+                }
+            };
+            // A renamed file is still there.
+            let gone = gone.contains(file) && plan.mode != Mode::Rename;
+            lines.push(ShowLine::new(row.key(plan), y, gone, content));
+        }
+        lines
     }
 
     pub fn end_show(&mut self) {
         self.folder.show = None;
     }
 
-    /// Draws the few files that the show would have, larger than in the list, so that it can begin at once.
-    fn draw_portraits(&mut self) {
-        let Some(plan) = self.folder.plan.as_ref().filter(|plan| plan.mode == Mode::Sort) else { return };
-        if self.still.get() {
+    /// Asks for pictures of the first files of closed folders too, for the show.
+    fn look_ahead(&self) {
+        let Some(plan) = self.folder.plan.as_ref().filter(|plan| plan.mode == Mode::Sort && !self.still.get()) else {
             return;
-        }
-        let files = self.cast(plan.operations.iter()).into_iter().flat_map(|group| group.files);
-        let files: Vec<String> = files.filter(|file| !self.folder.portraits.contains_key(file)).collect();
-        if files.is_empty() {
-            return;
-        }
-        let root = self.folder.path.clone();
-        self.run(move |_, link| {
-            for file in files {
-                if let Some(picture) = pictures::draw(&root.join(&file), show::PICTURE) {
-                    let root = root.clone();
-                    link.send(move |app| {
-                        if app.folder.path == root {
-                            app.folder.portraits.insert(file, picture);
-                        }
-                    });
-                }
-            }
+        };
+        let folders = self.folder.rows.iter().filter_map(|row| match row {
+            Row::Group { operations, .. } => Some(operations),
+            _ => None,
         });
+        for op in folders.take(20).flat_map(|operations| operations.iter().take(show::FILES)) {
+            self.pictures.get(&self.place_of(&plan.operations[*op].source), &self.link);
+        }
     }
 
     /// New files were moved, by the watcher or because someone dropped them.

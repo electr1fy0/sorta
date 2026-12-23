@@ -9,7 +9,7 @@ use crate::shortcuts::Command;
 use crate::state::App;
 
 /// A line is 36 points high.
-const THUMBNAIL: f32 = 28.0;
+pub const THUMBNAIL: f32 = 28.0;
 const LOOK: (f32, f32) = (640.0, 440.0);
 
 /// The file that is dragged.
@@ -17,7 +17,7 @@ struct Dragged(String);
 
 macro_rules! symbol {
     ($name:ident, $id:literal, $path:literal) => {
-        pub static $name: Icon = Icon {
+        static $name: Icon = Icon {
             name: $id,
             view: 16.0,
             body: concat!(
@@ -76,13 +76,18 @@ pub fn thumbnail(app: &App, k: &Kit, file: &str) -> El {
 
 /// The same without anything to press. The file can also be a whole path.
 pub fn small_picture(app: &App, k: &Kit, file: &str) -> El {
-    let picture = match app.pictures.get(&app.place_of(file), &app.link) {
+    picture(app, k, file, app.pictures.get(&app.place_of(file), &app.link).as_ref())
+}
+
+/// The picture of a file, or a symbol for what it is.
+pub fn picture(app: &App, k: &Kit, file: &str, pixels: Option<&Pixels>) -> El {
+    let picture = match pixels {
         Some(picture) => {
-            let (width, height) = dimensions(&picture);
+            let (width, height) = dimensions(picture);
             let scale = THUMBNAIL / width.max(height);
             let (width, height) = ((width * scale).max(2.0), (height * scale).max(2.0));
             // The line around it keeps a white page apart from a white window.
-            row().w(width).h(height).radius(3.0).pixels_fit(&picture, SurfaceFit::Fill).border(1.0, k.c.border_muted)
+            row().w(width).h(height).radius(3.0).pixels_fit(picture, SurfaceFit::Fill).border(1.0, k.c.border_muted)
         }
         None => icon(kind(app, file), 18.0).color(k.c.icon_muted),
     };

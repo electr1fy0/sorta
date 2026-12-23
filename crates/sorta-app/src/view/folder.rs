@@ -1,17 +1,18 @@
 use std::borrow::Cow;
 
-use rune::{Color, El, GrowthSpec, ScrollSpec, Tx, col, icon, row, text};
+use rune::{Anim, Color, Curve, Easing, El, GrowthSpec, Icon, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Progress, SegmentedControl, SegmentedLook,
     Spinner, glyphs,
 };
 use sorta_core::Mode;
 
-use super::{ChildIf, centered, files, label, messages, muted, rename, show, small, trouble};
+use super::{ChildIf, centered, centered_under, drawings, files, label, messages, muted, rename, show, small, trouble};
 use crate::rename::{Kind, Way};
 use crate::rows::{GroupIcon, Row, describe, file_name, group_target, target};
 use crate::shortcuts::Command;
-use crate::state::{App, ROW_HEIGHT, Tab, Work};
+use crate::show::ROW_HEIGHT;
+use crate::state::{App, Tab, Work};
 use crate::system::Trouble;
 
 /// As tall as with its buttons, which come and go.
@@ -75,16 +76,18 @@ pub fn page(app: &App, k: &Kit) -> El {
         .on_pick(|app: &mut App, i, _| app.set_tab(TABS[i]))
         .build(k);
     let panel = col().w_full().grow(1.0).min_h(0.0).key("tab-panel").role("tabpanel").label(LABELS[shown.unwrap_or(0)]);
-    // The list waits behind the show, and comes back as it goes.
+    // The list waits behind the show, and comes in under the last of it.
     let show = folder.show.as_ref().filter(|show| show.is_on());
-    let hidden = if show.is_some_and(|show| !show.is_leaving()) { 0.0 } else { 1.0 };
-    let panel = panel
-        .child(content(app, k).grow(1.0).min_h(0.0).opacity(hidden))
-        .child_if(show.map(|show| show::stage(app, show, k)))
-        .on_layout_tx(|app: &mut App, [_, _, w, h], tx| {
-            app.stage = [w, h];
+    let hidden = show.is_some_and(|show| !show.is_handing_over());
+    let content = content(app, k).grow(1.0).min_h(0.0).opacity(if hidden { 0.0 } else { 1.0 });
+    let content =
+        content.opacity_motion(if hidden { Anim::INSTANT } else { Curve::tween(0.08, Easing::LINEAR).into() });
+    let panel = panel.child(content).child_if(show.map(|show| show::stage(app, show, k))).on_layout_tx(
+        |app: &mut App, place, tx| {
+            app.stage = place;
             tx.live_only();
-        });
+        },
+    );
     col()
         .w_full()
         .child(
@@ -136,7 +139,11 @@ fn content(app: &App, k: &Kit) -> El {
         let (title, detail) = match plan.mode {
             Mode::Duplicates => ("No duplicates", "Every file here is different."),
             Mode::Rename => nothing_to_rename(app),
-            _ => return show::all_sorted(k).key("empty"),
+            _ => {
+                let drawing = drawings::full_folder(92.0).mb(4.0);
+                return centered_under(k, drawing, "All sorted", "Every file here is where your rules want it.")
+                    .key("empty");
+            }
         };
         return centered(k, &glyphs::CIRCLE_CHECK, title, detail).key("empty");
     }
@@ -156,7 +163,8 @@ fn content(app: &App, k: &Kit) -> El {
             },
             move |app: &App, i| line(app, i, &kit),
         )
-        .virtual_rows_version(folder.version);
+        .virtual_rows_version(folder.version)
+        .drawn_rect_into(&app.list_at);
     let nothing = plan.operations.is_empty().then(|| {
         let why = match plan.mode {
             // Files that are left alone say why themselves.
@@ -203,6 +211,36 @@ fn unreadable(app: &App, k: &Kit, error: &str) -> El {
     centered(k, &glyphs::WARNING, title, detail).child(row().mt(12.0).child(buttons)).role("alert").key("error")
 }
 
+pub fn symbol(icon: GroupIcon, open: bool) -> &'static Icon {
+    match icon {
+        GroupIcon::Folder if open => &glyphs::FOLDER_OPEN,
+        GroupIcon::Folder => &glyphs::FOLDER,
+        GroupIcon::Copies => &glyphs::COPY,
+        GroupIcon::Rename => &glyphs::CURSOR_TEXT,
+        GroupIcon::Trash => &super::TRASH,
+        GroupIcon::Stays => &glyphs::FILE,
+    }
+}
+
+/// Only a long name may give way to the names after it.
+pub fn group_name(title: &str, k: &Kit) -> El {
+    let name = text(title.to_owned()).font(k.ty.ui_medium).color(k.c.text_base);
+    if title.chars().count() > 36 { name.w(260.0).truncate_middle() } else { name }
+}
+
+pub fn kept(k: &Kit) -> El {
+    let check = icon(&glyphs::CHECK, 14.0).color(k.c.icon_muted);
+    row().gap(4.0).center_y().mr(12.0).child(check).child(small(k, "Kept"))
+}
+
+pub fn keep_this() -> Button {
+    Button::new("Keep this one").variant(ButtonVariant::GhostMuted)
+}
+
+pub fn add_rule() -> Button {
+    Button::new("Add a rule…").variant(ButtonVariant::GhostMuted)
+}
+
 fn line(app: &App, i: usize, k: &Kit) -> El {
     let folder = &app.folder;
     let (Some(plan), Some(line)) = (&folder.plan, folder.rows.get(i)) else { return row().h(ROW_HEIGHT) };
@@ -226,17 +264,8 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                     .focus_group_item(false)
             };
             let to = group_target(plan, operations).filter(|_| *symbol == GroupIcon::Folder);
-            let symbol = match symbol {
-                GroupIcon::Folder if to.is_some_and(|to| files::is_over(app, to)) => &glyphs::FOLDER_OPEN,
-                GroupIcon::Folder => &glyphs::FOLDER,
-                GroupIcon::Copies => &glyphs::COPY,
-                GroupIcon::Rename => &glyphs::CURSOR_TEXT,
-                GroupIcon::Trash => &super::TRASH,
-                GroupIcon::Stays => &glyphs::FILE,
-            };
-            // Only a long name may give way to the names after it.
-            let name = text(title.clone()).font(k.ty.ui_medium).color(k.c.text_base);
-            let name = if title.chars().count() > 36 { name.w(260.0).truncate_middle() } else { name };
+            let symbol = self::symbol(*symbol, to.is_some_and(|to| files::is_over(app, to)));
+            let name = group_name(title, k);
             let toggle = key.clone();
             let open_line = row()
                 .grow(1.0)
@@ -307,16 +336,10 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
             let keeping = member == group.keeper;
             let name = label(k, member.clone()).truncate_middle().shrink();
             let side = if keeping {
-                row()
-                    .gap(4.0)
-                    .center_y()
-                    .mr(12.0)
-                    .child(icon(&glyphs::CHECK, 14.0).color(k.c.icon_muted))
-                    .child(small(k, "Kept"))
+                kept(k)
             } else {
                 let id = group.id.clone();
-                Button::new("Keep this one")
-                    .variant(ButtonVariant::GhostMuted)
+                keep_this()
                     .disabled(app.is_applying())
                     .on_press({
                         let member = member.clone();
@@ -337,8 +360,7 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
         Row::Unmatched(i) => {
             let rel = plan.unmatched[*i].clone();
             let name = label(k, rel.clone()).truncate_middle().shrink();
-            let add = Button::new("Add a rule…")
-                .variant(ButtonVariant::GhostMuted)
+            let add = add_rule()
                 .on_press({
                     let rel = rel.clone();
                     move |app: &mut App| app.new_rule(Some(&rel))

@@ -1,178 +1,262 @@
-//! The show after a sort: the files fly into blue folders, which open to catch them.
+//! What happens in the list right after a change. After a sort, small pictures of the files come in from the right,
+//! around the names, and go into the folders of their lines. Extra copies slide into the file that is kept, and
+//! new names take the place of the old ones. Then lines that are done fade, and the others glide to where the new
+//! list has them.
 //!
-//! It starts when the files have moved, so nothing waits for it, and it only has files that really did. The
-//! first one lasts a little longer. [`Show::tick`] works out where everything is, and `view/show.rs` draws it.
+//! It starts when the files have changed, so nothing waits for it, and only files that really did take part.
+//! [`Show::tick`] works out where everything is, and `view/show.rs` draws it.
 
-use std::collections::{BTreeMap, HashMap};
-use std::f32::consts::{PI, TAU};
+use std::f32::consts::PI;
 
 use rune::{Live, Pixels};
 
-/// More folders than this share the last place.
-const FOLDERS: usize = 4;
-/// Enough to look like a mess, for a move of any size.
-const CARDS: usize = 24;
-const QUICK_CARDS: usize = 12;
-/// The longest side of a picture on a card, in pixels.
-pub const PICTURE: u32 = 160;
+use crate::rows::GroupIcon;
 
-/// Room for the toast below the folders, and for the words under each.
-const TOAST: f32 = 64.0;
-const WORDS: f32 = 42.0;
-/// How long all of it takes to go.
-const LEAVE: f64 = 0.25;
-/// A folder settles this long after a file lands in it.
-const CATCH: f64 = 0.3;
+/// The height of a line in the list of files.
+pub const ROW_HEIGHT: f32 = 36.0;
+/// Where the middle of the icon is, on the line of a folder.
+const ICON: f32 = 80.0;
+/// The same for the picture of a file, on a line with a checkbox and on one without.
+const PICTURE: f32 = 94.0;
+const PICTURE_ALONE: f32 = 70.0;
+/// How far above the middle of a line the space between two lines is, where files pass the names.
+const GAP: f32 = 18.0;
+/// What a line has around the two names of a rename: padding, checkbox, picture, arrow and the space between them.
+const AROUND_NAMES: f32 = 32.0 + 16.0 + 16.0 + 8.0 + 28.0 + 8.0 + 8.0 + 14.0 + 8.0;
+/// From the end of the old name to the start of the new one.
+const ARROW: f32 = 8.0 + 14.0 + 8.0;
 
-/// A folder and some of the files that went there.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Group {
-    pub name: String,
-    pub total: usize,
-    pub files: Vec<String>,
-}
+/// How many files go into one place. The others are only counted.
+pub const FILES: usize = 4;
 
-/// Chooses the folders and files to show from all that move, given as a file and its folder. Each folder has at
-/// least one file, and the fullest folders come first.
-pub fn cast<'a>(moves: impl Iterator<Item = (&'a str, &'a str)>, first: bool) -> Vec<Group> {
-    let most = if first { CARDS } else { QUICK_CARDS };
-    let mut folders: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (file, folder) in moves {
-        folders.entry(folder).or_default().push(file);
-    }
-    let mut folders: Vec<(String, Vec<&str>)> =
-        folders.into_iter().map(|(name, files)| (name.to_owned(), files)).collect();
-    folders.sort_by_key(|(_, files)| std::cmp::Reverse(files.len()));
-    if folders.len() > FOLDERS {
-        let others = folders.split_off(FOLDERS - 1);
-        let name = format!("{} more folders", others.len());
-        folders.push((name, others.into_iter().flat_map(|(_, files)| files).collect()));
-    }
-    let all: usize = folders.iter().map(|(_, files)| files.len()).sum();
-    let groups = folders.len();
-    folders
-        .into_iter()
-        .map(|(name, files)| {
-            let shown =
-                if all <= most { files.len() } else { 1 + (files.len() - 1) * (most - groups) / (all - groups) };
-            Group { name, total: files.len(), files: files[..shown].iter().map(|file| (*file).to_owned()).collect() }
-        })
-        .collect()
-}
+// In seconds.
+const FLIGHT: f64 = 0.4;
+const NEXT_FILE: f64 = 0.05;
+const NEXT_FOLDER: f64 = 0.025;
+const NEW_NAME: f64 = 0.34;
+const NEXT_NAME: f64 = 0.025;
+/// Time to see the new names.
+const READ: f64 = 0.25;
+const FADE: f64 = 0.12;
+const GLIDE: f64 = 0.24;
+/// The new list comes in under the lines, which are in the same places by then.
+const HAND_OVER: f64 = 0.1;
+/// How long the lines wait for the new list, if reading the folder takes a while.
+const PATIENCE: f64 = 1.0;
+/// The new list has a place on the page after so many frames.
+const LAID_OUT: usize = 2;
 
-pub struct Folder {
-    pub name: String,
-    pub total: usize,
-    /// How many of its cards are in it.
-    pub landed: usize,
-    cards: usize,
+/// A line of the list, at a height on the page.
+pub struct Line {
+    /// The same in the old and the new list.
+    pub key: String,
+    pub content: Content,
+    /// It is about a file that isn't in the list any more.
+    gone: bool,
+    /// Its picture is on its way on its own.
+    pub flies: bool,
+    /// Files come to it from the right.
+    pub catches: bool,
+    from: f32,
+    to: Option<f32>,
+    /// It is only in the new list.
+    is_new: bool,
     pub offset: Live<[f32; 2]>,
     pub opacity: Live<f32>,
+    /// Of its icon or picture.
     pub scale: Live<f32>,
-    /// How far the front leans open, in radians.
-    pub lid: Live<f32>,
 }
 
-impl Folder {
-    /// The files that seem to be in it by now. Each card stands for its share of them.
-    pub fn count(&self) -> usize {
-        self.total * self.landed / self.cards.max(1)
-    }
+pub enum Content {
+    Folder {
+        title: String,
+        detail: String,
+        hint: String,
+        icon: GroupIcon,
+        ticked: Option<Ticked>,
+        /// Its files are on the lines below.
+        expanded: bool,
+        /// A file is about to go in, or the last one just did.
+        open: bool,
+    },
+    File {
+        name: String,
+        /// Why it stays.
+        reason: String,
+        ticked: Option<Ticked>,
+        picture: Picture,
+        end: End,
+    },
+    Rename {
+        old: String,
+        new: String,
+        ticked: Ticked,
+        picture: Picture,
+        /// Only a file that got its name does something.
+        turn: Option<Turn>,
+    },
 }
 
-pub struct Card {
+/// A new name on its way to the place of the old one.
+pub struct Turn {
+    /// Of the old name, and what else is only there before.
+    pub old: Live<f32>,
+    pub new: Live<[f32; 2]>,
+}
+
+/// What is at the end of a line.
+#[derive(Clone, Copy, PartialEq)]
+pub enum End {
+    Nothing,
+    Kept,
+    KeepThis,
+    AddRule,
+}
+
+/// What the checkbox of a line showed.
+#[derive(Clone, Copy, PartialEq)]
+pub enum Ticked {
+    No,
+    Partly,
+    Yes,
+}
+
+/// A file, with its picture if there is one.
+#[derive(Clone)]
+pub struct Picture {
     pub file: String,
-    pub picture: Option<Pixels>,
-    /// It is on its way down, between the back and the front of its folder.
-    pub inside: bool,
-    folder: usize,
-    /// Which one it is in its folder.
-    nth: usize,
-    /// The height of its line in the list.
-    line: f32,
+    pub pixels: Option<Pixels>,
+}
+
+/// Files that go to one line, each with the line it has itself, if that is on screen.
+pub struct Trip {
+    pub to: usize,
+    pub files: Vec<(Picture, Option<usize>)>,
+}
+
+/// A file on its way to a line.
+pub struct Card {
+    pub picture: Picture,
+    to: usize,
+    path: Path,
     leaves: f64,
     pub offset: Live<[f32; 2]>,
     pub opacity: Live<f32>,
     pub scale: Live<f32>,
-    pub turn: Live<f32>,
+}
+
+enum Path {
+    /// From the right end of the same line, where the names of the files are. It passes over the title.
+    Around(f32),
+    /// From another line.
+    Straight([f32; 2]),
 }
 
 pub struct Show {
-    pub first: bool,
-    pub folders: Vec<Folder>,
+    pub lines: Vec<Line>,
     pub cards: Vec<Card>,
-    pub opacity: Live<f32>,
-    /// How wide a folder is. Everything else follows from it.
-    pub width: f32,
-    size: [f32; 2],
+    /// How far a new name goes.
+    slide: f32,
     start: Option<f64>,
-    leaving: bool,
+    /// When the new list was known and the lines began to move, in seconds after the start.
+    turn: Option<f64>,
+    handing_over: bool,
+    /// How many the new list has been there for.
+    frames: usize,
+}
+
+impl Line {
+    pub fn new(key: String, y: f32, gone: bool, content: Content) -> Self {
+        let (offset, opacity, scale) = (Live::new([0.0, y]), Live::new(1.0), Live::new(1.0));
+        Line {
+            key,
+            content,
+            gone,
+            flies: false,
+            catches: false,
+            from: y,
+            to: None,
+            is_new: false,
+            offset,
+            opacity,
+            scale,
+        }
+    }
+
+    /// Where its icon or picture is.
+    fn middle(&self) -> f32 {
+        match &self.content {
+            Content::Folder { .. } => ICON,
+            Content::File { ticked: None, .. } => PICTURE_ALONE,
+            _ => PICTURE,
+        }
+    }
+
+    /// About where the words of a folder end. There is no need to know it better.
+    fn words_end(&self) -> f32 {
+        let Content::Folder { title, detail, .. } = &self.content else { return self.middle() };
+        let title = (title.chars().count() as f32 * 7.5).min(260.0);
+        ICON + 16.0 + title + 8.0 + detail.chars().count() as f32 * 6.5
+    }
 }
 
 impl Show {
-    /// `lines` has the height of each file's line in the list. Files without one weren't on screen.
-    pub fn new(
-        cast: Vec<Group>,
-        lines: &HashMap<&str, f32>,
-        pictures: &HashMap<String, Pixels>,
-        size: [f32; 2],
-        first: bool,
-    ) -> Self {
-        let mut folders = Vec::new();
+    /// `width` is that of the page with the list.
+    pub fn new(mut lines: Vec<Line>, trips: Vec<Trip>, width: f32) -> Option<Self> {
         let mut cards = Vec::new();
-        for (folder, group) in cast.into_iter().enumerate() {
-            folders.push(Folder {
-                name: group.name,
-                total: group.total,
-                landed: 0,
-                cards: group.files.len(),
-                offset: Live::new([0.0; 2]),
-                opacity: Live::new(0.0),
-                scale: Live::new(1.0),
-                lid: Live::new(0.0),
-            });
-            cards.extend(group.files.into_iter().enumerate().map(|(nth, file)| Card {
-                line: lines.get(file.as_str()).copied().unwrap_or_default(),
-                picture: pictures.get(&file).cloned(),
-                file,
-                inside: false,
-                folder,
-                nth,
-                leaves: 0.0,
-                offset: Live::new([0.0; 2]),
-                opacity: Live::new(0.0),
-                scale: Live::new(1.0),
-                turn: Live::new(0.0),
-            }));
+        // One column for all, unless a title is longer.
+        let right = |line: &Line| (line.words_end() + 36.0).max(ICON + 190.0);
+        for (nth, Trip { to, files }) in trips.into_iter().filter(|trip| !trip.files.is_empty()).enumerate() {
+            for (i, (picture, own)) in files.into_iter().take(FILES).enumerate() {
+                let path = match own {
+                    Some(own) => {
+                        lines[own].flies = true;
+                        Path::Straight([lines[own].middle(), lines[own].from])
+                    }
+                    None => {
+                        lines[to].catches = true;
+                        Path::Around(right(&lines[to]) + 30.0 * i as f32)
+                    }
+                };
+                cards.push(Card {
+                    picture,
+                    to,
+                    path,
+                    leaves: 0.06 + NEXT_FOLDER * nth.min(6) as f64 + NEXT_FILE * i as f64,
+                    offset: Live::new([0.0; 2]),
+                    opacity: Live::new(0.0),
+                    scale: Live::new(1.0),
+                });
+            }
         }
-        // Every folder gets a file before one gets its second.
-        cards.sort_by_key(|card| (card.nth, card.folder));
-        let (start, all, step) = if first { (0.62, 1.15, 0.11) } else { (0.06, 0.3, 0.05) };
-        let step = f64::min(step, all / cards.len().max(1) as f64);
-        for (i, card) in cards.iter_mut().enumerate() {
-            card.leaves = start + step * i as f64;
+        let slide = (width - AROUND_NAMES).max(0.0) / 2.0 + ARROW;
+        let show = Show { lines, cards, slide, start: None, turn: None, handing_over: false, frames: 0 };
+        (!show.cards.is_empty() || show.names() > 0).then_some(show)
+    }
+
+    /// How many new names there are to see.
+    fn names(&self) -> usize {
+        self.lines.iter().filter(|line| matches!(line.content, Content::Rename { turn: Some(_), .. })).count()
+    }
+
+    /// When every file is in and every name has turned.
+    fn done(&self) -> f64 {
+        let files = self.cards.iter().map(|card| card.leaves + FLIGHT).fold(0.0, f64::max);
+        match self.names() {
+            0 => files,
+            names => files.max(NEXT_NAME * (names - 1).min(14) as f64 + NEW_NAME + READ),
         }
-        let count = folders.len().max(1) as f32;
-        let width = (size[0] * 0.86 / (count * 1.28)).min((size[1] - TOAST - WORDS) * 0.48).clamp(48.0, 132.0);
-        Show { first, folders, cards, opacity: Live::new(1.0), width, size, start: None, leaving: false }
     }
 
-    fn flight(&self) -> f64 {
-        if self.first { 0.68 } else { 0.4 }
-    }
-
-    fn lands(&self, card: &Card) -> f64 {
-        card.leaves + self.flight()
-    }
-
-    /// When the last folder has closed.
-    fn closed(&self) -> f64 {
-        let last = self.cards.iter().map(|card| self.lands(card)).fold(0.0, f64::max);
-        last + if self.first { 0.55 } else { 0.15 }
-    }
-
+    /// How long it takes if the new list is there in time.
+    #[cfg(test)]
     pub fn duration(&self) -> f64 {
-        self.closed() + LEAVE
+        self.done() + FADE + GLIDE + HAND_OVER
+    }
+
+    /// How long the lines glide. With nothing left, the page comes in at once.
+    fn glide(&self) -> f64 {
+        if self.lines.iter().any(|line| line.to.is_some()) { GLIDE } else { 0.0 }
     }
 
     /// Whether it has begun, which it does at the first tick.
@@ -180,132 +264,116 @@ impl Show {
         self.start.is_some()
     }
 
-    /// Whether the folders have closed, so the list can come back.
-    pub fn is_leaving(&self) -> bool {
-        self.leaving
+    /// Whether the new list can come in.
+    pub fn is_handing_over(&self) -> bool {
+        self.handing_over
     }
 
-    /// The top left corner of a folder at rest.
-    fn place(&self, folder: usize) -> [f32; 2] {
-        let [w, h] = self.size;
-        let (count, step) = (self.folders.len() as f32, self.width * 1.28);
-        let left = (w - step * count + self.width * 0.28) / 2.0 + step * folder as f32;
-        // In a tall window they come up to the middle.
-        let top = (h - TOAST - WORDS - self.width * 0.75).min(h * 0.56);
-        [left, top]
+    /// Whether it is time for [`Show::turn_to`]. It must hear at each tick whether the folder has been read.
+    pub fn wants_new_list(&mut self, clock: f64, is_read: bool) -> bool {
+        self.frames = if is_read { self.frames + 1 } else { 0 };
+        self.turn.is_none() && self.frames > LAID_OUT && self.start.is_some_and(|start| clock - start >= self.done())
     }
 
-    /// Moves everything to where it is at `clock`, for a page of this size. Returns whether something has to be
-    /// drawn again, besides what moves.
-    pub fn tick(&mut self, clock: f64, size: [f32; 2]) -> bool {
-        let begins = self.start.is_none();
-        let t = clock - *self.start.get_or_insert(clock);
-        self.size = size;
-        self.opacity.set(1.0 - smooth(t - self.closed(), LEAVE));
-
-        let leaving = t >= self.closed();
-        let mut changed = begins || leaving != self.leaving;
-        self.leaving = leaving;
-        let flight = self.flight();
-        for i in 0..self.cards.len() {
-            let pose = self.pose(i, t);
-            let card = &mut self.cards[i];
-            card.offset.set(pose.at);
-            card.turn.set(pose.turn);
-            card.scale.set(pose.scale);
-            card.opacity.set(smooth(t - 0.008 * i as f64, 0.1));
-            let inside = t > card.leaves + flight * 0.7;
-            changed |= inside != card.inside;
-            card.inside = inside;
-        }
-        for n in 0..self.folders.len() {
-            let lands: Vec<f64> =
-                self.cards.iter().filter(|card| card.folder == n).map(|card| self.lands(card)).collect();
-            let (first, last) =
-                (lands.iter().copied().fold(f64::MAX, f64::min), lands.iter().copied().fold(0.0, f64::max));
-            let landed = lands.iter().filter(|lands| **lands <= t).count();
-            let since = lands.iter().map(|lands| t - lands).filter(|since| *since >= 0.0).fold(f64::MAX, f64::min);
-            // It gives a little under the weight, and settles.
-            let weight = if since < CATCH { (since / CATCH) as f32 } else { 1.0 };
-            let give = (PI * 2.0 * weight).sin() * (1.0 - weight);
-            let come = smooth(t - 0.05 * n as f64, if self.first { 0.35 } else { 0.14 });
-            let [x, y] = self.place(n);
-            let rise = if self.first { 26.0 } else { 10.0 };
-            let open = smooth(t - (first - flight * 0.55), 0.2) * (1.0 - smooth(t - last - 0.06, 0.22));
-
-            let folder = &mut self.folders[n];
-            folder.offset.set([x, y + (1.0 - come) * rise + give * 2.0]);
-            folder.opacity.set(come);
-            folder.scale.set(1.0 - give * 0.05);
-            folder.lid.set(-0.5 * open);
-            changed |= landed != folder.landed;
-            folder.landed = landed;
-        }
-        changed
+    /// Whether the new list still isn't there, although it should be.
+    pub fn is_tired_of_waiting(&self, clock: f64) -> bool {
+        self.turn.is_none() && self.start.is_some_and(|start| clock - start >= self.done() + PATIENCE)
     }
 
     pub fn is_over(&self, clock: f64) -> bool {
-        self.start.is_some_and(|start| clock - start >= self.duration())
+        let end = self.turn.map(|turn| turn + FADE + self.glide() + HAND_OVER);
+        self.start.zip(end).is_some_and(|(start, end)| clock - start >= end)
     }
 
-    /// Where the middle of a card is, how far it is turned and how large it is.
-    fn pose(&self, i: usize, t: f64) -> Pose {
-        let card = &self.cards[i];
-        let [w, h] = self.size;
-        let [left, top] = self.place(card.folder);
-        let (tall, half) = (self.width * 0.75, self.width * 0.3);
-        let side = if i.is_multiple_of(2) { 1.0 } else { -1.0 };
-
-        // Where it comes from: its line in the list.
-        let line = [w.min(56.0), card.line.clamp(0.0, h * 0.8)];
-        // Where it lies in the mess, spread out evenly but without a pattern to see.
-        let (across, down) = ((i as f32 * 0.754_878 + 0.21).fract(), (i as f32 * 0.569_84 + 0.33).fract());
-        // Without this they would lie in rows.
-        let across = across + 0.09 * (i as f32 * 12.9).sin() * (1.0 - (2.0 * across - 1.0).abs());
-        // A few lie side by side.
-        let count = self.cards.len();
-        let across = if count < 6 { (i as f32 + 0.5) / count as f32 } else { across };
-        let wide = (w * 0.42).min(330.0).min(w / 2.0 - half - 12.0);
-        let floor = (top - half * 0.6).max(half + 12.0);
-        let mess = [w / 2.0 + (across * 2.0 - 1.0) * wide, half + 10.0 + (floor - half - 10.0) * down];
-        let tilt = side * (0.08 + 0.26 * (i as f32 * 0.37).fract());
-        // Where it stays: a few side by side, a bit of each to see.
-        let step = [0.0, -1.0, 1.0, -0.5, 0.5][card.nth % 5];
-        let home = [left + self.width * (0.5 + step * 0.2), top + tall * (0.44 - 0.06 * (card.nth % 2) as f32)];
-        let rest = step * 0.09;
-
-        let from = if self.first {
-            let out = back_out(part(t - 0.012 * i as f64, 0.5));
-            // They don't lie quite still.
-            let sway = (t as f32 * 2.2 + i as f32).sin() * out;
-            let at = [mix(line[0], mess[0], out), mix(line[1], mess[1], out) + sway * 3.0];
-            Pose { at, turn: tilt * out + sway * 0.03, scale: mix(0.35, 1.0, out) }
-        } else {
-            let out = smooth(t, 0.12);
-            Pose { at: line, turn: 0.0, scale: mix(0.35, 0.8, out) }
-        };
-        let u = part(t - card.leaves, self.flight());
-        if u <= 0.0 {
-            return from;
+    /// The lines of the new list that are on screen. What was there already goes to its new place.
+    pub fn turn_to(&mut self, lines: Vec<Line>, clock: f64) {
+        self.turn = self.start.map(|start| clock - start);
+        // A line that wasn't on screen comes along with the one above it.
+        let mut way = 0.0;
+        for new in lines {
+            match self.lines.iter_mut().find(|old| old.key == new.key && !old.gone) {
+                Some(old) => {
+                    old.to = Some(new.from);
+                    way = old.from - new.from;
+                    old.content = new.content;
+                    old.catches = false;
+                }
+                None => {
+                    new.opacity.set(0.0);
+                    self.lines.push(Line { to: Some(new.from), from: new.from + way, is_new: true, ..new });
+                }
+            }
         }
-        // Up, over and down into the folder, faster as it falls.
-        let e = 0.5 * u + 0.5 * u * u * (3.0 - 2.0 * u);
-        let above = (from.at[1].min(top) - tall * 0.7).max(half);
-        let over = (top - tall * 0.8).max(half);
-        let at = [
-            curve(e, [from.at[0], mix(from.at[0], home[0], 0.25), home[0], home[0]]),
-            curve(e, [from.at[1], above, over, home[1]]),
-        ];
-        let turns = if self.first { side * TAU } else { 0.0 };
-        let turn = mix(from.turn, rest + turns, u * u * (3.0 - 2.0 * u));
-        Pose { at, turn, scale: mix(from.scale, 0.94, e) + 0.08 * (PI * u).sin() }
     }
-}
 
-struct Pose {
-    at: [f32; 2],
-    turn: f32,
-    scale: f32,
+    /// Moves everything to where it is at `clock`. Returns whether something has to be drawn again, besides
+    /// what moves.
+    pub fn tick(&mut self, clock: f64) -> bool {
+        let mut changed = self.start.is_none();
+        let t = clock - *self.start.get_or_insert(clock);
+        // Before the turn, this is before it all.
+        let since = self.turn.map_or(-1.0, |turn| t - turn);
+
+        for card in &self.cards {
+            let u = part(t - card.leaves, FLIGHT);
+            let along = ease(u);
+            let to = &self.lines[card.to];
+            let to = [to.middle(), to.from];
+            // It gets small only as it goes in.
+            let into = part(t - card.leaves - FLIGHT * 0.72, FLIGHT * 0.28);
+            match card.path {
+                Path::Around(from) => {
+                    let x = from + (to[0] - from) * along;
+                    // Up into the space between the lines before the words, and down at the icon.
+                    let up = ease(((from - x) / 34.0).clamp(0.0, 1.0));
+                    let down = ease(((x - to[0]) / 26.0).clamp(0.0, 1.0));
+                    card.offset.set([x, to[1] - GAP * up * down]);
+                    card.scale.set((1.0 - 0.25 * up) * (1.0 - 0.4 * into));
+                    card.opacity.set(part(t, 0.1) * (1.0 - into * into));
+                }
+                Path::Straight(from) => {
+                    card.offset.set([from[0] + (to[0] - from[0]) * along, from[1] + (to[1] - from[1]) * along]);
+                    card.scale.set(1.0 - 0.4 * into);
+                    card.opacity.set(1.0 - into * into);
+                }
+            }
+        }
+        let mut names = 0;
+        for (n, line) in self.lines.iter_mut().enumerate() {
+            let glide = ease(part(since - FADE, GLIDE));
+            let y = line.to.map_or(line.from, |to| line.from + (to - line.from) * glide);
+            line.offset.set([0.0, y]);
+            line.opacity.set(match line.to {
+                _ if line.gone => 1.0 - part(t, FADE),
+                None => 1.0 - part(since, FADE),
+                Some(_) if line.is_new => part(since - FADE, GLIDE),
+                Some(_) => 1.0,
+            });
+            if let Content::Rename { turn: Some(turn), .. } = &line.content {
+                let u = part(t - NEXT_NAME * names.min(14) as f64, NEW_NAME);
+                names += 1;
+                turn.old.set(1.0 - (u * 5.0).min(1.0));
+                turn.new.set([-self.slide * ease(u), 0.0]);
+            }
+            let mut opens = false;
+            let mut settled = 1.0_f32;
+            for lands in self.cards.iter().filter(|card| card.to == n).map(|card| card.leaves + FLIGHT) {
+                opens |= (lands - FLIGHT..lands).contains(&t);
+                if t >= lands - 0.06 {
+                    settled = settled.min(part(t - lands + 0.06, 0.16));
+                }
+            }
+            // It gives a little under each of them.
+            line.scale.set(1.0 + 0.12 * (PI * settled).sin());
+            let Content::Folder { open, .. } = &mut line.content else { continue };
+            changed |= opens != *open;
+            *open = opens;
+        }
+        let handing_over = since >= FADE + self.glide();
+        changed |= handing_over != self.handing_over;
+        self.handing_over = handing_over;
+        changed
+    }
 }
 
 /// How much of `length` has passed, from 0 to 1.
@@ -313,77 +381,91 @@ fn part(t: f64, length: f64) -> f32 {
     (t / length).clamp(0.0, 1.0) as f32
 }
 
-/// The same, with a soft start and end.
-fn smooth(t: f64, length: f64) -> f32 {
-    let x = part(t, length);
+/// Slow at both ends.
+fn ease(x: f32) -> f32 {
     x * x * (3.0 - 2.0 * x)
-}
-
-/// Goes a little too far and comes back.
-fn back_out(x: f32) -> f32 {
-    let x = x - 1.0;
-    1.0 + 2.2 * x * x * x + 1.2 * x * x
-}
-
-fn mix(a: f32, b: f32, x: f32) -> f32 {
-    a + (b - a) * x
-}
-
-/// A Bézier curve through the first and last of these.
-fn curve(t: f32, [a, b, c, d]: [f32; 4]) -> f32 {
-    let u = 1.0 - t;
-    u * u * u * a + 3.0 * u * u * t * b + 3.0 * u * t * t * c + t * t * t * d
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
-    fn show(files: usize, folders: usize, size: [f32; 2], first: bool) -> Show {
-        let moves: Vec<(String, String)> =
-            (0..files).map(|i| (format!("{i}.jpg"), format!("Folder {}", i % folders))).collect();
-        let cast = cast(moves.iter().map(|(file, folder)| (file.as_str(), folder.as_str())), first);
-        Show::new(cast, &HashMap::new(), &HashMap::new(), size, first)
+    fn picture() -> Picture {
+        Picture { file: "a.pdf".into(), pixels: None }
+    }
+
+    fn line(key: &str, y: f32) -> Line {
+        let content = Content::Folder {
+            title: key.to_owned(),
+            detail: String::new(),
+            hint: String::new(),
+            ticked: Some(Ticked::Yes),
+            icon: GroupIcon::Folder,
+            expanded: false,
+            open: false,
+        };
+        Line::new(key.to_owned(), y, false, content)
+    }
+
+    fn show(folders: usize, files: usize) -> Show {
+        let lines = (0..folders).map(|i| line(&i.to_string(), i as f32 * ROW_HEIGHT)).collect();
+        let trip = |to| Trip { to, files: (0..files).map(|_| (picture(), None)).collect() };
+        Show::new(lines, (0..folders).map(trip).collect(), 700.0).unwrap()
     }
 
     #[test]
-    fn any_number_of_files_makes_a_short_show() {
-        for (files, folders) in [(1, 1), (3, 2), (40, 4), (1000, 9), (50_000, 300)] {
-            for (first, longest) in [(true, 3.4), (false, 1.2)] {
-                let show = show(files, folders, [700.0, 480.0], first);
-                assert!(show.duration() < longest, "{files} files take {}", show.duration());
-                assert!(show.folders.len() == folders.min(FOLDERS) && show.cards.len() <= files.min(CARDS));
-                assert_eq!(show.folders.iter().map(|folder| folder.total).sum::<usize>(), files);
-                assert!((0..show.folders.len()).all(|n| show.cards.iter().any(|card| card.folder == n)));
-            }
+    fn it_is_short_for_any_number_of_files() {
+        for (folders, files) in [(1, 1), (3, 1), (6, 170), (30, 40)] {
+            let show = show(folders, files);
+            assert!(show.duration() < 1.3, "{folders} folders, {}", show.duration());
+            assert!(show.cards.len() <= folders * FILES);
         }
-        assert_eq!(show(1000, 9, [700.0, 480.0], true).folders[3].name, "6 more folders");
+        assert!(Show::new(vec![line("a", 0.0)], Vec::new(), 700.0).is_none());
     }
 
     #[test]
-    fn every_card_ends_in_its_folder_and_stays_on_the_page() {
-        // The smallest window, the usual one and a large one.
-        for size in [[440.0, 280.0], [700.0, 480.0], [1700.0, 1100.0]] {
-            for first in [true, false] {
-                let mut show = show(1000, 6, size, first);
-                let mut t = 0.0;
-                while !show.is_over(t) {
-                    show.tick(t, size);
-                    for card in &show.cards {
-                        let [x, y] = card.offset.get();
-                        assert!((0.0..=size[0]).contains(&x) && (0.0..=size[1]).contains(&y), "{x} {y} of {size:?}");
-                    }
-                    t += 1.0 / 60.0;
-                }
-                assert!(show.folders.iter().all(|folder| folder.count() == folder.total && folder.lid.get() == 0.0));
-                for card in &show.cards {
-                    let ([x, y], [left, top]) = (card.offset.get(), show.place(card.folder));
-                    assert!(card.inside && x > left && x < left + show.width);
-                    assert!(y > top && y < top + show.width * 0.75);
-                }
-                let bottom = show.place(0)[1] + show.width * 0.75 + WORDS;
-                assert!(bottom <= size[1] - TOAST + 1.0, "the folders make room for the toast");
+    fn files_go_in_and_the_lines_end_where_the_new_list_has_them() {
+        let mut show = show(3, 2);
+        let (mut opened, mut frame) = (false, 0);
+        while !show.is_over(5.0 + f64::from(frame) / 60.0) {
+            let clock = 5.0 + f64::from(frame) / 60.0;
+            if show.wants_new_list(clock, true) {
+                show.turn_to(vec![line("2", 18.0), line("new", 54.0)], clock);
             }
+            show.tick(clock);
+            opened |= show.lines.iter().any(|line| matches!(line.content, Content::Folder { open: true, .. }));
+            // Over the words, a file is in the space between the lines.
+            for card in &show.cards {
+                let [x, y] = card.offset.get();
+                let folder = &show.lines[card.to];
+                assert!(x < ICON + 26.0 || x > folder.words_end() || folder.from - y > GAP - 1.0);
+            }
+            frame += 1;
         }
+        assert!(opened && frame < 75 && show.is_handing_over());
+        assert!(show.cards.iter().all(|card| card.opacity.get() == 0.0));
+        let ends: Vec<_> = show.lines.iter().map(|line| (line.offset.get()[1], line.opacity.get())).collect();
+        assert_eq!(ends[..2].iter().map(|end| end.1).collect::<Vec<_>>(), [0.0, 0.0]);
+        assert_eq!(ends[2..], [(18.0, 1.0), (54.0, 1.0)]);
+    }
+
+    #[test]
+    fn a_new_name_takes_the_place_of_the_old_one() {
+        let turn = Turn { old: Live::new(1.0), new: Live::new([0.0; 2]) };
+        let (old, new) = ("a".to_owned(), "b".to_owned());
+        let content = Content::Rename { old, new, ticked: Ticked::Yes, picture: picture(), turn: Some(turn) };
+        let mut show = Show::new(vec![Line::new("a".into(), 18.0, false, content)], Vec::new(), 700.0).unwrap();
+        show.tick(0.0);
+        show.tick(0.5);
+        let Content::Rename { turn: Some(turn), .. } = &show.lines[0].content else { panic!() };
+        assert_eq!((turn.old.get(), turn.new.get()[0]), (0.0, -show.slide));
+        assert!(show.lines[0].opacity.get() == 1.0 && !show.wants_new_list(0.5, true));
+    }
+
+    #[test]
+    fn it_gives_up_on_a_list_that_takes_long() {
+        let mut show = show(1, 1);
+        show.tick(0.0);
+        assert!(!show.is_tired_of_waiting(1.0) && show.is_tired_of_waiting(1.5) && !show.is_over(9.0));
     }
 }

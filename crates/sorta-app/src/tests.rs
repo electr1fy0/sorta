@@ -10,6 +10,7 @@ use crate::history::{self, Line};
 use crate::rename::{Kind, NameField};
 use crate::scenes;
 use crate::shortcuts::{self, Command};
+use crate::show;
 use crate::state::{App, Page, Step, Tab};
 use crate::system::Trouble;
 use crate::update::Status;
@@ -1508,60 +1509,91 @@ fn play(ui: &mut Ui, seconds: f64) {
 }
 
 #[test]
-fn files_fly_into_folders_and_nothing_waits_for_it() {
+fn files_slip_into_the_folders_of_the_list_and_nothing_waits_for_it() {
     let mut ui = Ui::open();
+    ui.click("open:to:Documents");
     ui.click("apply");
     assert!(ui.has("Images/beach.jpg"), "they have moved before it starts");
-    let length = |ui: &Ui| ui.app().folder.show.as_ref().map(|show| show.duration());
-    let first = length(&ui).unwrap();
-    play(&mut ui, 0.5);
-    assert!(ui.sees("show") && ui.sees("undo") && ui.app().settings.seen_show);
+    play(&mut ui, 0.2);
+    assert!(ui.sees("show") && ui.sees("undo"));
 
     // Undo works in the middle of it, and ends it.
     ui.click("undo");
     assert!(ui.has("beach.jpg") && !ui.sees("show") && ui.app().folder.show.is_none());
 
     ui.click("apply");
-    assert!(length(&ui).unwrap() < first / 2.0, "it is short after the first time");
-    play(&mut ui, 0.2);
+    play(&mut ui, 0.1);
     ui.click("show");
     assert!(!ui.sees("show"), "a press ends it");
 
     ui.shortcut(Key::Command('z'));
     ui.click("apply");
-    play(&mut ui, 1.5);
+    play(&mut ui, 1.4);
     assert!(!ui.sees("show") && ui.sees("undo") && ui.sees("open:unmatched"));
-    let again = App::new(ui.app().sorta.clone(), None);
-    assert!(again.settings.seen_show);
 }
 
 #[test]
-fn a_thousand_files_make_a_show_of_a_few() {
+fn the_show_begins_where_the_list_is_and_is_short_for_any_number_of_files() {
     let mut ui = Ui::new();
     for i in 0..1000 {
-        std::fs::write(ui.downloads.join(format!("{i}.pdf")), i.to_string()).unwrap();
+        std::fs::write(ui.downloads.join(format!("{i:04}.pdf")), i.to_string()).unwrap();
     }
     ui.click(&format!("folder:{}", ui.downloads.display()));
+    ui.click("open:to:Documents");
+    let (x, y) = ui.rt.find("list").unwrap();
+    ui.rt.wheel(x, y, -50.0);
+    ui.wait();
+    let (_, folder) = ui.rt.find("open:to:Documents").unwrap();
+    let (_, file) = ui.rt.find("file:0003.pdf").unwrap();
+    let top = ui.app().stage[1];
     ui.click("apply");
     let show = ui.app().folder.show.as_ref().unwrap();
-    assert!(show.cards.len() <= 24 && show.folders[0].total >= 1000 && show.duration() < 3.4);
-    play(&mut ui, 3.5);
-    assert!(!ui.sees("show") && ui.has("Documents/999.pdf"));
+    let is_at = |y: f32| show.lines.iter().any(|line| (line.offset.get()[1] + top - y).abs() < 1.0);
+    assert!(is_at(folder) && is_at(file), "every line stays where it was");
+    assert!(show.lines.len() < 40 && show.cards.len() <= 4 * 6 && show.duration() < 1.3);
+    play(&mut ui, 1.4);
+    assert!(!ui.sees("show") && ui.has("Documents/0999.pdf"));
 }
 
 #[test]
-fn there_is_no_show_with_less_motion_or_on_other_tabs() {
+fn there_is_no_show_with_less_motion() {
     let mut ui = Ui::open();
     ui.rt.set_system_reduced_motion(true);
     ui.wait();
     ui.click("apply");
     assert!(ui.has("Images/beach.jpg") && ui.sees("done") && ui.app().folder.show.is_none());
-    assert!(!ui.app().settings.seen_show, "the first one is still to come");
+}
 
+#[test]
+fn extra_copies_slide_into_the_file_that_is_kept() {
     let mut ui = Ui::open();
     ui.click("tab:duplicates");
     ui.click("apply");
-    assert!(ui.sees("done") && ui.app().folder.show.is_none());
+    let show = ui.app().folder.show.as_ref().unwrap();
+    let flying = show.lines.iter().filter(|line| line.flies).count();
+    assert!(flying == show.cards.len() && show.lines.iter().all(|line| !line.catches), "each from its own line");
+    play(&mut ui, 0.2);
+    assert!(ui.sees("show") && ui.sees("done"));
+    play(&mut ui, 1.4);
+    assert!(!ui.sees("show") && ui.sees("empty"));
+}
+
+#[test]
+fn new_names_take_the_place_of_the_old_ones() {
+    let mut ui = Ui::new();
+    for name in ["Report (1).pdf", "Notes copy.txt", "Plain.txt"] {
+        std::fs::write(ui.downloads.join(name), name).unwrap();
+    }
+    ui.click(&format!("folder:{}", ui.downloads.display()));
+    ui.click("tab:rename");
+    ui.click("apply");
+    assert!(ui.has("Report.pdf") && ui.has("Notes.txt"));
+    let show = ui.app().folder.show.as_ref().unwrap();
+    let turns = |line: &&show::Line| matches!(&line.content, show::Content::Rename { turn: Some(_), .. });
+    let count = show.lines.iter().filter(turns).count();
+    assert!(count >= 2 && show.cards.is_empty(), "nothing flies, the names do it all");
+    play(&mut ui, 1.5);
+    assert!(!ui.sees("show") && ui.sees("open:unchanged"));
 }
 
 #[test]

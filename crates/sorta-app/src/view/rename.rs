@@ -225,6 +225,10 @@ fn replace(app: &App, k: &Kit) -> El {
 }
 
 /// The old and new name of a file, side by side.
+pub fn type_button() -> IconButton {
+    IconButton::new(&super::PENCIL).variant(IconButtonVariant::GhostMuted).help("Type another name")
+}
+
 pub fn line(app: &App, k: &Kit, i: usize, op: &Operation) -> El {
     let (old, new) = (file_name(&op.source).to_owned(), file_name(&op.destination).to_owned());
     let checked = !app.folder.unchecked.contains(&op.id);
@@ -268,9 +272,7 @@ pub fn line(app: &App, k: &Kit, i: usize, op: &Operation) -> El {
     let new = label(k, new).truncate_middle().shrink();
     let new = if checked { new } else { new.color(k.c.text_faint) };
     let typed = app.rename.names.contains_key(&op.source).then(|| small(k, "Typed"));
-    let edit = IconButton::new(&super::PENCIL)
-        .variant(IconButtonVariant::GhostMuted)
-        .help("Type another name")
+    let edit = type_button()
         .on_press(move |app: &mut App, tx: &mut Tx| app.type_name(i, tx))
         .build(k)
         .key(format!("type:{}", op.source));

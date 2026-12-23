@@ -254,19 +254,26 @@ just happened into words.
   If there is nothing else to show, they are in the middle of the page.
 - The bottom row has the choices for the folder and the button, or the progress. It doesn't change for a message.
 
-## The show after a sort
+## The show after a change
 
-`crates/sorta-app/src/show.rs` works out where everything is at a moment, and `view/show.rs` draws it. It starts when
-the files have moved, with only files that really did, so nothing waits for it. The toast with **Undo** is there from
-the start. A press on the show, another change, or another tab or page ends it.
+After every sort, small pictures of the files come in from the right and go into the folders of the list, which open to
+catch them. In Duplicates, the extra copies slide into the file that is kept. In Rename, the new names take the place of
+the old ones, line by line. Then lines that are done fade, and the others glide to where the new list has them.
+`crates/sorta-app/src/show.rs` works out where everything is at a moment, and `view/show.rs` draws it.
 
-- The first one ever is long, up to 3.4 seconds. The app remembers that (`seen_show`), and later ones take up to 1.2.
-- It has at most 24 files, or 12 when it is short, and four folders, of which the last can stand for the rest. So
-  a thousand files take no longer than thirty. The numbers under the folders count all of them.
-- Pictures for these files are drawn when the list is made, larger than for the lines. Files without one
-  fly as a sheet with their kind on it.
-- Files that go to the Trash aren't in it. The toast mentions them.
-- With reduced motion there is no show, and it doesn't count as the first.
+- It starts when the files have changed, with only files that really did, so nothing waits for it. The toast with
+  **Undo** is there from the start. A press on the show, another change, or another tab or page ends it.
+- It draws the lines where they were, also in a scrolled list, over the new list. That stays hidden until the lines are
+  in the same places as its own, so nothing jumps. If reading the folder again takes long, the lines wait for a second
+  and then the page goes on without them.
+- Files pass the names in the space between two lines, never over the words: that looked messy.
+- Files that only drop in from right above their folder were tried too. They were so small and quick that it looked like
+  a glitch, so files keep their size on the way and take 0.4 seconds.
+- Only lines on screen are in it, and at most four files for each folder, so it takes less than 1.3 seconds for any
+  number of files.
+- It uses the icons and pictures of the list. The glossy blue folder in `view/drawings.rs` is for empty pages and
+  previews: large ones flying over the list looked out of place.
+- With reduced motion there is none.
 
 ## Looking at files
 

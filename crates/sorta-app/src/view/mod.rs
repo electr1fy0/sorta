@@ -2,6 +2,7 @@
 
 pub mod arrivals;
 mod dialogs;
+mod drawings;
 mod files;
 mod folder;
 mod history;
@@ -181,6 +182,11 @@ fn heading(k: &Kit) -> TextStyle {
 
 /// One idea in the middle of an empty page.
 fn centered(k: &Kit, symbol: &'static Icon, title: impl Into<String>, detail: impl Into<String>) -> El {
+    centered_under(k, icon(symbol, 28.0).color(k.c.icon_muted), title, detail)
+}
+
+/// The same with a drawing.
+fn centered_under(k: &Kit, drawing: El, title: impl Into<String>, detail: impl Into<String>) -> El {
     col()
         .w_full()
         .h_full()
@@ -188,7 +194,7 @@ fn centered(k: &Kit, symbol: &'static Icon, title: impl Into<String>, detail: im
         .justify_center()
         .gap(6.0)
         .padding(32.0)
-        .child(icon(symbol, 28.0).color(k.c.icon_muted))
+        .child(drawing)
         .child(text(title.into()).font(heading(k)).color(k.c.text_base).role("heading").mt(6.0))
         .child(muted(k, detail).wrap().max_w(420.0).align(rune::Align::Center))
 }

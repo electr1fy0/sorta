@@ -146,7 +146,7 @@ fn warnings(warnings: Option<&Vec<String>>, k: &Kit) -> Option<El> {
 fn result(app: &App, k: &Kit) -> Option<El> {
     let done = app.folder.finished.as_ref().filter(|done| !done.hidden)?;
     let count = done.places.iter().map(|(_, count)| count).sum();
-    let mark = done.places.first().map(|(place, _)| landing(place, count, k));
+    let mark = done.places.first().map(|(place, _)| landing(place, if done.still { 0 } else { count }, k));
     let title = text(done.title.clone()).font(k.ty.ui_medium).color(k.c.text_base);
     let whereto = done.whereto().map(|whereto| muted(k, whereto).truncate_middle().shrink().min_w(0.0));
     let first = row().gap(5.0).center_y().child(title).child_if(whereto);
@@ -207,6 +207,9 @@ fn landing(place: &Place, count: usize, k: &Kit) -> El {
     /// The toast has come in by then.
     const DELAY: f64 = 0.15;
     let symbol = if *place == Place::Trash { &super::TRASH } else { &glyphs::FOLDER };
+    if count == 0 {
+        return icon(symbol, 16.0).color(k.c.icon_base);
+    }
     let mut mark = row().w(16.0).h(16.0);
     for i in 0..count.min(4) {
         let sheet = row().w(5.0).h(6.0).radius(1.0).fill(k.c.bg_accent);

@@ -23,7 +23,7 @@
 - Dropped files that no rule fits stay where they are, and Sorta says so. So do files in a project, and files on another disk. A dropped folder opens, so that you see what would move first.
 - The menu bar icon hops once when new files are sorted, on Mac and Windows. When many take a while, the icon fills up.
 - Ten or more files that were sorted together are one line in the menu bar window, with one **Undo**. A click shows them in **History**. Many files that arrive together in a watched folder are now sorted together too.
-- Press **Move** and your files fly into blue folders that open to catch them. The first time takes about three seconds, and after that it is over in one. The files have moved before it starts, **Undo** is there all along, and a click skips it. With reduced motion, nothing flies.
+- Press **Move** and small pictures of your files slide into the folders in the list. In **Duplicates**, extra copies slide into the one that is kept, and in **Rename** the new names take the place of the old ones. It takes about a second, your files have changed before it starts, and **Undo** is there all along. With reduced motion, nothing moves.
 - A folder with nothing left to sort shows a small folder with everything in it.
 - **Rename** shows the files that keep their names too, in one closed line below the others: **Won't change**. Open it to see what you missed.
 - Right-click a folder and choose **Sort with Sorta**. Sorta opens with the list of what would move, and nothing moves before you press **Move**. It is in Finder, in Explorer (on Windows 11 under **Show more options**), and in Files, Nemo, Caja and Dolphin on Linux. The folder joins your list, but isn't watched.
