@@ -76,6 +76,9 @@ goes above the others.
 A folder keeps its rules in DIR/.sorta/config, or in Sorta's data folder if DIR can't be written to. One without
 rules goes by ~/.sorta/config if someone made that, or by the built-in rules, and the first change gives it a copy.
 
+"config add --name" gives a rule a name, which is "name" in a file and changes nothing about what it does. Without
+one it goes by its folder. "config remove", "off" and "on" take a name or a folder, and look for the name first.
+
 "config off Bills" turns off the rules for a folder, and "config on Bills" turns them on again. A rule
 that is off keeps its place and takes no files, so the next one that fits does. In a file it has "priority: -1".
 

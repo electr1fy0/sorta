@@ -9,6 +9,7 @@
 - Names in rules are built from the same pieces as in **Rename**, without braces.
 - **Name** is now called **Current name**, and **Title** says whose it is: **Document title** or **Song title**.
 - The list of rules is in plain words, and shows what new names look like. Hold the pointer over a line for every type and word.
+- A rule can have a name. It starts as the name of its folder, and you can type another one at the top of the editor. The lists of rules and templates show it, and so does `sorta config`. In a rules file it is `name`, and `sorta config add` has `--name`. A name changes nothing about what a rule does.
 - Each rule has a switch. A rule that is off keeps its place and takes no files, so the next one that fits does. `sorta config off` and `on` do the same.
 - Every folder now has its own rules, and changing them never changes another folder. There are no rules for all folders any more: each of your folders gets a copy of the ones it went by, so nothing sorts differently. `sorta config --in DIR` says which folder you mean.
 - **Templates** on the page with rules has rules to pick from, for any folder. A folder gets its own copies. Press **Save as template** in the editor to keep one of yours there. When you change a template, Sorta asks which of the folders that have it should change too.

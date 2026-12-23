@@ -99,6 +99,9 @@ a folder gets its own copy.
 - When a template changes, the app asks which of the folders that have it should change too.
 - Until someone changes them, the templates are the rules that Sorta comes with.
 
+A rule can have a name (`name`), only for people. Without one it goes by its folder (`Rule::title`). `same_as` ignores
+it, so a folder can call its copy of a template something else.
+
 A rule has lists of words. A name has to fit every list, and one word of a list is enough. That is all there is to
 "and" and "or", and other rules are another "or". The editor shows each list as a line: the types, words the name
 has, more words it also has, and words it must not have.

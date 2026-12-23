@@ -5,7 +5,7 @@ use rune_kit::{Kit, glyphs};
 use sorta_core::config::Rule;
 
 use super::ChildIf;
-use crate::rule::{Naming, Need, files_in_list, folders, names_like, needs, place_of, rule_sentence};
+use crate::rule::{Naming, Need, files_in_list, folders, names_like, needs, place_of, rule_sentence, title_of};
 use crate::state::App;
 
 /// How many words of one line are shown.
@@ -119,9 +119,11 @@ pub fn card(k: &Kit, rule: &Rule) -> El {
         row().w_full().px(10.0).pt(8.0).pb(8.0 + OVERLAP).corners([7.0, 7.0, 0.0, 0.0]).fill(paper()).child(what);
     let names = names_like(rule).map(|name| format!("Named like {name}"));
     let names = names.or_else(|| rule.names.clean.then(|| "Names cleaned up".to_owned()));
+    let to = rule.name.as_ref().map(|_| format!("To {}", place_of(rule)));
+    let names = [to, names].into_iter().flatten().reduce(|to, names| format!("{to}. {names}"));
     let names = text(names.unwrap_or_else(|| " ".into())).font(k.ty.small).color(WHITE.alpha(0.85)).truncate().shrink();
     let front = col().w_full().px(12.0).py(9.0).gap(2.0).radius(9.0).mt(-OVERLAP).gradient(top, bottom);
-    let front = front.child(said(k, place_of(rule), WHITE)).child(names);
+    let front = front.child(text(title_of(rule)).font(k.ty.ui_medium).color(WHITE).truncate().shrink()).child(names);
     col().w_full().child(back).child(row().w_full().px(8.0).child(sheet)).child(front)
 }
 

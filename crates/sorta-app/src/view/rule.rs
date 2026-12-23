@@ -1,6 +1,6 @@
 //! The rule editor: which files, where they go and what they are called, with what that does next to it.
 
-use rune::{El, FileDialogOptions, ScrollSpec, Tx, col, icon, row, text};
+use rune::{El, FileDialogOptions, ScrollSpec, TextStyle, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, Dialog, IconButton, IconButtonVariant, Kit, Select, SelectAppearance,
     SelectOption, TextInput, glyphs,
@@ -51,9 +51,10 @@ fn asked(k: &Kit, asked: &Line, again: bool) -> El {
                 app.types_changed(true);
             }
         })
-        .on_submit(|app: &mut App, _| app.save_rule())
-        .build(k)
-        .key(key.clone());
+        .on_submit(|app: &mut App, _| app.save_rule());
+    // Someone who opens the editor starts with the files, and not with a name.
+    let input = if ask == Ask::Type { input.autofocus() } else { input };
+    let input = input.build(k).key(key.clone());
     let remove = (!asked.fixed).then(|| {
         let key = key.clone();
         IconButton::new(&glyphs::CLOSE)
@@ -281,6 +282,41 @@ fn outcome(app: &App, k: &Kit) -> El {
     side.child(row().gap(4.0).child(try_button(k)).child_if(all))
 }
 
+/// What the editor is open for.
+fn what(app: &App) -> String {
+    match app.rule.index {
+        _ if app.rule.template => "Change template".to_owned(),
+        Some(_) => format!("Change rule for {}", app.rules_owner()),
+        None => format!("New rule for {}", app.rules_owner()),
+    }
+}
+
+/// The name of the rule, in place of a title. Until someone types one, it is the folder's.
+fn head(app: &App, k: &Kit, what: String) -> El {
+    let rule = &app.rule;
+    let folder = if rule.trash { Some("Trash".to_owned()) } else { rule.place().map(|_| rule.usual_title()) };
+    let name = TextInput::new(&rule.title)
+        .label("Name of the rule")
+        .placeholder(folder.unwrap_or_else(|| "Name of the rule".into()))
+        .plain()
+        .text_style(TextStyle { size: 16.0, ..k.ty.ui_medium }.lh(22.0))
+        .width(None)
+        .on_edit(|app: &mut App| &mut app.rule.title)
+        .on_change(|app: &mut App, _| app.rule.note = None)
+        .on_submit(|app: &mut App, _| app.save_rule())
+        .build(k)
+        .key("rule-name");
+    let close = IconButton::new(&glyphs::CLOSE)
+        .variant(IconButtonVariant::Ghost)
+        .help("Close")
+        .on_press(|app: &mut App| app.close_rule())
+        .build(k)
+        .key("rule-close");
+    let pencil = icon(&super::PENCIL, 16.0).color(k.c.icon_muted);
+    let line = row().w_full().gap(8.0).center_y().pl(16.0).pr(12.0).py(12.0);
+    line.child(pencil).child(name.grow(1.0).min_w(0.0).ml(-8.0)).child(small(k, what)).child(close)
+}
+
 pub fn editor(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let rule = &app.rule;
     if !rule.open {
@@ -311,18 +347,15 @@ pub fn editor(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let form = col().key("rule-form").grow(1.0).flex_basis(0.0).min_w(0.0).h_full().scroll(scroll()).child(form);
     let side = col().key("rule-outcome").w(300.0).min_w(230.0).h_full().fill(k.c.text_base.alpha(0.03));
     let side = side.border_sides([0.0, 0.0, 0.0, 1.0], k.c.border_muted).scroll(scroll()).child(outcome(app, k));
-    let owner = app.rules_owner();
-    let title = match rule.index {
-        _ if rule.template => "Change template".to_owned(),
-        Some(_) => format!("Change rule for {owner}"),
-        None => format!("New rule for {owner}"),
-    };
-    Dialog::new("rule-editor", title)
+    let what = what(app);
+    Dialog::new("rule-editor", what.clone())
+        .header(false)
         .open(true)
         .width(820.0)
         .height(620.0)
         .body_padded(false)
         .body_scrollable(false)
+        .child(head(app, k, what))
         .child(row().w_full().grow(1.0).min_h(0.0).child(form).child(side).on_drop_files(super::dropped))
         .footer(footer)
         .on_close(|app: &mut App| app.close_rule())

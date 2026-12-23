@@ -1027,7 +1027,7 @@ fn a_rule_can_send_files_to_a_folder_somewhere_else() {
     ui.rt.drop_files(vec![ui.downloads.join("beach.jpg")], Some((500.0, 300.0)));
     ui.wait_for("trial");
     let place = ui.app().rules.trial.as_ref().unwrap().place.clone().unwrap();
-    assert!(place.starts_with(other.to_str().unwrap()), "{place}");
+    assert!(Path::new(&place).starts_with(&other), "{place}");
     std::fs::remove_dir_all(&other).unwrap();
     ui.click("stop-trying");
     ui.rt.drop_files(vec![ui.downloads.join("beach.jpg")], Some((500.0, 300.0)));
@@ -1082,6 +1082,35 @@ fn templates_are_copied_into_folders() {
     assert_eq!(asked, [&folders[1]], "Downloads didn't want the last change");
     ui.click("only-template");
     assert_eq!((rule_folders(&ui)[0].as_str(), ui.app().templates.rules()[0].folder.as_str()), ("Bills", "Money"));
+}
+
+#[test]
+fn a_rule_can_have_a_name() {
+    let mut ui = Ui::open();
+    let name = |ui: &Ui| ui.app().rules.document.as_ref().unwrap().config.rules[0].name.clone();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_keys("pdf");
+    assert_eq!(ui.app().rule.lines[0].edit.text, "pdf", "the files come first");
+    ui.type_in("rule-folder", "Bills");
+    ui.click("rule-save");
+    assert_eq!(name(&ui), None, "it goes by its folder");
+    ui.click("rule:0");
+    ui.type_in("rule-name", "What I owe");
+    ui.click("save-as-template");
+    ui.click("rule-save");
+    assert_eq!(name(&ui).as_deref(), Some("What I owe"));
+
+    // Another name doesn't make it another rule.
+    ui.click("open-templates");
+    let template = ui.app().templates.rules()[0].clone();
+    assert_eq!(template.name.as_deref(), Some("What I owe"));
+    assert!(ui.app().has_rule(&sorta_core::config::Rule { name: Some("Debts".into()), ..template }));
+    ui.click("templates-cancel");
+    ui.click("rule:0");
+    ui.rt.update(|app, _| app.rule.title = rune::TextEdit::new("Bills"));
+    ui.click("rule-save");
+    assert_eq!(name(&ui), None);
 }
 
 #[test]

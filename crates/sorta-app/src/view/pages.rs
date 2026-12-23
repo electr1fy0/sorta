@@ -13,7 +13,7 @@ use super::sidebar::pick_folder;
 use super::{ChildIf, divider, heading, muted, rule as editor, small};
 use crate::right_click;
 use crate::rows::file_name;
-use crate::rule::{exact_words, files_in_list, names_like, place_of, verdict_words};
+use crate::rule::{exact_words, files_in_list, names_like, place_of, title_of, verdict_words};
 use crate::settings::SavedFolder;
 use crate::shortcuts::Command;
 use crate::state::{App, Step};
@@ -67,7 +67,9 @@ fn rules_picker(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
 }
 
 fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: Option<El>) -> El {
-    let words = verdict.map_or_else(|| files_in_list(rule), verdict_words);
+    // The name doesn't say where the files go.
+    let to = rule.name.as_ref().map(|_| format!(", to {}", place_of(rule))).unwrap_or_default();
+    let words = verdict.map_or_else(|| files_in_list(rule) + &to, verdict_words);
     let takes = verdict == Some(&Verdict::Takes);
     let names = match names_like(rule) {
         _ if verdict.is_some() => None,
@@ -76,7 +78,7 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
     };
     let remove = IconButton::new(&glyphs::CLOSE)
         .variant(IconButtonVariant::GhostMuted)
-        .help(format!("Delete the {} rule", rule.place()))
+        .help(format!("Delete the {} rule", title_of(rule)))
         .on_press(move |app: &mut App| app.delete_rule(i))
         .build(k)
         .key(format!("delete-rule:{i}"));
@@ -85,7 +87,7 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
     switches.c.layer_04 = k.c.text_muted.alpha(0.4);
     let on = !rule.off;
     let switch = Switch::new(on)
-        .label(format!("Use the {} rule", rule.place()))
+        .label(format!("Use the {} rule", title_of(rule)))
         .hide_label()
         .on_toggle(move |app: &mut App| app.switch_rule(i, !on))
         .build(&switches)
@@ -97,7 +99,7 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
         .center_y()
         .py(10.0)
         .role("button")
-        .label(format!("Change the {} rule{}: {words}", place_of(rule), if rule.off { ", which is off" } else { "" }))
+        .label(format!("Change the {} rule{}: {words}", title_of(rule), if rule.off { ", which is off" } else { "" }))
         .key(format!("rule:{i}"))
         .on_press(move |app: &mut App| app.change_rule(i))
         .child(icon(if rule.trash { &super::TRASH } else { &glyphs::FOLDER }, 16.0).color(k.c.icon_base))
@@ -105,7 +107,7 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
             row()
                 .w(140.0)
                 .min_w(140.0)
-                .child(text(place_of(rule)).font(k.ty.ui_medium).color(k.c.text_base).shrink().truncate()),
+                .child(text(title_of(rule)).font(k.ty.ui_medium).color(k.c.text_base).shrink().truncate()),
         )
         .child(
             muted(k, words)
@@ -135,7 +137,7 @@ pub fn rule_ids(rules: &[Rule]) -> Vec<String> {
     let mut seen = HashMap::new();
     let ids = rules.iter().map(|rule| {
         let mut hasher = DefaultHasher::new();
-        (rule.place(), exact_words(rule)).hash(&mut hasher);
+        (rule.title(), rule.place(), exact_words(rule)).hash(&mut hasher);
         let id = hasher.finish();
         let count: &mut usize = seen.entry(id).or_default();
         *count += 1;
@@ -152,7 +154,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
     let (sorted, fixed) = config.rules.split_at(movable);
     let items = sorted.iter().enumerate().map(|(i, rule)| {
         let (kit, own, verdict) = (k.clone(), rule.clone(), verdict(i).cloned());
-        SortableItem::with_handle(ids[i].clone(), rule.place(), move |handle| {
+        SortableItem::with_handle(ids[i].clone(), title_of(rule), move |handle| {
             let keys =
                 if cfg!(target_os = "macos") { "\u{2325}\u{2191} and \u{2325}\u{2193}" } else { "Alt+Up and Alt+Down" };
             let grip = row()
@@ -162,7 +164,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
                 .justify_center()
                 .radius(kit.radius.sm)
                 .cursor(Cursor::Grab)
-                .label(format!("Move the {} rule", own.place()))
+                .label(format!("Move the {} rule", title_of(&own)))
                 .help(format!("Drag to move, or use {keys}"))
                 .child(icon(&super::GRIP, 16.0).color(kit.c.icon_muted));
             rule_line(&kit, i, &own, verdict.as_ref(), Some(handle.bind(grip)))

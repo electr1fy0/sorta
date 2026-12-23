@@ -183,6 +183,8 @@ pub struct RuleEditor {
     pub template: bool,
     pub lines: Vec<Line>,
     next: usize,
+    /// What the rule is called. While it is empty, the rule goes by its folder.
+    pub title: TextEdit,
     pub folder: TextEdit,
     pub split: Split,
     pub split_menu: SelectState,
@@ -214,6 +216,7 @@ impl Default for RuleEditor {
             template: false,
             lines: vec![line(Ask::Type, "rule-type"), line(Ask::Name, "rule-words")],
             next: 0,
+            title: TextEdit::default(),
             folder: TextEdit::default(),
             split: Split::default(),
             split_menu: SelectState::default(),
@@ -261,6 +264,7 @@ impl RuleEditor {
         }
         let (folder, split) = Split::of(&rule.folder);
         (editor.folder, editor.split) = (TextEdit::new(folder), split);
+        editor.title = TextEdit::new(rule.name.clone().unwrap_or_default());
         editor.trash = rule.trash;
         editor.clean = rule.names.clean;
         editor.naming = match &rule.names.pattern {
@@ -351,6 +355,11 @@ impl RuleEditor {
         (!folder.is_empty()).then(|| format!("{folder}{}", self.split.ending()))
     }
 
+    /// What the rule is called without a name.
+    pub fn usual_title(&self) -> String {
+        place_of(&Rule { folder: self.place().unwrap_or_default(), trash: self.trash, ..Rule::default() })
+    }
+
     /// The rule as it is now. Without a folder, `unnamed` stands for it.
     pub fn rule(&self, unnamed: &str, off: bool) -> Result<Rule> {
         let (words, only_if) = self.question(unnamed.is_empty())?;
@@ -358,7 +367,8 @@ impl RuleEditor {
         if folder.is_empty() && !self.trash {
             return Err(Error::new("invalid_config", "choose a folder for these files"));
         }
-        let rule = Rule { folder, trash: self.trash, off, words, only_if, names: self.names()? };
+        let name = Some(self.title.text.clone()).filter(|name| name.trim() != self.usual_title());
+        let rule = Rule { name, folder, trash: self.trash, off, words, only_if, names: self.names()? };
         rule.checked()
     }
 
@@ -723,6 +733,11 @@ pub fn place_of(rule: &Rule) -> String {
     }
 }
 
+/// What a rule is called: its name, or else where it puts files.
+pub fn title_of(rule: &Rule) -> String {
+    rule.name.clone().unwrap_or_else(|| place_of(rule))
+}
+
 /// The whole rule in one sentence.
 pub fn rule_sentence(rule: &Rule) -> String {
     let files = files_of(rule);
@@ -859,7 +874,7 @@ mod tests {
   - {folder: 'Shots/{year}-{month}', keywords: [screenshot], rename: '{date} {name}', clean: true}
   - {folder: '{year}/{month}', larger_than: 1 GB, from: [a.com, b.com]}
   - {trash: true, keywords: ['!keep']}
-  - {folder: Off, keywords: [.txt], priority: -1}
+  - {folder: Off, name: Notes I keep, keywords: [.txt], priority: -1}
   - {folder: Rest, catch_all: true}";
 
     #[test]

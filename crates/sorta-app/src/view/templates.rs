@@ -7,7 +7,7 @@ use sorta_core::config::Rule;
 use super::picture::card;
 use super::{ChildIf, small};
 use crate::rows::file_name;
-use crate::rule::{files_in_list, place_of};
+use crate::rule::{files_in_list, title_of};
 use crate::state::App;
 
 /// How wide a template is, so that three fit next to each other.
@@ -27,7 +27,7 @@ fn template(app: &App, k: &Kit, i: usize, rule: &Rule) -> El {
     let ticked = here || app.templates.ticked.contains(&i);
     let used = app.templates.used.get(i).filter(|folders| !folders.is_empty());
     let used = used.map_or_else(|| "Not used yet".to_owned(), |folders| format!("In {}", names(folders)));
-    let name = place_of(rule);
+    let name = title_of(rule);
     let label = format!("{name}: {}", files_in_list(rule));
     let tick = Checkbox::new(ticked)
         .label(label)
@@ -140,7 +140,7 @@ fn question(app: &App, k: &Kit, layer: &mut Vec<El>) -> bool {
     .description(format!(
         "{} the {} rule as it was before.",
         if count == 1 { "This one has" } else { "They have" },
-        place_of(&changed.old)
+        title_of(&changed.old)
     ))
     .child(col().w_full().px(16.0).pb(16.0).gap(10.0).children(folders))
     .footer(row().w_full().gap(8.0).justify_end().child(keep).child(update))

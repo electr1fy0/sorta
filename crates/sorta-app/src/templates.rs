@@ -157,7 +157,11 @@ impl App {
                 let Some(index) = config.rules.iter().position(|rule| rule.same_as(&changed.old)) else {
                     return Ok(());
                 };
-                config.replace(index, Rule { off: config.rules[index].off, ..changed.new.clone() });
+                let own = &config.rules[index];
+                // A name that the folder chose itself stays.
+                let renamed = own.name != changed.old.name;
+                let name = if renamed { own.name.clone() } else { changed.new.name.clone() };
+                config.replace(index, Rule { name, off: own.off, ..changed.new.clone() });
                 self.sorta.save_rules(&document, &config).map(|_| ())
             });
             if let Err(e) = updated {

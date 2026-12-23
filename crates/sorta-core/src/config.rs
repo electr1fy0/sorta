@@ -35,6 +35,8 @@ pub struct Matcher {
 
 #[derive(Debug, Clone, Default)]
 pub struct Rule {
+    /// What someone calls it. Without a name it goes by its folder.
+    pub name: Option<String>,
     /// It can have the file's date in it, as in `Archive/{year}-{month}`. Not used if `trash` is set.
     pub folder: String,
     /// Its files go to the system's Trash.
@@ -192,18 +194,25 @@ impl Rule {
             self.folder = crate::sorta::rule_folder(self.folder.trim())?;
             check_dates(&self.folder).map_err(|e| Error::new("invalid_config", e))?;
         }
+        let name = self.name.take().map(|name| name.trim().to_owned());
+        self.name = name.filter(|name| !name.is_empty() && name != self.place());
         self.words.retain(|words| !words.is_empty());
         if self.words.is_empty() && self.only_if.is_empty() {
-            let name = self.place();
+            let name = self.title();
             return Err(Error::new("invalid_config", format!("{name} needs at least one word or condition")));
         }
         Ok(self)
     }
 
-    /// Whether it does the same. One of the two can be off.
+    /// Whether it does the same. One of the two can be off, and they can have other names.
     pub fn same_as(&self, other: &Rule) -> bool {
-        let on = |rule: &Rule| format!("{:?}", Rule { off: false, ..rule.clone() });
+        let on = |rule: &Rule| format!("{:?}", Rule { name: None, off: false, ..rule.clone() });
         on(self) == on(other)
+    }
+
+    /// What to call it: its name, or else where its files go.
+    pub fn title(&self) -> &str {
+        self.name.as_deref().unwrap_or(self.place())
     }
 
     /// Where its files go, to show to people.
@@ -292,6 +301,9 @@ impl Config {
                 out += "  - trash: true\n";
             } else {
                 out += &format!("  - folder: {}\n", scalar(&rule.folder));
+            }
+            if let Some(name) = &rule.name {
+                out += &format!("    name: {}\n", scalar(name));
             }
             if rule.is_fallback() {
                 out += "    catch_all: true\n";
@@ -465,6 +477,8 @@ struct YamlConfig {
 #[derive(Deserialize)]
 struct YamlRule {
     #[serde(default)]
+    name: Option<String>,
+    #[serde(default)]
     folder: Option<String>,
     #[serde(default)]
     keywords: Option<Vec<Option<String>>>,
@@ -504,7 +518,8 @@ enum Words {
     Many(Vec<Option<String>>),
 }
 
-const RULE_FIELDS: [&str; 15] = [
+const RULE_FIELDS: [&str; 16] = [
+    "name",
     "folder",
     "keywords",
     "all_of",
@@ -640,7 +655,8 @@ fn parse_yaml(text: &str) -> Result<Config> {
         });
         let names = Recipe { clean: rule.clean.unwrap_or_default(), pattern, ..Default::default() };
         let priority = rule.priority.unwrap_or_default();
-        rules.push((priority, Rule { folder, trash, off: priority < 0, words, only_if, names }));
+        let name = rule.name.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty());
+        rules.push((priority, Rule { name, folder, trash, off: priority < 0, words, only_if, names }));
     }
     config.arrange(rules, yaml.top_rule_wins.unwrap_or_default());
     config.ignore = texts(yaml.ignore).collect();
@@ -841,6 +857,7 @@ rules:
   - {folder: Rest, catch_all: true}";
         let mut config = Config::parse(text).unwrap();
         config.rules[0].off = true;
+        config.rules[1].name = Some("Old: #1".into());
         assert_eq!(folder(&config, "invoice.pdf"), "Papers", "the next one that fits takes it");
         config.rules[1].off = true;
         assert_eq!(folder(&config, "invoice.pdf"), "Rest");

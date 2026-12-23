@@ -346,6 +346,7 @@ fn rules_picker(app: &mut App) {
 fn templates(app: &mut App) {
     rules(app);
     app.change_rule(0);
+    app.rule.title = TextEdit::new("What I owe");
     app.save_as_template();
     app.close_rule();
     let desktop = app.settings.folders[1].path.clone();
@@ -379,9 +380,9 @@ fn conditions(app: &mut App) {
   - {folder: Documents, keywords: [.pdf, .docx, .txt]}
   - {folder: Images, keywords: [.jpg, .png]}
   - {folder: Installers, keywords: [.dmg, .exe]}
-  - {folder: 'Screenshots/{year}-{month}', keywords: [Screenshot], older_than: 1 month}
+  - {folder: 'Screenshots/{year}-{month}', name: Old screenshots, keywords: [Screenshot], older_than: 1 month}
   - {folder: Bank, text: [account statement]}
-  - {folder: Work, from: [acme.com]}
+  - {folder: Work, name: From the office, from: [acme.com]}
   - {trash: true, keywords: [.dmg, .exe], older_than: 30 days}";
     app.sorta.save_config(&path, rules).expect("saves");
     app.open_rules(None);
@@ -436,6 +437,7 @@ fn rule_names(app: &mut App) {
     app.rule.lines[1].edit = TextEdit::new("invoice, bill");
     app.add_ask(Ask::Name);
     app.rule.lines[2].edit = TextEdit::new("acme");
+    app.rule.title = TextEdit::new("Acme bills");
     app.rule.folder = TextEdit::new("Acme");
     app.rule.naming = Naming::CleanUp;
     app.rule.listing = true;

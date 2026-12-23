@@ -164,6 +164,10 @@ fn rules_can_be_changed_from_the_command_line() {
     bench.ok(&["config", "on", "Sagas"]);
     assert_eq!(bench.ok(&["sort", "."])["changes"][0]["to"], "Sagas/a.epub");
     assert_eq!(bench.error(&["config", "off", "Books"]), (1, "rule_not_found".into()));
+    bench.ok(&["config", "add", "Later = .mobi", "--name", "Sagas"]);
+    bench.ok(&["config", "remove", "Sagas"]);
+    let rules = bench.ok(&["config", "list"]);
+    assert_eq!((&rules["rules"][0]["folder"], &rules["rules"][0]["name"]), (&"Sagas".into(), &().into()));
     bench.ok(&["config", "remove", "Sagas"]);
     assert_eq!(bench.error(&["config", "remove", "Books"]), (1, "rule_not_found".into()));
     assert!(bench.has(".sorta/config"), "they are for this folder");

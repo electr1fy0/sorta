@@ -21,12 +21,15 @@ pub enum Command {
     #[command(visible_aliases = ["a", "new"])]
     Add {
         rule: String,
+        /// What to call the rule. Without a name it goes by its folder
+        #[arg(long)]
+        name: Option<String>,
         /// Only files that also have one of these in the name, such as "acme, globex" or ".pdf". Use it again
         /// for more
         #[arg(long, value_name = "WORDS")]
         and: Vec<String>,
         #[command(flatten)]
-        only_if: OnlyIf,
+        only_if: Box<OnlyIf>,
         /// Move the files to the Trash. Write the rule without a folder, such as ".dmg, .pkg"
         #[arg(long, conflicts_with_all = ["rename", "clean"])]
         trash: bool,
@@ -37,12 +40,12 @@ pub enum Command {
         #[arg(long)]
         clean: bool,
     },
-    /// Remove the rules for a folder, for "Trash", or an ignore pattern such as "!*.tmp"
+    /// Remove the rules with a name, for a folder or for "Trash", or an ignore pattern such as "!*.tmp"
     #[command(visible_aliases = ["rm", "del", "delete"])]
     Remove { folder: String },
-    /// Turn off the rules for a folder, or for "Trash". They keep their place and take no files
+    /// Turn off the rules with a name, for a folder or for "Trash". They keep their place and take no files
     Off { folder: String },
-    /// Turn the rules for a folder on again
+    /// Turn rules on again, by name or folder
     On { folder: String },
     /// Check a rules file for mistakes
     Check { file: PathBuf },
@@ -88,15 +91,16 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, output: &
     match command {
         Command::List => show(&current()?, output),
         Command::Check { file } => show(&sorta.config(None, &Rules::File(file))?, output),
-        Command::Add { rule, and, only_if, trash, rename, clean } => {
+        Command::Add { rule, name, and, only_if, trash, rename, clean } => {
             let document = current()?;
             let mut config = document.config.clone();
             if let Some(pattern) = rule.trim().strip_prefix('!') {
                 if trash
                     || clean
+                    || name.is_some()
                     || !and.is_empty()
                     || rename.is_some()
-                    || Conditions::from(only_if) != Conditions::default()
+                    || Conditions::from(*only_if) != Conditions::default()
                 {
                     return Err(Error::new("usage", "a pattern for files to leave alone takes no options"));
                 }
@@ -109,10 +113,11 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, output: &
                 };
                 let words = [words].into_iter().chain(and.iter().map(String::as_str)).map(Matcher::list);
                 let rule = Rule {
+                    name,
                     folder: folder.to_owned(),
                     trash,
                     words: words.collect::<Result<_>>()?,
-                    only_if: only_if.into(),
+                    only_if: (*only_if).into(),
                     names: Recipe { clean, pattern: rename, ..Recipe::default() },
                     ..Rule::default()
                 };
@@ -126,7 +131,10 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, output: &
             let before = config.rules.len() + config.ignore.len();
             match folder.trim().strip_prefix('!') {
                 Some(pattern) => config.ignore.retain(|item| item != pattern.trim()),
-                None => config.rules.retain(|rule| rule.place() != folder.trim()),
+                None => {
+                    let named = named(&config.rules, &folder);
+                    config.rules.retain(|rule| !named(rule));
+                }
             }
             if config.rules.len() + config.ignore.len() == before {
                 return Err(no_rule(&folder));
@@ -161,9 +169,17 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, output: &
     Ok(())
 }
 
+/// Finds the rules that someone means: the ones with this name, or else the ones for this folder.
+fn named(rules: &[Rule], text: &str) -> impl Fn(&Rule) -> bool + use<> {
+    let text = text.trim().to_owned();
+    let by_name = rules.iter().any(|rule| rule.name.as_ref() == Some(&text));
+    move |rule| if by_name { rule.name.as_ref() == Some(&text) } else { rule.place() == text }
+}
+
 fn switch(document: &ConfigDocument, folder: &str, off: bool, sorta: &Sorta, output: &Output) -> Result<()> {
     let mut config = document.config.clone();
-    let rules: Vec<_> = config.rules.iter_mut().filter(|rule| rule.place() == folder.trim()).collect();
+    let named = named(&config.rules, folder);
+    let rules: Vec<_> = config.rules.iter_mut().filter(|rule| named(rule)).collect();
     if rules.is_empty() {
         return Err(no_rule(folder));
     }
@@ -195,7 +211,7 @@ fn show(document: &ConfigDocument, output: &Output) {
     };
     let rules = document.config.rules.iter().map(|rule| {
         json!({
-            "folder": rule.folder, "trash": rule.trash, "words": all_of(rule).concat(), "all_of": all_of(rule), "only_if": rule.only_if.describe(), "off": rule.off,
+            "name": rule.name, "folder": rule.folder, "trash": rule.trash, "words": all_of(rule).concat(), "all_of": all_of(rule), "only_if": rule.only_if.describe(), "off": rule.off,
             "match": if rule.words.len() > 1 { "all" } else { "any" },
             "clean": rule.names.clean, "rename": rule.names.pattern.as_ref().map(|pattern| pattern.as_str()),
         })
@@ -205,7 +221,7 @@ fn show(document: &ConfigDocument, output: &Output) {
         "ignore": document.config.ignore, "warnings": document.warnings,
     });
     output.result(value, || {
-        let width = document.config.rules.iter().map(|rule| rule.place().chars().count()).max().unwrap_or(0);
+        let width = document.config.rules.iter().map(|rule| rule.title().chars().count()).max().unwrap_or(0);
         let mut text = match &document.path {
             Some(path) => format!("Rules from {}\n", path.display()),
             None => "Built-in rules\n".to_owned(),
@@ -220,7 +236,9 @@ fn show(document: &ConfigDocument, output: &Output) {
                 Recipe { clean: true, .. } => "  (names cleaned up)".to_owned(),
                 _ => String::new(),
             };
-            text += &format!("  {:<width$}  {what}{names}{}\n", rule.place(), if rule.off { "  (off)" } else { "" });
+            let to = rule.name.as_ref().map(|_| format!("  (to {})", rule.place())).unwrap_or_default();
+            text +=
+                &format!("  {:<width$}  {what}{to}{names}{}\n", rule.title(), if rule.off { "  (off)" } else { "" });
         }
         if !document.config.ignore.is_empty() {
             text += &format!("Left alone: {}\n", document.config.ignore.join(", "));
