@@ -315,6 +315,11 @@ fn rename_replace(app: &mut App) {
     app.settle();
 }
 
+fn rename_unchanged(app: &mut App) {
+    rename_replace(app);
+    app.toggle_group("unchanged");
+}
+
 /// With a rule that also names its files.
 fn rules(app: &mut App) {
     open(app);
@@ -547,6 +552,7 @@ pub const ALL: &[Scene] = &[
     ("rename-build", rename_build),
     ("rename-mistake", rename_mistake),
     ("rename-replace", rename_replace),
+    ("rename-unchanged", rename_unchanged),
     ("rules", rules),
     ("folder-rules", folder_rules),
     ("own-rules", own_rules),

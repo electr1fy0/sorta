@@ -700,6 +700,25 @@ fn a_typed_block_becomes_a_piece() {
 }
 
 #[test]
+fn files_that_keep_their_names_are_in_a_closed_group() {
+    let mut ui = Ui::open();
+    ui.click("tab:rename");
+    ui.click("way:replace");
+    assert!(!ui.sees("open:unchanged"), "there is nothing to compare with yet");
+    ui.type_in("find", "invoice m");
+    ui.click("open:unchanged");
+    assert!(ui.sees("file:Invoice March.pdf") && ui.sees("unmatched:Invoice April.pdf"));
+    ui.press(Key::Escape);
+    ui.click("find");
+    ui.press(Key::Backspace);
+    ui.press(Key::Backspace);
+    assert!(ui.sees("file:Invoice April.pdf"), "it moves up as soon as it matches");
+    assert!(ui.sees("unmatched:beach.jpg"), "the group stays open while typing");
+    ui.type_keys(" zzz");
+    assert!(ui.sees("empty") && ui.sees("unmatched:Invoice April.pdf") && !ui.app().is_ready());
+}
+
+#[test]
 fn what_was_found_is_marked_in_the_old_names() {
     let mut ui = Ui::open();
     ui.click("tab:rename");

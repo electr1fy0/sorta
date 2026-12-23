@@ -180,8 +180,10 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
         icon: GroupIcon::Stays,
     };
     if !plan.unmatched.is_empty() {
-        rows.push(stays("unmatched", "No rule yet", plan.unmatched.iter().map(String::as_str).collect()));
-        if toggled.contains("unmatched") {
+        let renaming = plan.mode == Mode::Rename;
+        let (key, title) = if renaming { ("unchanged", "Won't change") } else { ("unmatched", "No rule yet") };
+        rows.push(stays(key, title, plan.unmatched.iter().map(String::as_str).collect()));
+        if toggled.contains(key) {
             rows.extend((0..plan.unmatched.len()).map(Row::Unmatched));
         }
     }

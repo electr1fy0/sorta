@@ -60,7 +60,10 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
             }
         }
         Command::Rename { dir, names } => {
-            review(&sorta, &sorta.plan_rename(&request(dir, false), &recipe(names)?, &job)?, global, output)?;
+            let mut plan = sorta.plan_rename(&request(dir, false), &recipe(names)?, &job)?;
+            // Only what changes is news here, and a folder can have thousands of other files.
+            plan.unmatched.clear();
+            review(&sorta, &plan, global, output)?;
         }
         Command::Move { dir, list } => {
             let moves = read_moves(list.as_deref())?;

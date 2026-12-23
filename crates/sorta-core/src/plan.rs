@@ -159,7 +159,7 @@ pub struct Plan {
     pub operations: Vec<Operation>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<Skipped>,
-    /// Files that no rule wants.
+    /// Files that no rule wants, or whose names stay the same in a rename.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unmatched: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
