@@ -116,7 +116,10 @@ fail() {
 
 # Installing
 
-fetch() { curl -fsSL --retry 3 -o "$2" "$1" || fail "Couldn't download $1"; }
+# Gives up on a connection that takes 15 seconds to open, or stays silent for 30, and tries again.
+get() { curl -fsSL --connect-timeout 15 --speed-limit 1 --speed-time 30 --retry 3 "$@"; }
+
+fetch() { get -o "$2" "$1" || fail "Couldn't download $1"; }
 
 # The same, with a bar.
 fetch_big() {
@@ -127,7 +130,9 @@ fetch_big() {
   prepare_bar
   printf '%s[?25l' "$esc"
   : >"$2" >"$temp/headers"
-  curl -fsSL --retry 3 -D "$temp/headers" -o "$2" "$1" 2>/dev/null &
+  # Stays until the bar, which needs the size of the file.
+  printf '  %sConnecting to GitHub...%s' "$dim" "$plain"
+  get -S -D "$temp/headers" -o "$2" "$1" 2>"$temp/error" &
   loading=$!
   while kill -0 "$loading" 2>/dev/null; do
     # Redirects come first, and have a size of their own.
@@ -136,7 +141,8 @@ fetch_big() {
     [ "${total:-0}" -eq 0 ] || bar "$(($(wc -c <"$2")))" "$total"
     sleep 0.1
   done
-  wait "$loading" || fail "Couldn't download $1"
+  wait "$loading" || fail "Couldn't download $1
+    $(tail -n 1 "$temp/error")"
   loading=
   clear_line
   printf '%s[?25h' "$esc"
@@ -244,7 +250,7 @@ main() {
   # A terminal that runs under Rosetta says x86_64 on Apple Silicon.
   [ "$(sysctl -n hw.optional.arm64 2>/dev/null)" != 1 ] || arch=aarch64
 
-  latest=$(curl -fsSLI --retry 3 -o /dev/null -w '%{url_effective}' "$releases/latest") || fail "Couldn't reach GitHub."
+  latest=$(get -I -o /dev/null -w '%{url_effective}' "$releases/latest") || fail "Couldn't reach GitHub."
   version=${latest##*/v}
   case $version in [0-9]*) ;; *) fail "Couldn't find the latest version." ;; esac
 
