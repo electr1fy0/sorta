@@ -105,9 +105,18 @@ fn agents(app: &App, k: &Kit) -> El {
     let on = |app: &mut App| app.set_step(Step::Folder);
     let page = col().w_full().items_center().gap(24.0);
     if app.agents.names.is_empty() && !app.agents.ready {
-        let detail = "Sorta works with Claude Code, Codex, Cursor, Gemini CLI and OpenCode. It found none of them on \
-                      this computer. If you get one, add the Sorta skill to it in Settings.";
-        return page.child(title(k, "Use an AI agent?", detail)).child(buttons().child(next(k, "Continue", on)));
+        let detail = "Sorta found no Claude Code, Codex, Cursor, Gemini CLI or OpenCode on this computer. If you use \
+                      another agent, paste a prompt into it and it adds the Sorta skill itself.";
+        let copy = Button::new("Copy prompt")
+            .disabled(app.changing_skill)
+            .on_press(App::copy_skill_prompt)
+            .build(k)
+            .key("copy-prompt");
+        let note = app.settings_note.as_ref().map(|note| small(k, note.clone()).wrap().align(Align::Center));
+        return page
+            .child(title(k, "Use an AI agent?", detail))
+            .child(col().w_full().items_center().gap(8.0).child(copy).child_if(note))
+            .child(buttons().child(next(k, "Continue", on)));
     }
     let detail = if app.agents.ready {
         "It knows how to use Sorta now. Just ask:".to_owned()

@@ -388,6 +388,9 @@ at the menu bar icon. If there is no icon to come back from, ⌘Q quits too.
 `~/.claude/skills`, and the others from `~/.agents/skills`. It is short and sends the agent to
 `sorta guide`, because a skill that was added is never changed by an update.
 
+For an agent the app doesn't know, **Copy prompt** in Settings copies the same text with a request to
+save it as a skill. It also installs the `sorta` command if it is missing.
+
 ## Updates
 
 The app asks GitHub for the latest release 15 seconds after it starts, and every six hours. It downloads

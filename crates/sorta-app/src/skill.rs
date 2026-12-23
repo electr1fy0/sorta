@@ -18,6 +18,16 @@ const AGENTS: [(&str, &str); 5] = [
 /// Reads skills only from its own folder. The others share `.agents`.
 const CLAUDE_CODE: &str = "Claude Code";
 
+/// What someone pastes into an agent that Sorta doesn't know, which then adds the skill itself.
+pub fn prompt() -> String {
+    format!(
+        "Add a skill to yourself for Sorta, an app on this computer that sorts and renames files. Save the \
+         text between the lines below, unchanged, as `sorta/SKILL.md` where you keep your skills. If you \
+         have no skills, add it to the instructions you read at the start of every session. Then tell me \
+         where you put it.\n\n<skill>\n{SKILL}</skill>\n"
+    )
+}
+
 /// The agents on this computer.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Agents {

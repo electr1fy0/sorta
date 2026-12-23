@@ -242,6 +242,8 @@ pub struct App {
     pub open_at_login: Option<bool>,
     pub agents: Agents,
     pub changing_skill: bool,
+    /// The list in Settings is long, so it is closed until asked for.
+    pub shortcuts_shown: bool,
     home: PathBuf,
     pub watched: Watched,
     /// Watched folders whose new files aren't sorted now, and why.
@@ -313,6 +315,7 @@ impl App {
             open_at_login: None,
             agents: Agents::find(&home),
             changing_skill: false,
+            shortcuts_shown: false,
             home,
             watched,
             troubles: BTreeMap::new(),
@@ -453,6 +456,22 @@ impl App {
             if let Some(command) = &command {
                 note += &format!(" The sorta command, which it needs, is now in {}.", short(&command.path, home));
             }
+            Ok((command, note))
+        });
+    }
+
+    /// For an agent Sorta doesn't know: a prompt that makes it add the skill itself.
+    pub fn copy_skill_prompt(&mut self, tx: &mut Tx) {
+        tx.copy(skill::prompt());
+        self.change_skill(|home| {
+            let mut note = "Copied. Paste it into your agent.".to_owned();
+            let command = if system::has_command(home) {
+                None
+            } else {
+                let command = system::install_command(home).map_err(|e| format!("Copied the prompt. {e}"))?.0;
+                note += &format!(" The sorta command, which it needs, is now in {}.", short(&command.path, home));
+                Some(command)
+            };
             Ok((command, note))
         });
     }

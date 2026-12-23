@@ -79,8 +79,9 @@ everything.
 
 Sorta has no AI of its own, and needs no account or key. To sort by asking in plain words, use the
 agent you already have. The app's first launch offers to add a skill to Claude Code, Codex, Cursor,
-Gemini CLI and OpenCode, and so does Settings. After that, just ask. For any other agent, tell it to
-run `sorta guide`, which explains the whole tool on one page.
+Gemini CLI and OpenCode, and so does Settings. For any other agent, **Copy prompt** in Settings gives
+you a prompt that makes it add the skill itself. After that, just ask. `sorta guide` explains the whole
+tool on one page.
 
 With `--json`, each command prints one line and never asks anything:
 

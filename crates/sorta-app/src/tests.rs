@@ -246,6 +246,17 @@ fn the_first_launch_can_be_skipped_and_the_skill_added_later() {
 }
 
 #[test]
+fn any_other_agent_gets_the_skill_from_a_prompt() {
+    let mut ui = Ui::new();
+    ui.click("settings");
+    ui.click("copy-prompt");
+    let note = ui.app().settings_note.as_deref().unwrap_or_default();
+    assert!(note.starts_with("Copied. Paste it into your agent."), "{note}");
+    assert!(crate::skill::prompt().contains("name: sorta"));
+    assert!(!ui.app().agents.ready, "it adds no skill here");
+}
+
+#[test]
 fn the_setup_can_be_run_again_and_changes_nothing() {
     let mut ui = Ui::new();
     let saved = |ui: &Ui| serde_json::to_string(&ui.app().settings).unwrap();
@@ -1584,7 +1595,9 @@ fn the_keyboard_does_what_the_buttons_do() {
     ui.shortcut(Key::Command('5'));
     assert_eq!(ui.app().page, Page::History);
     ui.shortcut(Key::Command(','));
-    assert!(ui.app().page == Page::Settings && ui.sees("shortcuts"));
+    assert!(ui.app().page == Page::Settings && ui.sees("show-shortcuts"));
+    ui.click("show-shortcuts");
+    assert!(ui.sees("shortcuts"));
     ui.shortcut(Key::Command('4'));
     ui.type_in("ignore", "*.sketch");
     ui.shortcut(Key::Command('1'));

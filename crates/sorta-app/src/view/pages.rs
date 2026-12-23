@@ -3,14 +3,14 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{
-    Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Placement, Select, SelectOption, SortableItem,
+    Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Placement, Select, SelectOption, SortableItem,
     SortableList, Switch, TextInput, glyphs, watch_scroll_viewport,
 };
 use sorta_core::Verdict;
 use sorta_core::config::{Config, Rule};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, divider, drawings, heading, muted, rule as editor, small};
+use super::{ChildIf, divider, drawings, heading, label, muted, rule as editor, small};
 use crate::right_click;
 use crate::rows::file_name;
 use crate::rule::{also_words, exact_words, files_in_list, names_like, place_of, title_of, verdict_words};
@@ -332,57 +332,75 @@ fn pick_export(_: &mut App, tx: &mut Tx) {
     });
 }
 
+/// One line of a group: what it is, maybe a word about it, and what changes it.
 fn setting(k: &Kit, title: &str, detail: &str, control: El) -> El {
     let words = col()
         .grow(1.0)
         .min_w(0.0)
         .gap(2.0)
-        .child(text(title.to_owned()).font(k.ty.ui_medium).color(k.c.text_base))
-        .child(small(k, detail).wrap());
-    row().w_full().gap(24.0).center_y().child(words).child(control)
+        .child(label(k, title).truncate())
+        .child_if((!detail.is_empty()).then(|| small(k, detail).wrap()));
+    row().w_full().min_h(52.0).px(16.0).py(10.0).gap(16.0).center_y().child(words).child(control)
 }
 
-const RIGHT_CLICK: &str = "Right-click a folder and choose Sort with Sorta. Nothing moves before you press Move.";
-const WATCHING: &str = if cfg!(target_os = "macos") {
-    "So folders you watch are sorted. Sorta stays in the menu bar after you close its window."
+/// Lines that belong together, under one heading.
+fn group(k: &Kit, title: &str, lines: impl IntoIterator<Item = El>) -> El {
+    let mut card = col().w_full().radius(k.radius.lg).border(1.0, k.c.border_base);
+    for (i, line) in lines.into_iter().enumerate() {
+        card = card.child_if((i > 0).then(|| divider(k))).child(line);
+    }
+    let title = text(title.to_owned()).font(k.ty.ui_medium).color(k.c.text_base).role("heading");
+    col().w_full().gap(8.0).child(title).child(card)
+}
+
+fn switch(k: &Kit, name: &str, on: bool, toggle: impl Fn(&mut App) + 'static) -> El {
+    let switch = Switch::new(on).label(name.to_owned()).hide_label().on_toggle(toggle);
+    if k.dark {
+        return switch.build(k);
+    }
+    // The kit's track is white in the light look when off, which can't be seen on a white page.
+    let mut k = k.clone();
+    k.c.layer_04 = k.c.text_muted.alpha(0.3);
+    switch.build(&k)
+}
+
+const STAYS: &str = if cfg!(target_os = "macos") {
+    "Sorta stays in the menu bar after you close its window."
 } else {
-    "So folders you watch are sorted. Sorta stays in the system tray after you close its window."
+    "Sorta stays in the system tray after you close its window."
 };
 
-const UPDATING: &str = "New versions download by themselves. Sorta switches to them the next time it starts.";
-
-fn shortcuts(k: &Kit) -> El {
-    let title = text("Keyboard shortcuts").font(k.ty.ui_medium).color(k.c.text_base);
-    let lines = Command::ALL.map(|command| {
-        row()
-            .w_full()
-            .gap(24.0)
-            .center_y()
-            .child(row().grow(1.0).child(small(k, command.name())))
-            .child(small(k, command.label()))
+fn shortcuts(app: &App, k: &Kit) -> El {
+    let open = app.shortcuts_shown;
+    let show = Button::new(if open { "Hide" } else { "Show" })
+        .on_press(move |app: &mut App| app.shortcuts_shown = !open)
+        .build(k)
+        .key("show-shortcuts");
+    let lines = open.then(|| {
+        let lines = Command::ALL.map(|command| {
+            row()
+                .w_full()
+                .gap(24.0)
+                .center_y()
+                .child(row().grow(1.0).child(small(k, command.name())))
+                .child(small(k, command.label()))
+        });
+        col().key("shortcuts").w_full().px(16.0).pb(14.0).gap(8.0).children(lines)
     });
-    col().key("shortcuts").w_full().gap(8.0).child(title).children(lines)
+    col().w_full().child(setting(k, "Keyboard shortcuts", "", show)).child_if(lines)
 }
 
 /// A switch for each folder, which the menu bar has no room for.
-fn watching(app: &App, k: &Kit) -> El {
+fn watching(app: &App, k: &Kit) -> Vec<El> {
     let watched = app.settings.watched();
-    let words = col()
-        .w_full()
-        .gap(2.0)
-        .child(text("Watch for new files").font(k.ty.ui_medium).color(k.c.text_base))
-        .child(small(k, "Files that arrive in these folders are sorted by your rules.").wrap());
     let folders = app.settings.folders.iter().map(|folder| {
         let (on, path) = (watched.contains(&folder.path), folder.path.clone());
         let name = file_name(&path.to_string_lossy()).to_owned();
-        let switch = Checkbox::new(on)
-            .label(name)
-            .on_toggle(move |app: &mut App| app.set_automatic(&path, !on))
-            .build(k)
-            .key(format!("watch:{}", folder.path.display()));
-        row().w_full().child(switch)
+        let key = format!("watch:{}", folder.path.display());
+        let control = switch(k, &format!("Watch {name}"), on, move |app| app.set_automatic(&path, !on));
+        setting(k, &name, "", control.key(key))
     });
-    col().w_full().gap(10.0).child(words).children(folders)
+    folders.collect()
 }
 
 /// Which folder takes dropped files that come from elsewhere. Windows lets nobody drop files on its icons.
@@ -401,9 +419,9 @@ fn dropping(app: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
         .on_choose(|app: &mut App, id, _| app.set_inbox(id.into()))
         .build(k, layer);
     let detail = if cfg!(target_os = "macos") {
-        "Drop files on the menu bar icon to sort them. This folder gets the ones from outside your folders."
+        "Files dropped on the menu bar icon from elsewhere go here."
     } else {
-        "Drop files on Today's Files to sort them. This folder gets the ones from outside your folders."
+        "Files dropped on Today's Files from elsewhere go here."
     };
     Some(setting(k, "Dropped files", detail, picker))
 }
@@ -432,82 +450,92 @@ fn waiting(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
             }
         })
         .build(k, layer);
-    let detail = "A new file stays put this long first, so it doesn't leave while you are using it.";
+    let detail = "So a file doesn't move while you are still using it.";
     setting(k, "Wait before sorting", detail, picker.key("wait"))
 }
 
 pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
-    let waiting = (!app.settings.folders.is_empty()).then(|| waiting(app, k, layer));
-    let dropping = dropping(app, k, layer).map(|line| col().w_full().gap(20.0).child(line).child(divider(k)));
-    let on = app.open_at_login == Some(true);
-    let login = Checkbox::new(on)
-        .label("Open at login")
-        .hide_label()
-        .on_toggle(move |app: &mut App| app.set_open_at_login(!on))
-        .build(k)
-        .key("open-at-login");
-    let install = Button::new(if app.settings.command.is_some() { "Install again" } else { "Install" })
-        .on_press(|app: &mut App| app.install_command())
-        .build(k)
-        .key("install-command");
+    let folders = !app.settings.folders.is_empty();
+    let new_files = folders.then(|| {
+        let mut lines = watching(app, k);
+        lines.push(waiting(app, k, layer));
+        lines.extend(dropping(app, k, layer));
+        group(k, "Watch for new files", lines)
+    });
+    scrolling(
+        sheet("settings-page")
+            .gap(24.0)
+            .child_if(new_files)
+            .child(agents(app, k))
+            .child(general(app, k))
+            .child(about(app, k)),
+    )
+}
+
+fn agents(app: &App, k: &Kit) -> El {
     let ready = app.agents.ready;
     let skill = Button::new(if ready { "Remove" } else { "Add" })
         .disabled(app.changing_skill)
         .on_press(move |app: &mut App| if ready { app.remove_skill() } else { app.add_skill() })
         .build(k)
         .key("skill");
-    let shown = !app.settings.no_right_click;
-    let right_click = Checkbox::new(shown)
-        .label("Right-click menu")
-        .hide_label()
-        .on_toggle(move |app: &mut App| app.set_right_click(!shown))
+    let copy = Button::new("Copy prompt")
+        .disabled(app.changing_skill)
+        .on_press(App::copy_skill_prompt)
         .build(k)
-        .key("right-click");
+        .key("copy-prompt");
+    let install = Button::new(if app.settings.command.is_some() { "Install again" } else { "Install" })
+        .on_press(|app: &mut App| app.install_command())
+        .build(k)
+        .key("install-command");
+    let title = format!("Skill for {}", app.agents.list());
+    group(
+        k,
+        "AI agents and terminal",
+        [
+            setting(k, &title, "Lets them sort files with Sorta when you ask.", skill),
+            setting(k, "Any other agent", "Paste the prompt into it, and it adds the skill itself.", copy),
+            setting(k, "The sorta command", "Sorta in a terminal or a script.", install),
+        ],
+    )
+}
+
+fn general(app: &App, k: &Kit) -> El {
+    let login = app.open_at_login == Some(true);
+    let open_at_login = switch(k, "Open at login", login, move |app| app.set_open_at_login(!login));
+    let mut lines = vec![setting(k, "Open at login", STAYS, open_at_login.key("open-at-login"))];
+    if right_click::is_offered() {
+        let shown = !app.settings.no_right_click;
+        let control = switch(k, "Right-click menu", shown, move |app| app.set_right_click(!shown));
+        let detail = "Sort with Sorta, when you right-click a folder.";
+        lines.push(setting(k, "Right-click menu", detail, control.key("right-click")));
+    }
+    lines.push(shortcuts(app, k));
+    let again = Button::new("Run again").on_press(|app: &mut App| app.set_step(Step::Hello));
+    let detail = "Your folders, rules and history stay as they are.";
+    lines.push(setting(k, "Setup", detail, again.build(k).key("setup-again")));
+    group(k, "General", lines)
+}
+
+fn about(app: &App, k: &Kit) -> El {
     let automatic = !app.settings.no_updates;
-    let updates = Checkbox::new(automatic)
-        .label("Update automatically")
-        .hide_label()
-        .on_toggle(move |app: &mut App| app.set_updates(!automatic))
-        .build(k)
-        .key("update-automatically");
+    let updates = switch(k, "Update automatically", automatic, move |app| app.set_updates(!automatic));
     let check = if app.updates.is_ready() {
         Button::new("Restart to update").on_press(|app: &mut App| app.restart_to_update())
     } else {
         Button::new("Check now").disabled(app.updates.is_busy()).on_press(|app: &mut App| app.check_for_updates())
     };
-    let again =
-        Button::new("Run again").on_press(|app: &mut App| app.set_step(Step::Hello)).build(k).key("setup-again");
-    let about_skill = format!("Teaches {} to sort files with Sorta when you ask.", app.agents.list());
-    scrolling(
-        sheet("settings-page")
-            .child_if((!app.settings.folders.is_empty()).then(|| watching(app, k)))
-            .child_if(waiting)
-            .child_if((!app.settings.folders.is_empty()).then(|| divider(k)))
-            .child_if(dropping)
-            .child(setting(k, "Open at login", WATCHING, login))
-            .child(divider(k))
-            .child_if(right_click::is_offered().then(|| setting(k, "Right-click menu", RIGHT_CLICK, right_click)))
-            .child_if(right_click::is_offered().then(|| divider(k)))
-            .child(setting(k, "The sorta command", "Do the same things from a terminal or a script.", install))
-            .child(divider(k))
-            .child(setting(k, "Skill for AI agents", &about_skill, skill))
-            .child(divider(k))
-            .child(setting(
-                k,
-                "Setup",
-                "See the first steps again. Your folders, rules and history stay as they are.",
-                again,
-            ))
-            .child(divider(k))
-            .child(setting(k, "Update automatically", UPDATING, updates))
-            .child(divider(k))
-            .child(setting(
+    group(
+        k,
+        "Updates",
+        [
+            setting(k, "Update automatically", "", updates.key("update-automatically")),
+            setting(
                 k,
                 &format!("Sorta {}", env!("CARGO_PKG_VERSION")),
                 &app.updates.describe(),
                 check.build(k).key("check-for-updates"),
-            ))
-            .child(divider(k))
-            .child(shortcuts(k)),
+            ),
+        ],
     )
 }
