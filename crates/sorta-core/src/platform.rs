@@ -99,13 +99,17 @@ impl Opened {
         number(0)?.checked_mul(1_000_000_000)?.checked_add(number(8)?)
     }
 
-    /// Shortcuts are named after the file alone, so a file of that name elsewhere counts too.
+    /// Shortcuts are named after the file alone, so a file of that name elsewhere counts too. While Windows hides
+    /// endings, as it does unless someone asks, they don't have it either, and `a.pdf` counts for `a.docx`.
     #[cfg(windows)]
     pub fn at(&self, path: &Path) -> Option<i64> {
-        let mut name = path.file_name()?.to_owned();
-        name.push(".lnk");
         let recent = std::path::PathBuf::from(std::env::var_os("APPDATA")?).join("Microsoft/Windows/Recent");
-        recent.join(name).metadata().and_then(|meta| meta.modified()).ok().map(nanoseconds)
+        let used = |name: &std::ffi::OsStr| {
+            let mut name = name.to_owned();
+            name.push(".lnk");
+            recent.join(name).metadata().and_then(|meta| meta.modified()).ok().map(nanoseconds)
+        };
+        [path.file_name(), path.file_stem()].into_iter().flatten().filter_map(used).max()
     }
 
     #[cfg(all(unix, not(target_os = "macos")))]
