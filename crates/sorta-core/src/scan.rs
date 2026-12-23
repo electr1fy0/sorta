@@ -68,6 +68,16 @@ pub(crate) fn scan_folder(root: &Path, rel: &str, ignore: &Ignore, job: &Job) ->
     Ok(files)
 }
 
+/// Finds the files directly in one folder, which `rel` stands for in their paths. `device` is the disk that they
+/// have to be on.
+pub(crate) fn scan_files(path: &Path, rel: Option<&str>, device: u64, ignore: &Ignore, job: &Job) -> Result<Scan> {
+    let top = stat(path).map_err(|e| Error::io(path, &e))?;
+    let mut scanner = Scanner::new(&top, 0, true, ignore, job);
+    scanner.device = device;
+    scanner.folder(path, rel, &top, 0)?;
+    Ok(scanner.found)
+}
+
 struct Scanner<'a> {
     device: u64,
     max_depth: usize,

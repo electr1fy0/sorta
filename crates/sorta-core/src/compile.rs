@@ -116,7 +116,9 @@ pub(crate) fn operation_id(plan_id: &str, kind: Kind, source: &str, destination:
 /// The first parent of `rel` that exists but isn't a real folder on the same disk.
 pub(crate) fn blocked_parent(root: &Path, rel: &str, known: &mut HashMap<String, bool>) -> Option<String> {
     let parent = paths::parent(rel)?;
-    let device = stat(root).ok()?.device;
+    // The top of a Mac's disk is on another one, in secret.
+    let top = paths::ancestors(parent).next().filter(|_| root.parent().is_none());
+    let device = stat(&top.map_or_else(|| root.to_owned(), |top| paths::on_disk(root, top))).ok()?.device;
     for ancestor in paths::ancestors(parent) {
         let good = *known.entry(ancestor.to_owned()).or_insert_with(|| {
             stat(&paths::on_disk(root, ancestor)).map_or_else(

@@ -1,6 +1,7 @@
 //! What became of the files that Sorta moved. People move, rename, edit and delete them, and Sorta only
 //! finds out by looking.
 
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -116,7 +117,7 @@ pub(crate) fn is_still(records: &[Record], record: &Record, op: &Operation, path
     }
     let is_other = |other: &Record| {
         other.id != record.id
-            && other.root == record.root
+            && other.folder() == record.folder()
             && other.mode != Mode::Undo
             && other.operations.iter().any(|op| same_number(&op.fingerprint, nanoseconds(other), &now))
     };
@@ -157,8 +158,8 @@ type At = (usize, usize);
 /// Every file of past changes, to find the later ones with the same file.
 struct Index<'a> {
     records: &'a [Record],
-    numbers: HashMap<(&'a str, u64), Vec<At>>,
-    stamps: HashMap<(&'a str, u64, i64), Vec<At>>,
+    numbers: HashMap<(Cow<'a, str>, u64), Vec<At>>,
+    stamps: HashMap<(Cow<'a, str>, u64, i64), Vec<At>>,
 }
 
 impl<'a> Index<'a> {
@@ -169,8 +170,8 @@ impl<'a> Index<'a> {
                 continue;
             }
             for (o, op) in record.operations.iter().enumerate() {
-                let (root, print) = (record.root.as_str(), &op.fingerprint);
-                index.numbers.entry((root, print.inode)).or_default().push((r, o));
+                let (root, print) = (record.folder(), &op.fingerprint);
+                index.numbers.entry((root.clone(), print.inode)).or_default().push((r, o));
                 index.stamps.entry((root, print.size, print.mod_time)).or_default().push((r, o));
             }
         }
@@ -180,8 +181,8 @@ impl<'a> Index<'a> {
     /// The later changes to the file of this operation. `r` counts from the newest record.
     fn later(&self, r: usize, op: &Operation) -> impl Iterator<Item = (&'a Record, &'a Operation)> {
         let (record, before) = (&self.records[r], &op.fingerprint);
-        let root = record.root.as_str();
-        let numbers = self.numbers.get(&(root, before.inode)).into_iter().flatten();
+        let root = record.folder();
+        let numbers = self.numbers.get(&(root.clone(), before.inode)).into_iter().flatten();
         let stamps = self.stamps.get(&(root, before.size, before.mod_time)).into_iter().flatten();
         let all = numbers.map(|at| (at, false)).chain(stamps.map(|at| (at, true)));
         let names = [paths::name(&op.source).to_owned(), paths::name(&op.destination).to_owned()];
@@ -272,7 +273,7 @@ impl Sorta {
         let mut past: Vec<Past> = records.iter().take(count).cloned().map(Past::unknown).collect();
         let mut away: HashMap<&str, Vec<At>> = HashMap::new();
         for (r, (record, past)) in records.iter().zip(&mut past).enumerate() {
-            let every = record.arrivals || opened.contains(&record.id);
+            let every = record.arrivals || record.dropped || opened.contains(&record.id);
             past.is_complete = every;
             let is_there = roots.entry(&record.root).or_insert_with(|| Path::new(&record.root).is_dir());
             if !*is_there || record.status != Status::Done || record.undo_of.is_some() {
@@ -285,7 +286,8 @@ impl Sorta {
                     break;
                 }
             }
-            if record.mode == Mode::Sort && (every || !past.can_undo()) {
+            // Files from elsewhere may have gone back there, and nobody wants every folder searched.
+            if record.mode == Mode::Sort && record.into.is_empty() && (every || !past.can_undo()) {
                 let lost = past.files.iter().enumerate().filter(|(_, file)| file.is_away() && !file.is_old_news);
                 away.entry(&record.root).or_default().extend(lost.map(|(o, _)| (r, o)));
             }
@@ -358,7 +360,10 @@ impl Sorta {
         if away.is_empty() {
             return Err(nothing("it is where Sorta put it"));
         }
-        let (found, plan) = self.plan_again(&record.root, &records, &away, usize::MAX, job)?;
+        if !record.into.is_empty() {
+            return Err(nothing("it came from another folder. Drop it on Sorta again"));
+        }
+        let (found, mut plan) = self.plan_again(&record.root, &records, &away, usize::MAX, job)?;
         if plan.operations.is_empty() {
             return Err(match plan.skipped.first() {
                 Some(skipped) => nothing(&format!("{} stays: {}", paths::name(&skipped.path), skipped.reason)),
@@ -366,6 +371,7 @@ impl Sorta {
                 None => nothing("your rules leave it where it is"),
             });
         }
+        plan.dropped = record.dropped;
         let again = if record.arrivals { self.apply_arrivals(&plan, job)? } else { self.apply(&plan, None, job)? };
         self.forget(&again);
         match again.skipped.first() {

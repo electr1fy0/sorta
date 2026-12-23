@@ -3,10 +3,11 @@
 //! A record of every intended move is saved before the first one. Files are recognised by identity,
 //! so after a crash the disk itself shows how far the work got and nothing else has to be logged.
 
+use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{File, TryLockError};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf, is_separator};
 use std::time::{Duration, Instant};
 
 use jiff::Timestamp;
@@ -16,7 +17,7 @@ use uuid::Uuid;
 use crate::compile::{blocked_parent, operation_id};
 use crate::hash::{hash_unchanged, write_atomic};
 use crate::platform::{rename_new, stat};
-use crate::sorta::{Job, Root, Sorta, summary};
+use crate::sorta::{Job, Root, Sorta, count_files, summary};
 use crate::{Error, Fingerprint, Kind, Mode, Operation, Plan, Progress, Result, Skipped, past, paths, trash};
 
 const LOCK_WAIT: Duration = Duration::from_secs(10);
@@ -60,6 +61,12 @@ pub struct Record {
     /// It moved files as they arrived in a watched folder.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub arrivals: bool,
+    /// Someone dropped just these files on Sorta.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dropped: bool,
+    /// The folder, below `root`, that the files were sorted into. Empty if that is `root` itself.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub into: String,
     /// Where files were that were put back since. Until that is all of them, the rest can still be undone.
     #[serde(default, skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     pub put_back: Vec<String>,
@@ -68,6 +75,16 @@ pub struct Record {
 impl Record {
     pub fn can_undo(&self) -> bool {
         self.status == Status::Done && self.undo_of.is_none() && self.undone_by.is_none() && !self.operations.is_empty()
+    }
+
+    /// The folder that this is about. Files that came from elsewhere have a `root` further up.
+    pub fn folder(&self) -> Cow<'_, str> {
+        folder_in(&self.root, &self.into)
+    }
+
+    /// A path of this change as seen from its folder, unless it is outside of that.
+    pub fn inside<'a>(&self, rel: &'a str) -> Option<&'a str> {
+        paths::inside(&self.into, rel)
     }
 
     /// Whether a file that this moved was put back. `destination` is where it had moved it.
@@ -81,7 +98,7 @@ impl Record {
 
     pub fn summary(&self) -> String {
         let count = self.operations.len();
-        let files = if count == 1 { "1 file".to_owned() } else { format!("{count} files") };
+        let files = count_files(count);
         match self.mode {
             Mode::Sort => format!("Moved {files}"),
             Mode::Rename => format!("Renamed {files}"),
@@ -93,6 +110,14 @@ impl Record {
             Mode::Undo => format!("Put back {files}"),
         }
     }
+}
+
+fn folder_in<'a>(root: &'a str, into: &str) -> Cow<'a, str> {
+    if into.is_empty() {
+        return root.into();
+    }
+    let gap = if root.ends_with(is_separator) { "" } else { MAIN_SEPARATOR_STR };
+    format!("{root}{gap}{}", into.replace('/', MAIN_SEPARATOR_STR)).into()
 }
 
 pub(crate) fn find_in<'a>(records: &'a [Record], id: &str) -> Result<&'a Record> {
@@ -175,7 +200,8 @@ impl Sorta {
         if root.text != plan.root || !root.fingerprint.same_object(&plan.root_fingerprint) {
             return Err(Error::new("stale_plan", "the folder was replaced after the preview").recovery("preview_again"));
         }
-        if let Some(record) = self.records(None)?.into_iter().find(|r| r.is_pending() && r.root == plan.root) {
+        let folder = folder_in(&plan.root, &plan.into);
+        if let Some(record) = self.records(None)?.into_iter().find(|r| r.is_pending() && r.folder() == folder) {
             let message = format!("an earlier change to this folder was interrupted ({})", record.id);
             return Err(Error::new("recovery_required", message).recovery("recover"));
         }
@@ -214,6 +240,8 @@ impl Sorta {
             undo_of: plan.undo_of.clone(),
             undone_by: None,
             arrivals,
+            dropped: plan.dropped,
+            into: plan.into.clone(),
             put_back: Vec::new(),
         };
         self.save(&record)?;
@@ -373,7 +401,7 @@ impl Sorta {
             record.put_back = put_back;
         }
         if let Some(root) = root {
-            records.retain(|record| record.root == root.text);
+            records.retain(|record| record.folder() == root.text);
         }
         Ok(records)
     }
@@ -459,6 +487,8 @@ impl Sorta {
             warnings: Vec::new(),
             duplicate_groups: Vec::new(),
             undo_of: Some(id.to_owned()),
+            into: record.into.clone(),
+            dropped: false,
         })
     }
 

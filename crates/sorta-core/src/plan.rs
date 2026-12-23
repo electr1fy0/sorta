@@ -170,6 +170,13 @@ pub struct Plan {
     /// The transaction this plan reverses.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub undo_of: Option<String>,
+    /// The folder, below `root`, that the files are sorted into. Empty if that is `root` itself. Only files that
+    /// come from somewhere else need it.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub into: String,
+    /// Someone handed over just these files, by dropping them on Sorta.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub dropped: bool,
 }
 
 impl Plan {

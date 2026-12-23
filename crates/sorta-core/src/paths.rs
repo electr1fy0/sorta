@@ -101,6 +101,11 @@ pub(crate) fn join(parent: Option<&str>, name: &str) -> String {
     }
 }
 
+/// A path as seen from `folder`, unless it is outside of that. An empty folder is the root.
+pub(crate) fn inside<'a>(folder: &str, rel: &'a str) -> Option<&'a str> {
+    if folder.is_empty() { Some(rel) } else { rel.strip_prefix(folder)?.strip_prefix('/') }
+}
+
 /// `a/b/c` gives `a`, `a/b`, `a/b/c`.
 pub(crate) fn ancestors(rel: &str) -> impl Iterator<Item = &str> {
     rel.match_indices('/').map(|(i, _)| &rel[..i]).chain(std::iter::once(rel))
