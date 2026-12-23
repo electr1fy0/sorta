@@ -1,12 +1,13 @@
 //! Turning wishes ("this file should be there") into operations that can all succeed.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
 use crate::hash::sha256;
 use crate::platform::stat;
 use crate::scan::FoundFile;
 use crate::sorta::Job;
+use crate::together::ending_after;
 use crate::{Error, Kind, Operation, Result, Skipped, elsewhere, paths};
 
 pub(crate) struct Candidate {
@@ -25,6 +26,59 @@ impl Candidate {
     fn set(&self) -> &str {
         if self.with.is_empty() { &self.file.rel } else { &self.with }
     }
+}
+
+/// Gives files whose place is taken the first free number, as in `report 2.pdf`. Files that belong together
+/// get the same one. Whatever can't be helped this way is left to [`compile`].
+pub(crate) fn number_taken(root: &Path, candidates: &mut [Candidate], job: &Job) -> Result<()> {
+    let moving = |item: &&Candidate| item.kind != Kind::Trash;
+    let leaving: HashSet<String> =
+        candidates.iter().filter(moving).map(|item| paths::collision_key(&item.file.rel)).collect();
+    let mut sets: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+    for (i, item) in candidates.iter().enumerate().filter(|(_, item)| moving(item)) {
+        // The file that leads the others comes first.
+        let set = sets.entry(item.set().to_owned()).or_default();
+        set.insert(if item.with.is_empty() { 0 } else { set.len() }, i);
+    }
+    let mut used = HashSet::new();
+    // The last number given to a name, so that many files with one name don't each start over.
+    let mut last: HashMap<String, usize> = HashMap::new();
+    for set in sets.into_values() {
+        job.check()?;
+        let leader = candidates[set[0]].destination.clone();
+        let folder = paths::parent(&leader);
+        let (stem, own_ending) = paths::split_extension(paths::name(&leader));
+        let endings: Vec<String> = set
+            .iter()
+            .map(|i| ending_after(&leader, &candidates[*i].destination).unwrap_or(own_ending).to_owned())
+            .collect();
+        let is_free = |used: &HashSet<String>, rel: &str| {
+            let key = paths::collision_key(rel);
+            !used.contains(&key) && (leaving.contains(&key) || stat(&paths::on_disk(root, rel)).is_err())
+        };
+        // A folder or a link with that name is rare enough to leave to the person.
+        let taken = |rel: &str| {
+            !is_free(&used, rel)
+                && (used.contains(&paths::collision_key(rel))
+                    || stat(&paths::on_disk(root, rel)).is_ok_and(|found| found.is_file()))
+        };
+        if set.iter().any(|i| taken(&candidates[*i].destination)) {
+            let number = last.entry(paths::collision_key(&leader)).or_insert(1);
+            let numbered = |n: usize| -> Vec<String> {
+                endings.iter().map(|end| paths::join(folder, &format!("{stem} {n}{end}"))).collect()
+            };
+            // A folder can have only so many files with one name before something else is wrong.
+            let found = (*number + 1..10_000).find(|n| numbered(*n).iter().all(|rel| is_free(&used, rel)));
+            if let Some(n) = found {
+                *number = n;
+                for (i, destination) in set.iter().zip(numbered(n)) {
+                    candidates[*i].destination = destination;
+                }
+            }
+        }
+        used.extend(set.iter().map(|i| paths::collision_key(&candidates[*i].destination)));
+    }
+    Ok(())
 }
 
 /// Leaves out files that have nowhere to go and says why, so one conflict never blocks the rest.

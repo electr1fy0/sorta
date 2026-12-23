@@ -20,7 +20,9 @@ deletes.
 
 1. A plan is shown before it is applied, except for folders the user chose to watch.
 2. Each file is checked again just before it moves. If it changed, it is skipped, with a reason.
-3. A move never overwrites a file. The system's own exclusive rename guarantees this.
+3. A move never overwrites a file. The system's own exclusive rename guarantees this. When a rule's
+   folder already has a file of that name, the new one is planned as `name 2`, and files that belong together
+   get the same number. A move to a path that someone spelled out is skipped instead.
 4. A record is written before the first move. After a crash, `recover` uses it to put files back.
 5. Undo is a new plan, with the same checks. One file can be put back alone, and then the rest can
    still be undone. So can files that undo had to skip, once they are back where Sorta left them.
@@ -162,6 +164,9 @@ is off, new files are left alone too.
   or on Linux if a program just closed it, because browsers download to another name first. It isn't less,
   because browsers note where a file came from after the rename, and rules can ask for that. On Windows
   a file also waits while a program has it open to write.
+- **Wait before sorting** in Settings makes a complete file stay longer, from a minute to an hour, so it
+  doesn't leave while someone uses it. A file that changes or gets a new name starts again, and so does every
+  waiting file when Sorta starts.
 - On Windows the system is only asked about folders on the drive with Sorta's data. Listening keeps
   a folder open, and then an external drive can't be ejected.
 - Files that were there are known by name, not by inode. Many apps save a file as a new one, and some

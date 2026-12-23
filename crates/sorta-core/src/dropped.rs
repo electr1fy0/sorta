@@ -282,11 +282,11 @@ mod tests {
             "Downloads/gone.pdf",
             "nowhere/x.pdf",
         ]);
-        assert!(plan.operations.is_empty());
+        let moves: Vec<_> = plan.operations.iter().map(|op| op.destination.as_str()).collect();
+        assert_eq!(moves, ["Documents/a 2.pdf"]);
         assert_eq!(why(&plan, "icon.png"), "it is part of a project or an app");
         assert_eq!(why(&plan, "logo.png"), "“site” is a project");
         assert_eq!(why(&plan, "half.pdf.part"), "it is hidden or not complete yet");
-        assert!(why(&plan, "a.pdf").ends_with("already exists"));
         assert_eq!(why(&plan, "gone.pdf"), "it is no longer there");
         assert_eq!(why(&plan, "x.pdf"), "it is no longer there");
     }

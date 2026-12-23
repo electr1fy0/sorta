@@ -95,7 +95,7 @@ fn leader_of<'a>(name: &str, names: &'a HashMap<String, &str>) -> Option<&'a str
 }
 
 /// What follows the leader's name in the name of a file that goes with it, such as `.en.srt`.
-fn ending_after<'a>(leader: &str, rel: &'a str) -> Option<&'a str> {
+pub(crate) fn ending_after<'a>(leader: &str, rel: &'a str) -> Option<&'a str> {
     let stem = paths::split_extension(paths::name(leader)).0;
     let (start, end) = paths::name(rel).split_at_checked(stem.len())?;
     (start.to_lowercase() == stem.to_lowercase() && end.starts_with('.')).then_some(end)

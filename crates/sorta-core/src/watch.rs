@@ -87,6 +87,9 @@ pub struct Watch {
     due: Instant,
     /// Why files that wait couldn't be sorted.
     failed: Option<Error>,
+    /// How long a complete new file stays put before it is sorted, if that is longer than it takes to see
+    /// that it is complete.
+    wait: Duration,
 }
 
 /// A new file that isn't sorted yet.
@@ -118,13 +121,13 @@ struct Set {
 
 impl Arrival {
     /// When to deal with it.
-    fn next(&self, now: Instant, pace: &Pace) -> Instant {
+    fn next(&self, now: Instant, pace: &Pace, wait: Duration) -> Instant {
         if self.unfinished {
             // The longer nothing happens, the less likely it still will.
             return now + (now - self.since).clamp(pace.settle, pace.look_again.max(pace.settle));
         }
         match self.tried {
-            None => self.since + if self.whole { pace.settle_whole } else { pace.settle },
+            None => self.since + wait.max(if self.whole { pace.settle_whole } else { pace.settle }),
             Some(tried) if self.failures == 0 => tried + pace.look_again,
             Some(tried) => {
                 let longer = pace.settle.saturating_mul(1 << (self.failures - 1).min(16));
@@ -203,6 +206,7 @@ impl Sorta {
             took: Duration::ZERO,
             due: now,
             failed: None,
+            wait: Duration::ZERO,
         };
         watch.save()?;
         Ok(watch)
@@ -367,6 +371,16 @@ impl Watch {
         due.min(self.checked + every).saturating_duration_since(now)
     }
 
+    /// Lets new files stay put for this long before they are sorted. A file that changes or gets another
+    /// name starts to wait again. So does every waiting file when Sorta starts.
+    pub fn set_wait(&mut self, wait: Duration) {
+        if self.wait != wait {
+            self.wait = wait;
+            // Some of them may be due now.
+            self.due = Instant::now();
+        }
+    }
+
     /// Makes the next [`Sorta::sort_arrivals`] look, and try again what failed.
     pub fn look_now(&mut self) {
         self.due = Instant::now();
@@ -484,7 +498,7 @@ impl Watch {
                 }
             };
             let set = sets.entry(set).or_default();
-            set.is_held |= !same || unfinished || now < arrival.next(now, &self.pace);
+            set.is_held |= !same || unfinished || now < arrival.next(now, &self.pace, self.wait);
             set.failures = set.failures.max(arrival.failures);
             set.tried = set.tried.max(arrival.tried);
             self.waiting.insert(file.rel.clone(), arrival);
@@ -519,15 +533,15 @@ impl Watch {
         let files = ready.iter().flat_map(|set| &set.files);
         let mut since = files.filter_map(|file| Some(self.waiting.get(&file.rel)?.since));
         new().count() >= BATCH
-            && new().any(|arrival| now < arrival.next(now, &self.pace))
-            && since.all(|since| now - since < self.pace.batch)
+            && new().any(|arrival| now < arrival.next(now, &self.pace, self.wait))
+            && since.all(|since| now - since < self.pace.batch + self.wait)
     }
 
     fn plan_next(&mut self, now: Instant) {
         // A set is due when the last of its files is.
         let mut sets: HashMap<&str, Instant> = HashMap::new();
         for arrival in self.waiting.values() {
-            let next = arrival.next(now, &self.pace);
+            let next = arrival.next(now, &self.pace, self.wait);
             sets.entry(&arrival.set).and_modify(|due| *due = next.max(*due)).or_insert(next);
         }
         let arrivals = sets.into_values();
@@ -660,6 +674,24 @@ mod tests {
             assert_eq!(t.look(), 0);
         }
         assert!(other.join("new.pdf").exists() && !t.root.join("new.pdf").exists());
+    }
+
+    #[test]
+    fn a_new_file_stays_put_for_as_long_as_asked() {
+        let mut t = setup();
+        t.watch.set_wait(Duration::from_millis(400));
+        fs::write(t.root.join("new.pdf"), "new").unwrap();
+        assert_eq!(t.look() + t.look(), 0, "it is complete, but has to wait");
+        std::thread::sleep(Duration::from_millis(410));
+        assert_eq!(t.look(), 1);
+
+        // Asking for less lets the files that wait go.
+        t.watch.set_wait(Duration::from_secs(3600));
+        fs::write(t.root.join("next.pdf"), "next").unwrap();
+        assert_eq!(t.look() + t.look(), 0);
+        assert!(t.watch.rest() > Duration::ZERO);
+        t.watch.set_wait(Duration::ZERO);
+        assert_eq!(t.look(), 1);
     }
 
     #[test]
@@ -865,14 +897,15 @@ mod tests {
     }
 
     #[test]
-    fn a_name_that_is_taken_leaves_no_trail() {
+    fn a_file_that_cannot_move_leaves_no_trail() {
         let mut t = setup();
-        fs::create_dir(t.root.join("Documents")).unwrap();
-        fs::write(t.root.join("Documents/a.pdf"), "mine").unwrap();
+        // A file where the folder should be.
+        t.watch.known.insert("Documents".into());
+        fs::write(t.root.join("Documents"), "mine").unwrap();
         fs::write(t.root.join("a.pdf"), "new").unwrap();
         assert_eq!(t.look() + t.look() + t.look(), 0);
         assert!(t.sorta.records(None).unwrap().is_empty());
-        fs::remove_file(t.root.join("Documents/a.pdf")).unwrap();
+        fs::remove_file(t.root.join("Documents")).unwrap();
         assert_eq!(t.look(), 1);
     }
 
@@ -887,7 +920,7 @@ mod tests {
         let hour = now + Duration::from_secs(60 * 60);
         let arrival = &t.watch.waiting["empty.pdf"];
         assert!(arrival.unfinished);
-        assert_eq!(arrival.next(hour, &PACE) - hour, PACE.look_again);
+        assert_eq!(arrival.next(hour, &PACE, Duration::ZERO) - hour, PACE.look_again);
         let looked = t.watch.looked;
         assert_eq!(t.look(), 0);
         assert_eq!(t.watch.looked, looked, "nothing changed, so it didn't look");

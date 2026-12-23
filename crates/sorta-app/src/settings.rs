@@ -13,6 +13,9 @@ pub struct Settings {
     pub paused: bool,
     /// Where the `sorta` command was installed from this app, and which version.
     pub command: Option<InstalledCommand>,
+    /// How many seconds a new file stays put in a watched folder before it is sorted. 0 is as soon as it is
+    /// complete.
+    pub wait: u64,
     /// Don't look for new versions.
     pub no_updates: bool,
     /// The folder for dropped files that aren't in one of the others.

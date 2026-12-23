@@ -1111,19 +1111,6 @@ mod tests {
     }
 
     #[test]
-    fn a_conflict_skips_one_file() {
-        let bench = Bench::new(&[("a.txt", "new"), ("b.txt", "b"), ("Docs/Text/a.txt", "old"), ("x/b.txt", "other b")]);
-        let plan = bench.sort();
-        let skipped: Vec<_> = plan.skipped.iter().map(|s| s.path.as_str()).collect();
-        assert_eq!(skipped, ["a.txt", "x/b.txt"]);
-        bench.apply(&plan).unwrap();
-        let tree = bench.tree();
-        assert_eq!(tree["Docs/Text/a.txt"].as_deref(), Some("old"));
-        assert_eq!(tree["a.txt"].as_deref(), Some("new"));
-        assert_eq!(tree["Docs/Text/b.txt"].as_deref(), Some("b"));
-    }
-
-    #[test]
     fn files_that_change_after_the_preview_stay() {
         let bench = Bench::new(&[("a.txt", "a"), ("b.txt", "b"), ("c.txt", "c"), ("d.txt", "d")]);
         let plan = bench.sort();
@@ -1560,10 +1547,10 @@ mod tests {
                 (Kind::Move, "Albums/Goa IMG_2041.MOV"),
                 (Kind::Move, "Albums/2026/notes.txt"),
                 (Kind::Move, "Pages/old.html"),
+                (Kind::Move, "Albums/taken 2.mkv"),
             ]
         );
-        assert!(plan.unmatched.is_empty());
-        assert_eq!(plan.skipped.iter().map(|s| s.path.as_str()).collect::<Vec<_>>(), ["taken.mkv"]);
+        assert!(plan.unmatched.is_empty() && plan.skipped.is_empty());
 
         let record = bench.apply(&plan).unwrap();
         bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
@@ -1574,6 +1561,53 @@ mod tests {
             let request = Request { folders, ..bench.request() };
             assert!(bench.sorta.plan_sort(&request, &Job::default()).is_err(), "{folder}");
         }
+    }
+
+    #[test]
+    fn a_taken_name_gets_a_number() {
+        let bench = Bench::new(&[
+            ("a.pdf", "new"),
+            ("Documents/a.pdf", "there before"),
+            ("Documents/a 2.pdf", "and another"),
+            ("IMG_1.HEIC", "photo"),
+            ("IMG_1.MOV", "its video"),
+            ("Images/IMG_1.MOV", "only the video's name is taken"),
+        ]);
+        let before = bench.files();
+        let rules = "rules:
+  - {folder: Documents, keywords: [.pdf]}
+  - {folder: Images, keywords: [.heic, .mov]}";
+        let request = Request { rules: Rules::Text(rules.into()), ..bench.request() };
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let moves: Vec<_> = plan.operations.iter().map(|op| op.destination.as_str()).collect();
+        // Files that belong together keep one name.
+        assert_eq!(moves, ["Images/IMG_1 2.HEIC", "Images/IMG_1 2.MOV", "Documents/a 3.pdf"]);
+        let record = bench.apply(&plan).unwrap();
+        assert!(record.skipped.is_empty());
+        let after = bench.files();
+        assert!(before.iter().filter(|name| name.contains('/')).all(|name| after.contains(name)));
+        bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+        assert_eq!(bench.files(), before);
+
+        // A folder that someone names for one file is different: they asked for that exact place.
+        let moves = [("a.pdf".to_owned(), "Documents/a.pdf".to_owned())].into();
+        let plan = bench.sorta.plan_moves(&request, &moves, &Job::default()).unwrap();
+        assert!(plan.operations.is_empty() && plan.skipped[0].reason.ends_with("already exists"));
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_taken_name_gets_a_number_in_a_folder_elsewhere_too() {
+        let bench = Bench::new(&[("a.pdf", "new")]);
+        let other = tempfile::tempdir().unwrap();
+        let other = dunce::canonicalize(other.path()).unwrap();
+        std::fs::write(other.join("a.pdf"), "there before").unwrap();
+        let rules = format!("rules:\n  - {{folder: '{}', keywords: [.pdf]}}", other.display());
+        let request = Request { rules: Rules::Text(rules), ..bench.request() };
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        bench.apply(&plan).unwrap();
+        assert_eq!(std::fs::read_to_string(other.join("a.pdf")).unwrap(), "there before");
+        assert_eq!(std::fs::read_to_string(other.join("a 2.pdf")).unwrap(), "new");
     }
 
     #[test]

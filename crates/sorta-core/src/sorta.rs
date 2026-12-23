@@ -9,7 +9,7 @@ use jiff::{Timestamp, Zoned};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::compile::{Candidate, compile};
+use crate::compile::{Candidate, compile, number_taken};
 use crate::config::{self, Config, Rule, TRASH};
 use crate::hash::write_atomic;
 use crate::ignore::{Ignore, IgnoreRule};
@@ -790,6 +790,10 @@ impl Draft {
 
     pub fn add(&mut self, mut candidates: Vec<Candidate>, job: &Job) -> Result<()> {
         follow(&self.root.path, &mut candidates, std::mem::take(&mut self.following));
+        // Rules only say which folder, so a taken name must not keep a file out of it.
+        if self.mode == Mode::Sort {
+            number_taken(&self.root.path, &mut candidates, job)?;
+        }
         let (operations, skipped) = compile(&self.root.path, &self.id, candidates, job)?;
         self.operations = operations;
         self.skipped.extend(skipped);
