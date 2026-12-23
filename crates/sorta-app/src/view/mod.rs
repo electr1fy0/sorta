@@ -8,14 +8,15 @@ mod history;
 mod messages;
 pub mod pages;
 mod rename;
+mod rule;
 mod setup;
 mod sidebar;
 
 pub use sidebar::pick_folder;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
-use rune::{Color, Cx, El, Icon, Shadow, TextStyle, col, icon, row, text};
+use rune::{Color, Cx, El, Icon, Shadow, TextStyle, Tx, col, icon, row, text};
 use rune_kit::shell::{SplitView, Toolbar};
 use rune_kit::{CheckboxColors, Kit};
 
@@ -60,15 +61,22 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if app.page == Page::Folder {
         rename::menus(app, &k, &mut layer);
     }
-    dialogs::rule(app, &k, &mut layer);
+    rule::editor(app, &k, &mut layer);
     dialogs::delete_for_good(app, &k, &mut layer);
     files::menu(app, &k, &mut layer);
     files::look(app, &k, &mut layer);
-    rune_kit::root(body, layer).on_drop_files(|app: &mut App, paths, _| {
-        if let Some(path) = paths.first() {
-            app.open_folder(path.clone());
-        }
-    })
+    rune_kit::root(body, layer).on_drop_files(dropped)
+}
+
+/// A folder opens. So does the one of a file, unless the file is meant for the rules on screen.
+fn dropped(app: &mut App, paths: &[PathBuf], _: &mut Tx) {
+    match paths.first().cloned() {
+        Some(path) if app.takes_tries() && path.is_file() => app.try_file(path),
+        // It would open behind the rule.
+        Some(_) if app.rule.open => {}
+        Some(path) => app.open_folder(path),
+        None => {}
+    }
 }
 
 /// Rune's plain look, with boxes and fields that stand out and small text that is easier to read.

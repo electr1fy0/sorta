@@ -74,7 +74,8 @@ pub fn thumbnail(app: &App, k: &Kit, file: &str) -> El {
         .tab_index(-1)
 }
 
-fn small_picture(app: &App, k: &Kit, file: &str) -> El {
+/// The same without anything to press. The file can also be a whole path.
+pub fn small_picture(app: &App, k: &Kit, file: &str) -> El {
     let picture = match app.pictures.get(&app.place_of(file), &app.link) {
         Some(picture) => {
             let (width, height) = dimensions(&picture);

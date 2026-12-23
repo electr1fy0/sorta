@@ -154,6 +154,11 @@ fn rules_can_be_changed_from_the_command_line() {
     assert_eq!(bench.ok(&["sort", "."])["changes"][0]["to"], "Books/a.epub");
     assert_eq!(bench.ok(&["check-ignore", "b.log"])["pattern"], "*.log");
     bench.ok(&["config", "remove", "Books"]);
+    bench.ok(&["config", "add", "Sagas = .epub, .pdf", "--and", "a, z", "--and", "!draft"]);
+    let rules = bench.ok(&["config", "list"]);
+    assert_eq!(rules["rules"][0]["all_of"], serde_json::json!([[".epub", ".pdf"], ["a", "z"], ["!draft"]]));
+    assert_eq!(bench.ok(&["sort", "."])["changes"][0]["to"], "Sagas/a.epub");
+    bench.ok(&["config", "remove", "Sagas"]);
     assert_eq!(bench.error(&["config", "remove", "Books"]), (1, "rule_not_found".into()));
     bench.ok(&["config", "init", "."]);
     assert!(bench.has(".sorta/config"));

@@ -1,6 +1,7 @@
 //! Sorting rules, read from YAML or from the one-line-per-folder format v0.7.0 used.
 
 use std::str::FromStr;
+use std::sync::LazyLock;
 
 use jiff::civil::Date;
 use regex::Regex;
@@ -40,9 +41,8 @@ pub struct Rule {
     pub trash: bool,
     /// Below zero, the rule is off. Reading a file turns the rest into the order of the rules.
     pub priority: i64,
-    pub match_all: bool,
-    /// What to look for in names. Without any, every name fits.
-    pub matchers: Vec<Matcher>,
+    /// What to look for in names. One word of each of these lists has to fit. Without any, every name fits.
+    pub words: Vec<Vec<Matcher>>,
     /// What else has to be true.
     pub only_if: Conditions,
     /// How to name the files it moves. Rules use only `clean` and `pattern`.
@@ -62,10 +62,34 @@ impl Matcher {
         Matcher { pattern, negate: false }
     }
 
-    /// Reads words such as `invoice` and `.pdf`. Empty ones are left out.
-    pub fn list<'a>(words: impl IntoIterator<Item = &'a str>) -> Result<Vec<Self>> {
-        let words = words.into_iter().map(str::trim).filter(|word| !word.is_empty());
-        words.map(|word| Matcher::parse(word).map_err(|e| Error::new("invalid_config", e))).collect()
+    /// Reads words with commas between them, such as `invoice, .pdf`. Empty ones are left out.
+    pub fn list(text: &str) -> Result<Vec<Self>> {
+        split_words(text).map(|word| Matcher::parse(word).map_err(|e| Error::new("invalid_config", e))).collect()
+    }
+
+    /// Reads the types of files: endings such as `.pdf` or `pdf`, and kinds such as `images`, which stand for all
+    /// of their endings.
+    pub fn types(text: &str) -> Result<Vec<Self>> {
+        let mut endings: Vec<String> = Vec::new();
+        for word in split_words(text) {
+            let plain = word.trim_start_matches('*').to_lowercase();
+            let plain = plain.strip_prefix('.').unwrap_or(&plain);
+            if plain.is_empty() || plain.contains(|c: char| !c.is_alphanumeric() && !"._-+~".contains(c)) {
+                return Err(Error::new("invalid_config", format!("{word:?} is not a type of file, such as .pdf")));
+            }
+            let new = kind(plain).map_or_else(|| vec![format!(".{plain}")], <[_]>::to_vec);
+            for ending in new {
+                if !endings.contains(&ending) {
+                    endings.push(ending);
+                }
+            }
+        }
+        Ok(endings.into_iter().map(|ending| Matcher::new(Pattern::Extension(ending))).collect())
+    }
+
+    /// Whether this is an ending that a file must have.
+    pub fn is_type(&self) -> bool {
+        !self.negate && matches!(self.pattern, Pattern::Extension(_))
     }
 
     fn parse(text: &str) -> std::result::Result<Self, String> {
@@ -108,6 +132,53 @@ impl Matcher {
     }
 }
 
+/// Splits text at its commas, but not inside `regex(…)`.
+pub fn split_words(text: &str) -> impl Iterator<Item = &str> {
+    let mut rest = text;
+    let words = std::iter::from_fn(move || {
+        if rest.is_empty() {
+            return None;
+        }
+        let word = rest.trim_start_matches(['!', ' ']);
+        let end = if word.starts_with("regex(") {
+            // It goes on to the bracket that is followed by a comma or by nothing.
+            let ends = rest.match_indices(')').map(|(at, _)| at + 1);
+            ends.into_iter().find(|end| matches!(rest[*end..].trim_start().chars().next(), None | Some(',')))
+        } else {
+            None
+        };
+        let from = end.unwrap_or(0);
+        let comma = rest[from..].find(',').map(|at| from + at);
+        let (word, next) = comma.map_or((rest, ""), |at| (&rest[..at], &rest[at + 1..]));
+        rest = next;
+        Some(word.trim())
+    });
+    words.filter(|word| !word.is_empty())
+}
+
+/// The kinds of files that Sorta's own rules know, by the name of their folder, with the endings of each.
+static KINDS: LazyLock<Vec<(String, Vec<String>)>> = LazyLock::new(|| {
+    let rules = Config::parse(DEFAULT).map(|config| config.rules).unwrap_or_default();
+    let endings = |rule: &Rule| rule.words.iter().flatten().map(Matcher::text).collect();
+    rules.iter().map(|rule| (rule.folder.clone(), endings(rule))).collect()
+});
+
+/// The endings that a word such as `images` stands for.
+pub fn kind(name: &str) -> Option<&'static [String]> {
+    let plain = |name: &str| name.to_lowercase().trim_end_matches('s').to_owned();
+    KINDS.iter().find(|(kind, _)| plain(kind) == plain(name)).map(|(_, endings)| endings.as_slice())
+}
+
+/// Says `Images` instead of the endings of images, but only if every one of them is there. The others stay as
+/// they are.
+pub fn name_types(endings: &[String]) -> Vec<String> {
+    let has = |ending: &String| endings.iter().any(|other| other.eq_ignore_ascii_case(ending));
+    let whole: Vec<_> = KINDS.iter().filter(|(_, all)| all.iter().all(has)).collect();
+    let named = |ending: &String| whole.iter().any(|(_, all)| all.iter().any(|one| one.eq_ignore_ascii_case(ending)));
+    let rest = endings.iter().filter(|ending| !named(ending)).cloned();
+    whole.iter().map(|(name, _)| name.clone()).chain(rest).collect()
+}
+
 fn compile(source: &str) -> std::result::Result<Regex, String> {
     Regex::new(source).map_err(|e| format!("invalid regex {source:?}: {e}"))
 }
@@ -121,7 +192,8 @@ impl Rule {
             self.folder = crate::sorta::rule_folder(self.folder.trim())?;
             check_dates(&self.folder).map_err(|e| Error::new("invalid_config", e))?;
         }
-        if self.matchers.is_empty() && self.only_if.is_empty() {
+        self.words.retain(|words| !words.is_empty());
+        if self.words.is_empty() && self.only_if.is_empty() {
             let name = self.place();
             return Err(Error::new("invalid_config", format!("{name} needs at least one word or condition")));
         }
@@ -134,7 +206,7 @@ impl Rule {
     }
 
     /// The folder for a file from this date.
-    pub(crate) fn folder_on(&self, date: Date) -> String {
+    pub fn folder_on(&self, date: Date) -> String {
         let (year, month, day) = (date.year(), date.month(), date.day());
         self.folder
             .replace("{date}", &date.to_string())
@@ -165,18 +237,34 @@ impl Rule {
     }
 
     fn matches(&self, filename: &str, lower: &str) -> bool {
-        let mut matchers = self.matchers.iter();
-        if self.match_all || self.matchers.is_empty() {
-            matchers.all(|m| m.matches(filename, lower))
-        } else {
-            matchers.any(|m| m.matches(filename, lower))
-        }
+        self.missing(filename, lower).is_none()
+    }
+
+    /// The first list of words that a name has none of.
+    fn missing(&self, filename: &str, lower: &str) -> Option<&[Matcher]> {
+        let missing = self.words.iter().find(|words| !words.iter().any(|word| word.matches(filename, lower)));
+        missing.map(Vec::as_slice)
+    }
+
+    /// Why a name doesn't fit, or `None` if it does.
+    pub(crate) fn why_not(&self, filename: &str) -> Option<String> {
+        let words = self.missing(filename, &filename.to_lowercase())?;
+        let quoted = |word: &Matcher| format!("\u{201c}{}\u{201d}", word.text().trim_start_matches('!'));
+        Some(match words {
+            [one] if one.is_type() => format!("not {}", one.text()),
+            [one] if one.negate => format!("{} is in its name", quoted(one)),
+            [one] => format!("no {} in its name", quoted(one)),
+            words if words.iter().all(Matcher::is_type) => "another type of file".into(),
+            [one, two] if !one.negate && !two.negate => format!("no {} or {} in its name", quoted(one), quoted(two)),
+            _ => "none of the words in its name".into(),
+        })
     }
 
     /// Only catches what no other rule wants.
     pub fn is_fallback(&self) -> bool {
         self.only_if.is_empty()
-            && matches!(self.matchers.as_slice(), [Matcher { pattern: Pattern::CatchAll, negate: false }])
+            && matches!(self.words.as_slice(), [words]
+                if matches!(words.as_slice(), [Matcher { pattern: Pattern::CatchAll, negate: false }]))
     }
 }
 
@@ -201,11 +289,18 @@ impl Config {
             }
             if rule.is_fallback() {
                 out += "    catch_all: true\n";
-            } else if !rule.matchers.is_empty() {
-                out += &format!("    keywords: [{}]\n", list(rule.matchers.iter().map(Matcher::text).collect()));
-            }
-            if rule.match_all {
-                out += "    match: all\n";
+            } else if let [words] = rule.words.as_slice() {
+                out += &format!("    keywords: [{}]\n", list(texts_of(words)));
+            } else if rule.words.iter().all(|words| words.len() == 1) && !rule.words.is_empty() {
+                out += &format!(
+                    "    keywords: [{}]\n    match: all\n",
+                    list(rule.words.iter().flat_map(|words| texts_of(words)).collect())
+                );
+            } else if !rule.words.is_empty() {
+                out += "    all_of:\n";
+                for words in &rule.words {
+                    out += &format!("      - [{}]\n", list(texts_of(words)));
+                }
             }
             let only_if = &rule.only_if;
             if let Some(age) = only_if.older_than {
@@ -329,6 +424,10 @@ fn check_dates(folder: &str) -> std::result::Result<(), String> {
     Ok(())
 }
 
+fn texts_of(words: &[Matcher]) -> Vec<String> {
+    words.iter().map(Matcher::text).collect()
+}
+
 /// Quotes text that YAML would read as something else.
 fn scalar(text: &str) -> String {
     const WORDS: [&str; 11] = ["true", "false", "null", "yes", "no", "on", "off", "y", "n", ".inf", ".nan"];
@@ -367,6 +466,8 @@ struct YamlRule {
     regex: Option<Vec<Option<String>>>,
     #[serde(default)]
     priority: Option<i64>,
+    #[serde(default)]
+    all_of: Option<Vec<Words>>,
     #[serde(default, rename = "match")]
     match_mode: Option<String>,
     #[serde(default)]
@@ -397,9 +498,10 @@ enum Words {
     Many(Vec<Option<String>>),
 }
 
-const RULE_FIELDS: [&str; 14] = [
+const RULE_FIELDS: [&str; 15] = [
     "folder",
     "keywords",
+    "all_of",
     "regex",
     "priority",
     "match",
@@ -503,8 +605,25 @@ fn parse_yaml(text: &str) -> Result<Config> {
                 }
             }
         }
+        let mut words: Vec<_> = match match_all {
+            true => matchers.into_iter().map(|matcher| vec![matcher]).collect(),
+            false => vec![matchers],
+        };
+        words.retain(|words| !words.is_empty());
         // A rule can have only conditions, but losing a word must not make it take every file.
-        if matchers.is_empty() && (broken || only_if.is_empty()) || trash && broken {
+        let mut lost = words.is_empty() && broken || trash && broken;
+        for list in rule.all_of.unwrap_or_default() {
+            let list = condition_words("all_of", Some(list));
+            let list = list.and_then(|list| list.iter().map(|text| Matcher::parse(text)).collect());
+            match list {
+                Ok(list) => words.push(list),
+                Err(e) => {
+                    config.warnings.push(format!("rule {n}: {e}"));
+                    lost = true;
+                }
+            }
+        }
+        if lost || words.is_empty() && only_if.is_empty() {
             config.warnings.push(format!("rule {n} ({folder:?}): no valid matchers, skipping"));
             continue;
         }
@@ -514,7 +633,7 @@ fn parse_yaml(text: &str) -> Result<Config> {
         });
         let names = Recipe { clean: rule.clean.unwrap_or_default(), pattern, ..Default::default() };
         let priority = rule.priority.unwrap_or_default();
-        config.rules.push(Rule { folder, trash, priority, match_all, matchers, only_if, names });
+        config.rules.push(Rule { folder, trash, priority, words, only_if, names });
     }
     config.arrange(yaml.top_rule_wins.unwrap_or_default());
     config.ignore = texts(yaml.ignore).collect();
@@ -570,7 +689,7 @@ fn parse_shorthand(text: &str) -> Config {
             config.warnings.push(format!("line {n} ignored: empty folder name"));
             continue;
         }
-        let rule = |matchers| Rule { folder: folder.to_owned(), matchers, ..Rule::default() };
+        let rule = |words| Rule { folder: folder.to_owned(), words: vec![words], ..Rule::default() };
         let mut matchers = Vec::new();
         for word in words.split(',').map(str::trim) {
             if word.is_empty() {
@@ -722,6 +841,56 @@ rules:
     }
 
     #[test]
+    fn every_list_of_words_has_to_fit() {
+        let text = "top_rule_wins: true
+rules:
+  - {folder: Acme, all_of: [[.pdf, .docx], [invoice, bill], acme, '!draft']}
+  - {folder: Old, keywords: [invoice, .pdf]}
+  - {folder: Lost, keywords: [note], all_of: [['regex(']]}
+  - {folder: Empty, keywords: [note], all_of: [[]]}";
+        let config = Config::parse(text).unwrap();
+        assert!(!has_extras(text));
+        assert_eq!((config.rules.len(), config.warnings.len()), (2, 4), "{:?}", config.warnings);
+        for (name, want) in [
+            ("Acme invoice.pdf", "Acme"),
+            ("BILL acme.docx", "Acme"),
+            ("Acme invoice draft.pdf", "Old"),
+            ("Acme invoice.txt", "Old"),
+            ("Acme.pdf", "Old"),
+            ("Acme note.txt", "-"),
+        ] {
+            assert_eq!(folder(&config, name), want, "{name}");
+        }
+        let why = |name: &str| config.rules[0].why_not(name).unwrap_or_default();
+        assert_eq!(why("a.txt"), "another type of file");
+        assert_eq!(why("a.pdf"), "no \u{201c}invoice\u{201d} or \u{201c}bill\u{201d} in its name");
+        assert_eq!(why("bill.pdf"), "no \u{201c}acme\u{201d} in its name");
+        assert_eq!(why("acme bill draft.pdf"), "\u{201c}draft\u{201d} is in its name");
+        assert_eq!(why("acme bill.pdf"), "");
+        assert_eq!(config.rules[1].words.len(), 1, "written with commas, either is enough");
+    }
+
+    #[test]
+    fn types_have_names_only_when_all_are_there() {
+        let read = |text: &str| -> Vec<String> { Matcher::types(text).unwrap().iter().map(Matcher::text).collect() };
+        assert_eq!(read("pdf, .DOCX, *.md, .pdf"), [".pdf", ".docx", ".md"]);
+        let images = read("Images");
+        assert!(images.len() == 10 && images == read("image"));
+        assert_eq!(name_types(&read(".psd, images, .pdf")), ["Images", ".psd", ".pdf"]);
+        assert_eq!(name_types(&images[1..]), images[1..]);
+        assert_eq!(name_types(&[".PNG".to_owned()]), [".PNG"]);
+        assert!(Matcher::types("invoice march").is_err() && Matcher::types("!.pdf").is_err());
+    }
+
+    #[test]
+    fn commas_in_a_regular_expression_stay() {
+        let split = |text| split_words(text).collect::<Vec<_>>();
+        assert_eq!(split("a, regex(^x{1,2}(y)), !regex(b,c) ,, d"), ["a", "regex(^x{1,2}(y))", "!regex(b,c)", "d"]);
+        assert_eq!(split("regex(a, b"), ["regex(a", "b"]);
+        assert_eq!(split(" beach (1, x"), ["beach (1", "x"]);
+    }
+
+    #[test]
     fn a_broken_rule_is_a_warning_and_a_broken_file_is_an_error() {
         let config = Config::parse(
             "color: red
@@ -785,7 +954,7 @@ rules:
     }
 
     fn rule(folder: &str, words: &[&str]) -> Result<Rule> {
-        Rule { folder: folder.into(), matchers: Matcher::list(words.iter().copied())?, ..Rule::default() }.checked()
+        Rule { folder: folder.into(), words: vec![Matcher::list(&words.join(","))?], ..Rule::default() }.checked()
     }
 
     #[test]
@@ -795,6 +964,8 @@ rules:
   - {folder: 'Q: a', keywords: [.pdf, 'yes', '1.5', 'a, b', '!draft', 'regex(^\\d+ \"x\")', .7z, '']}
   - {folder: Ünï, regex: ['a$'], match: all, priority: 3}
   - {folder: Bills, keywords: [invoice], clean: true, rename: '{year}-{month} {name}'}
+  - {folder: Acme, keywords: [.pdf, .docx], all_of: [[invoice, bill], acme, ['!draft']]}
+  - {folder: Tax, keywords: [tax, .pdf, '!draft'], match: all}
   - {folder: Rest, catch_all: true}
 ignore: ['*.tmp', '#x']",
         )

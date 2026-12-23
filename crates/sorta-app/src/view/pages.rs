@@ -6,13 +6,15 @@ use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Placement, Select, SelectOption, SortableItem,
     SortableList, TextInput, glyphs, watch_scroll_viewport,
 };
+use sorta_core::Verdict;
 use sorta_core::config::{Config, Rule};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, divider, heading, muted, small};
+use super::{ChildIf, divider, heading, muted, rule as editor, small};
 use crate::rows::file_name;
+use crate::rule::{exact_words, files_in_list, names_like, place_of, verdict_words};
 use crate::shortcuts::Command;
-use crate::state::{App, Step, rule_question};
+use crate::state::{App, Step};
 
 /// A page that scrolls, with a comfortable line length.
 pub fn sheet(key: &str) -> El {
@@ -88,10 +90,12 @@ fn follows_all(app: &App, k: &Kit) -> El {
         .child(row().gap(8.0).mt(8.0).child(change).child(give))
 }
 
-fn rule_line(k: &Kit, i: usize, rule: &Rule, handle: Option<El>) -> El {
-    let words = rule_question(rule);
-    let names = match &rule.names.pattern {
-        Some(pattern) => Some(format!("Named {pattern}")),
+fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: Option<El>) -> El {
+    let words = verdict.map_or_else(|| files_in_list(rule), verdict_words);
+    let takes = verdict == Some(&Verdict::Takes);
+    let names = match names_like(rule) {
+        _ if verdict.is_some() => None,
+        Some(name) => Some(format!("Named like {name}")),
         None => rule.names.clean.then(|| "Names cleaned up".to_owned()),
     };
     let remove = IconButton::new(&glyphs::CLOSE)
@@ -107,7 +111,7 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, handle: Option<El>) -> El {
         .center_y()
         .py(10.0)
         .role("button")
-        .label(format!("Change the {} rule: {words}", rule.place()))
+        .label(format!("Change the {} rule: {words}", place_of(rule)))
         .key(format!("rule:{i}"))
         .on_press(move |app: &mut App| app.change_rule(i))
         .child(icon(if rule.trash { &super::TRASH } else { &glyphs::FOLDER }, 16.0).color(k.c.icon_base))
@@ -115,12 +119,23 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, handle: Option<El>) -> El {
             row()
                 .w(140.0)
                 .min_w(140.0)
-                .child(text(rule.place().to_owned()).font(k.ty.ui_medium).color(k.c.text_base).shrink().truncate()),
+                .child(text(place_of(rule)).font(k.ty.ui_medium).color(k.c.text_base).shrink().truncate()),
         )
-        .child(muted(k, words).truncate().shrink().min_w(0.0))
+        .child(
+            muted(k, words)
+                .color(if takes { k.c.text_base } else { k.c.text_muted })
+                .truncate()
+                .shrink()
+                .min_w(0.0)
+                .key("words")
+                .help(exact_words(rule)),
+        )
         .child_if(names.map(|names| row().grow(1.0).justify_end().child(small(k, names))));
+    // What stands out is the rule that takes the file.
+    let open = if verdict.is_some_and(|verdict| *verdict != Verdict::Takes) { open.opacity(0.55) } else { open };
     let line = row().w_full().pl(if handle.is_some() { 4.0 } else { 12.0 }).pr(12.0).gap(4.0).center_y();
-    let line = line.hover_fill(k.c.hover).child_if(handle).child(open).child(remove);
+    let line = if takes { line.fill(k.c.text_accent.alpha(0.14)) } else { line.hover_fill(k.c.hover) };
+    let line = line.child_if(handle).child(open).child(remove);
     col().w_full().child_if((i > 0).then(|| divider(k).key("divider"))).child(line.key("line"))
 }
 
@@ -133,7 +148,7 @@ pub fn rule_ids(rules: &[Rule]) -> Vec<String> {
     let mut seen = HashMap::new();
     let ids = rules.iter().map(|rule| {
         let mut hasher = DefaultHasher::new();
-        (rule.place(), rule_question(rule)).hash(&mut hasher);
+        (rule.place(), exact_words(rule)).hash(&mut hasher);
         let id = hasher.finish();
         let count: &mut usize = seen.entry(id).or_default();
         *count += 1;
@@ -144,10 +159,12 @@ pub fn rule_ids(rules: &[Rule]) -> Vec<String> {
 
 fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
     let ids = rule_ids(&config.rules);
+    let trial = app.rules.trial.as_ref();
+    let verdict = |i: usize| trial.and_then(|trial| trial.verdicts.get(i));
     let movable = if config.movable() > 1 { config.movable() } else { 0 };
     let (sorted, fixed) = config.rules.split_at(movable);
     let items = sorted.iter().enumerate().map(|(i, rule)| {
-        let (kit, own) = (k.clone(), rule.clone());
+        let (kit, own, verdict) = (k.clone(), rule.clone(), verdict(i).cloned());
         SortableItem::with_handle(ids[i].clone(), rule.place(), move |handle| {
             let keys =
                 if cfg!(target_os = "macos") { "\u{2325}\u{2191} and \u{2325}\u{2193}" } else { "Alt+Up and Alt+Down" };
@@ -161,7 +178,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
                 .label(format!("Move the {} rule", own.place()))
                 .help(format!("Drag to move, or use {keys}"))
                 .child(icon(&super::GRIP, 16.0).color(kit.c.icon_muted));
-            rule_line(&kit, i, &own, Some(handle.bind(grip)))
+            rule_line(&kit, i, &own, verdict.as_ref(), Some(handle.bind(grip)))
         })
     });
     let list = SortableList::new(RULES)
@@ -179,7 +196,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
     let fixed = fixed.iter().enumerate().map(|(i, rule)| {
         // In line with the ones that have a handle.
         let space = (movable > 0).then(|| row().w(24.0));
-        rule_line(k, movable + i, rule, space)
+        rule_line(k, movable + i, rule, verdict(movable + i), space)
     });
     let list = (movable > 0).then_some(list);
     col().w_full().radius(k.radius.lg).border(1.0, k.c.border_base).child_if(list).children(fixed)
@@ -228,11 +245,14 @@ pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .build(k)
         .key("ignore")
         .w_full();
+    let trial = page.trial.as_ref().zip(page.document.as_ref());
+    let trial = trial.map(|(trial, document)| editor::trial(app, k, trial, &document.config));
     let list = page.document.as_ref().map(|document| rule_list(app, k, &document.config));
     let content = sheet
         .child(muted(k, about).wrap())
+        .child_if(trial)
         .child_if(list)
-        .child(row().w_full().gap(8.0).child(add).child(row().grow(1.0)).child_if(drop))
+        .child(row().w_full().gap(8.0).child(add).child(editor::try_button(k)).child(row().grow(1.0)).child_if(drop))
         .child(
             col()
                 .w_full()

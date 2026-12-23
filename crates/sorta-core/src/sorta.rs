@@ -25,6 +25,28 @@ use crate::{
 const MAX_CONFIG_BYTES: u64 = 1 << 20;
 
 /// Lets a caller watch and stop work.
+/// What a rule says about one file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Verdict {
+    Takes,
+    /// It fits, but a rule above it takes the file.
+    TooLate,
+    /// It doesn't fit, and why.
+    No(String),
+}
+
+/// What the rules say about one file.
+#[derive(Debug, Clone)]
+pub struct Trial {
+    pub name: String,
+    /// One for each rule.
+    pub verdicts: Vec<Verdict>,
+    /// The folder and name it gets, or only the name if it goes to the Trash.
+    pub place: Option<String>,
+    /// The pattern that says to leave it alone, whatever the rules say.
+    pub ignored: Option<String>,
+}
+
 #[derive(Default)]
 pub struct Job<'a> {
     pub cancelled: Option<&'a AtomicBool>,
@@ -371,16 +393,75 @@ impl Sorta {
         Ok(fits.into_iter().flatten().collect())
     }
 
-    /// The name that a recipe gives one file once it is in `folder`, or `None` if it can't name it.
-    pub fn example(&self, root: &Path, rel: &str, folder: &str, recipe: &Recipe) -> Result<Option<String>> {
+    /// Where a rule puts these files, with the names it gives them. The path starts at `root`, and for the Trash
+    /// it is only the name.
+    pub fn places(&self, root: &Path, files: &[String], rule: &Rule) -> Result<Vec<String>> {
         let root = Root::open(root)?;
-        paths::validate(rel)?;
-        let path = paths::on_disk(&root.path, rel);
-        let found = stat(&path).map_err(|e| Error::io(&path, &e))?;
-        let file = FoundFile { rel: rel.to_owned(), path, fingerprint: (&found).into() };
-        let wish = Wish { file: &file, folder: Some(folder) };
-        let names = name_files(&root.path, recipe, &[wish], &BTreeMap::new(), &self.details, &Job::default())?;
-        Ok(names.into_iter().flatten().next().and_then(|name| name.ok()))
+        let mut found = Vec::new();
+        for rel in files {
+            paths::validate(rel)?;
+            let path = paths::on_disk(&root.path, rel);
+            let stat = stat(&path).map_err(|e| Error::io(&path, &e))?;
+            found.push(FoundFile { rel: rel.clone(), path, fingerprint: (&stat).into() });
+        }
+        if rule.trash {
+            return Ok(files.iter().map(|rel| paths::name(rel).to_owned()).collect());
+        }
+        let job = Job::default();
+        let folders: Vec<String> = if rule.has_dates() {
+            let dates = names::dates_of(&found.iter().collect::<Vec<_>>(), &self.details, &job)?;
+            dates.into_iter().map(|date| rule.folder_on(date)).collect()
+        } else {
+            vec![rule.folder.clone(); found.len()]
+        };
+        let wishes: Vec<_> =
+            found.iter().zip(&folders).map(|(file, folder)| Wish { file, folder: Some(folder) }).collect();
+        let names = name_files(&root.path, &rule.names, &wishes, &BTreeMap::new(), &self.details, &job)?;
+        let places = found.iter().zip(&folders).zip(names).map(|((file, folder), name)| {
+            // A file that can't have the new name still moves.
+            let name = name.and_then(|name| name.ok()).unwrap_or_else(|| paths::name(&file.rel).to_owned());
+            format!("{folder}/{name}")
+        });
+        Ok(places.collect())
+    }
+
+    /// What each rule says about a file, wherever it is. Nothing moves.
+    pub fn try_rules(&self, path: &Path, config: &Config) -> Result<Trial> {
+        let stat = stat(path).map_err(|e| Error::io(path, &e))?;
+        let (Some(root), Some(name)) = (path.parent(), path.file_name().and_then(|name| name.to_str())) else {
+            return Err(Error::new("invalid_path", "this is not a file"));
+        };
+        if !stat.is_file() {
+            return Err(Error::new("invalid_path", format!("{name} is not a file")));
+        }
+        let ignore = Ignore::load(root, &config.ignore, &self.data_dir, false)?;
+        let file = FoundFile { rel: name.to_owned(), path: path.to_owned(), fingerprint: (&stat).into() };
+        let now = (self.clock)();
+        let mut takes = None;
+        let mut verdicts = Vec::new();
+        for (i, rule) in config.rules.iter().enumerate() {
+            let why = if rule.priority < 0 { Some("off".to_owned()) } else { rule.why_not(name) };
+            let why = why.or_else(|| rule.only_if.why_not(&file, &self.details, &now).map(str::to_owned));
+            verdicts.push(match why {
+                Some(why) => Verdict::No(why),
+                None if takes.is_some() => Verdict::TooLate,
+                None => {
+                    takes = Some(i);
+                    Verdict::Takes
+                }
+            });
+        }
+        let ignored = match ignore.explain(name, false) {
+            Some(rule) => Some(rule.pattern.clone()),
+            None => name.starts_with('.').then(|| ".*".to_owned()),
+        };
+        let place = match takes.map(|i| &config.rules[i]) {
+            Some(rule) if ignored.is_none() && (rule.trash || !rule.folder.is_empty()) => {
+                self.places(root, &[name.to_owned()], rule)?.pop()
+            }
+            _ => None,
+        };
+        Ok(Trial { name: name.to_owned(), verdicts, place, ignored })
     }
 
     /// Proposes the moves and renames in `moves`, from old path to new. A new path that ends with `/`

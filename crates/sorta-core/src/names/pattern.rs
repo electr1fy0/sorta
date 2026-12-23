@@ -135,6 +135,17 @@ impl Pattern {
             .copied()
     }
 
+    /// Fills in made-up values, to show what names look like. Where a file could use one of several blocks, the
+    /// first counts.
+    pub fn sample(&self, value: impl Fn(Block) -> String) -> String {
+        let fill = |part: &Part| match part {
+            Part::Text(text) => text.clone(),
+            Part::Blocks(blocks) => blocks.first().map(|block| value(*block)).unwrap_or_default(),
+            Part::Number(digits) => format!("{:0digits$}", 1),
+        };
+        self.parts.iter().map(fill).collect()
+    }
+
     pub(crate) fn has(&self, block: Block) -> bool {
         self.blocks().any(|other| other == block)
     }
@@ -184,6 +195,7 @@ mod tests {
         assert_eq!(pattern.as_str(), "{date} { Place | name } - {number:2}");
         assert_eq!(pattern.parts[2], Part::Blocks(vec![Block::Place, Block::Name]));
         assert_eq!(pattern.parts[4], Part::Number(2));
+        assert_eq!(pattern.sample(|block| block.word().to_uppercase()), "DATE PLACE - 01");
         assert!(pattern.has(Block::Number) && !pattern.has(Block::Time));
 
         for (bad, says) in [

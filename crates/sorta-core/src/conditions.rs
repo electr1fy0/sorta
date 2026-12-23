@@ -145,23 +145,39 @@ impl Conditions {
         self.older_than.is_some() || !self.from.is_empty() || !self.text.is_empty()
     }
 
-    /// The quick questions come first, so few files are opened.
     pub(crate) fn hold(&self, file: &FoundFile, cache: &Cache, now: &Zoned) -> bool {
+        self.why_not(file, cache, now).is_none()
+    }
+
+    /// The first condition that a file doesn't meet. The quick questions come first, so few files are opened.
+    pub(crate) fn why_not(&self, file: &FoundFile, cache: &Cache, now: &Zoned) -> Option<&'static str> {
         let size = file.fingerprint.size;
-        self.larger_than.is_none_or(|limit| size > limit.0)
-            && self.smaller_than.is_none_or(|limit| size < limit.0)
-            && self.older_than.is_none_or(|age| {
-                let limit = age.before(now).map(|limit| limit.as_nanosecond());
-                limit.is_some_and(|limit| i128::from(platform::arrived(&file.path, file.fingerprint.mod_time)) < limit)
-            })
-            && (self.from.is_empty() || {
-                let sources = platform::downloaded_from(&file.path);
-                self.from.iter().any(|site| sources.iter().any(|source| is_from(source, site)))
-            })
-            && (self.text.is_empty() || {
-                let text = cache.text(file);
-                self.text.iter().any(|words| text.contains(&squash(words)))
-            })
+        if self.larger_than.is_some_and(|limit| size <= limit.0) {
+            return Some("too small");
+        }
+        if self.smaller_than.is_some_and(|limit| size >= limit.0) {
+            return Some("too large");
+        }
+        if let Some(age) = self.older_than {
+            let limit = age.before(now).map(|limit| limit.as_nanosecond());
+            let arrived = i128::from(platform::arrived(&file.path, file.fingerprint.mod_time));
+            if limit.is_none_or(|limit| arrived >= limit) {
+                return Some("not old enough yet");
+            }
+        }
+        if !self.from.is_empty() {
+            let sources = platform::downloaded_from(&file.path);
+            if !self.from.iter().any(|site| sources.iter().any(|source| is_from(source, site))) {
+                return Some("from somewhere else");
+            }
+        }
+        if !self.text.is_empty() {
+            let text = cache.text(file);
+            if !self.text.iter().any(|words| text.contains(&squash(words))) {
+                return Some("without that text");
+            }
+        }
+        None
     }
 
     /// Each condition the way someone would say it, such as `older than 30 days`.

@@ -71,6 +71,15 @@ impl Kind {
         }
     }
 
+    /// The kind that all of these endings are of.
+    pub fn of(endings: &[String]) -> Kind {
+        let fits = |kind: &Kind| {
+            let files = kind.files();
+            files.is_some_and(|files| endings.iter().all(|ending| files.includes(ending)))
+        };
+        Kind::ALL.into_iter().find(fits).filter(|_| !endings.is_empty()).unwrap_or_default()
+    }
+
     /// The parts to offer. Any other can still be typed, as in `{day}`.
     pub fn blocks(self) -> &'static [Block] {
         use Block::*;
@@ -83,9 +92,20 @@ impl Kind {
     }
 }
 
-/// The word for a part on screen.
-pub fn title(word: &str) -> String {
+fn capital(word: &str) -> String {
     word.get(..1).map(|first| first.to_uppercase() + &word[1..]).unwrap_or_default()
+}
+
+/// What a part is called on screen. A title is something else than the name of the file, so both say which one
+/// they are.
+pub fn part_name(block: Block, kind: Kind) -> String {
+    match (block, kind) {
+        (Block::Name, _) => "Current name".into(),
+        (Block::Title, Kind::Music) => "Song title".into(),
+        (Block::Title, Kind::Documents) => "Document title".into(),
+        (Block::Title, _) => "Title inside the file".into(),
+        _ => capital(block.word()),
+    }
 }
 
 /// The first word of `{title|name}` or `{number:2}`.
@@ -95,15 +115,17 @@ fn first_word(block: &str) -> String {
 }
 
 /// What a piece says instead of `{title|name}`. Something that isn't a block has none.
-fn piece_label(block: &str) -> Option<String> {
+fn piece_label(block: &str, kind: Kind) -> Option<String> {
     Pattern::parse(block).ok()?;
     let inside = block.trim_matches(['{', '}']).to_lowercase();
     if let Some((word, digits)) = inside.split_once(':') {
         let digits = digits.trim().parse().unwrap_or(1);
-        return Some(format!("{} {:0digits$}", title(word.trim()), 1));
+        return Some(format!("{} {:0digits$}", capital(word.trim()), 1));
     }
-    let words: Vec<_> = inside.split('|').map(str::trim).collect();
-    Some(title(&words.join(" or ")))
+    let part = |word: &str| Block::ALL.into_iter().find(|block| block.word() == word.trim());
+    let names: Vec<_> = inside.split('|').filter_map(part).map(|block| part_name(block, kind)).collect();
+    let (first, others) = names.split_first()?;
+    Some(others.iter().fold(first.clone(), |all, name| format!("{all} or {}", name.to_lowercase())))
 }
 
 fn is_separator(c: char) -> bool {
@@ -114,14 +136,16 @@ fn is_separator(c: char) -> bool {
 /// it is written, such as `{title|name}`.
 pub struct NameField {
     pub edit: TextEdit,
+    /// The files it is for.
+    pub kind: Kind,
     /// The text that last got pieces. Undo brings it back, and it must not turn into pieces again.
     typed: String,
 }
 
 impl NameField {
-    pub fn new(pattern: &str) -> Self {
+    pub fn new(pattern: &str, kind: Kind) -> Self {
         let edit = TextEdit::new(pattern).rich().allow_marks([]).allow_blocks([]);
-        let mut field = NameField { edit, typed: String::new() };
+        let mut field = NameField { edit, kind, typed: String::new() };
         field.make_pieces();
         field
     }
@@ -138,7 +162,7 @@ impl NameField {
             let block = start.map(|start| (start, self.edit.text[start..end].to_owned()));
             from = end;
             if let Some((start, block)) = block
-                && let Some(label) = piece_label(&block)
+                && let Some(label) = piece_label(&block, self.kind)
             {
                 self.edit.replace_with_pill(start..end, block, &label);
                 from = start + label.len();
@@ -183,7 +207,7 @@ impl NameField {
         // Without a title or place, a file keeps its own name, unless that is in there anyway.
         let or_name = matches!(block, Block::Title | Block::Place) && !self.uses_name();
         let written = if or_name { format!("{{{}|name}}", block.word()) } else { format!("{{{}}}", block.word()) };
-        let label = piece_label(&written).unwrap_or_default();
+        let label = piece_label(&written, self.kind).unwrap_or_default();
         let (_, at) = self.edit.range();
         self.edit.set_selection(at, at);
         if self.edit.text[..at].chars().next_back().is_some_and(|c| !is_separator(c)) {
@@ -243,8 +267,8 @@ pub struct Rename {
 impl Default for Rename {
     fn default() -> Self {
         let field = |kind: Kind| match kind.files() {
-            Some(files) => NameField::new(files.pattern().as_str()),
-            None => NameField::new("{date} {name}"),
+            Some(files) => NameField::new(files.pattern().as_str(), kind),
+            None => NameField::new("{date} {name}", kind),
         };
         Rename {
             way: Way::default(),
@@ -324,14 +348,6 @@ impl Rename {
         self.typing = None;
         self.error = None;
     }
-}
-
-/// Puts a block where the caret is, apart from the word before it.
-pub fn insert_block(edit: &mut TextEdit, block: Block) {
-    let (start, _) = edit.range();
-    let before = edit.text[..start].chars().next_back();
-    let space = if before.is_some_and(|c| c.is_alphanumeric() || c == '}') { " " } else { "" };
-    edit.insert(&format!("{space}{{{}}}", block.word()));
 }
 
 impl App {

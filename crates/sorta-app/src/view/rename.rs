@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use rune::{El, Icon, Key, PillStyle, Span, Tx, col, icon, row, text};
+use rune::{Color, El, Icon, Key, PillStyle, Span, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Select, SelectAppearance, SelectOption,
     TextInput, glyphs,
@@ -12,7 +12,7 @@ use sorta_core::case::Case;
 use sorta_core::names::Block;
 
 use super::{ChildIf, files, label, small};
-use crate::rename::{Kind, Way, title};
+use crate::rename::{Kind, NameField, Way, part_name};
 use crate::rows::file_name;
 use crate::state::{App, Tab};
 
@@ -30,12 +30,8 @@ pub fn options(app: &App, k: &Kit) -> El {
     let rename = &app.rename;
     let mut ways = row().w_full().gap(6.0).flex_wrap();
     for way in Way::ALL {
-        let chosen = rename.way == way;
-        let button = Button::new(way.label())
-            .variant(if chosen { ButtonVariant::Contrast } else { ButtonVariant::Outline })
-            .pressed(chosen)
-            .on_press(move |app: &mut App| app.set_way(way));
-        ways = ways.child(button.build(k).key(way.key()));
+        let choose = move |app: &mut App| app.set_way(way);
+        ways = ways.child(choice(way.label(), rename.way == way).on_press(choose).build(k).key(way.key()));
     }
     let details = match rename.way {
         Way::CleanUp => clean_up(app, k),
@@ -43,6 +39,12 @@ pub fn options(app: &App, k: &Kit) -> El {
         Way::Build => build(app, k),
     };
     col().w_full().gap(12.0).child(ways).child(details.key(format!("details:{}", rename.way.key())))
+}
+
+/// One of a few buttons of which one is chosen.
+pub fn choice(label: &str, chosen: bool) -> Button {
+    let variant = if chosen { ButtonVariant::Contrast } else { ButtonVariant::Outline };
+    Button::new(label.to_owned()).variant(variant).pressed(chosen)
 }
 
 /// The open menu of a choice above the list.
@@ -119,61 +121,57 @@ pub fn mistake(k: &Kit, error: &str) -> El {
     text(error.to_owned()).font(k.ty.small).color(k.c.danger.fg).wrap().role("alert")
 }
 
-/// Colours the blocks, so they stand out from what is written as it is.
-pub fn block_spans(k: &Kit, pattern: &str) -> Vec<Span> {
-    let starts = pattern.match_indices('{').map(|(start, _)| start);
-    let blocks = starts.filter_map(|start| Some((start, start + pattern[start..].find('}')? + 1)));
-    blocks.map(|(start, end)| Span::new(start, end).color(k.c.text_accent)).collect()
+/// A part that is used looks the same on its button and in the name.
+fn tint(k: &Kit) -> Color {
+    k.c.text_base.alpha(0.1)
 }
 
-/// Buttons that put a block in a pattern.
-pub fn block_buttons(k: &Kit, key: &str, blocks: &[Block], add: fn(&mut App, Block, &mut Tx)) -> El {
-    let mut buttons = row().w_full().gap(4.0).flex_wrap().center_y().child(small(k, "Add").mr(4.0));
-    for block in blocks.iter().copied() {
-        let word = block.word();
-        let button = Button::new(title(word))
-            .variant(ButtonVariant::GhostMuted)
-            .on_press(move |app: &mut App, tx: &mut Tx| add(app, block, tx));
-        buttons = buttons.child(button.build(k).key(format!("{key}:{word}")));
-    }
-    buttons
+/// The field for a name made of pieces.
+pub fn pieces(k: &Kit, field: &NameField) -> TextInput {
+    let piece = PillStyle::new().bg(tint(k)).fg(k.c.text_base).radius(5.0).pad_x(6.0).margin_x(1.0);
+    TextInput::new(&field.edit)
+        .label("New name")
+        .placeholder("Pick the parts below, or type")
+        .pill_style(move |_| piece)
+        .pill_copy_text(|block| Some(block.to_owned()))
+        .width(None)
 }
+
+/// A switch for each part that a name can have. `field` is the key of the field.
+pub fn parts(k: &Kit, name: &NameField, field: &str, toggle: fn(&mut App, Block)) -> El {
+    let (tint, muted) = (tint(k), k.c.text_muted);
+    let mut parts = row().w_full().gap(6.0).flex_wrap();
+    for block in name.kind.blocks().iter().copied() {
+        let used = name.has(block);
+        let focus = field.to_owned();
+        let button = Button::new(part_name(block, name.kind))
+            .variant(ButtonVariant::Outline)
+            .skin_with(move |skin| if used { skin.fill(tint).ring(None) } else { skin.ink(muted) })
+            .pressed(used)
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                toggle(app, block);
+                tx.focus(focus.clone(), true);
+            });
+        parts = parts.child(button.build(k).key(format!("part:{}", block.word())));
+    }
+    parts
+}
+
+pub const CLEAN_TOO: &str = "Clean up the current name";
 
 /// The new name as pieces, with a switch for each part it can have.
 fn build(app: &App, k: &Kit) -> El {
     let field = app.rename.field();
     let key = format!("name:{}", app.rename.kind.label());
-    // A part that is used looks the same here and in the name.
-    let (tint, muted) = (k.c.text_base.alpha(0.1), k.c.text_muted);
-    let piece = PillStyle::new().bg(tint).fg(k.c.text_base).radius(5.0).pad_x(6.0).margin_x(1.0);
-    let input = TextInput::new(&field.edit)
-        .label("New name")
-        .placeholder("Pick the parts below, or type")
-        .pill_style(move |_| piece)
-        .pill_copy_text(|block| Some(block.to_owned()))
+    let input = pieces(k, field)
         .invalid(app.rename.error.is_some())
-        .width(None)
         .on_edit(|app: &mut App| &mut app.rename.field_mut().edit)
         .on_change(|app: &mut App, _| app.name_changed())
         .build(k)
         .key(key.clone());
-    let mut parts = row().w_full().gap(6.0).flex_wrap();
-    for block in app.rename.kind.blocks().iter().copied() {
-        let used = field.has(block);
-        let focus = key.clone();
-        let button = Button::new(title(block.word()))
-            .variant(ButtonVariant::Outline)
-            .skin_with(move |skin| if used { skin.fill(tint).ring(None) } else { skin.ink(muted) })
-            .pressed(used)
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                app.toggle_block(block);
-                tx.focus(focus.clone(), true);
-            });
-        parts = parts.child(button.build(k).key(format!("part:{}", block.word())));
-    }
     let clean = field.uses_name().then(|| {
         Checkbox::new(app.rename.clean)
-            .label("Clean up the old name")
+            .label(CLEAN_TOO)
             .on_toggle(|app: &mut App| {
                 app.rename.clean = !app.rename.clean;
                 app.preview();
@@ -192,7 +190,7 @@ fn build(app: &App, k: &Kit) -> El {
                 .child(input.grow(1.0).flex_basis(0.0).min_w(0.0)),
         )
         .child_if(rename_mistake(app, k))
-        .child(parts)
+        .child(parts(k, field, &key, App::toggle_block))
         .child(row().w_full().gap(24.0).center_y().flex_wrap().child(letter_case(app, k)).child_if(clean))
 }
 

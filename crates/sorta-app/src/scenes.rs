@@ -7,7 +7,8 @@ use rune::{PointerPress, TextEdit};
 use sorta_core::{Job, Request, Sorta};
 
 use crate::rename::{Kind, NameField, Way};
-use crate::state::{App, Ask, Page, Step, Tab};
+use crate::rule::{Ask, Naming, Split};
+use crate::state::{App, Page, Step, Tab};
 use crate::system::Trouble;
 use crate::tray;
 use crate::update::Status;
@@ -253,7 +254,7 @@ fn rename_build(app: &mut App) {
 
 fn rename_mistake(app: &mut App) {
     rename_build(app);
-    *app.rename.field_mut() = NameField::new("{date} {plaec}");
+    *app.rename.field_mut() = NameField::new("{date} {plaec}", Kind::Photos);
     app.preview();
 }
 
@@ -271,8 +272,9 @@ fn rules(app: &mut App) {
     open(app);
     app.new_rule(None);
     app.rule.folder = TextEdit::new("Invoices");
-    app.rule.words = TextEdit::new("invoice, receipt");
-    app.rule.pattern = TextEdit::new("{year}-{month} {name}");
+    app.rule.lines[1].edit = TextEdit::new("invoice, receipt");
+    app.rule.naming = Naming::Build;
+    app.rule.name = NameField::new("{year}-{month} {name}", Kind::All);
     app.open_rules(None);
     app.save_rule();
     app.settle();
@@ -319,26 +321,72 @@ fn conditions(app: &mut App) {
     app.open_rules(None);
 }
 
+/// Waits for what the rule would do.
+fn wait_for_rule(app: &mut App) {
+    app.try_rule();
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while app.rule.preview.is_none() && std::time::Instant::now() < deadline {
+        app.receive();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 fn rule_conditions(app: &mut App) {
     conditions(app);
     app.change_rule(0);
-    app.add_ask(Ask::LargerThan);
-    app.rule.asks[1].1 = TextEdit::new("50 MB");
-    app.try_rule();
+    app.rule.folder = TextEdit::new("Old installers");
+    for ask in Ask::ALL.into_iter().filter(|ask| *ask > Ask::NotName && *ask != Ask::OlderThan) {
+        app.add_ask(ask);
+    }
+    app.rule.trash = false;
+    wait_for_rule(app);
 }
 
+/// Photos in a folder for each month, with a built name.
 fn new_rule(app: &mut App) {
     open(app);
-    app.new_rule(Some("poster-draft.psd"));
-    app.rule.folder = TextEdit::new("Design");
-    app.rule.words = TextEdit::new(".psd, .sketch");
+    app.new_rule(None);
+    app.rule.lines[0].edit = TextEdit::new(".jpg, .png");
+    app.rule.lines[1].edit = TextEdit::new("beach, screenshot");
+    app.add_ask(Ask::NotName);
+    app.rule.lines[2].edit = TextEdit::new("copy");
+    app.rule.folder = TextEdit::new("Pictures");
+    app.rule.split = Split::Month;
+    app.rule.naming = Naming::Build;
+    app.rule.clean = true;
+    app.rule.name = NameField::new("{date} {name}", Kind::Photos);
+    wait_for_rule(app);
 }
 
+/// A name that needs several words, and gets cleaned up.
 fn rule_names(app: &mut App) {
-    rules(app);
-    app.change_rule(0);
+    open(app);
+    for name in ["Acme invoice (1).pdf", "ACME bill May copy.pdf", "Acme logo.png"] {
+        fs::write(app.place_of(name), name).expect("a temporary file");
+    }
+    app.preview();
+    app.settle();
+    app.new_rule(None);
+    app.rule.lines[1].edit = TextEdit::new("invoice, bill");
+    app.add_ask(Ask::Name);
+    app.rule.lines[2].edit = TextEdit::new("acme");
+    app.rule.folder = TextEdit::new("Acme");
+    app.rule.naming = Naming::CleanUp;
+    wait_for_rule(app);
+}
+
+fn empty_rule(app: &mut App) {
+    open(app);
+    app.open_rules(None);
+    app.new_rule(None);
+}
+
+/// A file is tried on the rules.
+fn trying(app: &mut App) {
+    conditions(app);
+    app.try_file(app.place_of("Sorta-0.8.0.dmg"));
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while app.rule.example.is_none() && std::time::Instant::now() < deadline {
+    while app.rules.trial.is_none() && std::time::Instant::now() < deadline {
         app.receive();
         std::thread::sleep(std::time::Duration::from_millis(5));
     }
@@ -485,6 +533,8 @@ pub const ALL: &[Scene] = &[
     ("rule-conditions", rule_conditions),
     ("new-rule", new_rule),
     ("rule-names", rule_names),
+    ("empty-rule", empty_rule),
+    ("trying", trying),
     ("history", history),
     ("history-files", history_files),
     ("today", today),

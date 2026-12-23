@@ -13,19 +13,17 @@ use jiff::tz::TimeZone;
 use rune::{Pixels, PointerPress, TextEdit, Tx};
 use rune_kit::shell::PaneState;
 use rune_kit::{SelectState, SortableState};
-use sorta_core::conditions::Conditions;
-use sorta_core::config::{Config, Matcher, Rule};
+use sorta_core::config::{Config, split_words};
 use sorta_core::{
     ConfigDocument, Error, FileNow, Job, Kind, Mode, Operation, Past, Place, Plan, Progress, Record, Request, Result,
-    Rules, Sorta, Status,
+    Rules, Sorta, Status, Trial,
 };
-
-use sorta_core::names::{Block, Pattern, Recipe};
 
 use crate::finished::Finished;
 use crate::pictures::{self, Pictures};
-use crate::rename::{Rename, insert_block};
+use crate::rename::Rename;
 use crate::rows::{PastRow, Row, file_name, files, past_rows, rows, size, target};
+use crate::rule::RuleEditor;
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::skill::{self, Agents};
 use crate::system::{self, Trouble, Watched};
@@ -184,83 +182,9 @@ pub struct RulesPage {
     pub picker: SelectState,
     /// The rule that is being dragged.
     pub sorting: SortableState,
-}
-
-/// Something a rule can ask about a file besides its name.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Ask {
-    OlderThan,
-    LargerThan,
-    SmallerThan,
-    From,
-    Text,
-}
-
-impl Ask {
-    pub const ALL: [Ask; 5] = [Ask::OlderThan, Ask::LargerThan, Ask::SmallerThan, Ask::From, Ask::Text];
-
-    pub fn key(self) -> &'static str {
-        match self {
-            Ask::OlderThan => "older",
-            Ask::LargerThan => "larger",
-            Ask::SmallerThan => "smaller",
-            Ask::From => "from",
-            Ask::Text => "text",
-        }
-    }
-
-    pub fn title(self) -> &'static str {
-        match self {
-            Ask::OlderThan => "Older than",
-            Ask::LargerThan => "Larger than",
-            Ask::SmallerThan => "Smaller than",
-            Ask::From => "Downloaded from",
-            Ask::Text => "Text in a PDF",
-        }
-    }
-
-    /// For the button that adds it.
-    pub fn short(self) -> &'static str {
-        match self {
-            Ask::OlderThan => "Age",
-            Ask::LargerThan => "Larger",
-            Ask::SmallerThan => "Smaller",
-            Ask::From => "Website",
-            Ask::Text => "PDF text",
-        }
-    }
-
-    pub fn placeholder(self) -> &'static str {
-        match self {
-            Ask::OlderThan => "30 days",
-            Ask::LargerThan => "100 MB",
-            Ask::SmallerThan => "1 MB",
-            Ask::From => "example.com",
-            Ask::Text => "account statement",
-        }
-    }
-}
-
-/// The rule being added or changed.
-#[derive(Default)]
-pub struct RuleEditor {
-    pub open: bool,
-    pub index: Option<usize>,
-    pub folder: TextEdit,
-    pub words: TextEdit,
-    pub asks: Vec<(Ask, TextEdit)>,
-    /// The files go to the Trash instead of a folder.
-    pub trash: bool,
-    /// How to name the files. Empty keeps their names.
-    pub pattern: TextEdit,
-    pub clean: bool,
-    /// Files on screen that the rule would catch.
-    pub matches: Option<Vec<String>>,
-    /// Stops the search for `matches` when something else was typed.
-    search: Arc<AtomicBool>,
-    /// One of them, and its new name.
-    pub example: Option<(String, String)>,
-    pub error: Option<String>,
+    /// A file that someone tries on the rules, and what they say about it.
+    pub tried: Option<PathBuf>,
+    pub trial: Option<Trial>,
 }
 
 pub struct App {
@@ -322,6 +246,8 @@ impl App {
                 own: Vec::new(),
                 picker: SelectState::default(),
                 sorting: SortableState::default(),
+                tried: None,
+                trial: None,
             },
             rule: RuleEditor::default(),
             history: None,
@@ -388,7 +314,7 @@ impl App {
         self.receive();
     }
 
-    fn run(&self, work: impl FnOnce(&Sorta, &Link) + Send + 'static) {
+    pub fn run(&self, work: impl FnOnce(&Sorta, &Link) + Send + 'static) {
         let (sorta, link) = (self.sorta.clone(), self.link.clone());
         if rune::task::spawn("sorta-work", move || work(&sorta, &link)).is_err() {
             self.link.send(|app| {
@@ -1186,6 +1112,7 @@ impl App {
     pub fn open_rules(&mut self, root: Option<PathBuf>) {
         self.page = Page::Rules;
         self.rules.note = None;
+        self.stop_trying();
         self.load_rules(root);
         self.find_own_rules();
     }
@@ -1228,13 +1155,15 @@ impl App {
         }
     }
 
-    fn load_rules(&mut self, root: Option<PathBuf>) {
+    /// Reads the rules for the page and the editor.
+    pub fn load_rules(&mut self, root: Option<PathBuf>) {
         let result = self.sorta.config(root.as_deref(), &Rules::Automatic);
         self.rules.root = root;
         self.rules.error = result.as_ref().err().map(sentence);
         self.rules.document = result.ok();
         let ignore = self.rules.document.as_ref().map(|doc| doc.config.ignore.join(", "));
         self.rules.ignore = TextEdit::new(ignore.unwrap_or_default());
+        self.try_rules();
     }
 
     /// Whether these rules are for one folder only.
@@ -1254,7 +1183,7 @@ impl App {
         root.and_then(|root| root.to_str()).map_or("all folders", file_name)
     }
 
-    fn save_rules(&mut self, change: impl FnOnce(&mut Config)) -> Result<()> {
+    pub fn save_rules(&mut self, change: impl FnOnce(&mut Config)) -> Result<()> {
         let Some(document) = &self.rules.document else {
             return Err(Error::new("no_rules", "The rules could not be read"));
         };
@@ -1264,180 +1193,6 @@ impl App {
         self.load_rules(self.rules.root.clone());
         self.preview_rules();
         Ok(())
-    }
-
-    /// Opens the editor for a new rule, for a file like this one if there is one.
-    pub fn new_rule(&mut self, like: Option<&str>) {
-        if let Some(rel) = like {
-            self.load_rules(Some(self.folder.path.clone()));
-            let name = file_name(rel);
-            let word = name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()).map(|(_, end)| format!(".{end}"));
-            self.edit_rule(None, "", &word.unwrap_or_else(|| name.to_owned()));
-        } else {
-            // From another page, it is for the folder on screen, if there is one.
-            if self.page != Page::Rules {
-                self.load_rules((self.page == Page::Folder).then(|| self.folder.path.clone()));
-            } else if self.follows_all() {
-                self.open_rules(None);
-            }
-            self.edit_rule(None, "", "");
-        }
-        self.try_rule();
-    }
-
-    pub fn change_rule(&mut self, index: usize) {
-        let Some(rule) = self.rules.document.as_ref().and_then(|doc| doc.config.rules.get(index)).cloned() else {
-            return;
-        };
-        self.edit_rule(Some(index), &rule.folder, &rule_words(&rule));
-        let only_if = &rule.only_if;
-        let asks = Ask::ALL.map(|ask| {
-            let text = match ask {
-                Ask::OlderThan => only_if.older_than.map(|age| age.to_string()),
-                Ask::LargerThan => only_if.larger_than.map(|size| size.to_string()),
-                Ask::SmallerThan => only_if.smaller_than.map(|size| size.to_string()),
-                Ask::From => Some(only_if.from.join(", ")),
-                Ask::Text => Some(only_if.text.join(", ")),
-            };
-            text.filter(|text| !text.is_empty()).map(|text| (ask, TextEdit::new(text)))
-        });
-        self.rule.asks = asks.into_iter().flatten().collect();
-        self.rule.trash = rule.trash;
-        self.rule.pattern = TextEdit::new(rule.names.pattern.map(|pattern| pattern.to_string()).unwrap_or_default());
-        self.rule.clean = rule.names.clean;
-        self.try_rule();
-    }
-
-    fn edit_rule(&mut self, index: Option<usize>, folder: &str, words: &str) {
-        self.rule = RuleEditor {
-            open: true,
-            index,
-            folder: TextEdit::new(folder),
-            words: TextEdit::new(words),
-            ..RuleEditor::default()
-        };
-    }
-
-    pub fn close_rule(&mut self) {
-        self.rule.search.store(true, Ordering::Relaxed);
-        self.rule = RuleEditor::default();
-    }
-
-    fn edited_rule(&self) -> Result<Rule> {
-        let mut rule = self.edited_question()?;
-        rule.folder = self.rule.folder.text.trim().to_owned();
-        rule.trash = self.rule.trash;
-        rule.names = if rule.trash { Recipe::default() } else { self.rule_names()? };
-        if !rule.trash && rule.folder.is_empty() {
-            return Err(Error::new("invalid_config", "choose a folder for these files"));
-        }
-        rule.checked()
-    }
-
-    /// The part of the rule that says which files it is for.
-    fn edited_question(&self) -> Result<Rule> {
-        let mut only_if = Conditions::default();
-        for (ask, edit) in &self.rule.asks {
-            let text = edit.text.trim();
-            if text.is_empty() {
-                let title = ask.title().to_lowercase();
-                return Err(Error::new("invalid_condition", format!("fill in \u{201c}{title}\u{201d}, or remove it")));
-            }
-            let words = || split_words(text).into_iter().map(str::to_owned).collect();
-            match ask {
-                Ask::OlderThan => only_if.older_than = Some(text.parse()?),
-                Ask::LargerThan => only_if.larger_than = Some(text.parse()?),
-                Ask::SmallerThan => only_if.smaller_than = Some(text.parse()?),
-                Ask::From => only_if.from = words(),
-                Ask::Text => only_if.text = words(),
-            }
-        }
-        let old = self.rule.index.and_then(|i| self.rules.document.as_ref()?.config.rules.get(i));
-        Ok(Rule {
-            folder: "New folder".into(),
-            matchers: Matcher::list(split_words(&self.rule.words.text))?,
-            match_all: old.is_some_and(|old| old.match_all),
-            priority: old.map_or(0, |old| old.priority),
-            only_if,
-            ..Rule::default()
-        })
-    }
-
-    fn rule_names(&self) -> Result<Recipe> {
-        let text = self.rule.pattern.text.trim();
-        let pattern = if text.is_empty() { None } else { Some(Pattern::parse(text)?) };
-        Ok(Recipe { clean: self.rule.clean, pattern, ..Recipe::default() })
-    }
-
-    pub fn add_rule_block(&mut self, block: Block) {
-        insert_block(&mut self.rule.pattern, block);
-        self.try_rule();
-    }
-
-    pub fn add_ask(&mut self, ask: Ask) {
-        self.rule.asks.push((ask, TextEdit::default()));
-        self.try_rule();
-    }
-
-    pub fn remove_ask(&mut self, ask: Ask) {
-        self.rule.asks.retain(|(other, _)| *other != ask);
-        self.try_rule();
-    }
-
-    /// Finds the files on screen that the rule would catch, and what it would call one of them. That can
-    /// mean reading files, so it happens elsewhere.
-    pub fn try_rule(&mut self) {
-        self.rule.search.store(true, Ordering::Relaxed);
-        self.rule.search = Arc::default();
-        self.rule.error = None;
-        let names = match self.rule_names() {
-            _ if self.rule.trash => Recipe::default(),
-            Ok(names) => names,
-            Err(e) => {
-                self.rule.error = Some(sentence(&e));
-                Recipe::default()
-            }
-        };
-        let rule = self.edited_question().and_then(Rule::checked);
-        let (Some(plan), Ok(rule)) = (&self.folder.plan, rule) else {
-            (self.rule.matches, self.rule.example) = (None, None);
-            return;
-        };
-        let on_screen: Vec<String> =
-            plan.operations.iter().map(|op| &op.source).chain(&plan.unmatched).cloned().collect();
-        let (root, folder) = (self.folder.path.clone(), self.rule.folder.text.trim().to_owned());
-        let search = self.rule.search.clone();
-        self.run(move |sorta, link| {
-            let job = Job { cancelled: Some(&search), progress: None };
-            let Ok(found) = sorta.matches(&root, &on_screen, &rule, &job) else { return };
-            let folder = if folder.is_empty() { &rule.folder } else { &folder };
-            let example = found.first().filter(|_| !names.changes_nothing()).and_then(|file| {
-                let name = sorta.example(&root, file, folder, &names).ok().flatten()?;
-                Some((file_name(file).to_owned(), name))
-            });
-            let search = search.clone();
-            link.send(move |app| {
-                // Something else may have been typed since.
-                if app.rule.open && Arc::ptr_eq(&app.rule.search, &search) {
-                    app.rule.matches = Some(found.iter().map(|rel| file_name(rel).to_owned()).collect());
-                    app.rule.example = example;
-                }
-            });
-        });
-    }
-
-    pub fn save_rule(&mut self) {
-        let index = self.rule.index;
-        let result = self.edited_rule().and_then(|rule| {
-            self.save_rules(|config| match index {
-                Some(index) => config.replace(index, rule),
-                None => config.add(rule),
-            })
-        });
-        match result {
-            Ok(()) => self.close_rule(),
-            Err(e) => self.rule.error = Some(sentence(&e)),
-        }
     }
 
     /// Puts a rule in another place. When two fit a file, the upper one wins.
@@ -1461,7 +1216,7 @@ impl App {
     }
 
     pub fn save_ignore(&mut self) {
-        let patterns: Vec<String> = split_words(&self.rules.ignore.text).into_iter().map(str::to_owned).collect();
+        let patterns: Vec<String> = split_words(&self.rules.ignore.text).map(str::to_owned).collect();
         if self.rules.document.as_ref().is_some_and(|document| document.config.ignore != patterns)
             && let Err(e) = self.save_rules(|config| config.ignore = patterns)
         {
@@ -1549,25 +1304,4 @@ pub fn sentence(error: &Error) -> String {
         text.push('.');
     }
     text
-}
-
-pub fn split_words(text: &str) -> Vec<&str> {
-    text.split(',').map(str::trim).filter(|word| !word.is_empty()).collect()
-}
-
-pub fn rule_words(rule: &Rule) -> String {
-    rule.matchers.iter().map(|matcher| matcher.text()).collect::<Vec<_>>().join(", ")
-}
-
-/// What a rule looks for, on one line.
-pub fn rule_question(rule: &Rule) -> String {
-    let words = rule.matchers.iter().map(|matcher| matcher.text());
-    let words = if rule.is_fallback() { vec!["Everything else".to_owned()] } else { words.collect() };
-    let mut parts: Vec<String> = words.into_iter().chain(rule.only_if.describe()).collect();
-    if rule.matchers.is_empty()
-        && let Some(first) = parts.first_mut()
-    {
-        *first = format!("Anything {first}");
-    }
-    parts.join("  ")
 }

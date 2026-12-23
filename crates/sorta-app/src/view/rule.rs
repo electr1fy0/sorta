@@ -1,0 +1,338 @@
+//! The rule editor: which files, where they go and what they are called, with what that does next to it.
+
+use rune::{El, FileDialogOptions, ScrollSpec, Tx, col, icon, row, text};
+use rune_kit::{
+    Button, ButtonVariant, Checkbox, Dialog, IconButton, IconButtonVariant, Kit, Select, SelectAppearance,
+    SelectOption, TextInput, glyphs,
+};
+use sorta_core::Trial;
+use sorta_core::config::Config;
+
+use super::{ChildIf, files, label, rename, small};
+use crate::rows::file_name;
+use crate::rule::{Ask, Line, NEW_FOLDER, Naming, Preview, Split, new_name, rule_sentence, trial_sentence};
+use crate::state::{App, sentence};
+
+/// Room for the longest title of a line.
+const TITLES: f32 = 112.0;
+
+fn section(k: &Kit, title: &str) -> El {
+    let title = text(title.to_owned()).font(k.ty.ui_medium).color(k.c.text_base).role("heading");
+    col().w_full().gap(8.0).child(title)
+}
+
+/// A title, what goes with it and room for the button that removes it.
+fn line(k: &Kit, title: &str, input: El, remove: Option<El>) -> El {
+    let title = text(title.to_owned()).font(k.ty.ui).color(k.c.text_muted);
+    row()
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child(row().w(TITLES).min_w(TITLES).child(title))
+        .child(input.grow(1.0).min_w(0.0))
+        .child(row().w(24.0).min_w(24.0).child_if(remove))
+}
+
+fn asked(k: &Kit, asked: &Line, again: bool) -> El {
+    let (ask, key) = (asked.ask, asked.key.clone());
+    let title = if again { "Also has" } else { ask.title() };
+    let input = TextInput::new(&asked.edit)
+        .label(title)
+        .placeholder(if again { "acme" } else { ask.placeholder() })
+        .width(None)
+        .on_edit_opt({
+            let key = key.clone();
+            move |app: &mut App| app.rule.line_mut(&key)
+        })
+        .on_change(move |app: &mut App, _| if ask == Ask::Type { app.types_changed(false) } else { app.try_rule() })
+        .on_blur(move |app: &mut App, _| {
+            if ask == Ask::Type && app.rule.open {
+                app.types_changed(true);
+            }
+        })
+        .on_submit(|app: &mut App, _| app.save_rule())
+        .build(k)
+        .key(key.clone());
+    let remove = (!asked.fixed).then(|| {
+        let key = key.clone();
+        IconButton::new(&glyphs::CLOSE)
+            .variant(IconButtonVariant::GhostMuted)
+            .help(format!("Remove \u{201c}{title}\u{201d}"))
+            .on_press(move |app: &mut App| app.remove_line(&key))
+            .build(k)
+            .key(format!("remove-{}", asked.key))
+    });
+    line(k, title, input, remove).key(format!("line:{key}"))
+}
+
+fn which_files(app: &App, k: &Kit) -> El {
+    let mut names = 0;
+    let lines = app.rule.lines.iter().map(|line| {
+        names += usize::from(line.ask == Ask::Name);
+        asked(k, line, line.ask == Ask::Name && names > 1)
+    });
+    let lines: Vec<El> = lines.collect();
+    let ink = k.c.text_muted;
+    let mut more = row().w_full().gap(6.0).flex_wrap().center_y();
+    for ask in app.rule.left() {
+        let add = move |app: &mut App, tx: &mut Tx| {
+            let key = app.add_ask(ask);
+            tx.focus(key, true);
+        };
+        let button = Button::new(ask.short())
+            .icon(&glyphs::PLUS)
+            .variant(ButtonVariant::Outline)
+            .skin_with(move |skin| skin.ink(ink))
+            .on_press(add);
+        more = more.child(button.build(k).key(format!("add-ask:{}", ask.key())));
+    }
+    section(k, "Which files")
+        .child(small(k, "They have to fit every line. A comma means \u{201c}or\u{201d}.").wrap())
+        .children(lines)
+        .child(more)
+}
+
+fn split_select(app: &App) -> Select {
+    let options = Split::ALL.map(|split| SelectOption::new(split.label(), split.label()));
+    Select::options("rule-split", options)
+        .label("Subfolders")
+        .appearance(SelectAppearance::Field)
+        .width(180.0)
+        .current(Some(app.rule.split.label()))
+        .open_state(&app.rule.split_menu, |app: &mut App| &mut app.rule.split_menu)
+        .on_choose(|app: &mut App, id, _| {
+            app.rule.split = Split::ALL.into_iter().find(|split| split.label() == id).unwrap_or_default();
+            app.try_rule();
+        })
+}
+
+fn where_to(app: &App, k: &Kit) -> El {
+    let to = |trash: bool, name: &str, key: &str| {
+        let choose = move |app: &mut App| {
+            app.rule.trash = trash;
+            app.try_rule();
+        };
+        rename::choice(name, app.rule.trash == trash).on_press(choose).build(k).key(key.to_owned())
+    };
+    let choices =
+        row().gap(6.0).child(to(false, "A folder", "rule-to-folder")).child(to(true, "The Trash", "rule-trash"));
+    let section = section(k, "Where they go").child(choices);
+    if app.rule.trash {
+        return section;
+    }
+    let folder = TextInput::new(&app.rule.folder)
+        .label("Folder")
+        .placeholder("Invoices")
+        .width(None)
+        .on_edit(|app: &mut App| &mut app.rule.folder)
+        .on_change(|app: &mut App, _| app.try_rule())
+        .on_submit(|app: &mut App, _| app.save_rule())
+        .build(k)
+        .key("rule-folder");
+    section.child(line(k, "Folder", folder, None)).child(line(
+        k,
+        "Subfolders",
+        row().child(split_select(app).build_trigger(k)),
+        None,
+    ))
+}
+
+fn names(app: &App, k: &Kit) -> El {
+    let rule = &app.rule;
+    let mut ways = row().w_full().gap(6.0).flex_wrap();
+    for naming in Naming::ALL {
+        let choose = move |app: &mut App| {
+            app.rule.naming = naming;
+            app.try_rule();
+        };
+        let button = rename::choice(naming.label(), rule.naming == naming).on_press(choose);
+        ways = ways.child(button.build(k).key(naming.key()));
+    }
+    let section = section(k, "Their names").child(ways);
+    match rule.naming {
+        Naming::Keep => section,
+        Naming::CleanUp => section.child(
+            small(k, "\u{201c}Report copy (1)\u{201d} becomes \u{201c}Report\u{201d}, and dates look like 2026-12-22.")
+                .wrap(),
+        ),
+        Naming::Build => {
+            let input = rename::pieces(k, &rule.name)
+                .invalid(rule.error.is_some())
+                .on_edit(|app: &mut App| &mut app.rule.name.edit)
+                .on_change(|app: &mut App, _| app.try_rule())
+                .on_submit(|app: &mut App, _| app.save_rule())
+                .build(k)
+                .key("rule-pattern")
+                .w_full();
+            let clean = rule.name.uses_name().then(|| {
+                Checkbox::new(rule.clean)
+                    .label(rename::CLEAN_TOO)
+                    .on_toggle(|app: &mut App| {
+                        app.rule.clean = !app.rule.clean;
+                        app.try_rule();
+                    })
+                    .build(k)
+                    .key("rule-clean")
+            });
+            section
+                .child(input)
+                .child(rename::parts(k, &rule.name, "rule-pattern", App::toggle_rule_block))
+                .child_if(clean.map(|clean| row().child(clean)))
+        }
+    }
+}
+
+/// A folder with the files that land in it.
+fn landing(app: &App, k: &Kit, name: &str, files: &[(String, String)]) -> El {
+    let trash = app.rule.trash;
+    let color = if trash { k.c.text_muted } else { k.c.bg_accent };
+    let symbol = if trash { &super::TRASH } else { &glyphs::FOLDER };
+    let title = text(name.to_owned()).font(k.ty.ui_medium).color(k.c.text_base).truncate_middle().shrink();
+    let title = row().w_full().gap(8.0).center_y().child(icon(symbol, 16.0).color(color)).child(title);
+    let mut inside = col().w_full().gap(8.0).padding(12.0).corners([0.0, 10.0, 10.0, 10.0]).child(title);
+    inside = inside.fill(color.alpha(0.16));
+    for (old, place) in files {
+        let new = file_name(place).to_owned();
+        let was = new_name(old, place).map(|_| small(k, format!("was {}", file_name(old))).truncate_middle().shrink());
+        let words = col().grow(1.0).min_w(0.0).child(label(k, new).truncate_middle().shrink()).child_if(was);
+        let line = row().w_full().gap(8.0).center_y().child(files::small_picture(app, k, old)).child(words);
+        inside = inside.child(line.key(format!("lands:{old}")));
+    }
+    let tab = row().w(64.0).h(9.0).corners([6.0, 6.0, 0.0, 0.0]).fill(color.alpha(0.32));
+    col().w_full().child(tab).child(inside)
+}
+
+fn caption(app: &App, preview: &Preview) -> String {
+    let here = file_name(&app.folder.path.to_string_lossy()).to_owned();
+    if app.rule.tried.is_some() {
+        return "It fits this file.".into();
+    }
+    match preview.count {
+        None => "For example:".into(),
+        Some(0) => format!("Nothing in {here} fits now. For example:"),
+        Some(1) => format!("Fits 1 file in {here}:"),
+        Some(count) if count > preview.files.len() => format!("Fits {count} files in {here}, such as:"),
+        Some(count) => format!("Fits {count} files in {here}:"),
+    }
+}
+
+pub fn try_button(k: &Kit) -> El {
+    Button::new("Try a file\u{2026}")
+        .variant(ButtonVariant::Outline)
+        .on_press(|_: &mut App, tx: &mut Tx| {
+            let options = FileDialogOptions { title: "Choose a file to try".into(), ..Default::default() };
+            tx.open_file(options, |app: &mut App, answer, _| match answer {
+                Ok(Some(path)) => app.try_file(path),
+                Ok(None) => {}
+                Err(e) => app.notice = Some(format!("Couldn't open the file picker: {e}")),
+            });
+        })
+        .help("See what happens to a file. You can also drop it here. It stays where it is.")
+        .build(k)
+        .key("try-file")
+}
+
+/// The rule in one sentence, and what it does to files.
+fn outcome(app: &App, k: &Kit) -> El {
+    let side = col().w_full().gap(12.0).padding(16.0);
+    let rule = match app.rule.draft() {
+        Ok(rule) => rule,
+        Err(e) if !app.rule.is_blank() => return side.child(small(k, sentence(&e)).wrap()),
+        Err(_) => return side.child(small(k, "Say which files you mean, and see here what happens to them.").wrap()),
+    };
+    let mut rule_words = rule_sentence(&rule);
+    if app.rule.folder.text.trim().is_empty() {
+        rule_words = rule_words.replace(&format!(" to {NEW_FOLDER}"), " to a folder");
+    }
+    let words = text(rule_words).font(k.ty.ui).color(k.c.text_base).wrap().key("rule-sentence");
+    let mut side = side.child(words);
+    if let Some(why) = &app.rule.misfit {
+        let name = app.rule.tried.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
+        let words = format!("It doesn't fit {}: {why}.", file_name(&name));
+        side = side.child(small(k, words).wrap().key("rule-misfit"));
+    } else if let Some(preview) = &app.rule.preview {
+        side = side.child(small(k, caption(app, preview)).wrap().key("rule-matches"));
+        // Files with other dates can go to other folders.
+        let folder = |place: &str| match place.rsplit_once('/') {
+            _ if rule.trash => "Trash".to_owned(),
+            Some((folder, _)) => folder.to_owned(),
+            None => String::new(),
+        };
+        let same = |a: &(String, String), b: &(String, String)| folder(&a.1) == folder(&b.1);
+        for group in preview.files.chunk_by(same) {
+            let name = folder(&group[0].1);
+            side = side.child(landing(app, k, &name, group).key(format!("landing:{name}")));
+        }
+    }
+    let all = app.rule.tried.is_some().then(|| {
+        Button::new("Show all")
+            .variant(ButtonVariant::GhostMuted)
+            .on_press(|app: &mut App| app.stop_trying())
+            .build(k)
+            .key("stop-trying")
+    });
+    side.child(row().gap(4.0).child(try_button(k)).child_if(all))
+}
+
+pub fn editor(app: &App, k: &Kit, layer: &mut Vec<El>) {
+    let rule = &app.rule;
+    if !rule.open {
+        return;
+    }
+    let error = rule.error.as_ref().map(|error| {
+        text(error.clone()).font(k.ty.small).color(k.c.danger.fg).wrap().shrink().role("alert").key("rule-error")
+    });
+    let button = |name: &str, variant, key: &str, act: fn(&mut App)| {
+        Button::new(name.to_owned()).variant(variant).on_press(act).build(k).key(key.to_owned())
+    };
+    let footer = row()
+        .w_full()
+        .gap(8.0)
+        .center_y()
+        .child_if(error)
+        .child(row().grow(1.0))
+        .child(button("Cancel", ButtonVariant::Ghost, "rule-cancel", App::close_rule))
+        .child(button("Save", ButtonVariant::Contrast, "rule-save", App::save_rule));
+    let form = col().w_full().px(16.0).pb(16.0).gap(20.0).child(which_files(app, k)).child(where_to(app, k));
+    let form = form.child_if((!rule.trash).then(|| names(app, k)));
+    let scroll = || ScrollSpec { stick_bottom: false };
+    let form = col().key("rule-form").grow(1.0).flex_basis(0.0).min_w(0.0).h_full().scroll(scroll()).child(form);
+    let side = col().key("rule-outcome").w(300.0).min_w(230.0).h_full().fill(k.c.text_base.alpha(0.03));
+    let side = side.border_sides([0.0, 0.0, 0.0, 1.0], k.c.border_muted).scroll(scroll()).child(outcome(app, k));
+    let owner = app.rules_owner();
+    let title = format!("{} for {owner}", if rule.index.is_some() { "Change rule" } else { "New rule" });
+    Dialog::new("rule-editor", title)
+        .open(true)
+        .width(820.0)
+        .height(620.0)
+        .body_padded(false)
+        .body_scrollable(false)
+        .child(row().w_full().grow(1.0).min_h(0.0).child(form).child(side).on_drop_files(super::dropped))
+        .footer(footer)
+        .on_close(|app: &mut App| app.close_rule())
+        .build(k, layer);
+    if !rule.trash {
+        split_select(app).build_overlay(k, layer);
+    }
+}
+
+/// What the rules do with the file that someone tries.
+pub fn trial(app: &App, k: &Kit, trial: &Trial, config: &Config) -> El {
+    let path = app.rules.tried.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
+    let words = text(trial_sentence(trial, config)).font(k.ty.ui_medium).color(k.c.text_base).wrap();
+    let close = IconButton::new(&glyphs::CLOSE)
+        .variant(IconButtonVariant::GhostMuted)
+        .help("Stop trying this file")
+        .on_press(|app: &mut App| app.stop_trying())
+        .build(k)
+        .key("stop-trying");
+    let words = row().role("status").grow(1.0).min_w(0.0).child(words);
+    row()
+        .key("trial")
+        .w_full()
+        .gap(10.0)
+        .center_y()
+        .child(files::small_picture(app, k, &path))
+        .child(words)
+        .child(close)
+}

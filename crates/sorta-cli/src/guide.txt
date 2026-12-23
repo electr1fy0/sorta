@@ -42,8 +42,11 @@ A Live Photo's video, a RAW photo, subtitles and .xmp or .aae files go where the
 the same name goes, and are renamed with it. "move" does only what your list says, so list all of them.
 
 Rules
-A rule is a folder and words from file names. When two rules fit, the top one wins. "config list" shows
-them from the top. "config add" puts a new rule there, and one for * at the bottom. It takes conditions
+A rule is a folder and words from file names. Any one of the words is enough. For PDFs that also have
+"invoice" in the name, ask for more with --and: config add "Bills = .pdf" --and "invoice, bill" --and acme
+In a rules file that is "all_of: [[.pdf], [invoice, bill], [acme]]". "!draft" fits names without that word.
+
+When two rules fit, the top one wins. "config list" shows them from the top. "config add" puts a new rule there, and one for * at the bottom. It takes conditions
 too, and a file must meet them all:
 
   --older-than "30 days"       Days, weeks, months or years since it arrived or last changed.

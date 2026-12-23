@@ -10,6 +10,7 @@ mod finished;
 mod pictures;
 mod rename;
 mod rows;
+mod rule;
 #[cfg(any(test, debug_assertions))]
 mod scenes;
 mod settings;

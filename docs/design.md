@@ -67,6 +67,18 @@ puts them in that order (`Config::arrange`):
 A folder with its own rules follows only those. They start as a copy. When it goes back to the rules for all
 folders, its own stay next to where they were, as `config.backup`.
 
+A rule has lists of words. A name has to fit every list, and one word of a list is enough. That is all there is to
+"and" and "or", and other rules are another "or". The editor shows each list as a line: the types, words the name
+has, more words it also has, and words it must not have.
+
+- In a file, one list is `keywords`, and `match: all` makes each word a list of its own, as before. Several lists are
+  `all_of`, which older versions don't know. They skip such a rule instead of taking too many files.
+- `images` in the editor is only a quick way to write the endings. They are written out at once, and the file has
+  them. The list of rules says "10 image types" only if all of them are there. The kinds are the ones in the rules
+  that Sorta comes with (`KINDS` in `config.rs`).
+- The editor shows what the rule does to files on screen, with the same code that sorts. It doesn't look at the other
+  rules. A file that is dropped on the page is tried on all of them (`Sorta::try_rules`), and nothing moves.
+
 A rule looks at the name first, then at its conditions in `sorta-core/src/conditions.rs`. Files are only
 opened when a rule with a condition could win.
 

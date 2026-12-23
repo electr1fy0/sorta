@@ -21,6 +21,10 @@ pub enum Command {
     #[command(visible_aliases = ["a", "new"])]
     Add {
         rule: String,
+        /// Only files that also have one of these in the name, such as "acme, globex" or ".pdf". Use it again
+        /// for more
+        #[arg(long, value_name = "WORDS")]
+        and: Vec<String>,
         #[command(flatten)]
         only_if: OnlyIf,
         /// Move the files to the Trash. Write the rule without a folder, such as ".dmg, .pkg"
@@ -80,11 +84,16 @@ pub fn run(command: Command, sorta: &Sorta, rules: &Rules, output: &Output) -> R
     match command {
         Command::List => show(&current()?, output),
         Command::Check { file } => show(&sorta.config(None, &Rules::File(file))?, output),
-        Command::Add { rule, only_if, trash, rename, clean } => {
+        Command::Add { rule, and, only_if, trash, rename, clean } => {
             let document = current()?;
             let mut config = document.config.clone();
             if let Some(pattern) = rule.trim().strip_prefix('!') {
-                if trash || clean || rename.is_some() || Conditions::from(only_if) != Conditions::default() {
+                if trash
+                    || clean
+                    || !and.is_empty()
+                    || rename.is_some()
+                    || Conditions::from(only_if) != Conditions::default()
+                {
                     return Err(Error::new("usage", "a pattern for files to leave alone takes no options"));
                 }
                 config.ignore.push(pattern.trim().to_owned());
@@ -94,10 +103,11 @@ pub fn run(command: Command, sorta: &Sorta, rules: &Rules, output: &Output) -> R
                     Some(_) if trash => return Err(Error::new("usage", "a rule for the Trash has no folder")),
                     parts => parts.ok_or_else(|| Error::new("usage", "write a rule as \"Folder = word, .ext\""))?,
                 };
+                let words = [words].into_iter().chain(and.iter().map(String::as_str)).map(Matcher::list);
                 let rule = Rule {
                     folder: folder.to_owned(),
                     trash,
-                    matchers: Matcher::list(words.split(','))?,
+                    words: words.collect::<Result<_>>()?,
                     only_if: only_if.into(),
                     names: Recipe { clean, pattern: rename, ..Recipe::default() },
                     ..Rule::default()
@@ -157,11 +167,13 @@ fn edit(path: &Path) -> Result<()> {
 }
 
 fn show(document: &ConfigDocument, output: &Output) {
-    let words = |rule: &Rule| rule.matchers.iter().map(|matcher| matcher.text()).collect::<Vec<_>>();
+    let all_of = |rule: &Rule| -> Vec<Vec<String>> {
+        rule.words.iter().map(|words| words.iter().map(Matcher::text).collect()).collect()
+    };
     let rules = document.config.rules.iter().map(|rule| {
         json!({
-            "folder": rule.folder, "trash": rule.trash, "words": words(rule), "only_if": rule.only_if.describe(), "priority": rule.priority,
-            "match": if rule.match_all { "all" } else { "any" },
+            "folder": rule.folder, "trash": rule.trash, "words": all_of(rule).concat(), "all_of": all_of(rule), "only_if": rule.only_if.describe(), "priority": rule.priority,
+            "match": if rule.words.len() > 1 { "all" } else { "any" },
             "clean": rule.names.clean, "rename": rule.names.pattern.as_ref().map(|pattern| pattern.as_str()),
         })
     });
@@ -176,7 +188,7 @@ fn show(document: &ConfigDocument, output: &Output) {
             None => "Built-in rules\n".to_owned(),
         };
         for rule in &document.config.rules {
-            let joined = words(rule).join(if rule.match_all { " and " } else { ", " });
+            let joined = all_of(rule).iter().map(|words| words.join(", ")).collect::<Vec<_>>().join(" and ");
             let what = if rule.is_fallback() { "everything else".to_owned() } else { joined };
             let only_if = rule.only_if.describe().join(", ");
             let what = [what, only_if].into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join(", ");

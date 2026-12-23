@@ -2,6 +2,14 @@
 
 ## 0.11.0
 
+- The rule editor is new. It goes from top to bottom: which files, where they go and what they are called. Next to it you see the rule in one sentence, and your own files in the folder with the names they would get.
+- A rule can ask for a type and words in the name together, such as PDFs with "invoice" in the name. A file has to fit every line, and a comma means "or". Add a line to ask for another word as well, or for a word that must not be there. In a rules file that is `all_of`, and `sorta config add` has `--and`. Your rules mean what they did.
+- Type `images` to fill in every image type at once, then remove the ones you don't want. The same works for documents, videos, music, archives and installers.
+- Subfolders for each year, month or day are a choice in the editor, instead of `Archive/{year}-{month}`. That can still be typed.
+- Names in rules are built from the same pieces as in **Rename**, without braces.
+- **Name** is now called **Current name**, and **Title** says whose it is: **Document title** or **Song title**.
+- The list of rules is in plain words, and shows what new names look like. Hold the pointer over a line for every type and word.
+- Drop a file on **Rules**, or press **Try a file**, to see which rule takes it and why the others don't. It stays where it is.
 - **Settings** can run the setup from the first launch again. Your folders, rules and history stay as they are.
 
 ## 0.10.0

@@ -4,8 +4,9 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use sorta_core::Verdict;
 
-use crate::rename::NameField;
+use crate::rename::{Kind, NameField};
 use crate::scenes;
 use crate::shortcuts::{self, Command};
 use crate::state::{App, Page, Step, Tab};
@@ -113,6 +114,20 @@ impl Ui {
         let start = std::time::Instant::now();
         while !self.sees(key) {
             assert!(start.elapsed().as_secs() < 10, "{key} never came");
+            std::thread::sleep(std::time::Duration::from_millis(10));
+            self.wait();
+        }
+    }
+
+    /// Waits until the rule editor shows that these files fit, by the names they get.
+    fn wait_for_files(&mut self, names: &[&str]) {
+        let start = std::time::Instant::now();
+        let shown = |ui: &Ui| -> Vec<String> {
+            let files = ui.app().rule.preview.iter().flat_map(|preview| &preview.files);
+            files.map(|(_, place)| crate::rows::file_name(place).to_owned()).collect()
+        };
+        while shown(self) != names {
+            assert!(start.elapsed().as_secs() < 10, "{:?} instead of {names:?}", shown(self));
             std::thread::sleep(std::time::Duration::from_millis(10));
             self.wait();
         }
@@ -574,7 +589,7 @@ fn a_name_is_built_from_pieces() {
     ui.click("check:beach.jpg");
     let written = |ui: &Ui| ui.app().rename.field().pattern();
     let shown = |ui: &Ui| ui.app().rename.field().edit.text.clone();
-    assert_eq!(shown(&ui), "Date Place or name");
+    assert_eq!(shown(&ui), "Date Place or current name");
     // A part is in the name or it isn't, however often its button is pressed.
     ui.click("part:date");
     assert_eq!(written(&ui), "{place|name}");
@@ -586,7 +601,7 @@ fn a_name_is_built_from_pieces() {
     ui.type_keys(" {plaec}");
     assert_eq!(written(&ui), "{date} {place|name} {plaec}", "the field has the focus");
     assert!(ui.sees("rename-error") && !ui.app().is_ready());
-    ui.rt.update(|app, _| *app.rename.field_mut() = NameField::new("{date} {place|name}"));
+    ui.rt.update(|app, _| *app.rename.field_mut() = NameField::new("{date} {place|name}", Kind::Photos));
     ui.click("clean-too");
     assert_eq!(ui.app().folder.unchecked.len(), 1, "beach.jpg is still unticked");
     ui.click("apply");
@@ -610,7 +625,10 @@ fn a_typed_block_becomes_a_piece() {
     ui.shortcut(Key::Text("z".into()));
     assert_eq!(field(&ui), ("Trip {number:2}".into(), "Trip {number:2}".into()), "undo goes on from there");
     ui.type_keys(" {Title | name}");
-    assert_eq!(field(&ui), ("Trip Number 01 Title or name".into(), "Trip {number:2} {Title | name}".into()));
+    assert_eq!(
+        field(&ui),
+        ("Trip Number 01 Title inside the file or current name".into(), "Trip {number:2} {Title | name}".into())
+    );
     ui.press(Key::Backspace);
     assert_eq!(field(&ui).1, "Trip {number:2} ", "a piece goes as a whole");
     ui.click("part:number");
@@ -662,9 +680,12 @@ fn a_rule_names_its_files_and_its_editor_fits_a_small_window() {
     ui.click("add-rule");
     ui.type_in("rule-words", "invoice");
     ui.type_in("rule-folder", "Bills");
-    ui.click("rule-block:name");
+    ui.click("naming:build");
+    ui.click("part:date");
+    ui.press(Key::End);
     ui.type_keys(" paid");
-    ui.wait_for("rule-example");
+    assert_eq!(ui.app().rule.name.pattern(), "{name} paid");
+    ui.wait_for_files(&["Invoice April paid.pdf", "Invoice March paid.pdf"]);
     ui.click("rule-save");
     ui.click(&format!("folder:{}", ui.downloads.display()));
     ui.click("apply");
@@ -697,7 +718,7 @@ fn a_rule_asks_for_more_than_a_name() {
     ui.click("add-ask:larger");
     ui.type_keys("huge");
     ui.click("rule-trash");
-    assert!(!ui.sees("rule-folder") && !ui.sees("rule-pattern") && !ui.sees("add-ask:larger"));
+    assert!(!ui.sees("rule-folder") && !ui.sees("naming:build") && !ui.sees("add-ask:larger"));
     ui.click("rule-save");
     assert!(ui.sees("rule-error"), "that is not a size");
     ui.click("remove-ask:larger");
@@ -711,7 +732,7 @@ fn a_rule_asks_for_more_than_a_name() {
 
     // It opens again as it was.
     ui.click("rule:0");
-    assert_eq!(ui.app().rule.asks[0].1.text, "1 GB");
+    assert_eq!(ui.app().rule.lines[2].edit.text, "1 GB");
     assert!(ui.app().rule.trash);
     ui.press(Key::Escape);
 
@@ -719,7 +740,9 @@ fn a_rule_asks_for_more_than_a_name() {
     let mut small = Runtime::new(scenes::demo(), view, (680.0, 460.0), Env { system_dark: false, scale: 1.0 });
     small.update(|app, _| {
         app.new_rule(None);
-        crate::state::Ask::ALL.into_iter().for_each(|ask| app.add_ask(ask));
+        for ask in crate::rule::Ask::ALL {
+            app.add_ask(ask);
+        }
     });
     for _ in 0..30 {
         small.frame(FRAME);
@@ -733,7 +756,7 @@ fn a_file_without_a_rule_gets_one() {
     let mut ui = Ui::open();
     ui.rt.update(|app, _| app.new_rule(Some("poster-draft.psd")));
     ui.wait();
-    assert_eq!(ui.app().rule.words.text, ".psd");
+    assert_eq!(ui.app().rule.lines[0].edit.text, ".psd");
     ui.click("rule-save");
     assert!(ui.sees("rule-error"), "it has no folder yet");
     ui.type_in("rule-folder", "Design");
@@ -746,6 +769,76 @@ fn a_file_without_a_rule_gets_one() {
     ui.click("rules");
     ui.click("delete-rule:0");
     assert_eq!(ui.app().rules.document.as_ref().unwrap().config.rules.len(), 6);
+}
+
+#[test]
+fn a_name_can_need_several_words() {
+    let mut ui = Ui::open();
+    for name in ["Acme invoice.pdf", "Acme invoice draft.pdf", "Acme bill.txt", "Acme.pdf"] {
+        std::fs::write(ui.downloads.join(name), name).unwrap();
+    }
+    ui.rt.update(|app, _| app.preview());
+    ui.wait();
+    ui.click("rules");
+    ui.click("add-rule");
+    assert!(!ui.sees("rule-sentence"), "nothing says yet what it is for");
+    ui.type_in("rule-type", "pdf");
+    ui.type_in("rule-words", "invoice, bill");
+    ui.click("add-ask:name");
+    ui.type_keys("ACME");
+    ui.click("add-ask:not");
+    ui.wait_for_files(&["Acme invoice draft.pdf", "Acme invoice.pdf"]);
+    ui.type_keys("draft");
+    ui.type_in("rule-folder", "Acme");
+    ui.wait_for_files(&["Acme invoice.pdf"]);
+    assert!(ui.sees("landing:Acme") && ui.sees("rule-sentence"));
+    ui.click("rule-save");
+    ui.click(&format!("folder:{}", ui.downloads.display()));
+    assert_eq!(ui.goes_to("Acme invoice.pdf"), Some("Acme"));
+    assert_eq!(ui.goes_to("Acme invoice draft.pdf"), Some("Documents"));
+}
+
+#[test]
+fn a_kind_is_written_out_once_it_is_typed() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_in("rule-type", "image");
+    assert_eq!(ui.app().rule.lines[0].edit.text, "image", "it could go on");
+    ui.type_keys(", psd");
+    let text = ui.app().rule.lines[0].edit.text.clone();
+    assert!(text.starts_with(".jpg, .jpeg, ") && text.ends_with(".bmp, psd"), "{text}");
+}
+
+#[test]
+fn a_file_is_tried_on_the_rules_and_stays() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    let file = ui.downloads.join("beach.jpg");
+    ui.rt.drop_files(vec![file.clone()], Some((500.0, 300.0)));
+    ui.wait_for("trial");
+    let trial = ui.app().rules.trial.clone().unwrap();
+    assert_eq!((trial.place.as_deref(), trial.verdicts.len()), (Some("Images/beach.jpg"), 6));
+    assert_eq!(trial.verdicts.iter().filter(|verdict| **verdict == Verdict::Takes).count(), 1);
+    // It is asked again when the rules change.
+    ui.click("delete-rule:1");
+    ui.wait_for("trial");
+    assert_eq!(ui.app().rules.trial.as_ref().unwrap().place, None);
+    let unfinished = ui.downloads.join("film.mp4.part");
+    std::fs::write(&unfinished, "x").unwrap();
+    ui.rt.drop_files(vec![unfinished], Some((500.0, 300.0)));
+    ui.wait_for("trial");
+    assert_eq!(ui.app().rules.trial.as_ref().unwrap().ignored.as_deref(), Some("*.part"));
+    ui.click("stop-trying");
+    assert!(!ui.sees("trial") && ui.has("beach.jpg"));
+
+    ui.click("add-rule");
+    ui.type_in("rule-words", "lamp");
+    ui.rt.drop_files(vec![file], Some((500.0, 300.0)));
+    ui.wait_for("rule-misfit");
+    ui.type_in("rule-words", ", beach");
+    ui.wait_for("rule-matches");
+    assert!(!ui.sees("rule-misfit") && ui.app().page == Page::Rules);
 }
 
 fn rule_folders(ui: &Ui) -> Vec<String> {
