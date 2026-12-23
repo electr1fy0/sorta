@@ -1,2 +1,2 @@
-# The app reads this file as it is, and agents expect plain line ends.
-crates/sorta-app/src/skill.txt text eol=lf
+# The command reads this file as it is, and agents expect plain line ends.
+crates/sorta-cli/src/skill.txt text eol=lf
