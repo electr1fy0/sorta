@@ -862,7 +862,7 @@ fn a_name_can_need_several_words() {
     ui.wait();
     ui.click("rules");
     ui.click("add-rule");
-    assert!(!ui.sees("rule-sentence"), "nothing says yet what it is for");
+    assert!(ui.sees("rule-picture") && !ui.sees("rule-matches"), "nothing says yet what it is for");
     ui.type_in("rule-type", "pdf");
     ui.type_in("rule-words", "invoice, bill");
     ui.click("add-ask:name");
@@ -872,7 +872,7 @@ fn a_name_can_need_several_words() {
     ui.type_keys("draft");
     ui.type_in("rule-folder", "Acme");
     ui.wait_for_files(&["Acme invoice.pdf"]);
-    assert!(ui.sees("landing:Acme") && ui.sees("rule-sentence"));
+    ui.click("rule-files");
     ui.click("rule-save");
     ui.click(&format!("folder:{}", ui.downloads.display()));
     assert_eq!(ui.goes_to("Acme invoice.pdf"), Some("Acme"));

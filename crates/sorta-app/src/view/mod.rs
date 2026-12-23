@@ -7,6 +7,7 @@ mod folder;
 mod history;
 mod messages;
 pub mod pages;
+mod picture;
 mod rename;
 mod rule;
 mod setup;

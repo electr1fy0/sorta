@@ -421,6 +421,7 @@ fn rule_names(app: &mut App) {
     app.rule.lines[2].edit = TextEdit::new("acme");
     app.rule.folder = TextEdit::new("Acme");
     app.rule.naming = Naming::CleanUp;
+    app.rule.listing = true;
     wait_for_rule(app);
 }
 
@@ -430,7 +431,6 @@ fn empty_rule(app: &mut App) {
     app.new_rule(None);
 }
 
-/// A file is tried on the rules.
 /// Two rules are off.
 fn switched_off(app: &mut App) {
     rules(app);
@@ -438,6 +438,7 @@ fn switched_off(app: &mut App) {
     app.switch_rule(4, false);
 }
 
+/// A file is tried on the rules.
 fn trying(app: &mut App) {
     conditions(app);
     app.try_file(app.place_of("Sorta-0.8.0.dmg"));

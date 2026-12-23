@@ -171,6 +171,20 @@ impl NameField {
         }
     }
 
+    /// The name as people see it, in order: a piece, or the text between two.
+    pub fn shown(&self) -> Vec<(&str, bool)> {
+        let mut shown = Vec::new();
+        let mut at = 0;
+        for (range, _) in self.edit.pills() {
+            shown.push((&self.edit.text[at..range.start], false));
+            shown.push((&self.edit.text[range.clone()], true));
+            at = range.end;
+        }
+        shown.push((&self.edit.text[at..], false));
+        shown.retain(|(text, _)| !text.trim().is_empty());
+        shown
+    }
+
     /// The pattern as it is written in rules and for the command.
     pub fn pattern(&self) -> String {
         let mut out = String::new();

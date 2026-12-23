@@ -2,7 +2,7 @@
 
 ## 0.11.0
 
-- The rule editor is new. It goes from top to bottom: which files, where they go and what they are called. Next to it you see the rule in one sentence, and your own files in the folder with the names they would get.
+- The rule editor is new. It goes from top to bottom: which files, where they go and what they are called. Next to it is a picture of the rule: what a file needs, the folder it goes into and the name it gets. Below that you see how many of your files fit, and a click lists them.
 - A rule can ask for a type and words in the name together, such as PDFs with "invoice" in the name. A file has to fit every line, and a comma means "or". Add a line to ask for another word as well, or for a word that must not be there. In a rules file that is `all_of`, and `sorta config add` has `--and`. Your rules mean what they did.
 - Type `images` to fill in every image type at once, then remove the ones you don't want. The same works for documents, videos, music, archives and installers.
 - Subfolders for each year, month or day are a choice in the editor, instead of `Archive/{year}-{month}`. That can still be typed.

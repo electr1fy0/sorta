@@ -79,8 +79,8 @@ has, more words it also has, and words it must not have.
 - `images` in the editor is only a quick way to write the endings. They are written out at once, and the file has
   them. The list of rules says "10 image types" only if all of them are there. The kinds are the ones in the rules
   that Sorta comes with (`KINDS` in `config.rs`).
-- The editor shows what the rule does to files on screen, with the same code that sorts. It doesn't look at the other
-  rules. A file that is dropped on the page is tried on all of them (`Sorta::try_rules`), and nothing moves.
+- The editor draws the rule (`view/picture.rs`): a sheet with all that a file needs, on its way into its folder. Below it
+  is how many files on screen fit, found with the same code that sorts. It doesn't look at the other rules. A file that is dropped on the page is tried on all of them (`Sorta::try_rules`), and nothing moves.
 
 A rule looks at the name first, then at its conditions in `sorta-core/src/conditions.rs`. Files are only
 opened when a rule with a condition could win.

@@ -171,7 +171,7 @@ impl Naming {
 pub struct Preview {
     /// How many files on screen it fits, or `None` if there is no list to look at.
     pub count: Option<usize>,
-    /// Some of them, as they are called now, with the folder and name they get. Without any, a made-up one.
+    /// Some of them, as they are called now, with the folder and name they get.
     pub files: Vec<(String, String)>,
 }
 
@@ -191,6 +191,8 @@ pub struct RuleEditor {
     /// Also clean up the current name that a built one uses.
     pub clean: bool,
     pub preview: Option<Preview>,
+    /// The files of the preview are listed.
+    pub listing: bool,
     /// Stops the work on `preview` when something else was typed.
     search: Arc<AtomicBool>,
     /// A file that was dropped on the editor, and why the rule doesn't fit it.
@@ -215,6 +217,7 @@ impl Default for RuleEditor {
             name: NameField::new("{date} {name}", Kind::All),
             clean: false,
             preview: None,
+            listing: false,
             search: Arc::default(),
             tried: None,
             misfit: None,
@@ -336,12 +339,16 @@ impl RuleEditor {
         })
     }
 
+    /// The folder with its subfolders, if there is one yet.
+    pub fn place(&self) -> Option<String> {
+        let folder = self.folder.text.trim().trim_end_matches('/');
+        (!folder.is_empty()).then(|| format!("{folder}{}", self.split.ending()))
+    }
+
     /// The rule as it is now. Without a folder, `unnamed` stands for it.
     fn rule(&self, unnamed: &str, off: bool) -> Result<Rule> {
         let (words, only_if) = self.question(unnamed.is_empty())?;
-        let folder = self.folder.text.trim().trim_end_matches('/');
-        let folder = if folder.is_empty() { unnamed } else { folder };
-        let folder = if folder.is_empty() { String::new() } else { format!("{folder}{}", self.split.ending()) };
+        let folder = self.place().unwrap_or_else(|| unnamed.to_owned());
         if folder.is_empty() && !self.trash {
             return Err(Error::new("invalid_config", "choose a folder for these files"));
         }
@@ -490,10 +497,7 @@ impl App {
             }
             let places = sorta.places(&from, &some, &rule).unwrap_or_default();
             let whole = |rel: &String| from.join(rel).to_string_lossy().into_owned();
-            let mut files: Vec<_> = some.iter().map(whole).zip(places).collect();
-            if files.is_empty() && misfit.is_none() {
-                files.push(made_up_file(&rule));
-            }
+            let files: Vec<_> = some.iter().map(whole).zip(places).collect();
             let preview = Preview { count: found.map(|found| found.len()), files };
             let search = search.clone();
             link.send(move |app| {
@@ -562,6 +566,47 @@ fn quoted(word: &Matcher) -> String {
         Word::Extension(_) => format!("{text} at the end"),
         _ => format!("\u{201c}{text}\u{201d}"),
     }
+}
+
+/// One thing that a rule asks of a file. One of the words is enough.
+pub struct Need {
+    pub title: &'static str,
+    pub words: Vec<String>,
+    /// The file must have none of the words instead.
+    pub not: bool,
+}
+
+/// All that a rule asks, for the picture of it.
+pub fn needs(rule: &Rule) -> Vec<Need> {
+    let (mut types, mut names, mut without) = (Vec::new(), Vec::new(), Vec::new());
+    let need = |title, words| Need { title, words, not: false };
+    for words in &rule.words {
+        match words.as_slice() {
+            [Matcher { pattern: Word::CatchAll, negate: false }] => {}
+            [one] if one.negate => without.push(one.text().trim_start_matches('!').to_owned()),
+            words if types.is_empty() && words.iter().all(Matcher::is_type) => {
+                let types_of = name_types(&words.iter().map(Matcher::text).collect::<Vec<_>>());
+                let plain = |name: &String| if name.starts_with('.') { name.clone() } else { name.to_lowercase() };
+                types.push(need("Type", types_of.iter().map(plain).collect()));
+            }
+            words => {
+                let say = |word: &Matcher| if word.negate { format!("not {}", &word.text()[1..]) } else { word.text() };
+                names.push(need("In the name", words.iter().map(say).collect()));
+            }
+        }
+    }
+    let only_if = &rule.only_if;
+    let without = (!without.is_empty()).then_some(Need { title: "Not in the name", words: without, not: true });
+    let limits = [
+        ("Older than", only_if.older_than.map(|age| age.to_string())),
+        ("Larger than", only_if.larger_than.map(|size| size.to_string())),
+        ("Smaller than", only_if.smaller_than.map(|size| size.to_string())),
+    ];
+    let limits = limits.into_iter().filter_map(|(title, limit)| Some(need(title, vec![limit?])));
+    let lists = [("Downloaded from", &only_if.from), ("Text in the PDF", &only_if.text)];
+    let lists =
+        lists.into_iter().filter(|(_, words)| !words.is_empty()).map(|(title, words)| need(title, words.clone()));
+    types.into_iter().chain(names).chain(without).chain(limits).chain(lists).collect()
 }
 
 fn join(words: &[String], last: &str) -> String {
@@ -712,18 +757,19 @@ pub fn names_like(rule: &Rule) -> Option<String> {
     Some(sample_name(rule, pattern, &stem) + &sample_ending(rule).unwrap_or_default())
 }
 
-/// A file that a rule could be for, and its place.
-fn made_up_file(rule: &Rule) -> (String, String) {
-    let stem = sample_stem(rule).unwrap_or_else(|| "Example".into());
-    let ending = sample_ending(rule).unwrap_or_else(|| ".pdf".into());
-    let old = format!("{stem}{}{ending}", if rule.names.clean { " (1)" } else { "" });
-    let new = match &rule.names.pattern {
-        Some(pattern) => sample_name(rule, pattern, &stem),
-        None => stem,
+/// The folders on the way to a rule's files, as they are called today. Some get a new one for each month, and so on.
+pub fn folders(place: &str) -> Vec<(String, Option<&'static str>)> {
+    let today = Rule { folder: place.to_owned(), ..Rule::default() }.folder_on(Zoned::now().date());
+    let each = |part: &str| {
+        let has = |block: Block| part.contains(&format!("{{{}}}", block.word()));
+        match part {
+            _ if has(Block::Date) || has(Block::Day) => Some("one for each day"),
+            _ if has(Block::Month) => Some("one for each month"),
+            _ if has(Block::Year) => Some("one for each year"),
+            _ => None,
+        }
     };
-    let folder = rule.folder_on(Zoned::now().date());
-    let new = format!("{new}{ending}");
-    (old, if rule.trash { new } else { format!("{folder}/{new}") })
+    place.split('/').zip(today.split('/')).map(|(part, name)| (name.to_owned(), each(part))).collect()
 }
 
 /// What the rules do with a file that was tried, in one sentence.

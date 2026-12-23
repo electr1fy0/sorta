@@ -8,9 +8,10 @@ use rune_kit::{
 use sorta_core::Trial;
 use sorta_core::config::Config;
 
+use super::picture::picture;
 use super::{ChildIf, files, label, rename, small};
-use crate::rows::file_name;
-use crate::rule::{Ask, Line, NEW_FOLDER, Naming, Preview, Split, new_name, rule_sentence, trial_sentence};
+use crate::rows::{self, file_name};
+use crate::rule::{Ask, Line, Naming, Preview, Split, new_name, trial_sentence};
 use crate::state::{App, sentence};
 
 /// Room for the longest title of a line.
@@ -182,38 +183,43 @@ fn names(app: &App, k: &Kit) -> El {
     }
 }
 
-/// A folder with the files that land in it.
-fn landing(app: &App, k: &Kit, name: &str, files: &[(String, String)]) -> El {
-    let trash = app.rule.trash;
-    let color = if trash { k.c.text_muted } else { k.c.bg_accent };
-    let symbol = if trash { &super::TRASH } else { &glyphs::FOLDER };
-    let title = text(name.to_owned()).font(k.ty.ui_medium).color(k.c.text_base).truncate_middle().shrink();
-    let title = row().w_full().gap(8.0).center_y().child(icon(symbol, 16.0).color(color)).child(title);
-    let mut inside = col().w_full().gap(8.0).padding(12.0).corners([0.0, 10.0, 10.0, 10.0]).child(title);
-    inside = inside.fill(color.alpha(0.16));
-    for (old, place) in files {
+/// Some of the files that the rule fits, with the names they get.
+fn fitting(app: &App, k: &Kit, preview: &Preview) -> El {
+    let here = file_name(&app.folder.path.to_string_lossy()).to_owned();
+    let count = preview.count.unwrap_or_default();
+    let tried = app.rule.tried.is_some();
+    let title = match count {
+        _ if tried => {
+            return col().w_full().gap(8.0).child(small(k, "It fits this file.")).children(listed(app, k, preview));
+        }
+        0 => return small(k, format!("Nothing in {here} fits now.")).wrap(),
+        count => format!("Fits {} in {here}", rows::files(count)),
+    };
+    let open = app.rule.listing;
+    let more = count.saturating_sub(preview.files.len());
+    let more = (open && more > 0).then(|| small(k, format!("and {more} more")).pl(36.0));
+    let title = row()
+        .gap(4.0)
+        .center_y()
+        .role("button")
+        .label(format!("{title}. {} them", if open { "Hide" } else { "Show" }))
+        .key("rule-files")
+        .on_press(|app: &mut App| app.rule.listing = !app.rule.listing)
+        .child(small(k, title))
+        .child(icon(if open { &glyphs::CHEVRON_UP } else { &glyphs::CHEVRON_DOWN }, 16.0).color(k.c.icon_muted));
+    let list = if open { listed(app, k, preview) } else { Vec::new() };
+    col().w_full().gap(8.0).child(row().child(title)).children(list).child_if(more)
+}
+
+fn listed(app: &App, k: &Kit, preview: &Preview) -> Vec<El> {
+    let line = |(old, place): &(String, String)| {
         let new = file_name(place).to_owned();
         let was = new_name(old, place).map(|_| small(k, format!("was {}", file_name(old))).truncate_middle().shrink());
         let words = col().grow(1.0).min_w(0.0).child(label(k, new).truncate_middle().shrink()).child_if(was);
         let line = row().w_full().gap(8.0).center_y().child(files::small_picture(app, k, old)).child(words);
-        inside = inside.child(line.key(format!("lands:{old}")));
-    }
-    let tab = row().w(64.0).h(9.0).corners([6.0, 6.0, 0.0, 0.0]).fill(color.alpha(0.32));
-    col().w_full().child(tab).child(inside)
-}
-
-fn caption(app: &App, preview: &Preview) -> String {
-    let here = file_name(&app.folder.path.to_string_lossy()).to_owned();
-    if app.rule.tried.is_some() {
-        return "It fits this file.".into();
-    }
-    match preview.count {
-        None => "For example:".into(),
-        Some(0) => format!("Nothing in {here} fits now. For example:"),
-        Some(1) => format!("Fits 1 file in {here}:"),
-        Some(count) if count > preview.files.len() => format!("Fits {count} files in {here}, such as:"),
-        Some(count) => format!("Fits {count} files in {here}:"),
-    }
+        line.key(format!("lands:{old}"))
+    };
+    preview.files.iter().map(line).collect()
 }
 
 pub fn try_button(k: &Kit) -> El {
@@ -232,37 +238,25 @@ pub fn try_button(k: &Kit) -> El {
         .key("try-file")
 }
 
-/// The rule in one sentence, and what it does to files.
+/// The picture of the rule, and what it does to files.
 fn outcome(app: &App, k: &Kit) -> El {
-    let side = col().w_full().gap(12.0).padding(16.0);
-    let rule = match app.rule.draft() {
-        Ok(rule) => rule,
-        Err(e) if !app.rule.is_blank() => return side.child(small(k, sentence(&e)).wrap()),
-        Err(_) => return side.child(small(k, "Say which files you mean, and see here what happens to them.").wrap()),
+    let mut side = col().w_full().gap(14.0).padding(16.0);
+    let rule = app.rule.draft();
+    side = match &rule {
+        Err(e) if !app.rule.is_blank() => side.child(small(k, sentence(e)).wrap()),
+        rule => side.child(picture(app, k, rule.as_ref().ok())),
     };
-    let mut rule_words = rule_sentence(&rule);
-    if app.rule.folder.text.trim().is_empty() {
-        rule_words = rule_words.replace(&format!(" to {NEW_FOLDER}"), " to a folder");
+    if rule.is_err() {
+        return side;
     }
-    let words = text(rule_words).font(k.ty.ui).color(k.c.text_base).wrap().key("rule-sentence");
-    let mut side = side.child(words);
     if let Some(why) = &app.rule.misfit {
         let name = app.rule.tried.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
         let words = format!("It doesn't fit {}: {why}.", file_name(&name));
         side = side.child(small(k, words).wrap().key("rule-misfit"));
-    } else if let Some(preview) = &app.rule.preview {
-        side = side.child(small(k, caption(app, preview)).wrap().key("rule-matches"));
-        // Files with other dates can go to other folders.
-        let folder = |place: &str| match place.rsplit_once('/') {
-            _ if rule.trash => "Trash".to_owned(),
-            Some((folder, _)) => folder.to_owned(),
-            None => String::new(),
-        };
-        let same = |a: &(String, String), b: &(String, String)| folder(&a.1) == folder(&b.1);
-        for group in preview.files.chunk_by(same) {
-            let name = folder(&group[0].1);
-            side = side.child(landing(app, k, &name, group).key(format!("landing:{name}")));
-        }
+    } else if let Some(preview) = &app.rule.preview
+        && (preview.count.is_some() || app.rule.tried.is_some())
+    {
+        side = side.child(fitting(app, k, preview).key("rule-matches"));
     }
     let all = app.rule.tried.is_some().then(|| {
         Button::new("Show all")
