@@ -1,4 +1,4 @@
-//! Turns a preview, or the history, into the lines of a list.
+//! Turns a preview into the lines of a list.
 
 use std::collections::{BTreeMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -131,7 +131,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
         for ((kind, folder), operations) in groups {
             let (key, title, icon) = match (kind, folder) {
                 (0, "") => (folder_key(folder), "This folder".to_owned(), GroupIcon::Folder),
-                (0, folder) => (folder_key(folder), folder.to_owned(), GroupIcon::Folder),
+                (0, folder) => (folder_key(folder), sorta_core::shown(folder), GroupIcon::Folder),
                 (2, _) => ("trash:".to_owned(), "Trash".to_owned(), GroupIcon::Trash),
                 _ => ("renamed:".to_owned(), "New names".to_owned(), GroupIcon::Rename),
             };
@@ -202,42 +202,6 @@ pub fn describe(op: &Operation) -> String {
     if old == new { op.source.clone() } else { format!("{old} → {new}") }
 }
 
-/// One line of the history. Indexes point into the list of changes, and into the files of one.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PastRow {
-    Change(usize),
-    File(usize, usize),
-}
-
-/// The changes, with the files of the opened ones below them, folder by folder.
-pub fn past_rows(past: &[Past], opened: &HashSet<String>) -> Vec<PastRow> {
-    let mut rows = Vec::new();
-    for (i, past) in past.iter().enumerate() {
-        rows.push(PastRow::Change(i));
-        if opened.contains(&past.record.id) {
-            let ops = &past.record.operations;
-            let mut files: Vec<usize> = (0..ops.len()).collect();
-            files.sort_by_cached_key(|o| split(&ops[*o].destination).map(str::to_lowercase));
-            rows.extend(files.into_iter().map(|o| PastRow::File(i, o)));
-        }
-    }
-    rows
-}
-
-/// The folder of a file, which is empty for the top one, and the file's name.
-fn split(rel: &str) -> [&str; 2] {
-    rel.rsplit_once('/').map_or(["", rel], |(folder, name)| [folder, name])
-}
-
-/// What a change did, by name if it was to one file.
-pub fn title(record: &Record) -> String {
-    let summary = record.summary();
-    match record.operations.as_slice() {
-        [one] => summary.replacen("1 file", file_name(&one.destination), 1),
-        _ => summary,
-    }
-}
-
 /// The name of a file that Sorta moved, and what became of it if it isn't there any more. `folder` names the
 /// folder of a path.
 pub fn whereabouts(past: &Past, file: usize, folder: impl Fn(&str) -> String) -> (&str, Option<String>) {
@@ -262,26 +226,11 @@ pub fn whereabouts(past: &Past, file: usize, folder: impl Fn(&str) -> String) ->
 
 /// The folder of a file in a change, as people know it. Of a folder elsewhere, only the name.
 pub fn folder_of(record: &Record, rel: &str) -> String {
-    match (record.inside(rel), rel.rsplit_once('/')) {
+    // A full path is never inside the folder of a change.
+    let inside = record.inside(rel).filter(|rel| !sorta_core::is_elsewhere(rel));
+    match (inside, rel.rsplit_once('/')) {
         (Some(rel), _) => rel.rsplit_once('/').map_or(file_name(&record.folder()), |(folder, _)| folder).to_owned(),
         (None, Some((folder, _))) => file_name(folder).to_owned(),
         (None, None) => file_name(&record.root).to_owned(),
     }
-}
-
-/// Where a file came from and where it went, such as "Downloads → Documents".
-pub fn journey(record: &Record, op: &Operation) -> String {
-    let (old, new) = (file_name(&op.source), file_name(&op.destination));
-    let undo = record.mode == Mode::Undo;
-    let (from, to) = (folder_of(record, &op.source), folder_of(record, &op.destination));
-    let went = match op.kind {
-        Kind::Trash if undo => format!("Trash → {to}"),
-        Kind::Trash => format!("{from} → Trash"),
-        Kind::Dedupe => format!("Set aside from {from}"),
-        // It was set aside, which is in a hidden folder.
-        _ if undo && from.starts_with(".sorta") => return format!("Put back in {to}"),
-        _ if from == to => return if old == new { from } else { format!("Was {old}") },
-        _ => format!("{from} → {to}"),
-    };
-    if old == new || op.kind != Kind::Move { went } else { format!("{went}, was {old}") }
 }

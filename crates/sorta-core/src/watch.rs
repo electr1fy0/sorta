@@ -13,7 +13,7 @@ use crate::platform::{Stat, is_in_use, stat};
 use crate::scan::FoundFile;
 use crate::sorta::{Draft, Job, Request, Root, Sorta};
 use crate::together::Together;
-use crate::{Error, Kind, Mode, Record, Result, paths};
+use crate::{Error, Kind, Mode, Record, Result, Status, is_elsewhere, paths};
 
 /// How long things take. Tests are in a hurry.
 #[derive(Debug, Clone)]
@@ -293,8 +293,21 @@ impl Sorta {
             .filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Trash))
             .filter_map(|(record, op)| Some((record.inside(&op.source)?, op.fingerprint.inode)))
             .collect();
+        // On another disk a file gets a new number, so one that comes back from there is known by its stamp.
+        let came_back: BTreeSet<(&str, u64, i64)> = history()
+            .filter(|(_, op)| op.kind == Kind::Move && op.goes_elsewhere())
+            .filter_map(|(record, op)| Some((record.inside(&op.source)?, op.fingerprint.size, op.fingerprint.mod_time)))
+            .collect();
+        // Two watched folders must not send a file back and forth.
+        let everywhere = match ready.iter().any(|item| is_elsewhere(&item.destination)) {
+            true => self.records(None)?,
+            false => Vec::new(),
+        };
         ready.retain(|item| {
-            let returned = moved.contains(&(item.file.rel.as_str(), item.file.fingerprint.inode));
+            let print = &item.file.fingerprint;
+            let returned = moved.contains(&(item.file.rel.as_str(), print.inode))
+                || came_back.contains(&(item.file.rel.as_str(), print.size, print.mod_time))
+                || is_elsewhere(&item.destination) && was_in(&everywhere, &item.file, &item.destination);
             if returned {
                 watch.waiting.remove(&item.file.rel);
                 watch.unsaved |= watch.known.insert(item.file.rel.clone());
@@ -327,6 +340,21 @@ impl Sorta {
         self.forget(&record);
         Ok((!record.operations.is_empty()).then_some(record))
     }
+}
+
+/// Whether Sorta once moved this file out of the folder that it would go to now.
+fn was_in(records: &[Record], file: &FoundFile, destination: &str) -> bool {
+    let folder = Path::new(destination).parent();
+    let name = paths::name(&file.rel);
+    let print = &file.fingerprint;
+    records.iter().filter(|record| record.status == Status::Done && record.undo_of.is_none()).any(|record| {
+        record.operations.iter().filter(|op| op.kind == Kind::Move && !record.is_put_back(&op.destination)).any(|op| {
+            let same = op.fingerprint.inode == print.inode && op.fingerprint.device == print.device
+                || paths::name(&op.destination) == name
+                    && (op.fingerprint.size, op.fingerprint.mod_time) == (print.size, print.mod_time);
+            same && paths::on_disk(Path::new(&record.root), &op.source).parent() == folder
+        })
+    })
 }
 
 impl Watch {
@@ -605,6 +633,33 @@ mod tests {
         assert_eq!(t.look(), 1);
         assert!(t.root.join("Documents/new.pdf").exists());
         assert!(t.root.join("old.pdf").exists());
+    }
+
+    #[test]
+    fn two_folders_do_not_send_a_file_back_and_forth() {
+        let mut t = setup();
+        let other = t.root.with_file_name("other");
+        fs::create_dir(&other).unwrap();
+        let slashed = |path: &Path| dunce::canonicalize(path).unwrap().to_str().unwrap().replace('\\', "/");
+        let rules = |from: &Path, to: &Path| {
+            let text = format!("rules:\n  - {{folder: {}, keywords: [.pdf]}}", serde_json::json!(slashed(to)));
+            fs::create_dir_all(from.join(".sorta")).unwrap();
+            fs::write(from.join(".sorta/config"), text).unwrap();
+        };
+        rules(&t.root, &other);
+        rules(&other, &t.root);
+        let mut back = t.sorta.watch(&other).unwrap();
+        back.pace = HURRY;
+        assert_eq!(t.look(), 0);
+        fs::write(t.root.join("new.pdf"), "new").unwrap();
+        t.look();
+        assert_eq!(t.look(), 1);
+        assert!(other.join("new.pdf").exists());
+        for _ in 0..4 {
+            assert!(t.sorta.sort_arrivals(&mut back, &Job::default()).unwrap().is_none());
+            assert_eq!(t.look(), 0);
+        }
+        assert!(other.join("new.pdf").exists() && !t.root.join("new.pdf").exists());
     }
 
     #[test]

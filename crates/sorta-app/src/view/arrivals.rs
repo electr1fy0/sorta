@@ -151,10 +151,7 @@ fn many(past: &Past, count: usize, busy: bool, k: &Kit) -> El {
         .help("Show these files in History")
         .key(format!("show:{}", record.id))
         .on_press(move |app: &mut App, tx: &mut Tx| {
-            app.open_history();
-            if !app.opened.contains(&id) {
-                app.toggle_change(&id);
-            }
+            app.show_change(&id);
             tx.close_window();
             tray::show();
         });
@@ -193,7 +190,7 @@ fn line(arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El {
         let undo = Button::new("Undo").on_press(move |app: &mut App| app.undo_file(&id, &destination));
         Some((undo, "undo", format!("Undo {name}")))
     } else {
-        let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_again(&id, Some(&destination)));
+        let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_file_again(&id, &destination));
         file.can_sort.then(|| (again, "sort-again", format!("Sort {name} again")))
     };
     let side = side.map(|(button, key, label)| {

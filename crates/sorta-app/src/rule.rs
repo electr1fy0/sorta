@@ -1,6 +1,6 @@
 //! The rule editor, what a rule says in plain words, and trying a file on the rules.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -10,7 +10,7 @@ use rune_kit::SelectState;
 use sorta_core::conditions::Conditions;
 use sorta_core::config::{Config, Matcher, Pattern as Word, Rule, kind, name_types, split_words};
 use sorta_core::names::{Block, Pattern, Recipe};
-use sorta_core::{Error, Job, Result, Trial, Verdict};
+use sorta_core::{Error, Job, Result, Trial, Verdict, shown};
 
 use crate::rename::{Kind, NameField, part_name};
 use crate::rows::file_name;
@@ -429,6 +429,15 @@ impl App {
         }
     }
 
+    /// Puts a folder that someone picked into the editor. One inside the folder of the rules is written from there.
+    pub fn choose_place(&mut self, path: &Path) {
+        let root = self.rules.root.clone().unwrap_or_else(|| self.folder.path.clone());
+        let inside = path.strip_prefix(&root).ok().filter(|rest| !rest.as_os_str().is_empty());
+        let place = inside.map_or_else(|| shown(&path.to_string_lossy()), |rest| rest.to_string_lossy().into_owned());
+        self.rule.folder = TextEdit::new(if cfg!(windows) { place.replace('\\', "/") } else { place });
+        self.try_rule();
+    }
+
     /// Adds a line, and says what its key is.
     pub fn add_ask(&mut self, ask: Ask) -> String {
         let key = self.rule.add(ask, "");
@@ -769,7 +778,9 @@ pub fn folders(place: &str) -> Vec<(String, Option<&'static str>)> {
             _ => None,
         }
     };
-    place.split('/').zip(today.split('/')).map(|(part, name)| (name.to_owned(), each(part))).collect()
+    // The way to a folder somewhere else starts at the home folder or the disk.
+    let steps = place.split('/').zip(today.split('/')).filter(|(part, _)| !part.is_empty() && *part != "~");
+    steps.map(|(part, name)| (name.to_owned(), each(part))).collect()
 }
 
 /// What the rules do with a file that was tried, in one sentence.
@@ -777,6 +788,9 @@ pub fn trial_sentence(trial: &Trial, config: &Config) -> String {
     let name = &trial.name;
     if let Some(pattern) = &trial.ignored {
         return format!("{name} stays where it is, because Sorta never touches {pattern}");
+    }
+    if let Some(why) = &trial.blocked {
+        return format!("{name} stays where it is: {why}");
     }
     let rule = trial.verdicts.iter().position(|verdict| *verdict == Verdict::Takes).map(|i| &config.rules[i]);
     match (&trial.place, rule) {

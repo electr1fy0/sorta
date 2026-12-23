@@ -4,7 +4,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::platform::Stat;
-use crate::{sorta, trash};
+use crate::{is_elsewhere, sorta, trash};
 
 /// Identifies a file or folder, and its content when `sha256` is set.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -119,6 +119,11 @@ impl Operation {
     /// Whether an identical file stays, so this one may only go if that one is still there.
     pub fn is_extra_copy(&self) -> bool {
         self.kind == Kind::Dedupe || !self.group_id.is_empty()
+    }
+
+    /// Whether it takes a file out of the plan's folder, or brings it back.
+    pub fn goes_elsewhere(&self) -> bool {
+        is_elsewhere(&self.source) || is_elsewhere(&self.destination)
     }
 
     /// The same for files that belong together, also when this is part of an undo.

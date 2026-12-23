@@ -7,7 +7,7 @@ use crate::hash::sha256;
 use crate::platform::stat;
 use crate::scan::FoundFile;
 use crate::sorta::Job;
-use crate::{Error, Kind, Operation, Result, Skipped, paths};
+use crate::{Error, Kind, Operation, Result, Skipped, elsewhere, paths};
 
 pub(crate) struct Candidate {
     pub file: FoundFile,
@@ -37,7 +37,9 @@ pub(crate) fn compile(
     for item in &candidates {
         job.check()?;
         paths::validate(&item.file.rel)?;
-        paths::validate(&item.destination)?;
+        if !crate::is_elsewhere(&item.destination) {
+            paths::validate(&item.destination)?;
+        }
         if paths::is_reserved(&item.destination) && item.kind != Kind::Dedupe {
             return Err(Error::new("reserved_path", format!("{:?} is Sorta's own folder", item.destination)));
         }
@@ -115,6 +117,9 @@ pub(crate) fn operation_id(plan_id: &str, kind: Kind, source: &str, destination:
 
 /// The first parent of `rel` that exists but isn't a real folder on the same disk.
 pub(crate) fn blocked_parent(root: &Path, rel: &str, known: &mut HashMap<String, bool>) -> Option<String> {
+    if crate::is_elsewhere(rel) {
+        return elsewhere::blocked_parent(rel);
+    }
     let parent = paths::parent(rel)?;
     // The top of a Mac's disk is on another one, in secret.
     let top = paths::ancestors(parent).next().filter(|_| root.parent().is_none());

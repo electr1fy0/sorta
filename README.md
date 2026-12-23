@@ -53,8 +53,9 @@ Pick a folder. Sorta shows where each file would go. Untick what should stay, th
 - **Watch for new files** sorts files as they arrive. Sorta stays in the menu bar or system tray
   after you close its window. Click it there to see what arrived today and where it is now, to put
   a file back, and to turn watching on or off. **Settings** has a switch for each folder.
-- **History** undoes any change, or just one of its files. If you moved a file yourself or put it back, **Sort again** hands it
-  back to your rules.
+- **History** lists what Sorta did, day by day. It undoes any change, or just one of its files, and finds a file by
+  name to tell you where it is now. If you moved a file yourself or put it back, **Sort again** hands it back to
+  your rules.
 
 The main actions have keyboard shortcuts, such as <kbd>⌘</kbd><kbd>1</kbd> to <kbd>⌘</kbd><kbd>3</kbd> for the three
 tabs and <kbd>⌘</kbd><kbd>↩</kbd> to move the files. Settings lists them all. On Windows and Linux, use Ctrl.
@@ -109,6 +110,9 @@ Others = *
 ```
 
 `*` matches everything else. `!` leaves files alone, with the same patterns as `.gitignore`.
+
+A rule's folder can also be anywhere else, such as `~/Pictures` or an external disk. Write it in full.
+Undo brings the files back.
 
 A folder can have its own rules, which it then follows instead of the others. Choose the folder at the top
 of **Rules**, or run `sorta config init DIR`.

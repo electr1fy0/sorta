@@ -22,9 +22,10 @@ use sorta_core::{
 
 use crate::dropped::Drops;
 use crate::finished::Finished;
+use crate::history::{self, Entry, Line};
 use crate::pictures::{self, Pictures};
 use crate::rename::Rename;
-use crate::rows::{PastRow, Row, file_name, files, past_rows, rows, size, target};
+use crate::rows::{Row, file_name, files, rows, size, target};
 use crate::rule::RuleEditor;
 use crate::settings::{InstalledCommand, SavedFolder, Settings};
 use crate::show::{self, Show};
@@ -36,7 +37,7 @@ use crate::update::Updates;
 /// The height of a line in the list of files.
 pub const ROW_HEIGHT: f32 = 36.0;
 /// Older changes are still in the command's history.
-const SHOWN_CHANGES: usize = 200;
+const SHOWN_CHANGES: usize = 2000;
 
 type Message = Box<dyn FnOnce(&mut App) + Send>;
 
@@ -226,9 +227,15 @@ pub struct App {
     pub rules: RulesPage,
     pub rule: RuleEditor,
     pub history: Option<Vec<Past>>,
-    /// The changes in it whose files are listed.
+    /// What the history page has a line for.
+    pub entries: Vec<Entry>,
+    /// The entries whose files are listed, by key.
     pub opened: HashSet<String>,
-    pub history_rows: Vec<PastRow>,
+    /// Words from the names of files to look for.
+    pub finding: TextEdit,
+    /// The changes with files that were found, so that Sorta looks where those files are.
+    searched: HashSet<String>,
+    pub history_lines: Vec<Line>,
     /// Changes whenever the rows do.
     pub history_version: u64,
     /// Which reading of the history is the latest. An older one can take longer.
@@ -287,8 +294,11 @@ impl App {
             },
             rule: RuleEditor::default(),
             history: None,
+            entries: Vec::new(),
             opened: HashSet::new(),
-            history_rows: Vec::new(),
+            finding: TextEdit::default(),
+            searched: HashSet::new(),
+            history_lines: Vec::new(),
             history_version: 0,
             history_request: 0,
             notice: None,
@@ -337,7 +347,7 @@ impl App {
     #[cfg(any(test, debug_assertions))]
     pub fn read_history(&mut self) {
         self.history_request = next_request();
-        if let Ok(past) = self.sorta.look_back(SHOWN_CHANGES, &self.opened) {
+        if let Ok(past) = self.sorta.look_back(SHOWN_CHANGES, &self.looked_at()) {
             self.show_history(past);
         }
     }
@@ -926,50 +936,37 @@ impl App {
     }
 
     pub fn undo(&mut self, id: &str) {
-        self.put_back(id, None);
+        self.undo_changes(vec![id.to_owned()]);
+    }
+
+    /// Puts back what is left of these changes, newest first.
+    pub fn undo_changes(&mut self, ids: Vec<String>) {
+        if !self.is_applying() {
+            self.change("Putting files back…", move |sorta, job| each(&ids, |id| put_back(sorta, id, None, job)));
+        }
     }
 
     /// Puts one file of a change back. The others stay where they are.
     pub fn undo_file(&mut self, id: &str, file: &str) {
-        self.put_back(id, Some(file.to_owned()));
+        if !self.is_applying() {
+            let (id, file) = (id.to_owned(), file.to_owned());
+            self.change("Putting files back…", move |sorta, job| put_back(sorta, &id, Some(&file), job));
+        }
     }
 
-    fn put_back(&mut self, id: &str, file: Option<String>) {
-        if self.is_applying() {
-            return;
+    /// Hands files back to the rules that were put back or that the user moved.
+    pub fn sort_changes_again(&mut self, ids: Vec<String>) {
+        if !self.is_applying() {
+            self.change("Sorting again…", move |sorta, job| each(&ids, |id| sorta.sort_again(id, None, job)));
         }
-        let id = id.to_owned();
-        self.change("Putting files back…", move |sorta, job| {
-            let plan = sorta.undo_plan(&id)?;
-            let wanted = |rel: &str| file.as_ref().is_none_or(|file| file == rel);
-            // A photo and its video go back together.
-            let sets: HashSet<&str> =
-                plan.operations.iter().filter(|op| wanted(&op.source)).map(|op| op.set(true)).collect();
-            let chosen = plan.operations.iter().filter(|op| sets.contains(op.set(true)));
-            let chosen: HashSet<String> = chosen.map(|op| op.id.clone()).collect();
-            if chosen.is_empty() {
-                let skipped: Vec<_> = plan.skipped.iter().filter(|skipped| wanted(&skipped.path)).collect();
-                let message = match skipped.as_slice() {
-                    [one] => format!("{} can't be put back: {}", file_name(&one.path), one.reason),
-                    _ => "None of these files are where Sorta left them".into(),
-                };
-                return Err(Error::new("nothing_to_undo", message));
-            }
-            let mut record = sorta.apply(&plan, Some(&chosen), job)?;
-            if file.is_none() {
-                record.skipped.extend(plan.skipped);
-            }
-            Ok(record)
-        });
     }
 
-    /// Hands files back to the rules that were put back or that the user moved: one, or all of a change.
-    pub fn sort_again(&mut self, id: &str, file: Option<&str>) {
-        if self.is_applying() {
-            return;
+    /// The same for one file, and what belongs to it.
+    pub fn sort_file_again(&mut self, id: &str, file: &str) {
+        if !self.is_applying() {
+            let (id, file) = (id.to_owned(), file.to_owned());
+            self.change("Sorting again…", move |sorta, job| sorta.sort_again(&id, Some(&file), job));
         }
-        let (id, file) = (id.to_owned(), file.map(str::to_owned));
-        self.change("Sorting again…", move |sorta, job| sorta.sort_again(&id, file.as_deref(), job));
     }
 
     /// Runs something that moves files. Only one runs at a time, and it is stopped only by its own button.
@@ -1048,8 +1045,10 @@ impl App {
     /// The files of a plan or of a change that would be in its show.
     fn cast<'a>(&self, ops: impl Iterator<Item = &'a Operation>) -> Vec<show::Group> {
         let root = file_name(&self.folder.path.to_string_lossy()).to_owned();
-        let moves =
-            ops.filter_map(|op| target(op).map(|to| (op.source.as_str(), if to.is_empty() { &root } else { to })));
+        // A folder elsewhere goes by its own name.
+        let name = |to| if sorta_core::is_elsewhere(to) { file_name(to) } else { to };
+        let moves = ops
+            .filter_map(|op| target(op).map(|to| (op.source.as_str(), if to.is_empty() { &root } else { name(to) })));
         show::cast(moves, !self.settings.seen_show)
     }
 
@@ -1175,7 +1174,7 @@ impl App {
     pub fn load_history(&mut self) {
         let request = next_request();
         self.history_request = request;
-        let opened = self.opened.clone();
+        let opened = self.looked_at();
         self.run(move |sorta, link| {
             let interrupted = sorta.interrupted().unwrap_or_default();
             link.send(move |app| app.interrupted = interrupted);
@@ -1192,22 +1191,59 @@ impl App {
         });
     }
 
+    /// The changes whose files are on screen, or were.
+    fn looked_at(&self) -> HashSet<String> {
+        self.opened.union(&self.searched).cloned().collect()
+    }
+
     fn show_history(&mut self, past: Vec<Past>) {
-        self.opened.retain(|id| past.iter().any(|past| past.record.id == *id));
+        self.entries = history::entries(&past);
+        self.opened.retain(|key| self.entries.iter().any(|entry| entry.key == *key));
         self.history = Some(past);
         self.redraw_history();
     }
 
     fn redraw_history(&mut self) {
-        self.history_rows = past_rows(self.history.as_deref().unwrap_or_default(), &self.opened);
+        let past = self.history.as_deref().unwrap_or_default();
+        let words = self.finding.text.trim();
+        if words.is_empty() {
+            self.searched.clear();
+            self.history_lines = history::lines(past, &self.entries, &self.opened);
+        } else {
+            self.history_lines = history::find(past, words);
+            let found = self.history_lines.iter().filter_map(|line| match line {
+                Line::Found((change, _)) => Some(&past[*change].record.id),
+                _ => None,
+            });
+            let new: Vec<String> = found.filter(|id| !self.searched.contains(*id)).cloned().collect();
+            if !new.is_empty() {
+                self.searched.extend(new);
+                self.load_history();
+            }
+        }
         self.history_version += 1;
     }
 
-    /// Lists the files of a change, or hides them again. They are there at once, and what became of them
+    /// Looks for files after someone typed.
+    pub fn find_files(&mut self) {
+        self.redraw_history();
+    }
+
+    /// Opens History at the files of one change.
+    pub fn show_change(&mut self, id: &str) {
+        self.finding = TextEdit::default();
+        self.find_files();
+        self.open_history();
+        if !self.opened.contains(id) {
+            self.toggle_entry(id);
+        }
+    }
+
+    /// Lists the files of an entry, or hides them again. They are there at once, and what became of them
     /// follows when Sorta has looked.
-    pub fn toggle_change(&mut self, id: &str) {
-        if !self.opened.remove(id) {
-            self.opened.insert(id.to_owned());
+    pub fn toggle_entry(&mut self, key: &str) {
+        if !self.opened.remove(key) {
+            self.opened.insert(key.to_owned());
             self.load_history();
         }
         self.redraw_history();
@@ -1472,6 +1508,52 @@ pub fn reporter(
             }
         });
     }
+}
+
+/// Puts back one file of a change, or all of them.
+fn put_back(sorta: &Sorta, id: &str, file: Option<&str>, job: &Job) -> Result<Record> {
+    let plan = sorta.undo_plan(id)?;
+    let wanted = |rel: &str| file.is_none_or(|file| file == rel);
+    // A photo and its video go back together.
+    let sets: HashSet<&str> = plan.operations.iter().filter(|op| wanted(&op.source)).map(|op| op.set(true)).collect();
+    let chosen = plan.operations.iter().filter(|op| sets.contains(op.set(true)));
+    let chosen: HashSet<String> = chosen.map(|op| op.id.clone()).collect();
+    if chosen.is_empty() {
+        let skipped: Vec<_> = plan.skipped.iter().filter(|skipped| wanted(&skipped.path)).collect();
+        let message = match skipped.as_slice() {
+            [one] => format!("{} can't be put back: {}", file_name(&one.path), one.reason),
+            _ => "None of these files are where Sorta left them".into(),
+        };
+        return Err(Error::new("nothing_to_undo", message));
+    }
+    let mut record = sorta.apply(&plan, Some(&chosen), job)?;
+    if file.is_none() {
+        record.skipped.extend(plan.skipped);
+    }
+    Ok(record)
+}
+
+/// Does something to several changes of one folder, and says what happened as if it were one.
+fn each(ids: &[String], work: impl Fn(&str) -> Result<Record>) -> Result<Record> {
+    let mut all: Option<Record> = None;
+    let mut nothing = None;
+    for id in ids {
+        match (work(id), &mut all) {
+            (Ok(record), None) => all = Some(record),
+            (Ok(record), Some(all)) => {
+                all.operations.extend(record.operations);
+                all.skipped.extend(record.skipped);
+            }
+            // The ones before stay done.
+            (Err(e), Some(_)) if e.code == "cancelled" => break,
+            // Others may still have something.
+            (Err(e), _) if matches!(&*e.code, "nothing_to_undo" | "nothing_to_sort" | "not_undoable") => {
+                nothing = Some(e);
+            }
+            (Err(e), _) => return Err(e),
+        }
+    }
+    all.ok_or_else(|| nothing.unwrap_or_else(|| Error::new("nothing_to_undo", "There is nothing to put back")))
 }
 
 /// Whether there are copies in the holding folder to delete.
