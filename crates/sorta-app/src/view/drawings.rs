@@ -1,7 +1,7 @@
 //! Drawings larger than an icon, in the blue of the website and the app's icon. They are for empty pages and
 //! previews, not for lists.
 
-use rune::{Color, El, Icon, col, icon, row};
+use rune::{Color, El, Icon, Shadow, col, icon, row};
 
 /// The two halves of a folder, 160 by 120 in a square. Files go between them.
 static BACK: Icon = Icon {
@@ -14,8 +14,12 @@ static FRONT: Icon = Icon {
     view: 160.0,
     body: r##"<defs><linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa9ff"/><stop offset="1" stop-color="#1f6fe5"/></linearGradient></defs><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/>"##,
 };
-fn paper() -> Color {
-    Color::srgb(0xf4f3ef)
+/// Makes something a sheet of paper. Its edge shows on the light backgrounds of the app too.
+pub fn paper(sheet: El) -> El {
+    let ink = Color::srgb(0x1b2f55);
+    let edge = Shadow { spread: 0.75, color: ink.alpha(0.24), ..Shadow::default() };
+    let below = Shadow { y: 1.0, blur: 4.0, color: ink.alpha(0.16), ..Shadow::default() };
+    sheet.fill(Color::WHITE).box_shadow(edge).box_shadow(below)
 }
 
 /// One drawing, 160 by 120 in a square like the folder, with its blue to fill things with.
@@ -54,7 +58,7 @@ drawing!(
     "sorta-clock",
     r##"<circle cx="80" cy="64" r="53" fill="#174a99"/><circle cx="80" cy="60" r="53" fill="url(#blue)"/>"##,
     r##"<path d="M28 52a53 53 0 0 1 104 0" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.300"/>"##,
-    r##"<circle cx="80" cy="60" r="39" fill="#f4f3ef"/>"##,
+    r##"<circle cx="80" cy="60" r="39" fill="#fff"/>"##,
     r##"<path d="M80 26v5M80 89v5M46 60h5M109 60h5" fill="none" stroke="#b9c4d6" stroke-width="3" stroke-linecap="round"/>"##,
     r##"<path d="M80 60V38M80 60L64 69" fill="none" stroke="#174a99" stroke-width="5" stroke-linecap="round"/><circle cx="80" cy="60" r="4.500" fill="#f0a58c"/>"##
 );
@@ -64,7 +68,7 @@ drawing!(
     magnifier,
     MAGNIFIER,
     "sorta-magnifier",
-    r##"<path d="M30 14c0-4 3-7 7-7h52l20 20v80c0 4-3 7-7 7H37c-4 0-7-3-7-7z" fill="#f4f3ef"/><path d="M89 7l20 20H94c-3 0-5-2-5-5z" fill="#cfd6e2"/>"##,
+    r##"<path d="M30 14c0-4 3-7 7-7h52l20 20v80c0 4-3 7-7 7H37c-4 0-7-3-7-7z" fill="#fff" stroke="#b4bfd1" stroke-width="1.500"/><path d="M89 7l20 20H94c-3 0-5-2-5-5z" fill="#cfd6e2"/>"##,
     r##"<path d="M43 34h32M43 48h52M43 62h22M43 76h18M43 90h26" fill="none" stroke="#b9c4d6" stroke-width="5" stroke-linecap="round"/>"##,
     r##"<path d="M113 91l20 20" fill="none" stroke="#174a99" stroke-width="13" stroke-linecap="round"/>"##,
     r##"<circle cx="94" cy="72" r="27" fill="#9dc8ff" fill-opacity=".8"/><circle cx="94" cy="72" r="27" fill="none" stroke="url(#blue)" stroke-width="9"/>"##,
@@ -78,7 +82,7 @@ drawing!(
     "sorta-twins",
     r##"<path d="M14 26c0-4 3-7 7-7h34l17 17v66c0 4-3 7-7 7H21c-4 0-7-3-7-7z" fill="url(#blue)"/><path d="M55 19l17 17H60c-3 0-5-2-5-5z" fill="#174a99"/>"##,
     r##"<path d="M27 52h32M27 66h32M27 80h20" fill="none" stroke="#fff" stroke-opacity=".85" stroke-width="5" stroke-linecap="round"/>"##,
-    r##"<path d="M88 26c0-4 3-7 7-7h34l17 17v66c0 4-3 7-7 7H95c-4 0-7-3-7-7z" fill="#f4f3ef"/><path d="M129 19l17 17h-12c-3 0-5-2-5-5z" fill="#cfd6e2"/>"##,
+    r##"<path d="M88 26c0-4 3-7 7-7h34l17 17v66c0 4-3 7-7 7H95c-4 0-7-3-7-7z" fill="#fff" stroke="#b4bfd1" stroke-width="1.500"/><path d="M129 19l17 17h-12c-3 0-5-2-5-5z" fill="#cfd6e2"/>"##,
     r##"<circle cx="106" cy="58" r="7" fill="#f0a58c"/><path d="M96 94l14-17 9 9 7-8 12 16z" fill="#9cc9ae"/>"##
 );
 
@@ -89,7 +93,7 @@ drawing!(
     "sorta-padlock",
     r##"<path d="M54 56V38a26 26 0 0 1 52 0v18" fill="none" stroke="#174a99" stroke-width="12"/>"##,
     r##"<rect x="34" y="50" width="92" height="66" rx="14" fill="url(#blue)"/><path d="M35 62c1-7 6-11.400 13-11.400h64c7 0 12 4.400 13 11.400" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.300"/>"##,
-    r##"<circle cx="80" cy="78" r="8" fill="#f4f3ef"/><path d="M80 80v16" stroke="#f4f3ef" stroke-width="7" stroke-linecap="round"/>"##
+    r##"<circle cx="80" cy="78" r="8" fill="#fff"/><path d="M80 80v16" stroke="#fff" stroke-width="7" stroke-linecap="round"/>"##
 );
 
 drawing!(
@@ -107,8 +111,8 @@ pub fn full_folder(width: f32) -> El {
     let at = |points: f32| points * width / 92.0;
     let sheet = |x: f32, y: f32, turn: f32, ink: u32| {
         let line = |w: f32| row().w(at(w)).h(at(2.0)).radius(at(1.0)).fill(Color::srgb(ink));
-        let sheet = col().absolute(at(x), at(y)).w(at(34.0)).h(at(42.0)).radius(at(3.0)).fill(paper());
-        sheet.pt(at(8.0)).pl(at(6.0)).gap(at(4.0)).child(line(18.0)).child(line(22.0)).rotate(turn)
+        let sheet = col().absolute(at(x), at(y)).w(at(34.0)).h(at(42.0)).radius(at(3.0));
+        paper(sheet).pt(at(8.0)).pl(at(6.0)).gap(at(4.0)).child(line(18.0)).child(line(22.0)).rotate(turn)
     };
     row()
         .w(width)

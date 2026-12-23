@@ -4,16 +4,13 @@ use rune::{Color, El, col, row, text};
 use rune_kit::Kit;
 use sorta_core::config::Rule;
 
+use super::drawings::paper;
 use crate::rule::{also_words, files_in_list, names_like, place_of, title_of};
 
 /// How far the folder reaches over the sheet.
 const OVERLAP: f32 = 12.0;
 
 const WHITE: Color = Color::WHITE;
-
-fn paper() -> Color {
-    Color::srgb(0xf4f3ef)
-}
 
 fn ink() -> Color {
     Color::srgb(0x24262b)
@@ -30,8 +27,7 @@ pub fn card(k: &Kit, rule: &Rule) -> El {
     let [top, bottom, back] = colors(rule.trash);
     let back = col().pin(Some(0.0), Some(12.0), Some(0.0), Some(0.0)).radius(9.0).fill(back);
     let what = text(files_in_list(rule)).font(k.ty.small).color(ink()).truncate().shrink();
-    let sheet =
-        row().w_full().px(10.0).pt(8.0).pb(8.0 + OVERLAP).corners([7.0, 7.0, 0.0, 0.0]).fill(paper()).child(what);
+    let sheet = row().w_full().px(10.0).pt(8.0).pb(8.0 + OVERLAP).corners([7.0, 7.0, 0.0, 0.0]).child(what);
     let names = names_like(rule).map(|name| format!("Named like {name}"));
     let names = names.or_else(|| rule.names.clean.then(|| "Names cleaned up".to_owned()));
     let to = rule.name.as_ref().map(|_| format!("To {}", place_of(rule)));
@@ -40,5 +36,5 @@ pub fn card(k: &Kit, rule: &Rule) -> El {
     let names = text(names.unwrap_or_else(|| " ".into())).font(k.ty.small).color(WHITE.alpha(0.85)).truncate().shrink();
     let front = col().w_full().px(12.0).py(9.0).gap(2.0).radius(9.0).mt(-OVERLAP).gradient(top, bottom);
     let front = front.child(text(title_of(rule)).font(k.ty.ui_medium).color(WHITE).truncate().shrink()).child(names);
-    col().w_full().child(back).child(row().w_full().px(8.0).child(sheet)).child(front)
+    col().w_full().child(back).child(row().w_full().px(8.0).child(paper(sheet))).child(front)
 }
