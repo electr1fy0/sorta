@@ -14,6 +14,7 @@ use jiff::tz::TimeZone;
 use rune::{Live, Pixels, PointerPress, TextEdit, Tx};
 use rune_kit::shell::PaneState;
 use rune_kit::{SelectState, SortableState};
+use sorta_core::conditions::Age;
 use sorta_core::config::{Config, split_words};
 use sorta_core::{
     ConfigDocument, Error, FileNow, Job, Mode, Operation, Past, Place, Plan, Progress, Record, Request, Result, Rules,
@@ -238,7 +239,6 @@ pub struct App {
     pub still: Cell<bool>,
     pub settings_note: Option<String>,
     pub inbox_picker: SelectState,
-    pub wait_picker: SelectState,
     pub open_at_login: Option<bool>,
     /// The folders of agents that have the Sorta skill.
     pub skills: Vec<PathBuf>,
@@ -267,13 +267,29 @@ fn include_subfolders(sorta: &Sorta, folder: &Path) -> Result<()> {
     sorta.save_rules(&document, &config).map(drop)
 }
 
+/// Makes every rule of a folder leave files alone that were used less than this long ago. A rule about age does
+/// that already, and one that takes files that fit any condition would take more with another one.
+fn ask_to_wait(sorta: &Sorta, folder: &Path, wait: Age) -> Result<()> {
+    if !folder.is_dir() {
+        return Err(Error::new("invalid_root", "the folder isn't there now"));
+    }
+    let document = sorta.config(Some(folder), &Rules::Automatic)?;
+    let mut config = document.config.clone();
+    for rule in &mut config.rules {
+        let only_if = &mut rule.only_if;
+        if !only_if.any && only_if.older_than.is_none() && only_if.unused_for.is_none() {
+            only_if.unused_for = Some(wait);
+        }
+    }
+    sorta.save_rules(&document, &config).map(drop)
+}
+
 impl App {
     pub fn new(sorta: Sorta, home: Option<PathBuf>) -> Self {
         let (messages, inbox) = channel();
         let settings = Settings::load(sorta.data_dir(), home.clone());
         let home = home.unwrap_or_default();
         let mut watched = Watched::default();
-        watched.set_wait(settings.wait);
         watched.set(settings.watched());
         let mut app = App {
             sidebar: PaneState::new(220.0).range(180.0, 340.0),
@@ -312,7 +328,6 @@ impl App {
             still: Cell::new(false),
             settings_note: None,
             inbox_picker: SelectState::default(),
-            wait_picker: SelectState::default(),
             open_at_login: None,
             skills: Vec::new(),
             changing_skill: false,
@@ -336,22 +351,36 @@ impl App {
     /// another. The shared file stays, for an older version.
     ///
     /// A folder could also include subfolders for all of its rules. Then each of them does so now.
+    ///
+    /// Up to v0.11.1, Settings had a time that every new file stayed put. Each rule of the folders asks for it now.
     fn update_rules(&mut self) {
+        let wait = Age::of_seconds(self.settings.wait);
         let is_shared = !self.settings.setup_due && self.sorta.global_config_path().is_file();
         let folders: Vec<(PathBuf, bool)> =
             self.settings.folders.iter().map(|folder| (folder.path.clone(), folder.subfolders)).collect();
-        if !is_shared && !folders.iter().any(|(_, subfolders)| *subfolders) {
+        if !is_shared && wait.is_none() && !folders.iter().any(|(_, subfolders)| *subfolders) {
             return;
         }
         // A folder on a drive that is gone can take long to answer. It goes by the same rules until it is back.
         self.run(move |sorta, link| {
+            let mut all_wait = true;
             for (folder, subfolders) in folders {
                 if is_shared && !sorta.has_own_rules(&folder) {
                     let _ = sorta.give_own_rules(&folder, &Rules::Automatic);
                 }
+                if let Some(wait) = wait {
+                    all_wait &= ask_to_wait(sorta, &folder, wait).is_ok();
+                }
                 if subfolders && include_subfolders(sorta, &folder).is_ok() {
                     link.send(move |app| app.let_rules_decide(&folder));
                 }
+            }
+            // A folder that isn't there now gets it at a later start.
+            if wait.is_some() && all_wait {
+                link.send(|app| {
+                    app.settings.wait = 0;
+                    app.save_settings();
+                });
             }
         });
     }
@@ -419,7 +448,6 @@ impl App {
 
     pub fn save_settings(&mut self) {
         self.settings_note = self.settings.save(self.sorta.data_dir()).err().map(|e| e.to_string());
-        self.watched.set_wait(self.settings.wait);
         self.watched.set(self.settings.watched());
         self.troubles.retain(|path, _| self.watched.contains(path));
     }
@@ -1500,12 +1528,6 @@ impl App {
     /// Chooses the folder for dropped files from elsewhere.
     pub fn set_inbox(&mut self, path: PathBuf) {
         self.settings.inbox = Some(path);
-        self.save_settings();
-    }
-
-    /// How long new files stay put in watched folders.
-    pub fn set_wait(&mut self, seconds: u64) {
-        self.settings.wait = seconds;
         self.save_settings();
     }
 

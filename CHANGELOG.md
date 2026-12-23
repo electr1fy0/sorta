@@ -1,5 +1,11 @@
 # Changes
 
+## 0.12.0
+
+- New condition: **Not used for**, such as `2 days`. Opening a file starts the time again, so what you are still working with stays put. A Mac notes every time you open a file. Windows and Linux don't always, and there it counts from the last change too. In a rules file it is `older_than: unused(2 days)`, and `sorta config add` has `--not-used-for`.
+- Ages can be minutes and hours, such as `30 minutes` or `2 hours`.
+- **Wait before sorting** is gone from Settings. If you had it on, the rules of your folders now ask for **Not used for** that long.
+
 ## 0.11.1
 
 - The search above the files of a folder is for doing something once, like **Rename files** and **Find extra copies**. That is the main button there now, and **Save as rule** is next to it. A rule that you add on **Rules** is still for keeping.

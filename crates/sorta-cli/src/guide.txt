@@ -56,12 +56,16 @@ In a rules file that is "all_of: [[.pdf], [invoice, bill], [acme]]". "!draft" fi
 When two rules fit, the top one wins. "config list" shows them from the top. "config add" puts a new rule there, and one for * at the bottom. It takes conditions
 too, and a file must meet them all:
 
-  --older-than "30 days"       Days, weeks, months or years since it arrived or last changed.
+  --older-than "30 days"       Since it arrived or last changed: minutes, hours, days, weeks, months or years.
+  --not-used-for "2 days"      The same, and opening it starts the time again. See below.
   --larger-than "100 MB"       Also --smaller-than.
   --from example.com           Downloaded from this site. Repeat it for any of several.
   --text "account statement"   This is in the file's text. Repeat it for any of several.
   --extra-copy                 The same as another file here. One of them is always kept.
   --trash                      To the system's Trash instead of a folder: config add ".dmg" --trash
+
+A Mac notes when someone opens a file. Windows and Linux only note some openings, so there --not-used-for
+may count from the last change. Reading a file, as scripts and search indexes do, never counts.
 
 Text is read from PDFs, Word, Excel, PowerPoint, OpenDocument, EPUB, web pages and text files, and on
 this computer from pictures and scans. A Mac and Windows do that themselves. Linux needs Tesseract
@@ -75,7 +79,7 @@ A rule's folder is inside the sorted one, or written in full to send files elsew
 screenshot" or "/Volumes/Backup/Scans = .pdf" (quote it, so that the shell leaves ~ to Sorta). Outside
 your home folder it has to exist already, so files stay while a disk isn't connected. Paths to other
 folders are full ones in "from" and "to", and undo brings the files back. A change with the kind "trash" can be undone, unless a Mac keeps Sorta
-out of the Trash. A rule about age also looks at files that are already in the folders of other rules.
+out of the Trash. A rule about days or longer also looks at files that are already in the folders of other rules.
 
 In a rules file in YAML, the top rule wins if it says "top_rule_wins: true", as the files that Sorta
 writes do. Without that line the lower one wins, as it did up to 0.9.1. A rule with a higher "priority"
@@ -98,7 +102,7 @@ More for rules
   --stay                       Only new names, files stay in their folder: config add "IMG_" --stay --find IMG_ --replace Goa
   --find, --replace, --regex, --case   As in "sorta rename", also when files move.
 
-In a rules file these are "older_than: not(7 days)", "from: [not(x.com)]", "text: [not(draft)]", "fit: any", "subfolders: true",
+In a rules file these are "older_than: not(7 days)", "older_than: unused(2 days)" for --not-used-for, "from: [not(x.com)]", "text: [not(draft)]", "fit: any", "subfolders: true",
 "stay: true", "replace", "replace_with", "replace_regex: true" and "case". Versions before 0.11.0 skip a rule with
 "stay", and don't know the others.
 

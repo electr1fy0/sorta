@@ -1837,15 +1837,22 @@ fn a_file_is_dragged_to_another_folder() {
 }
 
 #[test]
-fn how_long_new_files_stay_put_is_remembered() {
-    let mut ui = Ui::open();
-    ui.click("settings");
-    ui.click("wait");
-    assert!(ui.app().wait_picker.is_open());
-    ui.press(Key::Down);
-    ui.press(Key::Down);
-    ui.press(Key::Enter);
-    assert_eq!(App::new(ui.app().sorta.clone(), None).settings.wait, 60);
+fn an_old_wait_becomes_part_of_the_rules() {
+    let ui = Ui::open();
+    let (sorta, folder) = (ui.app().sorta.clone(), ui.app().settings.folders[0].path.clone());
+    let mut settings = crate::settings::Settings::load(sorta.data_dir(), None);
+    settings.folders = ui.app().settings.folders.clone();
+    settings.wait = 5 * 60;
+    settings.save(sorta.data_dir()).expect("settings are saved");
+    let mut app = App::new(sorta.clone(), None);
+    let started = std::time::Instant::now();
+    while app.settings.wait != 0 {
+        assert!(started.elapsed().as_secs() < 20, "the rules never got it");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        app.receive();
+    }
+    let rules = sorta.config(Some(&folder), &sorta_core::Rules::Automatic).unwrap().config.rules;
+    assert!(rules.iter().all(|rule| rule.only_if.unused_for.unwrap().to_string() == "5 minutes"));
 }
 
 #[test]

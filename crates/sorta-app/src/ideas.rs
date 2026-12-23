@@ -43,6 +43,12 @@ pub fn ideas(query: &str) -> Vec<Idea> {
         let whole = text[usize::from(short)..].chars().all(char::is_alphanumeric);
         whole && (short || is_known_type(&ending(text)))
     };
+    // Before the words that rule something out, which start the same way.
+    let unused = after(query, &["not used for ", "not opened for ", "unused for ", "unused "]);
+    if let Some(Ok(age)) = unused.map(str::parse::<Age>) {
+        push(Ask::Unused, &age.to_string());
+        return out;
+    }
     if let Some(rest) = after(query, &["not ", "without ", "-"]) {
         if is_type(rest) {
             push(Ask::NotType, &ending(rest));
@@ -87,6 +93,9 @@ pub fn ideas(query: &str) -> Vec<Idea> {
             if newer {
                 push(Ask::NewerThan, &age.to_string());
             }
+            if older && newer {
+                push(Ask::Unused, &age.to_string());
+            }
         }
         if let Ok(size) = amount.parse::<Size>() {
             let [larger, smaller] = [less.is_none(), more.is_none()];
@@ -125,6 +134,7 @@ mod tests {
         assert_eq!(first("-pdf"), is(Ask::NotType, ".pdf"));
         assert_eq!(first("older than 30 days"), is(Ask::OlderThan, "30 days"));
         assert_eq!(first("under 2 weeks"), is(Ask::NewerThan, "2 weeks"));
+        assert_eq!(first("not used for 2 days"), is(Ask::Unused, "2 days"));
         assert_eq!(first("100mb"), is(Ask::LargerThan, "100 MB"));
         assert_eq!(first("< 1 MB"), is(Ask::SmallerThan, "1 MB"));
         assert_eq!(first("amazon.in"), is(Ask::From, "amazon.in"));

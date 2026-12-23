@@ -497,11 +497,18 @@ impl Config {
                 out += "    fit: any\n";
             }
             // An older version that knows no `not` leaves out the whole rule, instead of taking more files.
-            match (only_if.older_than, only_if.newer_than) {
-                (Some(older), Some(newer)) => out += &format!("    older_than: [{older}, not({newer})]\n"),
-                (Some(older), None) => out += &format!("    older_than: {older}\n"),
-                (None, Some(newer)) => out += &format!("    older_than: not({newer})\n"),
-                (None, None) => {}
+            let ages: Vec<String> = [
+                only_if.older_than.map(|age| age.to_string()),
+                only_if.newer_than.map(|age| format!("not({age})")),
+                only_if.unused_for.map(|age| format!("unused({age})")),
+            ]
+            .into_iter()
+            .flatten()
+            .collect();
+            match ages.as_slice() {
+                [] => {}
+                [one] => out += &format!("    older_than: {one}\n"),
+                several => out += &format!("    older_than: [{}]\n", several.join(", ")),
             }
             if let Some(size) = only_if.larger_than {
                 out += &format!("    larger_than: {size}\n");
@@ -818,20 +825,27 @@ fn without_not(word: &str) -> Option<&str> {
     word.strip_prefix("not(")?.strip_suffix(')').map(str::trim)
 }
 
-/// Reads one age, `not(7 days)` for less than that, or both.
-fn ages(value: Option<Value>) -> std::result::Result<(Option<Age>, Option<Age>), String> {
+/// Reads ages: `7 days` for more than that, `not(7 days)` for less, and `unused(7 days)` for a file nobody
+/// used for that long. They are all one field, so that a version that doesn't know one leaves out the rule.
+type Ages = (Option<Age>, Option<Age>, Option<Age>);
+
+fn ages(value: Option<Value>) -> std::result::Result<Ages, String> {
     let list = match value {
         Some(Value::Array(list)) => list,
         one => one.into_iter().collect(),
     };
-    let (mut older, mut newer) = (None, None);
+    let (mut older, mut newer, mut unused) = (None, None, None);
     for value in list {
-        match value.as_str().and_then(without_not) {
-            Some(age) => newer = condition(Some(age.into()))?,
-            None => older = condition(Some(value))?.or(older),
+        let text = value.as_str();
+        if let Some(age) = text.and_then(without_not) {
+            newer = condition(Some(age.into()))?;
+        } else if let Some(age) = text.and_then(|text| text.strip_prefix("unused(")?.strip_suffix(')')) {
+            unused = condition(Some(age.trim().into()))?;
+        } else {
+            older = condition(Some(value))?.or(older);
         }
     }
-    Ok((older, newer))
+    Ok((older, newer, unused))
 }
 
 /// Splits words into those that someone wants and those in `not(…)`.
@@ -848,13 +862,14 @@ fn conditions(rule: &mut YamlRule) -> std::result::Result<Conditions, String> {
         "all" | "" => false,
         other => return Err(format!("unknown fit {other:?}. Write any or all")),
     };
-    let (older_than, newer_than) = ages(rule.older_than.take())?;
+    let (older_than, newer_than, unused_for) = ages(rule.older_than.take())?;
     let (from, not_from) = wanted_and_not(condition_words("from", rule.from.take())?);
     let (text, not_text) = wanted_and_not(condition_words("text", rule.text.take())?);
     Ok(Conditions {
         any,
         older_than,
         newer_than,
+        unused_for,
         larger_than: condition(rule.larger_than.take())?,
         smaller_than: condition(rule.smaller_than.take())?,
         from,

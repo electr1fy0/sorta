@@ -33,6 +33,7 @@ pub enum Ask {
     NotType,
     OlderThan,
     NewerThan,
+    Unused,
     LargerThan,
     SmallerThan,
     From,
@@ -44,7 +45,7 @@ pub enum Ask {
 }
 
 impl Ask {
-    pub const ALL: [Ask; 18] = [
+    pub const ALL: [Ask; 19] = [
         Ask::Name,
         Ask::NotName,
         Ask::Starts,
@@ -55,6 +56,7 @@ impl Ask {
         Ask::NotType,
         Ask::OlderThan,
         Ask::NewerThan,
+        Ask::Unused,
         Ask::LargerThan,
         Ask::SmallerThan,
         Ask::From,
@@ -66,14 +68,24 @@ impl Ask {
     ];
 
     /// The first way to ask about each thing.
-    pub const FIRST: [Ask; 8] =
-        [Ask::Name, Ask::Type, Ask::OlderThan, Ask::LargerThan, Ask::From, Ask::Text, Ask::ExtraCopy, Ask::Every];
+    pub const FIRST: [Ask; 9] = [
+        Ask::Name,
+        Ask::Type,
+        Ask::OlderThan,
+        Ask::Unused,
+        Ask::LargerThan,
+        Ask::From,
+        Ask::Text,
+        Ask::ExtraCopy,
+        Ask::Every,
+    ];
 
     pub fn field(self) -> &'static str {
         match self {
             Ask::Name | Ask::NotName | Ask::Starts | Ask::Ends | Ask::Is | Ask::Pattern => "Name",
             Ask::Type | Ask::NotType => "Type",
             Ask::OlderThan | Ask::NewerThan => "Age",
+            Ask::Unused => "Not used for",
             Ask::LargerThan | Ask::SmallerThan => "Size",
             Ask::From | Ask::NotFrom => "Website",
             Ask::Text | Ask::NotText => "Text inside",
@@ -96,7 +108,7 @@ impl Ask {
             Ask::NewerThan => "newer than",
             Ask::LargerThan => "larger than",
             Ask::SmallerThan => "smaller than",
-            Ask::ExtraCopy | Ask::Every => "",
+            Ask::Unused | Ask::ExtraCopy | Ask::Every => "",
         }
     }
 
@@ -112,6 +124,7 @@ impl Ask {
             Ask::Pattern => r"^IMG_\d+",
             Ask::Type | Ask::NotType => ".pdf, images",
             Ask::OlderThan | Ask::NewerThan => "30 days",
+            Ask::Unused => "2 days",
             Ask::LargerThan => "100 MB",
             Ask::SmallerThan => "1 MB",
             Ask::From | Ask::NotFrom => "example.com",
@@ -127,8 +140,7 @@ impl Ask {
 
     /// Whether it takes words with commas between them. An age or a size is only one.
     fn takes_words(self) -> bool {
-        let is_one =
-            matches!(self, Ask::OlderThan | Ask::NewerThan | Ask::LargerThan | Ask::SmallerThan | Ask::Pattern);
+        let is_one = matches!(self.field(), "Age" | "Not used for" | "Size") || self == Ask::Pattern;
         self.takes_text() && !is_one
     }
 
@@ -538,6 +550,7 @@ fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Vec<Ve
             Ask::Pattern => words.push(vec![Matcher::regex(text)?]),
             Ask::OlderThan => once(&mut only_if.older_than, text.parse()?, ask)?,
             Ask::NewerThan => once(&mut only_if.newer_than, text.parse()?, ask)?,
+            Ask::Unused => once(&mut only_if.unused_for, text.parse()?, ask)?,
             Ask::LargerThan => once(&mut only_if.larger_than, text.parse()?, ask)?,
             Ask::SmallerThan => once(&mut only_if.smaller_than, text.parse()?, ask)?,
             Ask::From | Ask::NotFrom | Ask::Text | Ask::NotText => {
@@ -611,6 +624,7 @@ impl RuleEditor {
             (Ask::NotName, not.join(", ")),
             (Ask::OlderThan, only_if.older_than.map(|age| age.to_string()).unwrap_or_default()),
             (Ask::NewerThan, only_if.newer_than.map(|age| age.to_string()).unwrap_or_default()),
+            (Ask::Unused, only_if.unused_for.map(|age| age.to_string()).unwrap_or_default()),
             (Ask::LargerThan, only_if.larger_than.map(|size| size.to_string()).unwrap_or_default()),
             (Ask::SmallerThan, only_if.smaller_than.map(|size| size.to_string()).unwrap_or_default()),
             (Ask::From, only_if.from.join(", ")),

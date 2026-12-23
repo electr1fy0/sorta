@@ -28,6 +28,8 @@ fn number_and_unit(text: &str) -> Option<(&str, String)> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Unit {
+    Minute,
+    Hour,
     Day,
     Week,
     Month,
@@ -44,14 +46,41 @@ pub struct Age {
 impl Age {
     /// The moment this long before `now`. Months follow the calendar.
     fn before(self, now: &Zoned) -> Option<Timestamp> {
+        Some(now.checked_sub(self.span()?).ok()?.timestamp())
+    }
+
+    /// The moment this long after `then`.
+    fn after(self, then: &Zoned) -> Option<Timestamp> {
+        Some(then.checked_add(self.span()?).ok()?.timestamp())
+    }
+
+    fn span(self) -> Option<Span> {
         let count = i64::from(self.count);
         let span = match self.unit {
+            Unit::Minute => Span::new().try_minutes(count),
+            Unit::Hour => Span::new().try_hours(count),
             Unit::Day => Span::new().try_days(count),
             Unit::Week => Span::new().try_weeks(count),
             Unit::Month => Span::new().try_months(count),
             Unit::Year => Span::new().try_years(count),
         };
-        Some(now.checked_sub(span.ok()?).ok()?.timestamp())
+        span.ok()
+    }
+
+    /// The age that covers this many seconds, in the largest unit that fits them.
+    pub fn of_seconds(seconds: u64) -> Option<Age> {
+        let minutes = seconds.div_ceil(60);
+        let (count, unit) = match minutes % 60 {
+            0 => (minutes / 60, Unit::Hour),
+            _ => (minutes, Unit::Minute),
+        };
+        let count = u16::try_from(count).ok().filter(|count| *count > 0)?;
+        Some(Age { count, unit })
+    }
+
+    /// Whether it is about files that have been around, and not about some that just came.
+    fn is_long(self) -> bool {
+        !matches!(self.unit, Unit::Minute | Unit::Hour)
     }
 }
 
@@ -62,6 +91,8 @@ impl FromStr for Age {
         let read = || {
             let (number, unit) = number_and_unit(text)?;
             let unit = match unit.as_str() {
+                "min" | "mins" | "minute" | "minutes" => Unit::Minute,
+                "h" | "hour" | "hours" => Unit::Hour,
                 "" | "d" | "day" | "days" => Unit::Day,
                 "w" | "week" | "weeks" => Unit::Week,
                 "month" | "months" => Unit::Month,
@@ -71,13 +102,15 @@ impl FromStr for Age {
             let count = number.parse().ok().filter(|count| *count > 0)?;
             Some(Age { count, unit })
         };
-        read().ok_or_else(|| bad(format!("{text:?} is not an age. Write it like 30 days, 6 months or 1 year")))
+        read().ok_or_else(|| bad(format!("{text:?} is not an age. Write it like 2 hours, 30 days or 6 months")))
     }
 }
 
 impl fmt::Display for Age {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         let unit = match self.unit {
+            Unit::Minute => "minute",
+            Unit::Hour => "hour",
             Unit::Day => "day",
             Unit::Week => "week",
             Unit::Month => "month",
@@ -133,6 +166,9 @@ pub struct Conditions {
     pub older_than: Option<Age>,
     /// It came or changed less than this long ago.
     pub newer_than: Option<Age>,
+    /// Nobody has opened or changed it for this long, and it has been where it is for as long. Not every
+    /// system notes when a file is opened. See [`platform::Opened`].
+    pub unused_for: Option<Age>,
     pub larger_than: Option<Size>,
     pub smaller_than: Option<Size>,
     /// It was downloaded from any of these sites.
@@ -152,6 +188,7 @@ pub(crate) struct Look<'a> {
     pub cache: &'a Cache,
     pub now: &'a Zoned,
     pub copies: &'a Copies,
+    pub opened: platform::Opened,
 }
 
 impl Conditions {
@@ -160,8 +197,21 @@ impl Conditions {
     }
 
     /// Whether files have to become old enough, which also happens after they were sorted.
+    /// A wait of minutes or hours only holds new files back, so it doesn't count.
     pub(crate) fn by_age(&self) -> bool {
-        self.older_than.is_some() && !self.any
+        [self.older_than, self.unused_for].into_iter().flatten().any(Age::is_long) && !self.any
+    }
+
+    /// The first moment after now at which a file is old enough for one of these, if it is left alone.
+    pub(crate) fn due(&self, file: &FoundFile, look: &Look) -> Option<Timestamp> {
+        let after = |age: Age, then: i64| {
+            let then = Timestamp::from_nanosecond(i128::from(then)).ok()?;
+            age.after(&then.to_zoned(look.now.time_zone().clone()))
+        };
+        let arrived = || platform::arrived(&file.path, file.fingerprint.mod_time);
+        let older = self.older_than.and_then(|age| after(age, arrived()));
+        let unused = self.unused_for.and_then(|age| after(age, look.used(file)));
+        [older, unused].into_iter().flatten().filter(|due| *due > look.now.timestamp()).min()
     }
 
     /// Whether it looks for text inside files.
@@ -171,7 +221,7 @@ impl Conditions {
 
     /// Whether answering needs more than what a scan already found out.
     pub(crate) fn read_the_file(&self) -> bool {
-        let ages = self.older_than.is_some() || self.newer_than.is_some();
+        let ages = self.older_than.is_some() || self.newer_than.is_some() || self.unused_for.is_some();
         ages || !self.from.is_empty() || !self.not_from.is_empty() || self.reads_text()
     }
 
@@ -181,11 +231,11 @@ impl Conditions {
         let size = file.fingerprint.size;
         // Each of these is `None` if nobody asks, and says otherwise if the file fits and why it doesn't.
         type Answer = Option<(bool, &'static str)>;
-        let past = |age: Age| {
+        let since = |age: Age, then: i64| {
             let limit = age.before(look.now).map(|limit| limit.as_nanosecond());
-            let arrived = i128::from(platform::arrived(&file.path, file.fingerprint.mod_time));
-            limit.is_some_and(|limit| arrived < limit)
+            limit.is_some_and(|limit| i128::from(then) < limit)
         };
+        let past = |age: Age| since(age, platform::arrived(&file.path, file.fingerprint.mod_time));
         let came_from = |sites: &[String]| {
             let sources = platform::downloaded_from(&file.path);
             sites.iter().any(|site| sources.iter().any(|source| is_from(source, site)))
@@ -194,12 +244,13 @@ impl Conditions {
             let text = look.cache.text(file);
             list.iter().any(|words| text.squashed.contains(&squash(words)))
         };
-        let asks: [&dyn Fn() -> Answer; 9] = [
+        let asks: [&dyn Fn() -> Answer; 10] = [
             &|| self.larger_than.map(|limit| (size > limit.0, "too small")),
             &|| self.smaller_than.map(|limit| (size < limit.0, "too large")),
             &|| self.extra_copy.then(|| (look.copies.is_extra(&file.rel, deep), "not an extra copy")),
             &|| self.older_than.map(|age| (past(age), "not old enough yet")),
             &|| self.newer_than.map(|age| (!past(age), "too old")),
+            &|| self.unused_for.map(|age| (since(age, look.used(file)), "used too recently")),
             &|| (!self.from.is_empty()).then(|| (came_from(&self.from), "from somewhere else")),
             &|| (!self.not_from.is_empty()).then(|| (!came_from(&self.not_from), "from a site it leaves out")),
             &|| (!self.text.is_empty()).then(|| (says(&self.text), "without that text")),
@@ -218,6 +269,7 @@ impl Conditions {
         out.extend(self.extra_copy.then(|| "that are extra copies".to_owned()));
         out.extend(self.older_than.map(|age| format!("older than {age}")));
         out.extend(self.newer_than.map(|age| format!("newer than {age}")));
+        out.extend(self.unused_for.map(|age| format!("not used for {age}")));
         out.extend(self.larger_than.map(|size| format!("larger than {size}")));
         out.extend(self.smaller_than.map(|size| format!("smaller than {size}")));
         let quoted =
@@ -230,6 +282,14 @@ impl Conditions {
         say("with", quoted(&self.text), " in the text");
         say("without", quoted(&self.not_text), " in the text");
         out
+    }
+}
+
+impl Look<'_> {
+    /// When a file came, changed or was opened, whichever was last.
+    fn used(&self, file: &FoundFile) -> i64 {
+        let arrived = platform::arrived(&file.path, file.fingerprint.mod_time);
+        self.opened.at(&file.path).map_or(arrived, |opened| opened.max(arrived))
     }
 }
 
@@ -271,6 +331,8 @@ mod tests {
     fn ages_and_sizes_are_read_and_written() {
         for (text, clean) in
             [("30", "30 days"), ("1 Day", "1 day"), ("2w", "2 weeks"), ("6 months", "6 months"), ("1y", "1 year")]
+                .into_iter()
+                .chain([("5 min", "5 minutes"), ("1 hour", "1 hour"), ("2h", "2 hours")])
         {
             assert_eq!(text.parse::<Age>().unwrap().to_string(), clean);
         }
@@ -288,6 +350,15 @@ mod tests {
         for bad in ["", "100", "MB", "0 MB", "1.2.3 MB", "5 days", "9999999999 TB"] {
             assert_eq!(bad.parse::<Size>().unwrap_err().code, "invalid_condition", "{bad:?}");
         }
+    }
+
+    #[test]
+    fn seconds_become_an_age() {
+        let age = |seconds| Age::of_seconds(seconds).map(|age| age.to_string());
+        assert_eq!(age(60).as_deref(), Some("1 minute"));
+        assert_eq!(age(90).as_deref(), Some("2 minutes"));
+        assert_eq!(age(3600).as_deref(), Some("1 hour"));
+        assert_eq!(age(0), None);
     }
 
     #[test]

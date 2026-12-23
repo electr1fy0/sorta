@@ -104,6 +104,10 @@ pub struct OnlyIf {
     /// Only files that arrived or changed in this time, such as "7 days"
     #[arg(long, value_name = "AGE")]
     newer_than: Option<Age>,
+    /// Only files that nobody opened or changed for this long, such as "2 days". Not every system notes
+    /// every opening
+    #[arg(long, value_name = "AGE")]
+    not_used_for: Option<Age>,
     /// Only files larger than this, such as "100 MB"
     #[arg(long, value_name = "SIZE")]
     larger_than: Option<Size>,
@@ -135,6 +139,7 @@ impl From<OnlyIf> for Conditions {
         let OnlyIf {
             older_than,
             newer_than,
+            not_used_for,
             larger_than,
             smaller_than,
             from,
@@ -150,6 +155,7 @@ impl From<OnlyIf> for Conditions {
             any,
             older_than,
             newer_than,
+            unused_for: not_used_for,
             larger_than,
             smaller_than,
             from,

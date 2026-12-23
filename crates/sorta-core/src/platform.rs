@@ -79,6 +79,74 @@ fn nanoseconds(time: SystemTime) -> i64 {
     }
 }
 
+/// When people last opened files, as far as the system notes it. Reading a file doesn't count, so neither
+/// does anything that Sorta or a search index does.
+///
+/// A Mac notes it on the file when someone opens it. Windows keeps a shortcut to each file that was opened,
+/// and Linux desktops keep a list. Programs that don't tell the system are missed, and so is everything while
+/// someone turned the list off.
+#[derive(Default)]
+pub(crate) struct Opened {
+    #[cfg(all(unix, not(target_os = "macos")))]
+    list: std::sync::OnceLock<std::collections::HashMap<std::path::PathBuf, i64>>,
+}
+
+impl Opened {
+    #[cfg(target_os = "macos")]
+    pub fn at(&self, path: &Path) -> Option<i64> {
+        let data = xattr::get(path, "com.apple.lastuseddate#PS").ok()??;
+        let number = |at: usize| Some(i64::from_le_bytes(data.get(at..at + 8)?.try_into().ok()?));
+        number(0)?.checked_mul(1_000_000_000)?.checked_add(number(8)?)
+    }
+
+    /// Shortcuts are named after the file alone, so a file of that name elsewhere counts too.
+    #[cfg(windows)]
+    pub fn at(&self, path: &Path) -> Option<i64> {
+        let mut name = path.file_name()?.to_owned();
+        name.push(".lnk");
+        let recent = std::path::PathBuf::from(std::env::var_os("APPDATA")?).join("Microsoft/Windows/Recent");
+        recent.join(name).metadata().and_then(|meta| meta.modified()).ok().map(nanoseconds)
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    pub fn at(&self, path: &Path) -> Option<i64> {
+        let list = self.list.get_or_init(|| {
+            let home = || std::env::var_os("HOME").map(|home| Path::new(&home).join(".local/share"));
+            let data = std::env::var_os("XDG_DATA_HOME").map(std::path::PathBuf::from).filter(|dir| dir.is_absolute());
+            let list = data.or_else(home).and_then(|dir| std::fs::read_to_string(dir.join("recently-used.xbel")).ok());
+            list.map(|list| recently_used(&list)).unwrap_or_default()
+        });
+        list.get(path).copied()
+    }
+}
+
+/// The files in the list of a Linux desktop, and when each was last used.
+#[cfg(all(unix, not(target_os = "macos")))]
+fn recently_used(list: &str) -> std::collections::HashMap<std::path::PathBuf, i64> {
+    use std::os::unix::ffi::OsStringExt;
+
+    let value = |tag: &str, name: &str| -> Option<String> {
+        let (_, rest) = tag.split_once(&format!(" {name}=\""))?;
+        Some(rest.split_once('"')?.0.replace("&apos;", "'").replace("&amp;", "&"))
+    };
+    let entry = |tag: &str| {
+        let tag = tag.split_once('>')?.0;
+        let address = value(tag, "href")?;
+        let mut parts = address.strip_prefix("file://")?.split('%');
+        let mut path = parts.next()?.as_bytes().to_vec();
+        for part in parts {
+            path.push(u8::from_str_radix(part.get(..2)?, 16).ok()?);
+            path.extend_from_slice(&part.as_bytes()[2..]);
+        }
+        let times = ["added", "modified", "visited"].into_iter().filter_map(|name| {
+            let time: jiff::Timestamp = value(tag, name)?.parse().ok()?;
+            i64::try_from(time.as_nanosecond()).ok()
+        });
+        Some((std::path::PathBuf::from(std::ffi::OsString::from_vec(path)), times.max()?))
+    };
+    list.split("<bookmark").skip(1).filter_map(entry).collect()
+}
+
 /// Moves a file and fails with `AlreadyExists` if anything has the new name.
 pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     match imp::rename_new(from, to) {
@@ -508,6 +576,22 @@ pub(crate) mod tests {
         data.extend(0u64.to_be_bytes());
         data.extend(table.to_be_bytes());
         data
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    #[test]
+    fn the_list_of_recent_files_is_read() {
+        let list = r#"<xbel>
+  <bookmark href="file:///home/a/My%20notes%20%26%20more.pdf" added="2026-01-01T10:00:00Z" modified="2026-02-01T10:00:00Z" visited="2026-03-01T10:00:00.5Z">
+  </bookmark>
+  <bookmark href="https://example.com/x" added="2026-01-01T10:00:00Z">
+  </bookmark>
+</xbel>"#;
+        let files = recently_used(list);
+        assert_eq!(files.len(), 1);
+        let visited: jiff::Timestamp = "2026-03-01T10:00:00.5Z".parse().unwrap();
+        let found = files[Path::new("/home/a/My notes & more.pdf")];
+        assert_eq!(i128::from(found), visited.as_nanosecond());
     }
 
     #[test]

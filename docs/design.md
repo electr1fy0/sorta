@@ -125,7 +125,7 @@ The builder (`builder.rs`, `ideas.rs` and `view/rule.rs` in the app) replaces th
   It also says which files a rule above takes, and which are in place already. "Do it once" applies that plan.
 - What happens has a fixed order: clean up, replace, name, letter case, move or Trash, copy, unzip, command.
 - `subfolders: true` looks in the folders inside, but not in projects or in the folders that rules fill, with all that is
-  in them. Only a rule about age takes a file out of those. It is on for rules that someone makes in the app, off for the
+  in them. Only a rule about an age of days or longer takes a file out of those. It is on for rules that someone makes in the app, off for the
   ones that Sorta comes with, and a file without it means what it did. Watching never looks inside.
 - Up to v0.10.0 a folder could include subfolders for all of its rules (`subfolders` in `app.json`). The app turns it on
   in each of its rules when it starts (`App::update_rules`). 
@@ -150,11 +150,17 @@ opened when a rule with a condition could win.
 
 - **Age** counts from when a file arrived where it is, or last changed if that was later. A download can
   say it last changed years ago, so its own date isn't enough.
+- **Not used for** also counts from when someone last opened the file (`platform::Opened`). A Mac notes that on
+  the file (`com.apple.lastuseddate#PS`). On Windows it is the shortcut in the user's Recent folder, matched by
+  name, and on Linux the list in `recently-used.xbel`. The access time isn't used, because indexers, antivirus
+  and Sorta itself read files. In a rules file it is `older_than: unused(2 days)`, so that older versions leave
+  out the rule.
 - **Website** is what the browser noted on the file. A Mac and Windows keep it. Few browsers on Linux do.
 - **Text** is read by `sorta-core/src/document.rs`: the first 20 pages of a PDF or of an office document, and
   whole text files, up to half a megabyte. PDFs with a password have none. See **Pictures and scans**.
 - A condition that can't be read turns its rule off, because the rule would take too many files without it.
-- Files in the folders that rules fill are looked at again, but only a rule about age may move them.
+- Files in the folders that rules fill are looked at again, but only a rule about an age of days or longer may move
+  them.
 - Files go to the system's Trash last. That step isn't rolled back after a crash, and the files are safe
   there. Undo takes them out again where the system allows it.
 
@@ -245,9 +251,9 @@ is off, new files are left alone too.
   or on Linux if a program just closed it, because browsers download to another name first. It isn't less,
   because browsers note where a file came from after the rename, and rules can ask for that. On Windows
   a file also waits while a program has it open to write.
-- **Wait before sorting** in Settings makes a complete file stay longer, from a minute to an hour, so it
-  doesn't leave while someone uses it. A file that changes or gets a new name starts again, and so does every
-  waiting file when Sorta starts.
+- A rule can ask that a file is older than a time, or not used for one, down to minutes. A new file that is too
+  new for a rule is looked at again when it is old enough. There is no wait for all files: up to v0.11.1 Settings
+  had one, and the app adds it to the rules of the folders when it starts.
 - On Windows the system is only asked about folders on the drive with Sorta's data. Listening keeps
   a folder open, and then an external drive can't be ejected.
 - Files that were there are known by name, not by inode. Many apps save a file as a new one, and some

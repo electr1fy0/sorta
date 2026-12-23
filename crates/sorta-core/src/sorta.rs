@@ -4,6 +4,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Mutex, PoisonError};
+use std::time::Duration;
 
 use jiff::civil::Date;
 use jiff::{Timestamp, Zoned};
@@ -495,7 +496,7 @@ impl Sorta {
         })?;
         let found: Vec<FoundFile> = found.into_iter().flatten().collect();
         let copies = self.copies(&root.path, "", &config, &found, &BTreeMap::new(), job)?;
-        let look = Look { cache: &self.details, now: &now, copies: &copies };
+        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default() };
         let fits = job.each("rules", &found, |file| {
             config.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look)).map(|_| file.rel.clone())
         })?;
@@ -624,7 +625,7 @@ impl Sorta {
         });
         let first: Vec<FoundFile> = first.collect();
         let copies = self.copies(&root.path, "", &before, &first, &BTreeMap::new(), job)?;
-        let look = Look { cache: &self.details, now: &now, copies: &copies };
+        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default() };
         let taken = job.each("rules", &first, |file| {
             let deep = file.rel.contains('/') && request.max_depth == 0;
             let by = before.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look))?;
@@ -648,7 +649,7 @@ impl Sorta {
         let near = Root::open(root)?;
         let copies =
             self.copies(&near.path, "", config, std::slice::from_ref(&file), &BTreeMap::new(), &Job::default())?;
-        let look = Look { cache: &self.details, now: &now, copies: &copies };
+        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default() };
         let mut takes = None;
         let mut verdicts = Vec::new();
         for (i, rule) in config.rules.iter().enumerate() {
@@ -843,6 +844,20 @@ impl Draft {
         })
     }
 
+    /// In how long each of these files will be old enough for a rule that doesn't want it now.
+    pub(crate) fn due(&self, files: &[FoundFile], sorta: &Sorta) -> Vec<(String, Duration)> {
+        let now = (sorta.clock)();
+        let copies = Copies::default();
+        let look = Look { cache: &sorta.details, now: &now, copies: &copies, opened: Default::default() };
+        let due = |file: &FoundFile| {
+            let rules = self.config.rules.iter().filter(|rule| !rule.off);
+            let due = rules.filter_map(|rule| rule.only_if.due(file, &look)).min()?;
+            let after = Duration::try_from(due.duration_since(now.timestamp())).ok()?;
+            Some((file.rel.clone(), after))
+        };
+        files.iter().filter_map(due).collect()
+    }
+
     /// Files in the folders that rules fill, which can have become old enough for another rule. Looking
     /// into subfolders finds them anyway.
     pub fn sorted_files(&self, max_depth: usize, job: &Job) -> Result<Vec<FoundFile>> {
@@ -923,7 +938,7 @@ impl Draft {
         };
         let now = (sorta.clock)();
         let copies = sorta.copies(&self.root.path, &self.into, &self.config, &files, &request.keepers, job)?;
-        let look = Look { cache: &sorta.details, now: &now, copies: &copies };
+        let look = Look { cache: &sorta.details, now: &now, copies: &copies, opened: Default::default() };
         let choose = |file: &FoundFile| self.config.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look));
         let chosen = if rules.iter().any(|rule| rule.only_if.read_the_file()) {
             job.each("rules", &files, choose)?

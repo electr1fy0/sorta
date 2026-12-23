@@ -62,7 +62,7 @@ fn ask_icon(ask: Ask) -> &'static Icon {
     match ask.field() {
         "Name" => &glyphs::CURSOR_TEXT,
         "Type" => &glyphs::FILE,
-        "Age" => &glyphs::CLOCK,
+        "Age" | "Not used for" => &glyphs::CLOCK,
         "Size" => &SCALE,
         "Website" => &GLOBE,
         "Text inside" => &glyphs::FILE_TEXT,
@@ -90,6 +90,7 @@ fn act_icon(act: Act) -> &'static Icon {
 fn idea_words(idea: &Idea) -> String {
     match idea.ask {
         ask if !ask.takes_text() => ask.field().to_owned(),
+        Ask::Unused => format!("{} {}", Ask::Unused.field(), idea.text),
         ask if ask.field() == "Age" || ask.field() == "Size" => format!("{} {}", capital(ask.words()), idea.text),
         ask => format!("{} {} {}", ask.field(), ask.words(), idea.text),
     }
@@ -504,13 +505,25 @@ fn condition(k: &Kit, asked: &Line) -> El {
         .on_submit(|app: &mut App, _| app.enter_rule())
         .build(k)
         .key(key.clone());
+    // There is only one way to ask some things.
+    let how = (!ask.words().is_empty()).then(|| words_select(asked).build_trigger(k));
     let content = row()
         .gap(2.0)
         .center_y()
         .child(row().w(FIELD).min_w(FIELD).child(field))
-        .child(words_select(asked).build_trigger(k))
+        .child_if(how)
         .child(input.grow(1.0).min_w(0.0));
-    line(k, ask_icon(ask), content, Some(remove)).key(format!("line:{key}"))
+    let line = line(k, ask_icon(ask), content, Some(remove)).key(format!("line:{key}"));
+    if ask != Ask::Unused {
+        return line;
+    }
+    // Only a Mac notes every file that someone opens.
+    let counts = if cfg!(target_os = "macos") {
+        "Counts from when it came, changed or was last opened."
+    } else {
+        "Counts from when it came or changed. Not every opening is noticed."
+    };
+    col().w_full().gap(4.0).key(format!("line:{key}:note")).child(line).child(small(k, counts).px(10.0))
 }
 
 fn which_files(app: &App, k: &Kit) -> El {
@@ -934,7 +947,7 @@ pub fn page(app: &App, k: &Kit, width: f32) -> El {
 /// The menus of the builder.
 pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let rule = &app.rule;
-    for line in rule.lines.iter().filter(|line| line.ask.takes_text()) {
+    for line in rule.lines.iter().filter(|line| !line.ask.words().is_empty()) {
         words_select(line).build_overlay(k, layer);
     }
     if rule.moves && rule.split != Split::None {
