@@ -1893,7 +1893,7 @@ Put back 10 files.</span></pre>
       [folder("#4a9bff", "#1d5cb8"), folder("#357fe8", "#174a99")],
     ];
 
-    let bits = [], room = { w: 0, h: 0 }, unit = 0, tidy = still;
+    let bits = [], room = { w: 0, h: 0 }, unit = 0, edge = 0, tidy = still;
     const build = () => {
       const w = word.clientWidth, sharp = Math.min(2, devicePixelRatio || 1);
       const tall = Math.min(420, (w - 32) / 2.42);
@@ -1904,6 +1904,8 @@ Put back 10 files.</span></pre>
       word.height = room.h * sharp;
       ink.setTransform(sharp, 0, 0, sharp, 0, 0);
       unit = tall / 31;
+      // How far the middle of a file stays from the sides, so that none is cut off at any angle.
+      edge = unit * 1.5 / 20 * 17;
 
       const drawings = kinds.map((kind) => kind.map((make) => {
         const tile = document.createElement("canvas");
@@ -1935,7 +1937,7 @@ Put back 10 files.</span></pre>
           for (let at = row % 2 * unit / 2; at < w; at += unit) {
             if (data[(Math.floor(y) * w + Math.floor(at)) * 4 + 3] < 128) continue;
             const home = { x: at + (Math.random() - .5) * unit * .3, y: y + (Math.random() - .5) * unit * .3, turn: (Math.random() - .5) * .5 };
-            const start = tidy ? home : { x: Math.random() * w, y: Math.random() * room.h, turn: Math.random() * 6 };
+            const start = tidy ? home : { x: edge + Math.random() * (w - edge * 2), y: edge + Math.random() * (room.h - edge * 2), turn: Math.random() * 6 };
             bits.push({ ...start, home, vx: 0, vy: 0, spin: 0, free: 0, tile: drawings[kind][Math.floor(Math.random() * drawings[kind].length)] });
           }
         }
@@ -1978,8 +1980,10 @@ Put back 10 files.</span></pre>
         bit.x += bit.vx * dt;
         bit.y += bit.vy * dt;
         bit.turn += bit.spin * dt;
-        if (bit.x < 0 || bit.x > room.w) { bit.vx *= -.5; bit.x = Math.max(0, Math.min(room.w, bit.x)); }
-        if (bit.y < 0 || bit.y > room.h) { bit.vy *= -.5; bit.y = Math.max(0, Math.min(room.h, bit.y)); }
+        const x = Math.max(Math.min(edge, bit.home.x), Math.min(Math.max(room.w - edge, bit.home.x), bit.x));
+        const y = Math.max(Math.min(edge, bit.home.y), Math.min(Math.max(room.h - edge, bit.home.y), bit.y));
+        if (x !== bit.x) { bit.vx *= -.5; bit.x = x; }
+        if (y !== bit.y) { bit.vy *= -.5; bit.y = y; }
         if (bit.free > 0 || Math.abs(bit.vx) + Math.abs(bit.vy) + Math.abs(bit.spin) > .4 || Math.hypot(bit.home.x - bit.x, bit.home.y - bit.y) > .3) busy = true;
       }
       show();
