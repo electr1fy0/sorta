@@ -5,6 +5,7 @@ use std::time::{Duration, Instant};
 
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 
+use crate::history::{self, Line};
 use crate::rename::NameField;
 use crate::scenes;
 use crate::shortcuts::{self, Command};
@@ -106,6 +107,15 @@ impl Ui {
     /// Presses a key with Command on a Mac, or Ctrl elsewhere.
     fn shortcut(&mut self, key: Key) {
         self.rt.key(KeyEvent { key, mods: Mods { cmd: true, ctrl: cfg!(not(target_os = "macos")), ..Mods::NONE } });
+        self.wait();
+    }
+
+    /// Shows the history as it is now.
+    fn history(&mut self) {
+        self.rt.update(|app, _| {
+            app.page = Page::History;
+            app.read_history();
+        });
         self.wait();
     }
 
@@ -348,7 +358,7 @@ fn a_change_with_thousands_of_files_opens_at_once() {
     ui.click(&format!("open:{id}"));
     ui.rt.update(|app, _| app.read_history());
     ui.wait();
-    assert_eq!(ui.app().history_rows.len(), 3001);
+    assert_eq!(ui.app().history_lines.len(), 3002);
     assert!(ui.sees(&format!("undo:{id}:Documents/Scan 0000.pdf")));
     assert!(!ui.sees(&format!("undo:{id}:Documents/Scan 2999.pdf")), "only what is on screen is drawn");
 }
@@ -402,20 +412,81 @@ fn history_sorts_a_change_again() {
     let mut ui = Ui::open();
     ui.click("apply");
     ui.click("undo");
-    let read = |ui: &mut Ui| {
-        ui.click("history");
-        ui.rt.update(|app, _| app.read_history());
-        ui.wait();
-        ui.app().history.as_ref().unwrap().last().unwrap().record.id.clone()
-    };
-    let id = read(&mut ui);
+    ui.history();
+    let id = ui.app().entries[0].key.clone();
+    assert_eq!(ui.app().entries.len(), 1, "the undo is no line of its own");
     assert!(ui.has("beach.jpg") && !ui.sees(&format!("undo:{id}")));
     ui.click(&format!("sort-again:{id}"));
     assert!(ui.has("Images/beach.jpg"));
-    read(&mut ui);
-    assert!(!ui.sees(&format!("sort-again:{id}")), "the newer change has them");
-    let newest = ui.app().history.as_ref().unwrap()[0].record.id.clone();
-    assert!(ui.sees(&format!("undo:{newest}")));
+    ui.history();
+    let entries: Vec<_> = ui.app().entries.iter().map(|entry| entry.key.clone()).collect();
+    assert!(entries.len() == 1 && entries[0] != id, "the newer change has the files of the old one");
+    assert!(ui.sees(&format!("undo:{}", entries[0])));
+}
+
+#[test]
+fn history_puts_a_day_of_new_files_on_one_line() {
+    let mut ui = Ui::new();
+    ui.rt.update(|app, _| scenes::history_files(app));
+    ui.downloads = ui.app().settings.folders[0].path.clone();
+    ui.history();
+    let past = ui.app().history.as_ref().unwrap();
+    let days: Vec<_> = ui.app().entries.iter().filter(|entry| entry.key.starts_with("new:")).cloned().collect();
+    assert!((3..=6).contains(&days.len()) && past.len() > 30);
+    let day = days.into_iter().find(|day| day.changes.len() > 1).unwrap();
+    let files: Vec<_> = day.changes.iter().map(|c| past[*c].record.operations[0].clone()).collect();
+    assert!(day.title(past).starts_with(&format!("Sorted {} new files into ", files.len())));
+    let whole = ui.app().entries[0].clone();
+    assert_eq!(whole.state(past).unwrap(), "1 put back");
+
+    // One line, but every file can still go back alone.
+    ui.click(&format!("open:{}", whole.key));
+    ui.click(&format!("open:{}", day.key));
+    let first = ui.app().history.as_ref().unwrap()[day.changes[0]].record.id.clone();
+    ui.rt.update({
+        let file = files[0].destination.clone();
+        move |app, _| app.undo_file(&first, &file)
+    });
+    ui.wait();
+    ui.history();
+    assert!(ui.has(&files[0].source) && !ui.has(&files[1].source));
+    ui.click(&format!("undo:{}", day.key));
+    assert!(files.iter().all(|op| ui.has(&op.source)));
+    ui.history();
+    let entry = ui.app().entries.iter().find(|entry| entry.key == day.key).unwrap();
+    assert_eq!(entry.state(ui.app().history.as_ref().unwrap()).unwrap(), "Undone");
+}
+
+#[test]
+fn history_finds_a_file_and_says_where_it_is() {
+    let mut ui = Ui::new();
+    ui.rt.update(|app, _| scenes::history_files(app));
+    ui.downloads = ui.app().settings.folders[0].path.clone();
+    ui.history();
+    ui.type_in("find-file", "2042 img");
+    ui.history();
+    let found = |ui: &Ui| {
+        let past = ui.app().history.as_ref().unwrap();
+        let found = ui.app().history_lines.iter().filter_map(|line| match line {
+            Line::Found((change, file)) => Some(history::now(&past[*change], *file)),
+            _ => None,
+        });
+        found.map(|(name, place)| format!("{name}: {place}")).collect::<Vec<_>>()
+    };
+    assert_eq!(found(&ui), ["IMG_2042.HEIC: You moved this to Downloads/Trip"]);
+
+    // Sorted again, it is found once, where it is now.
+    let id = ui.app().entries[0].key.clone();
+    ui.click(&format!("sort-again:{id}:Images/IMG_2042.HEIC"));
+    ui.history();
+    assert_eq!(found(&ui), ["IMG_2042.HEIC: In Downloads/Images"]);
+
+    ui.press(Key::Escape);
+    assert!(ui.app().finding.text.is_empty() && ui.sees(&format!("open:{id}")));
+    ui.click("settings");
+    ui.shortcut(Key::Text("f".into()));
+    ui.type_keys("passport");
+    assert!(ui.sees("nothing-found"));
 }
 
 #[test]
@@ -547,6 +618,15 @@ fn dropped_files_are_sorted_listed_and_put_back() {
     let undo = format!("undo:{}:{}", plan.record.id, plan.operation.destination);
     ui.click(&undo);
     assert!(paths[0].exists() && !ui.has("Documents/plan.pdf") && ui.has("Images/beach.jpg"));
+    // The list follows in the background.
+    ui.rt.update(|app, _| app.read_history());
+
+    let app = ui.app();
+    let past = app.history.as_ref().unwrap();
+    let titles: Vec<_> = app.entries.iter().map(|entry| entry.title(past)).collect();
+    assert_eq!(titles, ["Sorted beach.jpg into Images", "Sorted plan.pdf into Documents"]);
+    let places: Vec<_> = past.iter().filter(|past| past.record.dropped).map(|past| history::now(past, 0).1).collect();
+    assert_eq!(places, ["In Downloads/Images", "Put back in Work"]);
 }
 
 #[test]
@@ -557,7 +637,9 @@ fn many_dropped_files_are_one_line_with_one_undo() {
     assert_eq!((ui.app().today().len(), ui.app().history.as_ref().unwrap().len()), (1, 1));
     let id = ui.app().arrivals()[0].record.id.clone();
     ui.click(&format!("show:{id}"));
-    assert!(ui.app().page == Page::History && ui.app().opened.contains(&id));
+    let app = ui.app();
+    assert!(app.page == Page::History && app.opened.contains(&id));
+    assert_eq!(app.entries[0].title(app.history.as_ref().unwrap()), "Sorted 1000 dropped files into Documents");
     ui.click(&format!("undo:{id}"));
     assert!(paths.iter().all(|path| path.exists()));
 }

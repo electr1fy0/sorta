@@ -11,6 +11,10 @@
 - **Rename** shows the files that keep their names too, in one closed line below the others: **Won't change**. Open it to see what you missed.
 - Right-click a folder and choose **Sort with Sorta**. Sorta opens with the list of what would move, and nothing moves before you press **Move**. It is in Finder, in Explorer (on Windows 11 under **Show more options**), and in Files, Nemo, Caja and Dolphin on Linux. The folder joins your list, but isn't watched.
 - **Settings** can run the setup from the first launch again. Your folders, rules and history stay as they are.
+- **History** is a short list by day. All new files that were sorted in a folder on one day are one line, and a change with many files says where they went.
+- An undo no longer adds a line of its own to **History**. The change it undid says so instead, such as "1 put back". Files that Sorta moved again later are listed with the later change only.
+- Find a file in **History** by its name. Sorta says where it is now, also if you moved it or gave it another name. <kbd>⌘</kbd><kbd>F</kbd> (Ctrl+F on Windows and Linux) goes there from anywhere in the app.
+- The files of a change are listed below the folders they went to. **Undo** for a single file shows when you point at it.
 
 ## 0.10.0
 

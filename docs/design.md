@@ -96,6 +96,9 @@ past changes are, whenever the app shows them.
 - In the menu bar window, a file that Sorta moved again later is listed with the later change only.
 - **History** only looks for one file of a change that can be undone, so that a long history opens fast. It looks at
   every file of a change once someone opens it. The files are listed at once, and their buttons follow.
+- **History** lists what was done, not each record (`crates/sorta-app/src/history.rs`). An undo shows on the change that
+  it undid. Files sorted by watching are one line for each folder and day, and undoing that line undoes each of its
+  records. Finding a file goes through the names before and after each move.
 
 ## Folders that are one thing
 

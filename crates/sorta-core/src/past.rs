@@ -297,10 +297,11 @@ impl Sorta {
                 places.iter().map(|(r, o)| Away { record: &records[*r], op: &records[*r].operations[*o] }).collect();
             // A folder that can't be read has none of them.
             let Ok((found, plan)) = self.search(root, &records, &files) else { continue };
+            let moves: HashSet<&str> = plan.operations.iter().map(|op| op.source.as_str()).collect();
             for ((r, o), rel) in places.into_iter().zip(found) {
                 let Some(rel) = rel else { continue };
                 let file = &mut past[r].files[o];
-                file.can_sort = plan.operations.iter().any(|op| op.source == rel);
+                file.can_sort = moves.contains(rel.as_str());
                 file.path = Some(paths::on_disk(Path::new(root), &rel));
             }
         }

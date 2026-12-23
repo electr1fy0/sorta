@@ -96,8 +96,9 @@ pub fn open(app: &mut App) {
 
 /// A snapshot is one frame, which would come before them.
 fn draw_pictures(app: &mut App) {
-    for (name, _) in FILES {
-        app.pictures.get(&app.place_of(name), &app.link);
+    let moved = app.history.iter().flatten().flat_map(|past| &past.files).filter_map(|file| file.path.clone());
+    for path in FILES.iter().map(|(name, _)| app.place_of(name)).chain(moved) {
+        app.pictures.get(&path, &app.link);
     }
     while app.pictures.is_busy() {
         std::thread::sleep(std::time::Duration::from_millis(2));
@@ -416,18 +417,74 @@ fn history(app: &mut App) {
     app.read_history();
 }
 
-/// A change with its files, after someone put one back, moved two and deleted one.
-fn history_files(app: &mut App) {
-    history(app);
+/// Some days of watching, a change by hand with its files, and what someone did to those since.
+pub fn history_files(app: &mut App) {
+    open(app);
+    let downloads = app.folder.path.clone();
+    let kinds = [("Receipt", "pdf"), ("Holiday", "jpg"), ("Interview", "mp3"), ("Contract", "docx"), ("Clip", "mov")];
+    let old: Vec<_> = fs::read_dir(&downloads).expect("files").flatten().map(|entry| entry.path()).collect();
+    let aside = downloads.with_file_name("aside");
+    fs::create_dir_all(&aside).expect("a temporary folder");
+    let away = |path: &PathBuf| aside.join(path.file_name().expect("a name"));
+    old.iter().for_each(|path| fs::rename(path, away(path)).expect("a move"));
+    let request = Request { root: downloads.clone(), ..Request::default() };
+    for i in 0..30_i64 {
+        let (name, ending) = kinds[i as usize % kinds.len()];
+        fs::write(downloads.join(format!("{name} {}.{ending}", i + 1)), format!("{i}")).expect("a temporary file");
+        let plan = app.sorta.plan_sort(&request, &Job::default()).expect("a plan");
+        let record = app.sorta.apply_arrivals(&plan, &Job::default()).expect("a sorted file");
+        // Three days with some hours in between.
+        date_back(app, &record.id, 24 * (1 + i / 10) + i % 10);
+    }
+    for path in &old {
+        let from = away(path);
+        if from.is_file() {
+            fs::rename(from, path).expect("a move");
+        }
+    }
+    app.preview();
+    app.settle();
+    app.apply();
+    app.settle();
+    app.page = Page::History;
+    app.read_history();
     let id = app.history.as_ref().expect("a history")[0].record.id.clone();
     app.undo_file(&id, "Documents/Budget 2026.xlsx");
     app.settle();
-    let downloads = app.folder.path.clone();
     fs::create_dir_all(downloads.join("Trip")).expect("a temporary folder");
     fs::rename(downloads.join("Images/IMG_2042.HEIC"), downloads.join("Trip/IMG_2042.HEIC")).expect("a move");
     fs::remove_file(downloads.join("Images/beach copy.jpg")).expect("a removal");
-    app.toggle_change(&id);
+    app.toggle_entry(&id);
     app.read_history();
+    draw_pictures(app);
+}
+
+/// Makes a change look as old as this many hours.
+fn date_back(app: &App, id: &str, hours: i64) {
+    let path = app.sorta.data_dir().join(format!("transactions/{id}.json"));
+    let mut record: serde_json::Value = serde_json::from_slice(&fs::read(&path).expect("a record")).expect("a record");
+    let then = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(hours);
+    record["created_at"] = then.to_string().into();
+    fs::write(path, record.to_string()).expect("a record");
+}
+
+fn history_long(app: &mut App) {
+    history_files(app);
+    app.opened.clear();
+    app.read_history();
+}
+
+fn history_find(app: &mut App) {
+    history_files(app);
+    app.finding = TextEdit::new("img");
+    app.find_files();
+    app.read_history();
+}
+
+fn history_nothing(app: &mut App) {
+    history_files(app);
+    app.finding = TextEdit::new("passport");
+    app.find_files();
 }
 
 /// A day of watching Downloads, with one file put back.
@@ -563,6 +620,9 @@ pub const ALL: &[Scene] = &[
     ("rule-names", rule_names),
     ("history", history),
     ("history-files", history_files),
+    ("history-long", history_long),
+    ("history-find", history_find),
+    ("history-nothing", history_nothing),
     ("today", today),
     ("dropped", dropped),
     ("nothing-today", nothing_today),
