@@ -162,9 +162,12 @@ enum Command {
         #[arg(long)]
         dismiss: bool,
     },
-    /// Show and change the rules
+    /// Show and change the rules of a folder
     #[command(visible_aliases = ["conf", "cfg", "settings"])]
     Config {
+        /// The folder whose rules these are
+        #[arg(long = "in", value_name = "DIR", default_value = ".", global = true)]
+        within: PathBuf,
         #[command(subcommand)]
         command: config::Command,
     },

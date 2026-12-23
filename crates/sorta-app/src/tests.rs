@@ -917,7 +917,7 @@ fn a_rule_can_be_switched_off_and_on() {
     assert_eq!(ui.goes_to("beach.jpg"), Some("Images"));
 
     // One with a mistake is something else.
-    let path = ui.app().sorta.global_config_path();
+    let path = ui.downloads.join(".sorta/config");
     let text =
         "top_rule_wins: true\nrules:\n  - {folder: Big, larger_than: huge}\n  - {folder: Papers, keywords: [.pdf]}";
     std::fs::write(&path, text).unwrap();
@@ -1032,30 +1032,68 @@ fn rules_change_places_from_the_keyboard() {
 }
 
 #[test]
-fn a_folder_gets_its_own_rules_and_goes_back() {
+fn every_folder_has_its_own_rules() {
     let mut ui = Ui::open();
+    let desktop = ui.app().settings.folders[1].path.clone();
+    let choose = |ui: &mut Ui, folder: &std::path::Path| {
+        ui.click("rules-for-trigger");
+        ui.click(&format!("rules-for-option-{}", folder.display()));
+    };
     ui.click("folder-rules");
-    assert!(ui.sees("give-own-rules") && !ui.sees("add-rule"));
-    ui.click("give-own-rules");
-    assert!(ui.app().rules_are_local() && ui.has(".sorta/config") && !ui.sees("give-own-rules"));
+    let usual = rule_folders(&ui);
     ui.click("add-rule");
     ui.type_in("rule-words", "beach");
     ui.type_in("rule-folder", "Trips");
     ui.click("rule-save");
     assert_eq!(rule_folders(&ui)[0], "Trips");
+    assert!(ui.has(".sorta/config"));
+    choose(&mut ui, &desktop);
+    assert_eq!(rule_folders(&ui), usual, "a change is only for one folder");
 
-    ui.click("rules");
-    assert!(!rule_folders(&ui).contains(&"Trips".to_owned()), "the others don't have it");
-    ui.click("rules-for-trigger");
-    ui.click(&format!("rules-for-option-{}", ui.downloads.display()));
+    // A copy goes its own way.
+    let downloads = ui.downloads.clone();
+    choose(&mut ui, &downloads);
+    ui.click("rule:0");
+    ui.click("rule-copy-trigger");
+    ui.click(&format!("rule-copy-option-{}", desktop.display()));
+    assert!(ui.sees("rule-copied"));
+    ui.click("rule-cancel");
+    ui.click("delete-rule:0");
+    assert_eq!(rule_folders(&ui), usual);
+    choose(&mut ui, &desktop);
     assert_eq!(rule_folders(&ui)[0], "Trips");
 
-    ui.click("drop-own-rules");
-    assert!(ui.sees("give-own-rules") && ui.sees("rules-note"));
-    assert!(ui.has(".sorta/config.backup") && !ui.has(".sorta/config"));
-    // From here, a new rule can only be for all folders.
-    ui.shortcut(Key::Command('n'));
-    assert_eq!((ui.app().rules_owner(), ui.app().rules.root.is_none()), ("all folders", true));
+    ui.click("start-over");
+    assert!(ui.sees("rules-note") && desktop.join(".sorta/config.backup").exists());
+    assert_eq!(rule_folders(&ui), usual);
+}
+
+#[test]
+fn shared_rules_become_one_copy_for_each_folder() {
+    let ui = Ui::open();
+    let sorta = ui.app().sorta.clone();
+    let shared = sorta.global_config_path();
+    std::fs::write(&shared, "Papers = .pdf\nPics = .jpg").unwrap();
+    ui.app().settings.save(sorta.data_dir()).unwrap();
+    let mut again = App::new(sorta.clone(), None);
+    let start = std::time::Instant::now();
+    while again.settings.folders.iter().any(|folder| !folder.path.join(".sorta/config").is_file()) {
+        assert!(start.elapsed().as_secs() < 10, "a folder has no rules");
+        std::thread::sleep(std::time::Duration::from_millis(10));
+    }
+    for folder in again.settings.folders.clone() {
+        again.open_rules(Some(folder.path));
+        assert_eq!(again.rules.document.as_ref().unwrap().config.rules[0].folder, "Papers");
+    }
+    again.delete_rule(0);
+    assert!(std::fs::read_to_string(&shared).unwrap().contains("Papers"), "an older version still finds it");
+
+    // One that is added later starts with the usual rules.
+    let folder = ui.downloads.parent().unwrap().join("Later");
+    std::fs::create_dir(&folder).unwrap();
+    again.remember_folder(&folder);
+    again.open_rules(Some(folder));
+    assert!(again.rules.document.as_ref().unwrap().config.rules.iter().all(|rule| rule.folder != "Papers"));
 }
 
 #[test]

@@ -14,6 +14,7 @@ use super::{ChildIf, divider, heading, muted, rule as editor, small};
 use crate::right_click;
 use crate::rows::file_name;
 use crate::rule::{exact_words, files_in_list, names_like, place_of, verdict_words};
+use crate::settings::SavedFolder;
 use crate::shortcuts::Command;
 use crate::state::{App, Step};
 
@@ -48,47 +49,21 @@ pub fn welcome(k: &Kit) -> El {
 
 /// Which folder the rules on the page are for.
 fn rules_picker(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
-    let all = SelectOption::new("all", "All folders");
-    let folders = app.settings.folders.iter().map(|folder| {
+    let option = |folder: &SavedFolder| {
         let path = folder.path.to_string_lossy();
-        let name = file_name(&path).to_owned();
-        let own = app.rules.own.contains(&folder.path);
-        SelectOption::new(path.clone(), if own { format!("{name} (own rules)") } else { name })
-    });
-    let options: Vec<_> = [all].into_iter().chain(folders).collect();
-    let shown = app.rules.root.as_ref().map_or("all".into(), |root| root.to_string_lossy());
-    let name = app.rules.root.as_ref().map(|_| file_name(&shown).to_owned());
+        SelectOption::new(path.clone(), file_name(&path).to_owned())
+    };
+    let options: Vec<_> = app.settings.folders.iter().map(option).collect();
+    let shown = app.rules.root.as_ref().map(|root| root.to_string_lossy()).unwrap_or_default();
     let picker = Select::options("rules-for", options)
         .label("Rules for")
         .placement(Placement::BottomStart)
-        .current_label(name)
+        .current_label(Some(file_name(&shown).to_owned()))
         .current(Some(&shown))
         .open_state(&app.rules.picker, |app: &mut App| &mut app.rules.picker)
-        .on_choose(|app: &mut App, id, _| app.open_rules((id != "all").then(|| id.into())))
+        .on_choose(|app: &mut App, id, _| app.open_rules(Some(id.into())))
         .build(k, layer);
     row().gap(4.0).center_y().child(muted(k, "Rules for")).child(picker)
-}
-
-/// A folder without rules of its own, and how to give it some.
-fn follows_all(app: &App, k: &Kit) -> El {
-    let name = app.rules.root.as_ref().map(|root| file_name(&root.to_string_lossy()).to_owned()).unwrap_or_default();
-    let change = Button::new("Change the rules for all folders")
-        .on_press(|app: &mut App| app.open_rules(None))
-        .build(k)
-        .key("rules-for-all");
-    let give = Button::new(format!("Give {name} its own rules"))
-        .on_press(|app: &mut App| app.give_own_rules())
-        .build(k)
-        .key("give-own-rules");
-    col()
-        .w_full()
-        .gap(6.0)
-        .child(text(format!("{name} follows the rules for all folders")).font(k.ty.ui_medium).color(k.c.text_base))
-        .child(
-            muted(k, "You can give it its own rules. They start as a copy, and then only they count in this folder.")
-                .wrap(),
-        )
-        .child(row().gap(8.0).mt(8.0).child(change).child(give))
 }
 
 fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: Option<El>) -> El {
@@ -219,35 +194,26 @@ const PAGE: &str = "rules-scroll";
 
 pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let page = &app.rules;
-    let picker = (!app.settings.folders.is_empty()).then(|| rules_picker(app, k, layer));
-    let sheet = sheet("rules-page").child_if(picker);
-    if app.follows_all() {
-        return scrolling(sheet.child(follows_all(app, k)));
+    if page.root.is_none() {
+        let add = Button::new("Add folder…").on_press(pick_folder).build(k).key("add-first-folder");
+        let sheet = sheet("rules-page").child(muted(k, "Every folder has its own rules. Add a folder first.").wrap());
+        return scrolling(sheet.child(row().child(add)));
     }
-
-    let own: Vec<&str> = page.own.iter().filter_map(|path| path.to_str()).map(file_name).collect();
-    let about = match (&page.root, own.as_slice()) {
-        (Some(_), _) => "Only these rules count in this folder. When two fit a file, the top one wins.".to_owned(),
-        (None, []) => "When two rules fit a file, the top one wins.".to_owned(),
-        (None, [one]) => format!("When two rules fit a file, the top one wins. {one} has its own rules instead."),
-        (None, [some @ .., last]) => {
-            let some = some.join(", ");
-            format!("When two rules fit a file, the top one wins. {some} and {last} have their own rules instead.")
-        }
-    };
+    let sheet = sheet("rules-page").child(rules_picker(app, k, layer));
+    let name = app.rules_owner();
+    let about = format!("Only {name} goes by these rules. When two fit a file, the top one wins.");
     let add = Button::new("Add a rule…")
         .icon(&glyphs::PLUS)
         .shortcut(Command::NewRule.keys())
         .on_press(|app: &mut App| app.new_rule(None))
         .build(k)
         .key("add-rule");
-    let drop = page.root.is_some().then(|| {
-        Button::new("Use the rules for all folders")
-            .variant(ButtonVariant::GhostMuted)
-            .on_press(|app: &mut App| app.drop_own_rules())
-            .build(k)
-            .key("drop-own-rules")
-    });
+    let again = Button::new("Start over")
+        .variant(ButtonVariant::GhostMuted)
+        .help("Go back to the rules that Sorta comes with")
+        .on_press(|app: &mut App| app.start_over())
+        .build(k)
+        .key("start-over");
     let ignore = TextInput::new(&page.ignore)
         .label("Never touch")
         .placeholder("*.tmp, Work in progress")
@@ -264,7 +230,7 @@ pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .child(muted(k, about).wrap())
         .child_if(trial)
         .child_if(list)
-        .child(row().w_full().gap(8.0).child(add).child(editor::try_button(k)).child(row().grow(1.0)).child_if(drop))
+        .child(row().w_full().gap(8.0).child(add).child(editor::try_button(k)).child(row().grow(1.0)).child(again))
         .child(
             col()
                 .w_full()

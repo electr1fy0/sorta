@@ -166,9 +166,12 @@ fn rules_can_be_changed_from_the_command_line() {
     assert_eq!(bench.error(&["config", "off", "Books"]), (1, "rule_not_found".into()));
     bench.ok(&["config", "remove", "Sagas"]);
     assert_eq!(bench.error(&["config", "remove", "Books"]), (1, "rule_not_found".into()));
-    bench.ok(&["config", "init", "."]);
-    assert!(bench.has(".sorta/config"));
+    assert!(bench.has(".sorta/config"), "they are for this folder");
     assert_eq!(bench.error(&["config", "init", "."]), (1, "already_exists".into()));
+    std::fs::create_dir(bench.dir.join("other")).unwrap();
+    bench.ok(&["config", "add", "Films = .mkv", "--in", "other"]);
+    assert_eq!(bench.ok(&["config", "--in", "other", "list"])["rules"][0]["folder"], "Films");
+    assert_ne!(bench.ok(&["config", "list"])["rules"][0]["folder"], "Films");
 }
 
 #[test]

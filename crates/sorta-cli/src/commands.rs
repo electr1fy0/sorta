@@ -87,7 +87,7 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
         }
         Command::History { dir, oneline } => history(&sorta, dir.as_deref(), oneline, output)?,
         Command::Recover { dismiss } => recover(&sorta, dismiss, output)?,
-        Command::Config { command } => config::run(command, &sorta, &rules(global), output)?,
+        Command::Config { within, command } => config::run(command, &within, &sorta, &rules(global), output)?,
         Command::Large { dir, count } => {
             let files = sorta.largest(&request(dir, true), count, &job)?;
             let value = files.iter().map(|(path, size)| json!({"path": path, "size": size})).collect();

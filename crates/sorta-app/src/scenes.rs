@@ -335,28 +335,19 @@ fn rules(app: &mut App) {
     app.open_rules(None);
 }
 
-/// A folder that follows the rules for all folders.
-fn folder_rules(app: &mut App) {
-    open(app);
-    let desktop = app.settings.folders[1].path.clone();
-    app.open_rules(Some(desktop));
-}
-
-/// The same folder, with rules of its own.
-fn own_rules(app: &mut App) {
-    folder_rules(app);
-    app.give_own_rules();
-}
-
+/// The menu with the folders, which all have their own rules.
 fn rules_picker(app: &mut App) {
-    own_rules(app);
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while app.rules.own.is_empty() && std::time::Instant::now() < deadline {
-        app.receive();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-    app.open_rules(None);
+    rules(app);
     app.rules.picker.open();
+}
+
+/// A rule was copied to Desktop.
+fn copied_rule(app: &mut App) {
+    rules(app);
+    app.change_rule(0);
+    let desktop = app.settings.folders[1].path.clone();
+    wait_for_rule(app);
+    app.copy_to(&desktop);
 }
 
 /// With a rule for each thing that can be asked about a file.
@@ -610,9 +601,8 @@ pub const ALL: &[Scene] = &[
     ("rename-replace", rename_replace),
     ("rename-unchanged", rename_unchanged),
     ("rules", rules),
-    ("folder-rules", folder_rules),
-    ("own-rules", own_rules),
     ("rules-picker", rules_picker),
+    ("copied-rule", copied_rule),
     ("conditions", conditions),
     ("rule-conditions", rule_conditions),
     ("new-rule", new_rule),

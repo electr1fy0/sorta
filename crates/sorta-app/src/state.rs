@@ -14,7 +14,7 @@ use jiff::tz::TimeZone;
 use rune::{Pixels, PointerPress, TextEdit, Tx};
 use rune_kit::shell::PaneState;
 use rune_kit::{SelectState, SortableState};
-use sorta_core::config::{Config, split_words};
+use sorta_core::config::{Config, Rule, split_words};
 use sorta_core::{
     ConfigDocument, Error, FileNow, Job, Kind, Mode, Operation, Past, Place, Plan, Progress, Record, Request, Result,
     Rules, Sorta, Status, Trial,
@@ -197,15 +197,13 @@ pub struct Look {
 }
 
 pub struct RulesPage {
-    /// The folder whose rules these are, or `None` for the ones that apply everywhere.
+    /// The folder whose rules these are. There is none while the list of folders is empty.
     pub root: Option<PathBuf>,
     pub document: Option<ConfigDocument>,
     pub ignore: TextEdit,
     pub error: Option<String>,
     /// What just happened to the rules of a folder.
     pub note: Option<String>,
-    /// The folders in the list that have rules of their own.
-    pub own: Vec<PathBuf>,
     pub picker: SelectState,
     /// The rule that is being dragged.
     pub sorting: SortableState,
@@ -267,7 +265,7 @@ impl App {
         let home = home.unwrap_or_default();
         let mut watched = Watched::default();
         watched.set(settings.watched());
-        App {
+        let app = App {
             sidebar: PaneState::new(220.0).range(180.0, 340.0),
             page: if settings.setup_due { Page::Setup(Step::Hello) } else { Page::Welcome },
             folder: Folder::default(),
@@ -279,7 +277,6 @@ impl App {
                 ignore: TextEdit::new(""),
                 error: None,
                 note: None,
-                own: Vec::new(),
                 picker: SelectState::default(),
                 sorting: SortableState::default(),
                 tried: None,
@@ -314,7 +311,24 @@ impl App {
             inbox,
             settings,
             sorta,
+        };
+        app.give_every_folder_rules();
+        app
+    }
+
+    /// Up to v0.10.0, folders could share one set of rules. Each gets a copy, so that a change to one never means
+    /// another. The shared file stays, for an older version.
+    fn give_every_folder_rules(&self) {
+        if self.settings.setup_due || !self.sorta.global_config_path().is_file() {
+            return;
         }
+        let folders: Vec<PathBuf> = self.settings.folders.iter().map(|folder| folder.path.clone()).collect();
+        // A folder on a drive that is gone can take long to answer. It goes by the same rules until it is back.
+        self.run(move |sorta, _| {
+            for folder in folders.iter().filter(|folder| !sorta.has_own_rules(folder)) {
+                let _ = sorta.give_own_rules(folder, &Rules::Automatic);
+            }
+        });
     }
 
     pub fn set_waker(&mut self, waker: rune::Waker) {
@@ -463,6 +477,13 @@ impl App {
         if self.settings.folder(path).is_none() {
             self.settings.folders.push(SavedFolder { path: path.to_owned(), ..Default::default() });
             self.save_settings();
+            // Rules from before each folder had its own are not for new ones.
+            if self.sorta.global_config_path().is_file()
+                && !self.sorta.has_own_rules(path)
+                && let Err(e) = self.sorta.start_over(path)
+            {
+                self.notice = Some(sentence(&e));
+            }
         }
     }
 
@@ -474,6 +495,7 @@ impl App {
         }
         self.sorta.stop_watching(path);
         if self.page == Page::Rules && self.rules.root.as_deref() == Some(path) {
+            self.rules.root = None;
             self.open_rules(None);
         }
         if self.folder.path == path && !self.is_applying() {
@@ -1271,44 +1293,47 @@ impl App {
 
     // Rules
 
-    /// Shows the rules for one folder, or the ones for all of them.
+    /// Shows the rules of a folder, or of the one that someone looked at last.
     pub fn open_rules(&mut self, root: Option<PathBuf>) {
         self.page = Page::Rules;
         self.rules.note = None;
         self.stop_trying();
-        self.load_rules(root);
-        self.find_own_rules();
+        self.load_rules(root.or_else(|| self.folder_for_rules()));
     }
 
-    /// Looks elsewhere, because a folder on a drive that is gone can take long to answer.
-    fn find_own_rules(&self) {
-        let folders: Vec<PathBuf> = self.settings.folders.iter().map(|folder| folder.path.clone()).collect();
-        self.run(move |sorta, link| {
-            let own = folders.into_iter().filter(|folder| sorta.has_own_rules(folder)).collect();
-            link.send(move |app| app.rules.own = own);
-        });
+    /// The folder that someone looked at last, or the first one.
+    pub fn folder_for_rules(&self) -> Option<PathBuf> {
+        let listed = |path: &&PathBuf| self.settings.folder(path).is_some();
+        let last = self.rules.root.iter().chain([&self.folder.path]).find(listed);
+        last.or(self.settings.folders.first().map(|folder| &folder.path)).cloned()
     }
 
-    /// Lets the folder on the page have its own rules, which start as a copy.
-    pub fn give_own_rules(&mut self) {
+    /// Gives the folder on the page the rules that Sorta comes with.
+    pub fn start_over(&mut self) {
         let Some(root) = self.rules.root.clone() else { return };
-        match self.sorta.give_own_rules(&root, &Rules::Automatic) {
-            Ok(_) => self.open_rules(Some(root)),
-            Err(e) => self.rules.error = Some(sentence(&e)),
-        }
-    }
-
-    /// Makes the folder on the page follow the rules for all folders again.
-    pub fn drop_own_rules(&mut self) {
-        let Some(root) = self.rules.root.clone() else { return };
-        match self.sorta.drop_own_rules(&root) {
+        match self.sorta.start_over(&root) {
             Ok(kept) => {
                 self.open_rules(Some(root));
-                self.rules.note = Some(format!("Its own rules are kept in {}.", short(&kept, &self.home)));
+                self.rules.note =
+                    kept.map(|kept| format!("The rules it had are kept in {}.", short(&kept, &self.home)));
                 self.preview_rules();
             }
             Err(e) => self.rules.error = Some(sentence(&e)),
         }
+    }
+
+    /// Adds a copy of a rule to another folder. From then on, the two have nothing to do with each other.
+    pub fn copy_rule(&self, rule: Rule, to: &Path) -> Result<String> {
+        let name = file_name(&to.to_string_lossy()).to_owned();
+        let document = self.sorta.config(Some(to), &Rules::Automatic)?;
+        let same = |other: &Rule| format!("{other:?}") == format!("{rule:?}");
+        if document.config.rules.iter().any(same) {
+            return Ok(format!("{name} already has this rule."));
+        }
+        let mut config = document.config.clone();
+        config.add(rule);
+        self.sorta.save_rules(&document, &config)?;
+        Ok(format!("Copied to {name}, at the top."))
     }
 
     /// Shows what the changed rules would do.
@@ -1320,30 +1345,18 @@ impl App {
 
     /// Reads the rules for the page and the editor.
     pub fn load_rules(&mut self, root: Option<PathBuf>) {
-        let result = self.sorta.config(root.as_deref(), &Rules::Automatic);
+        let result = root.as_ref().map(|root| self.sorta.config(Some(root), &Rules::Automatic));
         self.rules.root = root;
-        self.rules.error = result.as_ref().err().map(sentence);
-        self.rules.document = result.ok();
+        self.rules.error = result.as_ref().and_then(|result| result.as_ref().err()).map(sentence);
+        self.rules.document = result.and_then(|result| result.ok());
         let ignore = self.rules.document.as_ref().map(|doc| doc.config.ignore.join(", "));
         self.rules.ignore = TextEdit::new(ignore.unwrap_or_default());
         self.try_rules();
     }
 
-    /// Whether these rules are for one folder only.
-    pub fn rules_are_local(&self) -> bool {
-        let path = self.rules.document.as_ref().and_then(|document| document.path.as_deref());
-        path.is_some_and(|path| path != self.sorta.global_config_path())
-    }
-
-    /// Whether the page is about a folder without rules of its own.
-    pub fn follows_all(&self) -> bool {
-        self.rules.root.is_some() && self.rules.document.is_some() && !self.rules_are_local()
-    }
-
     /// Whose rules these are, to show to people.
     pub fn rules_owner(&self) -> &str {
-        let root = self.rules.root.as_ref().filter(|_| self.rules_are_local());
-        root.and_then(|root| root.to_str()).map_or("all folders", file_name)
+        self.rules.root.as_ref().and_then(|root| root.to_str()).map_or("a folder", file_name)
     }
 
     pub fn save_rules(&mut self, change: impl FnOnce(&mut Config)) -> Result<()> {

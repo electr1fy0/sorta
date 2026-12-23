@@ -48,7 +48,7 @@ pub enum Command {
     Check { file: PathBuf },
     /// Print where the rules are
     Path,
-    /// Give a folder its own copy of the rules, which it follows instead of the others
+    /// Give a folder its own copy of the rules that it goes by now
     #[command(visible_aliases = ["setup", "create", "initialize"])]
     Init { dir: PathBuf },
     /// Open the rules in your editor
@@ -83,8 +83,8 @@ impl From<OnlyIf> for Conditions {
     }
 }
 
-pub fn run(command: Command, sorta: &Sorta, rules: &Rules, output: &Output) -> Result<()> {
-    let current = || sorta.config(Some(Path::new(".")), rules);
+pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, output: &Output) -> Result<()> {
+    let current = || sorta.config(Some(dir), rules);
     match command {
         Command::List => show(&current()?, output),
         Command::Check { file } => show(&sorta.config(None, &Rules::File(file))?, output),
@@ -137,9 +137,9 @@ pub fn run(command: Command, sorta: &Sorta, rules: &Rules, output: &Output) -> R
         Command::On { folder } => switch(&current()?, &folder, false, sorta, output)?,
         Command::Path => {
             let document = current()?;
-            let path = document.path.clone().unwrap_or_else(|| sorta.global_config_path());
-            let value = json!({"path": path, "exists": document.path.is_some()});
-            output.result(value, || path.display().to_string());
+            let value = json!({"path": document.path, "exists": document.path.is_some()});
+            let none = || "Built-in rules. The first change gives the folder its own".to_owned();
+            output.result(value, || document.path.as_ref().map_or_else(none, |path| path.display().to_string()));
         }
         Command::Init { dir } => {
             saved(&sorta.give_own_rules(&dir, rules)?, output);
@@ -149,11 +149,11 @@ pub fn run(command: Command, sorta: &Sorta, rules: &Rules, output: &Output) -> R
                 let message = "there is no terminal to edit in. Change the file from `sorta config path` instead";
                 return Err(Error::new("not_interactive", message));
             }
-            let mut document = current()?;
-            if document.path.is_none() {
-                document = sorta.save_config(&sorta.global_config_path(), &document.text)?;
-            }
-            let path = document.path.unwrap_or_else(|| sorta.global_config_path());
+            let document = match rules {
+                Rules::Automatic if !sorta.has_own_rules(dir) => sorta.give_own_rules(dir, rules)?,
+                _ => current()?,
+            };
+            let path = document.path.ok_or_else(|| Error::new("usage", "these rules are not in a file"))?;
             edit(&path)?;
             show(&sorta.config(None, &Rules::File(path))?, output);
         }

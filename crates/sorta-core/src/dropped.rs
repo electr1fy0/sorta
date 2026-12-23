@@ -263,6 +263,37 @@ mod tests {
     }
 
     #[test]
+    fn each_folder_keeps_its_own_rules() {
+        let t = setup(&["Work/a.txt", "Shut/b.txt"]);
+        let first = |folder: &Path| {
+            let document = t.sorta.config(Some(folder), &Rules::Automatic).unwrap();
+            (document.config.rules[0].folder.clone(), document)
+        };
+        let (work, shut) = (t.home.join("Work"), t.home.join("Shut"));
+        t.sorta.save_config(&t.sorta.global_config_path(), "Shared = .txt").unwrap();
+        // Something in the way is like a folder that nobody may write to.
+        fs::write(shut.join(".sorta"), "").unwrap();
+        let ours = Sorta::new(t.home.join(".sorta"));
+        for (sorta, folder) in [(&t.sorta, &work), (&t.sorta, &shut), (&ours, &t.home)] {
+            let mut document = sorta.config(Some(folder), &Rules::Automatic).unwrap();
+            for name in ["One", "Two"] {
+                document.config.rules[0].folder = name.into();
+                let config = document.config.clone();
+                document = sorta.save_rules(&document, &config).unwrap();
+                let again = sorta.config(Some(folder), &Rules::Automatic).unwrap();
+                assert_eq!(again.config.rules[0].folder, name);
+            }
+            assert!(sorta.has_own_rules(folder) && sorta.give_own_rules(folder, &Rules::Automatic).is_err());
+        }
+        assert!(work.join(".sorta/config").is_file());
+        assert!(!ours.global_config_path().exists(), "the rules of the home folder are only for that one");
+        assert_eq!(first(&t.home.join("Downloads")).0, "Shared", "one without rules starts with the old ones");
+        assert_eq!(fs::read_to_string(t.sorta.global_config_path()).unwrap(), "Shared = .txt");
+        assert!(t.sorta.start_over(&work).unwrap().unwrap().is_file());
+        assert_ne!(first(&work).0, "Two");
+    }
+
+    #[test]
     fn what_stays_says_why() {
         let t = setup(&[
             "code/.git/HEAD",

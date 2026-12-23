@@ -1,5 +1,7 @@
 //! The rule editor: which files, where they go and what they are called, with what that does next to it.
 
+use std::path::Path;
+
 use rune::{El, FileDialogOptions, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, Dialog, IconButton, IconButtonVariant, Kit, Select, SelectAppearance,
@@ -105,6 +107,25 @@ fn split_select(app: &App) -> Select {
             app.rule.split = Split::ALL.into_iter().find(|split| split.label() == id).unwrap_or_default();
             app.try_rule();
         })
+}
+
+/// The other folders, for a copy of the rule.
+fn copy_select(app: &App) -> Option<Select> {
+    let others = app.settings.folders.iter().filter(|folder| Some(&folder.path) != app.rules.root.as_ref());
+    let options: Vec<_> = others
+        .map(|folder| {
+            let path = folder.path.to_string_lossy();
+            SelectOption::new(path.clone(), file_name(&path).to_owned())
+        })
+        .collect();
+    let some = app.rule.index.is_some() && !options.is_empty();
+    some.then(|| {
+        Select::options("rule-copy", options)
+            .label("Copy this rule to another folder")
+            .placeholder("Copy to\u{2026}")
+            .open_state(&app.rule.copy_menu, |app: &mut App| &mut app.rule.copy_menu)
+            .on_choose(|app: &mut App, id, _| app.copy_to(Path::new(id)))
+    })
 }
 
 fn where_to(app: &App, k: &Kit) -> El {
@@ -283,6 +304,10 @@ pub fn editor(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .w_full()
         .gap(8.0)
         .center_y()
+        .child_if(copy_select(app).map(|copy| copy.build_trigger(k)))
+        .child_if(
+            rule.copied.as_ref().filter(|_| error.is_none()).map(|note| small(k, note.clone()).key("rule-copied")),
+        )
         .child_if(error)
         .child(row().grow(1.0))
         .child(button("Cancel", ButtonVariant::Ghost, "rule-cancel", App::close_rule))
@@ -307,6 +332,9 @@ pub fn editor(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .build(k, layer);
     if !rule.trash {
         split_select(app).build_overlay(k, layer);
+    }
+    if let Some(copy) = copy_select(app) {
+        copy.build_overlay(k, layer);
     }
 }
 

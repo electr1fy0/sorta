@@ -1,6 +1,6 @@
 //! The rule editor, what a rule says in plain words, and trying a file on the rules.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
@@ -184,6 +184,9 @@ pub struct RuleEditor {
     pub folder: TextEdit,
     pub split: Split,
     pub split_menu: SelectState,
+    pub copy_menu: SelectState,
+    /// Where a copy of the rule went.
+    pub copied: Option<String>,
     /// The files go to the Trash instead of a folder.
     pub trash: bool,
     pub naming: Naming,
@@ -212,6 +215,8 @@ impl Default for RuleEditor {
             folder: TextEdit::default(),
             split: Split::default(),
             split_menu: SelectState::default(),
+            copy_menu: SelectState::default(),
+            copied: None,
             trash: false,
             naming: Naming::default(),
             name: NameField::new("{date} {name}", Kind::All),
@@ -395,9 +400,11 @@ impl App {
             }
         } else if self.page != Page::Rules {
             // From another page, it is for the folder on screen, if there is one.
-            self.load_rules((self.page == Page::Folder).then(|| self.folder.path.clone()));
-        } else if self.follows_all() {
-            self.open_rules(None);
+            let here = (self.page == Page::Folder).then(|| self.folder.path.clone());
+            self.load_rules(here.or_else(|| self.folder_for_rules()));
+        }
+        if self.rules.document.is_none() {
+            return;
         }
         self.rule = editor;
         self.try_rule();
@@ -407,6 +414,15 @@ impl App {
         let Some(rule) = self.rules.document.as_ref().and_then(|doc| doc.config.rules.get(index)) else { return };
         self.rule = RuleEditor { open: true, index: Some(index), ..RuleEditor::of(rule) };
         self.try_rule();
+    }
+
+    /// Copies the rule in the editor, as it is now, to another folder.
+    pub fn copy_to(&mut self, folder: &Path) {
+        let copied = self.rule.rule("", false).and_then(|rule| self.copy_rule(rule, folder));
+        match copied {
+            Ok(note) => (self.rule.copied, self.rule.error) = (Some(note), None),
+            Err(e) => self.rule.error = Some(sentence(&e)),
+        }
     }
 
     pub fn close_rule(&mut self) {
@@ -461,6 +477,7 @@ impl App {
         editor.search.store(true, Ordering::Relaxed);
         editor.search = Arc::default();
         editor.name.make_pieces();
+        editor.copied = None;
         let kind = editor.kind();
         if kind != editor.name.kind {
             editor.name = NameField::new(&editor.name.pattern(), kind);
@@ -513,7 +530,7 @@ impl App {
 
     /// Whether a file that is dropped now is meant for the rules on screen.
     pub fn takes_tries(&self) -> bool {
-        self.rule.open || self.page == Page::Rules && self.rules.document.is_some() && !self.follows_all()
+        self.rule.open || self.page == Page::Rules && self.rules.document.is_some()
     }
 
     /// Shows what the rules on screen would do with a file. It stays where it is.

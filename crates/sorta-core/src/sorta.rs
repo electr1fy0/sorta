@@ -7,6 +7,7 @@ use std::sync::{Mutex, PoisonError};
 
 use jiff::{Timestamp, Zoned};
 use serde::Serialize;
+use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::compile::{Candidate, compile};
@@ -132,6 +133,9 @@ pub struct Request {
 pub struct ConfigDocument {
     /// `None` for the built-in rules.
     pub path: Option<PathBuf>,
+    /// The folder that gets these rules as its own when they are saved.
+    #[serde(skip)]
+    pub root: Option<PathBuf>,
     pub text: String,
     pub warnings: Vec<String>,
     #[serde(skip)]
@@ -191,55 +195,76 @@ impl Sorta {
         &self.data_dir
     }
 
-    /// The rules file that applies to every folder without its own.
+    /// Rules from before every folder had its own. Sorta doesn't change this file any more, but a folder that has no
+    /// rules yet starts with them.
     pub fn global_config_path(&self) -> PathBuf {
         self.data_dir.join("config")
     }
 
-    /// The file with a folder's own rules, which it follows instead of the user's.
-    fn own_config_path(root: &Path) -> PathBuf {
-        root.join(".sorta").join("config")
-    }
-
-    /// Where the folder has its own rules, or would have them. The home folder can't, because the user's
-    /// rules are already there.
-    fn own_rules(&self, root: &Path) -> Result<PathBuf> {
-        let root = Root::open(root)?.path;
+    /// Where the rules of a folder can be: in the folder, or in Sorta's own if they can't be there. The first one
+    /// that exists counts.
+    fn rules_paths(&self, root: &Path) -> Vec<PathBuf> {
         let real = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned());
-        if real(&root.join(".sorta")) == real(&self.data_dir) {
-            return Err(Error::new("reserved_root", "the rules for all folders are in this one, so it follows them"));
-        }
-        Ok(Sorta::own_config_path(&root))
+        let root = real(root);
+        let id = format!("{:x}", Sha256::digest(root.to_string_lossy().as_bytes()));
+        let name = root.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
+        let kept = self.data_dir.join("folders").join(format!("{name}-{}", &id[..12])).join("config");
+        // In the home folder, `.sorta` is Sorta's own.
+        let inside = root.join(".sorta");
+        let ours = real(&inside) == real(&self.data_dir);
+        [Some(kept), (!ours).then(|| inside.join("config"))].into_iter().flatten().collect()
     }
 
-    /// Gives a folder its own rules. They start as a copy of `rules`, or of the user's.
+    fn rules_file(&self, root: &Path) -> Option<PathBuf> {
+        self.rules_paths(root).into_iter().find(|path| path.is_file())
+    }
+
+    /// Writes the rules of a folder.
+    fn save_own_rules(&self, root: &Path, text: &str) -> Result<ConfigDocument> {
+        let root = Root::open(root)?.path;
+        let paths = self.rules_paths(&root);
+        let saved = match paths.iter().find(|path| path.is_file()) {
+            Some(path) => self.save_config(path, text),
+            None => self.save_config(&paths[paths.len() - 1], text),
+        };
+        // The folder can be one that nobody may write to.
+        let document =
+            saved.or_else(|e| if e.code == "invalid_config" { Err(e) } else { self.save_config(&paths[0], text) });
+        Ok(ConfigDocument { root: Some(root), ..document? })
+    }
+
+    /// Gives a folder a copy of `rules`, or of the ones that it goes by now.
     pub fn give_own_rules(&self, root: &Path, rules: &Rules) -> Result<ConfigDocument> {
-        let path = self.own_rules(root)?;
-        if path.exists() {
+        if let Some(path) = self.rules_file(root) {
             return Err(Error::new("already_exists", format!("{} already exists", path.display())));
         }
-        self.save_config(&path, &self.config(None, rules)?.text)
+        self.save_own_rules(root, &self.config(None, rules)?.text)
     }
 
     pub fn has_own_rules(&self, root: &Path) -> bool {
-        self.own_rules(root).is_ok_and(|path| path.is_file())
+        self.rules_file(root).is_some()
     }
 
-    /// Makes a folder follow the user's rules again. Returns where its own ones are kept.
-    pub fn drop_own_rules(&self, root: &Path) -> Result<PathBuf> {
-        let path = self.own_rules(root)?;
-        let kept = path.with_extension("backup");
-        std::fs::rename(&path, &kept).map_err(|e| Error::io(&path, &e))?;
+    /// Gives a folder the rules that Sorta comes with. Returns where the ones it had are kept.
+    pub fn start_over(&self, root: &Path) -> Result<Option<PathBuf>> {
+        let old = self.rules_file(root);
+        let kept = old.as_ref().map(|path| path.with_extension("backup"));
+        if let Some((old, kept)) = old.zip(kept.as_ref()) {
+            std::fs::copy(&old, kept).map_err(|e| Error::io(kept, &e))?;
+        }
+        self.save_own_rules(root, config::DEFAULT)?;
         Ok(kept)
     }
 
-    /// Reads the rules that apply to a folder, or the user's own rules if there is no folder.
+    /// Reads the rules of a folder. Without a folder, or for one that has none yet, these are the ones to start with.
     pub fn config(&self, root: Option<&Path>, rules: &Rules) -> Result<ConfigDocument> {
         let read = |path: &Path| -> Result<Option<String>> {
             let failed = |e| Error::io(path, &e);
             let meta = match path.metadata() {
                 Ok(meta) => meta,
-                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+                Err(e) if matches!(e.kind(), io::ErrorKind::NotFound | io::ErrorKind::NotADirectory) => {
+                    return Ok(None);
+                }
                 Err(e) => return Err(failed(e)),
             };
             if meta.len() > MAX_CONFIG_BYTES {
@@ -252,7 +277,7 @@ impl Sorta {
                 Some(path) => Error::new("invalid_config", format!("{}: {e}", path.display())),
                 None => e,
             })?;
-            Ok(ConfigDocument { path, text, warnings: config.warnings.clone(), config })
+            Ok(ConfigDocument { path, root: None, text, warnings: config.warnings.clone(), config })
         };
         match rules {
             Rules::Text(text) => return document(None, text.clone()),
@@ -263,13 +288,15 @@ impl Sorta {
             }
             Rules::Automatic => {}
         }
-        let own = root.map(Sorta::own_config_path);
+        let own = root.map(|root| self.rules_paths(root)).unwrap_or_default();
+        let mut found = document(None, config::DEFAULT.to_owned());
         for path in own.into_iter().chain([self.global_config_path()]) {
             if let Some(text) = read(&path)? {
-                return document(Some(path), text);
+                found = document(Some(path), text);
+                break;
             }
         }
-        document(None, config::DEFAULT.to_owned())
+        Ok(ConfigDocument { root: root.map(Path::to_path_buf), ..found? })
     }
 
     /// Checks the text, then replaces the file in one step.
@@ -278,23 +305,30 @@ impl Sorta {
         write_atomic(path, text.as_bytes()).map_err(|e| Error::io(path, &e))?;
         Ok(ConfigDocument {
             path: Some(path.to_owned()),
+            root: None,
             text: text.to_owned(),
             warnings: config.warnings.clone(),
             config,
         })
     }
 
-    /// Writes changed rules, to the user's own rules if the document is the built-in one. If the old
-    /// file has comments that this would lose, it is kept next to the new one.
+    /// Writes changed rules, to the folder that they are for or to the file that they are from. If the old file has
+    /// something that this would lose, it is kept next to the new one.
     pub fn save_rules(&self, document: &ConfigDocument, config: &Config) -> Result<ConfigDocument> {
-        let path = document.path.clone().unwrap_or_else(|| self.global_config_path());
+        let old = match &document.root {
+            Some(root) => self.rules_file(root),
+            None => document.path.clone(),
+        };
         // A rule that can't be read isn't among the others, so it would be lost.
         let lost = config::has_extras(&document.text) || !document.warnings.is_empty();
-        if document.path.is_some() && lost {
-            let backup = path.with_extension("backup");
+        if let Some(old) = old.as_ref().filter(|_| lost) {
+            let backup = old.with_extension("backup");
             write_atomic(&backup, document.text.as_bytes()).map_err(|e| Error::io(&backup, &e))?;
         }
-        self.save_config(&path, &config.to_yaml())
+        match &document.root {
+            Some(root) => self.save_own_rules(root, &config.to_yaml()),
+            None => self.save_config(&old.unwrap_or_else(|| self.global_config_path()), &config.to_yaml()),
+        }
     }
 
     /// Why Sorta leaves a path alone, if a rule says so.
