@@ -46,6 +46,8 @@ nav a:hover, footer a:hover { color: var(--ink); }
 
 .hero { position: relative; text-align: center; padding-top: clamp(8px, 15svh - 72px, 96px); }
 h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-height: 1; }
+#sorted { white-space: nowrap; }
+#sorted i { display: inline-block; font-style: normal; transition: transform .55s cubic-bezier(.3, 1.5, .5, 1); }
 .hero p { font-size: clamp(15px, calc(var(--v) * 2.1), 17px); line-height: 1.5; max-width: 29em; margin: calc(var(--v) * 2) auto calc(var(--v) * 1.8); }
 .install { max-width: 500px; margin-inline: auto; }
 .install button { font: 500 14px Inter, system-ui, sans-serif; color: var(--soft); background: none; border: 0; min-height: 44px; cursor: pointer; transition: color .15s; }
@@ -319,7 +321,7 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
 
 <main class="wrap">
   <div class="hero" id="hero">
-    <h1>Your downloads,<br>sorted.</h1>
+    <h1 aria-label="Your downloads, sorted.">Your downloads,<br><span id="sorted">sorted.</span></h1>
     <p>Sorta puts files where they belong. You see every change before it happens, and you can undo it after.</p>
     <div class="install">
       <div class="systems" role="group" aria-label="Your system"><button type="button" data-system="unix" aria-pressed="true">macOS and Linux</button><button type="button" data-system="windows" aria-pressed="false">Windows</button></div>
@@ -558,7 +560,21 @@ Put back 10 files.</span></pre>
     const m = new DOMMatrix(getComputedStyle(el).transform);
     return { x: m.e, y: m.f, turn: Math.atan2(m.b, m.a) * 180 / Math.PI, size: Math.hypot(m.a, m.b) };
   };
-  const label = () => { play.textContent = cards.every(({ filed }) => filed) ? "Undo" : "Tidy up"; };
+  let touched = false;
+  // The word "sorted" is as tidy as the files: crooked after an undo, straight once they are all in.
+  const word = document.getElementById("sorted");
+  if (!still) word.replaceChildren(...[...word.textContent].map((letter) => Object.assign(document.createElement("i"), { textContent: letter })));
+  const letters = [...word.children];
+  const crooked = [[-.05, -9], [.06, 8], [-.04, 12], [.05, -7], [-.06, -12], [.04, 9], [0, 0]];
+  const label = () => {
+    const tidy = cards.every(({ filed }) => filed);
+    play.textContent = tidy ? "Undo" : "Tidy up";
+    letters.forEach((letter, n) => {
+      const [drop, turn] = crooked[n];
+      letter.style.transitionDelay = `${n * (tidy ? 70 : 30)}ms`;
+      letter.style.transform = tidy || !touched ? "" : `translateY(${drop}em) rotate(${turn}deg)`;
+    });
+  };
   const rest = (card) => {
     card.move?.cancel();
     card.move = null;
@@ -604,7 +620,6 @@ Put back 10 files.</span></pre>
     label();
   };
 
-  let touched = false;
   const stop = () => { touched = true; };
   play.addEventListener("click", () => send(cards, !cards.every(({ filed }) => filed)));
   folders.forEach((folder, home) => folder.addEventListener("click", () => {
@@ -674,6 +689,17 @@ Put back 10 files.</span></pre>
 
   // On load the files rain in, and the first is on its way to its folder as the last one lands.
   const open = () => {
+    // The letters start in each other's places, and hop over to their own as the files go in.
+    let left = letters[0].offsetLeft;
+    [..."otsedr"].forEach((name) => {
+      const n = "sorted".indexOf(name), letter = letters[n], x = left - letter.offsetLeft, [drop, turn] = crooked[n];
+      left += letter.offsetWidth;
+      const steps = Array.from({ length: 21 }, (_, k) => {
+        const t = k / 20, e = 1 - (1 - t) ** 3, u = 1 - e;
+        return { transform: `translate(${x * u}px, ${drop * u + (n % 2 ? .28 : -.45) * Math.sin(Math.PI * e)}em) rotate(${turn * u}deg)` };
+      });
+      letter.animate(steps, { duration: 700, delay: 950 + n * 170, fill: "backwards" });
+    });
     cards.forEach((card, n) => {
       const to = spot(card);
       fly(card, { from: { ...to, y: -90 - (n % 3) * 50, turn: to.turn - card.side * 120 }, delay: n * 40, time: 850, spins: 0, landing: true });
