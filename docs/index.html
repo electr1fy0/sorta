@@ -150,9 +150,11 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .side .low { margin-top: auto; }
 .app .side .low, .app .side .low ~ span { height: calc(30 * var(--u)); }
 .app .pane { position: relative; margin: calc(48 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)) 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #1c1d20; border-radius: calc(8 * var(--u)); box-shadow: inset 0 0 0 1px var(--edge); overflow: hidden; }
-.app .tabs { justify-self: start; display: flex; margin: calc(12 * var(--u)) calc(24 * var(--u)); border-radius: calc(6 * var(--u)); background: #121314; box-shadow: inset 0 0 0 1px var(--edge); color: var(--muted); }
-.app .tabs span { width: calc(88.7 * var(--u)); line-height: calc(28 * var(--u)); text-align: center; border-radius: calc(6 * var(--u)); }
-.app .tabs span:first-child { color: #eff0f2; background: #ffffff24; }
+.app .top { display: flex; gap: calc(8 * var(--u)); padding: calc(12 * var(--u)) calc(24 * var(--u)); }
+.app .top > * { flex: none; display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(32 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); box-shadow: inset 0 0 0 1px #ffffff14; white-space: nowrap; }
+.app .top > button { flex: 1; gap: calc(8 * var(--u)); padding: 0 calc(10 * var(--u)); color: var(--muted); cursor: text; transition: background .12s; }
+.app .top > button:hover { background: #ffffff0a; }
+.app .top > button span { overflow: hidden; text-overflow: ellipsis; }
 .app .rows { position: relative; margin: 0 calc(16 * var(--u)); overflow: hidden auto; scrollbar-width: none; }
 .app .line { position: absolute; inset: 0 0 auto; height: calc(36 * var(--u)); padding: 0 calc(8 * var(--u)); display: flex; align-items: center; gap: calc(8 * var(--u)); border-radius: calc(6 * var(--u)); transform: translateY(calc(var(--y) * 36 * var(--u))); transition: transform .32s cubic-bezier(.3, .8, .3, 1), opacity .2s, visibility .2s, background .12s; }
 .app .line:hover { background: #ffffff0a; }
@@ -168,8 +170,11 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .open :is(b, small:not(.hint)) { flex: none; }
 .app .open[aria-expanded="true"] .hint { display: none; }
 .app .open .hint { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
-.app .line .wide, .app .line.over .shut { display: none; }
-.app .line.over .wide { display: block; }
+.app .line .wide, .app .line:is(.over, .catching) .shut { display: none; }
+.app .line:is(.over, .catching) .wide { display: block; }
+.app .line.catching .hint { display: none; }
+.app .line.away { opacity: 0; transition: none; }
+.app .flying { position: absolute; left: calc(-14 * var(--u)); top: calc(-14 * var(--u)); pointer-events: none; opacity: 0; }
 .app .tick { flex: none; position: relative; width: calc(16 * var(--u)); height: calc(16 * var(--u)); border-radius: calc(4 * var(--u)); box-shadow: inset 0 0 0 1px #a2a5aa99; }
 .app .tick::after { content: ""; position: absolute; inset: calc(-8 * var(--u)); }
 .app .tick svg { width: 100%; height: 100%; padding: calc(3 * var(--u)); color: #fff; stroke-width: 1.5; opacity: 0; }
@@ -182,18 +187,13 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .look .slip { width: auto; height: calc(28 * var(--u)); stroke: none; border-radius: calc(2 * var(--u)); }
 .app .done { position: absolute; inset: 0 0 calc(52 * var(--u)); display: grid; place-content: center; justify-items: center; color: var(--muted); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
 .app .done.on { opacity: 1; visibility: visible; }
-.app .done svg { width: calc(28 * var(--u)); height: calc(28 * var(--u)); }
+.app .done .full { width: calc(92 * var(--u)); height: calc(69 * var(--u)); stroke: none; overflow: visible; }
 .app .done b { margin: calc(12 * var(--u)) 0 calc(6 * var(--u)); font-size: calc(20 * var(--u)); line-height: calc(26 * var(--u)); color: #eff0f2; }
 .app .foot { display: flex; align-items: center; gap: calc(16 * var(--u)); height: calc(53 * var(--u)); padding: 0 calc(24 * var(--u)); border-top: 1px solid var(--edge); }
 .app .foot span { display: flex; align-items: center; gap: calc(12 * var(--u)); white-space: nowrap; }
 .app .foot .go { margin-left: auto; height: calc(24 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); background: #eff0f2; color: #1c1d20; font-weight: 500; white-space: nowrap; transition: scale .12s, background .12s; }
 .app .foot .go:hover { background: #fff; }
 .app :is(.go, .undo).down { scale: .94; }
-.app .foot .busy { display: none; flex: 1; color: var(--muted); }
-.app .foot .busy i { flex: 1; height: calc(4 * var(--u)); border-radius: calc(9 * var(--u)); background: #ffffff14; overflow: hidden; }
-.app .foot .busy i::before { content: ""; display: block; height: 100%; border-radius: inherit; background: var(--mark); transform-origin: 0 0; scale: var(--part, 0) 1; transition: scale .1s linear; }
-.app .foot.moving > * { display: none; }
-.app .foot.moving > .busy { display: flex; }
 .app .toast { position: absolute; left: 50%; bottom: calc(67 * var(--u)); display: flex; align-items: center; gap: calc(10 * var(--u)); height: calc(40 * var(--u)); padding: 0 calc(6 * var(--u)) 0 calc(14 * var(--u)); border-radius: calc(12 * var(--u)); background: #27282b; box-shadow: 0 0 0 1px #ffffff0d, 0 calc(8 * var(--u)) calc(20 * var(--u)) #0007; white-space: nowrap; translate: -50% calc(10 * var(--u)); opacity: 0; visibility: hidden; transition: opacity .2s, translate .25s cubic-bezier(.2, .8, .2, 1), visibility .2s; }
 .app .toast.on { translate: -50% 0; opacity: 1; visibility: visible; }
 .app .toast span { color: var(--muted); margin-left: calc(5 * var(--u)); }
@@ -216,7 +216,7 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 /* With little room the app closes its side bar, like the real one. */
 @container (max-width: 560px) {
   .app { --w: 420; grid-template-columns: calc(8 * var(--u)) minmax(0, 1fr); border-radius: 10px; }
-  .app :is(.side > *, .toggle, .bar .spare, .foot .spare) { display: none; }
+  .app :is(.side > *, .toggle, .bar .spare, .top .spare) { display: none; }
   .app .bar b { left: 0; }
 }
 
@@ -291,6 +291,96 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .home b { position: absolute; z-index: 4; right: -9px; top: 21%; display: grid; place-items: center; min-width: 30px; height: 24px; padding: 0 6px; border-radius: 12px; background: #fff; color: #15161a; font-size: 13px; font-weight: 600; box-shadow: 0 3px 8px #0005; scale: 0; opacity: 0; transition: scale .2s, opacity .2s; }
 .home.got span { color: #fff; }
 .home.got b { scale: 1; opacity: 1; transition: scale .45s cubic-bezier(.3, 1.9, .5, 1), opacity .1s; }
+
+/* Reading: what is written on a scan becomes its name. */
+.reads, .makes { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
+:is(.reads, .makes) h2 { font-size: clamp(36px, 6vw, 58px); }
+:is(.reads, .makes) > p { max-width: 31em; margin: 14px auto 0; font-size: 17px; }
+.reads > p, .makes > p { text-wrap: balance; }
+.desk { position: relative; height: 520px; margin-top: 34px; }
+.desk .label { position: absolute; z-index: 5; inset: 0 0 auto; height: 40px; display: grid; place-items: center; font-size: clamp(20px, 5.4vw, 30px); font-weight: 500; letter-spacing: -.02em; line-height: 40px; white-space: nowrap; }
+.desk .label { transition: transform .7s cubic-bezier(.4, 0, .2, 1); }
+.desk .label > * { grid-area: 1 / 1; }
+.desk .was { color: var(--soft); }
+.desk .now { opacity: 0; }
+.desk .now span { display: inline-block; }
+.desk .holder { position: absolute; left: 50%; bottom: 34px; width: 300px; height: 225px; margin-left: -150px; }
+.desk .holder svg { display: block; width: 100%; height: 100%; overflow: visible; }
+.desk .front { z-index: 3; transform-origin: 50% 100%; }
+.desk .folder-name { position: absolute; inset: auto 0 0; font-size: 15px; color: var(--soft); }
+.sheet { position: absolute; z-index: 2; left: 50%; top: 66px; width: 236px; height: 306px; margin-left: -118px; padding: 22px 20px; text-align: left; font: 500 11px/1.4 Inter, system-ui, sans-serif; color: #3c3b38; background: linear-gradient(100deg, #e4e1d8, #f1efe8 12% 86%, #dcd9cf); border-radius: 3px; box-shadow: 0 18px 40px -8px #000c; rotate: var(--lie); overflow: hidden; }
+.sheet::after { content: ""; position: absolute; inset: 0; background: repeating-linear-gradient(90deg, #0000 0 37px, #0000000a 37px 38px, #0000 38px 71px), radial-gradient(120% 60% at 50% 0, #0000 60%, #00000012); }
+.sheet strong { display: block; font: 400 21px/1.2 Fraunces, Georgia, serif; color: #1f1e1c; }
+.sheet .facts { display: grid; grid-template-columns: auto 1fr; gap: 7px 12px; margin: 14px 0 18px; color: #7b7972; }
+.sheet mark { position: relative; justify-self: start; color: #1f1e1c; background: none; white-space: nowrap; }
+.sheet mark::before { content: ""; position: absolute; z-index: -1; inset: -2px -5px; border-radius: 4px; background: #8dc0ff; scale: 0 1; transform-origin: 0 50%; transition: scale .3s cubic-bezier(.2, .8, .2, 1); }
+.sheet .facts { position: relative; z-index: 0; }
+.sheet mark.lit::before { scale: 1; }
+.sheet .rowed { display: flex; justify-content: space-between; margin-bottom: 11px; }
+.sheet .rowed i { height: 5px; border-radius: 3px; background: #1f1e1c26; }
+.sheet .sum { display: flex; justify-content: space-between; margin-top: 16px; padding-top: 10px; border-top: 1.5px solid #1f1e1c30; font-weight: 600; color: #1f1e1c; }
+.sheet.slip { width: 190px; margin-left: -95px; text-align: center; }
+.sheet.slip .facts { grid-template-columns: 1fr; justify-items: center; }
+.sheet.slip mark { justify-self: center; }
+.beam { position: absolute; z-index: 1; inset: 0 0 auto; height: 70px; margin-top: -70px; background: linear-gradient(#4a9bff00, #4a9bff55); border-bottom: 2px solid #4a9bff; opacity: 0; }
+.lifted { padding: 0 .25em; margin-left: -.25em; border-radius: .3em; position: absolute; z-index: 6; left: 0; top: 0; display: grid; font-weight: 500; white-space: nowrap; transform-origin: 0 0; pointer-events: none; will-change: transform; }
+.lifted span { grid-area: 1 / 1; }
+.picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 26px; }
+.picks button { font: 500 14px Inter, system-ui, sans-serif; color: var(--soft); background: var(--raised); border: 1px solid #ffffff14; border-radius: 99px; min-height: 38px; padding: 0 16px; cursor: pointer; transition: background .15s, color .15s; }
+.picks button:is(:hover, [aria-pressed="true"]) { color: var(--ink); background: #26282c; }
+.picks button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+/* The rule builder of the app, in its own points like the window above. */
+.frame { container-type: inline-size; margin-top: 40px; text-align: left; }
+.maker { --w: 800; grid-template: calc(48 * var(--u)) minmax(0, 1fr) calc(52 * var(--u)) / minmax(0, 422fr) minmax(0, 374fr); height: calc(460 * var(--u)); }
+.maker .bar b { left: 0; }
+.maker > section { grid-row: 2; background: #1c1d20; padding: calc(12 * var(--u)) calc(16 * var(--u)); overflow: hidden; border-top: 1px solid var(--edge); }
+.maker > .rule { background: #27282b; border-left: 1px solid var(--edge); }
+.maker .find { position: relative; display: flex; align-items: center; height: calc(36 * var(--u)); padding: 0 calc(10 * var(--u)); gap: calc(8 * var(--u)); border-radius: calc(6 * var(--u)); box-shadow: inset 0 0 0 1px #a2a5aa73; color: var(--muted); transition: box-shadow .15s; }
+.maker .find:is(:focus-within, .typing) { box-shadow: inset 0 0 0 1px var(--mark), 0 0 0 calc(3 * var(--u)) #4392f733; }
+.maker input { flex: 1; font: inherit; color: #eff0f2; background: none; border: 0; padding: 0; outline: none; user-select: text; -webkit-user-select: text; }
+.maker input::placeholder { color: var(--faint); opacity: 1; }
+.maker .ideas { margin-top: calc(8 * var(--u)); padding: calc(4 * var(--u)); border-radius: calc(8 * var(--u)); box-shadow: inset 0 0 0 1px var(--edge); }
+.maker .ideas:empty { display: none; }
+.maker .ideas button { display: flex; align-items: center; gap: calc(10 * var(--u)); width: 100%; height: calc(34 * var(--u)); padding: 0 calc(10 * var(--u)); border-radius: calc(6 * var(--u)); }
+.maker .ideas button svg { color: var(--muted); }
+.maker .ideas button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maker .ideas button small { margin-left: auto; }
+.maker .ideas button.picked { background: #4392f724; }
+.maker .ideas button:not(.picked):hover { background: #ffffff0a; }
+.maker .hit { display: flex; align-items: center; gap: calc(10 * var(--u)); min-height: calc(36 * var(--u)); padding: calc(3 * var(--u)) 0; }
+.maker .hit > div:last-child { display: grid; }
+.maker .fit { display: flex; align-items: center; gap: calc(10 * var(--u)); margin: calc(12 * var(--u)) 0 calc(6 * var(--u)); }
+.maker .hit.off { color: var(--faint); }
+.maker .hit .kept { margin-left: auto; }
+.maker .more { display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(28 * var(--u)); padding: 0 calc(10 * var(--u)); color: var(--muted); }
+.maker button.more:hover { color: #eff0f2; }
+.maker .hit :is(b, small) { overflow: hidden; text-overflow: ellipsis; }
+.maker .hit b { font-weight: 400; }
+.maker .hit small svg { display: inline-block; width: calc(12 * var(--u)); height: calc(12 * var(--u)); margin-right: calc(5 * var(--u)); vertical-align: calc(-2 * var(--u)); color: #6cb0ff; }
+.maker h3 { font: 500 calc(14 * var(--u))/calc(22 * var(--u)) Inter, system-ui, sans-serif; letter-spacing: 0; margin: calc(4 * var(--u)) 0 calc(8 * var(--u)); }
+.maker .acts { margin-top: calc(18 * var(--u)); }
+.maker .ask { display: flex; align-items: center; gap: calc(8 * var(--u)); height: calc(36 * var(--u)); margin-bottom: calc(6 * var(--u)); padding: 0 calc(10 * var(--u)); border-radius: calc(6 * var(--u)); background: #1c1d20; box-shadow: inset 0 0 0 1px var(--edge); }
+.maker .ask > svg, .maker .ask button { color: var(--muted); }
+.maker .ask b { min-width: calc(66 * var(--u)); }
+.maker .ask em { font-style: normal; font-weight: 500; white-space: nowrap; }
+.maker .ask span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.maker .ask.goes b { min-width: 0; }
+.maker .ask button:hover { color: #eff0f2; }
+.maker .none { height: calc(36 * var(--u)); line-height: calc(36 * var(--u)); margin: 0 calc(10 * var(--u)) calc(6 * var(--u)); font-size: calc(12 * var(--u)); color: var(--muted); }
+.maker .end { grid-area: 3 / 1 / auto / -1; display: flex; align-items: center; justify-content: flex-end; gap: calc(8 * var(--u)); padding: 0 calc(16 * var(--u)); background: #1c1d20; border-top: 1px solid var(--edge); }
+.maker .end button { height: calc(26 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); font-weight: 500; white-space: nowrap; transition: background .12s, opacity .15s; }
+.maker .end .cancel { margin-right: auto; }
+.maker .end .keep { background: #eff0f2; color: #1c1d20; }
+.maker .end .once { background: #ffffff0f; }
+.maker .end button:disabled { opacity: .45; }
+.maker :is(.idea, .find, .ask) svg { width: calc(16 * var(--u)); height: calc(16 * var(--u)); }
+@container (max-width: 560px) {
+  .maker { --w: 400; grid-template: calc(48 * var(--u)) calc(316 * var(--u)) auto calc(52 * var(--u)) / minmax(0, 1fr); height: auto; }
+  .maker .end { grid-row: 4; }
+  .maker > .rule { grid-row: 3; border-left: 0; padding-bottom: calc(14 * var(--u)); min-height: calc(226 * var(--u)); }
+}
+@media (pointer: coarse) { .maker input { font-size: max(16px, calc(13 * var(--u))); } }
 
 /* Undo: the slider takes the files back to where they were, and into their folders again. */
 .back-again { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
@@ -468,10 +558,10 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
           <span class="low"><svg viewBox="0 0 16 16"><path d="M3.5 1.5H9.5L12.5 4.5V14.5H3.5V1.5ZM9.5 1.5V4.5H12.5M5.5 8.5H10.5M5.5 10.5H10.5M5.5 12.5H8.5"/></svg>Rules</span><span><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6"/><path d="M8 4.5V8L10.5 9.5"/></svg>History</span><span><svg viewBox="0 0 16 16"><path d="M2.5 5H13.5M2.5 11H13.5"/><circle cx="6" cy="5" r="1.75" fill="currentColor" stroke="none"/><circle cx="10.5" cy="11" r="1.75" fill="currentColor" stroke="none"/></svg>Settings</span>
         </div>
         <div class="pane">
-          <div class="tabs" aria-hidden="true"><span>Sort</span><span>Duplicates</span><span>Rename</span></div>
+          <div class="top"><button type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><span>Find files to move, rename or clear out</span></button><span class="spare" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M2.5 13.5L3.2 10.6L10.9 2.9A1.5 1.5 0 0 1 13.1 5.1L5.4 12.8ZM9.6 4.2L11.8 6.4"/></svg>Rename files</span><span class="spare" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M4.5 4.5V2.5H13.5V11.5H11.5M2.5 4.5H11.5V13.5H2.5Z"/></svg>Find extra copies</span></div>
           <div class="rows"></div>
-          <div class="done"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="6.5"/><path d="M5.25 8.25L7.25 10.5L11 5.75"/></svg><b>All sorted</b><span>Every file here is where your rules want it.</span></div>
-          <div class="foot"><span class="spare" aria-hidden="true"><i class="tick"></i>Include subfolders</span><span aria-hidden="true"><i class="tick"></i>Watch for new files</span><button class="go" type="button"></button><span class="busy">Moving…<i></i></span></div>
+          <div class="done"><svg class="full" viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><g fill="#fff" stroke="#0000001f" stroke-width="1"><rect x="26" y="12" width="59" height="73" rx="5" transform="rotate(-6 55 48)"/><rect x="77" y="12" width="59" height="73" rx="5" transform="rotate(5 106 48)"/><rect x="51" y="4" width="59" height="73" rx="5"/></g><path d="M37 29l29-3M37 39l37-4" stroke="#f0a58c" stroke-width="3.5"/><path d="M96 26l29 3M100 36l24 2" stroke="#9cc9ae" stroke-width="3.5"/><path d="M61 20h31M61 31h38" stroke="#9dbbe8" stroke-width="3.5"/><use href="#lid"/></svg><b>All sorted</b><span>Every file here is where your rules want it.</span></div>
+          <div class="foot"><span aria-hidden="true"><i class="tick"></i>Watch for new files</span><button class="go" type="button"></button></div>
           <div class="toast"><div class="drop"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><svg viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg></div><div role="status"></div><button class="undo" type="button">Undo</button><button class="hide" type="button" aria-label="Close this message"><svg viewBox="0 0 16 16"><path d="M4.25 11.75L11.75 4.25M11.75 11.75L4.25 4.25"/></svg></button></div>
         </div>
         <div class="ghost" aria-hidden="true"></div>
@@ -498,7 +588,7 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
         <div class="thing" data-art="asdf.png"></div>
         <div class="thing" data-art="asdf.png"><span class="badge"><svg viewBox="0 0 10 10"><use href="#check"/></svg></span></div>
       </div>
-      <div><h3>Set duplicates aside</h3><p>Sorta finds identical files and moves the extra copies out of the way.</p></div>
+      <div><h3>Clear out extra copies</h3><p>Sorta finds identical files, keeps one and moves the others out of the way.</p></div>
     </div>
     <div class="card">
       <div class="art names">
@@ -517,6 +607,43 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
       </div>
       <div><h3>New files sort themselves</h3><p>New files automatically find their place as they arrive, so the mess stays gone.</p></div>
     </div>
+  </section>
+
+  <section class="reads">
+    <h2>It can read.</h2>
+    <p>Sorta finds the date and the number on a scan, and gives the file a name you can find again. The page never leaves your computer.</p>
+    <div class="desk" id="desk">
+      <div class="label"><span class="was"></span><span class="now"></span></div>
+      <div class="holder"><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/></svg></div>
+      <div class="holder front"><svg viewBox="0 0 160 120" aria-hidden="true"><use href="#lid"/></svg></div>
+      <span class="folder-name"></span>
+    </div>
+    <div class="picks" role="group" aria-label="What to read"><button type="button">A bill</button><button type="button">A receipt</button><button type="button">A bank letter</button></div>
+  </section>
+
+  <section class="makes">
+    <h2>Make a rule in one word.</h2>
+    <p>Type what you are thinking of. You see which files it catches, and where they will go, before you save it.</p>
+    <div class="frame">
+      <div class="app maker" id="maker" role="group" aria-label="Sorta’s rule builder, to try out">
+        <div class="bar"><span class="lights" aria-hidden="true"><i></i><i></i><i></i></span><b>New rule for Downloads</b></div>
+        <section>
+          <div class="find"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><input type="text" aria-label="Search for files" autocomplete="off" autocapitalize="off" spellcheck="false"></div>
+          <div class="ideas"></div>
+          <div class="hits"></div>
+        </section>
+        <section class="rule">
+          <h3>Which files</h3>
+          <div class="asks"></div>
+          <button class="more" type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5V12.5M3.5 8H12.5"/></svg>Condition</button>
+          <h3 class="acts">What happens</h3>
+          <div class="ask goes"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg><b>Move to</b><input type="text" aria-label="Folder name" placeholder="Folder name" autocomplete="off" spellcheck="false"></div>
+          <span class="more" aria-hidden="true"><svg viewBox="0 0 16 16"><path d="M8 3.5V12.5M3.5 8H12.5"/></svg>Action</span>
+        </section>
+        <div class="end"><button class="cancel" type="button">Cancel</button><button class="once" type="button">Do it once</button><button class="keep" type="button">Save as rule</button></div>
+      </div>
+    </div>
+    <div class="picks" role="group" aria-label="Words to try"><button type="button" data-folder="Invoices">invoice</button><button type="button" data-folder="Screenshots">screenshot</button><button type="button" data-folder="Archive">older than 30 days</button><button type="button" data-folder="">copies</button></div>
   </section>
 
   <section class="back-again">
@@ -563,7 +690,7 @@ Put back 10 files.</span></pre>
     <div class="drawer">
       <details style="--top:#16356b;--low:#122c5a;--tab:0.08">
         <summary>Can I lose a file?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-        <div><p>The app only moves and renames files, and it never puts one over another. Files go to the Trash only when you ask for that. History keeps every change, so you can put things back. <a href="help/#undo">How undo works</a></p></div>
+        <div><p>Sorta never puts one file over another, and files go to the Trash only when you ask for that. History keeps every change, so you can put things back. A command that you add to a rule is the one thing it can’t take back. <a href="help/#undo">How undo works</a></p></div>
       </details>
       <details style="--top:#19417f;--low:#15366c;--tab:0.50">
         <summary>Do my files leave my computer?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
@@ -571,7 +698,7 @@ Put back 10 files.</span></pre>
       </details>
       <details style="--top:#1c4d95;--low:#184180;--tab:0.92">
         <summary>What about the folders inside my folder?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-        <div><p>They stay as they are. Sorta looks at the files lying loose in the folder you pick, unless you include subfolders. <a href="help/#subfolders">How to include them</a></p></div>
+        <div><p>The rules that Sorta starts with only sort the files lying loose in the folder you pick. A rule that you make also looks in the folders inside, unless you turn that off. <a href="help/#subfolders">More on subfolders</a></p></div>
       </details>
       <details style="--top:#1f59ac;--low:#1a4b94;--tab:0.29">
         <summary>Is it safe around my code projects?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
@@ -872,27 +999,40 @@ Put back 10 files.</span></pre>
     else open();
   }
 
+  // How the app shows files in its lists: a small picture, or what kind of file it is.
+  const glyph = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
+  const picture = (data) => `<img alt="" src="data:image/webp;base64,${data}">`;
+  const looks = {
+    text: glyph("M3.5 1.5H9.5L12.5 4.5V14.5H3.5V1.5ZM9.5 1.5V4.5H12.5M5.5 8.5H10.5M5.5 10.5H10.5M5.5 12.5H8.5"),
+    table: glyph("M2.5 3H13.5V13H2.5V3ZM2.5 6.33H13.5M2.5 9.67H13.5M6.5 3V13"),
+    archive: glyph("M2 3H14V6H2V3ZM3 6V13H13V6M6.5 8.75H9.5"),
+    program: glyph("M8 2L13.5 5V11L8 14L2.5 11V5L8 2ZM2.5 5L8 8L13.5 5M8 8V14"),
+    music: glyph("M6 11.5V3.5L13 2V10M6 11.5A2 1.75 0 1 1 2 11.5A2 1.75 0 1 1 6 11.5M13 10A2 1.75 0 1 1 9 10A2 1.75 0 1 1 13 10"),
+    film: glyph("M2 3H14V13H2V3ZM5 3V13M11 3V13M2 6.33H5M2 9.67H5M11 6.33H14M11 9.67H14"),
+    dusk: picture("UklGRqIBAABXRUJQVlA4IJYBAABQDQCdASpUADgAPmEoj0UkIqEYCq4AQAYEoA0QB3TwU/8JrnL/il/31RS6CUjTEga3MrgjUO5CNcLVNDqHZ2Qd4GjoGkTxWTrAjsy0H+Mgw226Bkun5MCwxGUG6FvCJA6JhC6b16gPfrRVvzrj5nS8eYWwAP791C0NeTl1NZ/h3neSWxntmTqaS4X337iZK/iOd3240sptaxPXq+YMGGmcMJRXYnPsYEYwpXzFRHH2s6004KzeDML3z5McIpf0TUdGQfrSOoItfp4bnAB+20+IVP4ZC0iO4CO0j2haGWpmGqi0jzvoD9003gdUXwlJjWOfd+P/fbbxXAaE8UOKEOcv11RoV+0vtLQ1eXQN3Xfn0B2f4RmvHnnimlcU3fdaZ6bnGNSN+LFIZItzeqRb4S9AKBAy9Cbp6g2qkXYJ4gYgj1PbizzVBtv4gWzJxsi+f6Vz80/FlvIVcV52Tcm4dfXnS86jnn8ETZYetnLa533GOB2nOLtymIwNtge6TDI+zUVfed5jayAIPAoJE8VaZd8AACQTsAAA"),
+    window: picture("UklGRtQCAABXRUJQVlA4IMgCAAAQEQCdASpUADgAPmEqkUUkIqGWDHZkQAYEoAz0m2/k+YmcBtr/MB+sHpAfrd7gPQA/sf+A6wD9mfZJ8sX2Uf8lgl/X5ImFm3lP9up70zjy4J69qvLLMh3d7D+P4EyWVx4PObc+qw5CXZxPbj6H9YBH7cHXsf8r7Ctvj2fVgJEK+OtQgUITHcaHDfTQJGPAZEmgAP7xX8a+7WrJtWCX195iDWG4oLrzA95NlrD+ZLMrUlb0XuHC2DDwzG6e+0vEIs5g8mcxQFfxHaJaMJIdEI1r8qMS6EQ/q3vgc/zL7SVdy9hEfVUvWgz8DSqoiAt63Fi+jF7fsSvC6gkqoElnTOp6Sei4QK4iI+d+kgYtigd6CuALNHu5xiv4JuN55dNdYJEJNecpwSZtd1itVkpcQyTO9C94HVpqr6j/uswsHkIDt/mNROS164RYG3VYXys241ieVQ272Y6+Z+3/O95DrColNjILOznor5cLkbNIfXVzJwiTDoHfqAsqgZBg7qYgZ7not+5lC9r8Oz5852SETu4UI2dwugYX7aO7vu27otVsJ2XQgMX3/0s5BWAOgMAFfZHrCVYN/txHW9jRB2SYlSB3jJEANuvCeQHniSJm5/7Emcvf9loi2jp84kjF/5VpGotNWVh9FbCvH4x3KsEDr5ptPDpVXYymjGBPfkr6pQ8HRpf/yW+H3GB1V8v6BH9Fw/K/k5lQjQX48PeP8xkT21TbKPh4eAOw6jaki4iUijMMkIXRBjU+VIu6VYGsrDDFyNFA5zI31K5aXpJTuriQnqtViJUv0iL/V4k7G9ZU7lW7ys3UDY3trxNvJRLUdPRQaMoz8NtuX3KEBCWvu1Yb4AOTBsucVnVnt+X8fhL+hf2PH9Agpn80Za2Qxytp3P7TkYTSBP4323+tAo8bd+VfTuOMkHZ1qHGKNOX7bR76LGIkTyEwvz402AAA"),
+    beach: picture("UklGRqABAABXRUJQVlA4IJQBAADwDACdASpUADgAPmEkkEUkIiGZ/MwAQAYEoAzIyAyue9b2FHf/pZHf7liA8//TANyVdN6J2R1a3DumMcq0KjDCVudUi7gAzjUlJ3oZnb6TKrpOOJVwWbF/jJLFdKXoVLleKOsLyiL/TjXm6pOM0ugAAP7HgTvVQZ//h/U/lizC//F3a7m8eNl7gSvFy+cZIMmTrjLRBlScj1eZT9mcy2Fxj5TZjaP2o6zlzBtereDxfbY5KbghNIE3bR0gaRWjNHLcwhLTjgkS/+ctMD5nvNBVyoqOzvXWLfvnYfC9JmYTpO3btU/wL71pwhQIJbNzi1eSk74bTFmfCsEWRjlFimcPYLs8HXwSxSl43eyHRSe+Z/cHU6//S2Rniuc964t5jPWAl8dFdoxl7iKPLnjIeyHiNndCcsfOXjJDbUcsNsjCB6H2QylVsjumMaRJyTYv7WezSll8785l6PUueZ/liLXNoTfnSKHi5CrAyHwnfz59NiTxgkkmtmTwRwYbHsXkthBkHuMy1BNSkziCQdl34lMDQAAAAA=="),
+    receipt: '<svg class="slip" viewBox="0 0 34 56" aria-hidden="true"><path d="M0 0H34V54L29.7 51L25.5 54L21.2 51L17 54L12.8 51L8.5 54L4.3 51L0 54Z" fill="#f4f3ef"/><path d="M9 8H25V11H9ZM6 18H18V20H6ZM24 18H28V20H24ZM6 24H16V26H6ZM24 24H28V26H24ZM6 30H19V32H6ZM24 30H28V32H24Z" fill="#a9a8a2"/><path d="M6 39H15V42H6ZM21 39H28V42H21Z" fill="#33343b"/></svg>',
+  };
+
   // The app window works like the app: tick files, open folders, drag a file to another folder, move them and undo it.
   // Whenever it comes into view, a pointer shows how, until someone takes over.
   {
     const app = document.getElementById("app");
     const part = (name) => app.querySelector(name);
-    const [list, go, foot, toast, said, ghost, pointer] = [".rows", ".go", ".foot", ".toast", ".toast [role]", ".ghost", ".pointer"].map(part);
-    const line = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
-    const text = line("M3.5 1.5H9.5L12.5 4.5V14.5H3.5V1.5ZM9.5 1.5V4.5H12.5M5.5 8.5H10.5M5.5 10.5H10.5M5.5 12.5H8.5");
-    const picture = (data) => `<img alt="" src="data:image/webp;base64,${data}">`;
+    const [list, go, toast, said, ghost, pointer] = [".rows", ".go", ".toast", ".toast [role]", ".ghost", ".pointer"].map(part);
     const drawn = [
-      ["Archives", "photos-export.zip", line("M2 3H14V6H2V3ZM3 6V13H13V6M6.5 8.75H9.5")],
-      ["Documents", "Budget 2026.xlsx", line("M2.5 3H13.5V13H2.5V3ZM2.5 6.33H13.5M2.5 9.67H13.5M6.5 3V13")],
-      ["Documents", "Invoice March.pdf", text],
-      ["Documents", "Lease agreement.docx", text],
-      ["Images", "IMG_2041.HEIC", picture("UklGRqIBAABXRUJQVlA4IJYBAABQDQCdASpUADgAPmEoj0UkIqEYCq4AQAYEoA0QB3TwU/8JrnL/il/31RS6CUjTEga3MrgjUO5CNcLVNDqHZ2Qd4GjoGkTxWTrAjsy0H+Mgw226Bkun5MCwxGUG6FvCJA6JhC6b16gPfrRVvzrj5nS8eYWwAP791C0NeTl1NZ/h3neSWxntmTqaS4X337iZK/iOd3240sptaxPXq+YMGGmcMJRXYnPsYEYwpXzFRHH2s6004KzeDML3z5McIpf0TUdGQfrSOoItfp4bnAB+20+IVP4ZC0iO4CO0j2haGWpmGqi0jzvoD9003gdUXwlJjWOfd+P/fbbxXAaE8UOKEOcv11RoV+0vtLQ1eXQN3Xfn0B2f4RmvHnnimlcU3fdaZ6bnGNSN+LFIZItzeqRb4S9AKBAy9Cbp6g2qkXYJ4gYgj1PbizzVBtv4gWzJxsi+f6Vz80/FlvIVcV52Tcm4dfXnS86jnn8ETZYetnLa533GOB2nOLtymIwNtge6TDI+zUVfed5jayAIPAoJE8VaZd8AACQTsAAA")],
-      ["Images", "Receipt.jpg", '<svg class="slip" viewBox="0 0 34 56" aria-hidden="true"><path d="M0 0H34V54L29.7 51L25.5 54L21.2 51L17 54L12.8 51L8.5 54L4.3 51L0 54Z" fill="#f4f3ef"/><path d="M9 8H25V11H9ZM6 18H18V20H6ZM24 18H28V20H24ZM6 24H16V26H6ZM24 24H28V26H24ZM6 30H19V32H6ZM24 30H28V32H24Z" fill="#a9a8a2"/><path d="M6 39H15V42H6ZM21 39H28V42H21Z" fill="#33343b"/></svg>'],
-      ["Images", "Screenshot 2026-12-02 at 09.14.png", picture("UklGRtQCAABXRUJQVlA4IMgCAAAQEQCdASpUADgAPmEqkUUkIqGWDHZkQAYEoAz0m2/k+YmcBtr/MB+sHpAfrd7gPQA/sf+A6wD9mfZJ8sX2Uf8lgl/X5ImFm3lP9up70zjy4J69qvLLMh3d7D+P4EyWVx4PObc+qw5CXZxPbj6H9YBH7cHXsf8r7Ctvj2fVgJEK+OtQgUITHcaHDfTQJGPAZEmgAP7xX8a+7WrJtWCX195iDWG4oLrzA95NlrD+ZLMrUlb0XuHC2DDwzG6e+0vEIs5g8mcxQFfxHaJaMJIdEI1r8qMS6EQ/q3vgc/zL7SVdy9hEfVUvWgz8DSqoiAt63Fi+jF7fsSvC6gkqoElnTOp6Sei4QK4iI+d+kgYtigd6CuALNHu5xiv4JuN55dNdYJEJNecpwSZtd1itVkpcQyTO9C94HVpqr6j/uswsHkIDt/mNROS164RYG3VYXys241ieVQ272Y6+Z+3/O95DrColNjILOznor5cLkbNIfXVzJwiTDoHfqAsqgZBg7qYgZ7not+5lC9r8Oz5852SETu4UI2dwugYX7aO7vu27otVsJ2XQgMX3/0s5BWAOgMAFfZHrCVYN/txHW9jRB2SYlSB3jJEANuvCeQHniSJm5/7Emcvf9loi2jp84kjF/5VpGotNWVh9FbCvH4x3KsEDr5ptPDpVXYymjGBPfkr6pQ8HRpf/yW+H3GB1V8v6BH9Fw/K/k5lQjQX48PeP8xkT21TbKPh4eAOw6jaki4iUijMMkIXRBjU+VIu6VYGsrDDFyNFA5zI31K5aXpJTuriQnqtViJUv0iL/V4k7G9ZU7lW7ys3UDY3trxNvJRLUdPRQaMoz8NtuX3KEBCWvu1Yb4AOTBsucVnVnt+X8fhL+hf2PH9Agpn80Za2Qxytp3P7TkYTSBP4323+tAo8bd+VfTuOMkHZ1qHGKNOX7bR76LGIkTyEwvz402AAA")],
-      ["Images", "beach.jpg", picture("UklGRqABAABXRUJQVlA4IJQBAADwDACdASpUADgAPmEkkEUkIiGZ/MwAQAYEoAzIyAyue9b2FHf/pZHf7liA8//TANyVdN6J2R1a3DumMcq0KjDCVudUi7gAzjUlJ3oZnb6TKrpOOJVwWbF/jJLFdKXoVLleKOsLyiL/TjXm6pOM0ugAAP7HgTvVQZ//h/U/lizC//F3a7m8eNl7gSvFy+cZIMmTrjLRBlScj1eZT9mcy2Fxj5TZjaP2o6zlzBtereDxfbY5KbghNIE3bR0gaRWjNHLcwhLTjgkS/+ctMD5nvNBVyoqOzvXWLfvnYfC9JmYTpO3btU/wL71pwhQIJbNzi1eSk74bTFmfCsEWRjlFimcPYLs8HXwSxSl43eyHRSe+Z/cHU6//S2Rniuc964t5jPWAl8dFdoxl7iKPLnjIeyHiNndCcsfOXjJDbUcsNsjCB6H2QylVsjumMaRJyTYv7WezSll8785l6PUueZ/liLXNoTfnSKHi5CrAyHwnfz59NiTxgkkmtmTwRwYbHsXkthBkHuMy1BNSkziCQdl34lMDQAAAAA==")],
-      ["Installers", "Sorta-0.10.0.dmg", line("M8 2L13.5 5V11L8 14L2.5 11V5L8 2ZM2.5 5L8 8L13.5 5M8 8V14")],
-      ["Music", "Rain sounds.mp3", line("M6 11.5V3.5L13 2V10M6 11.5A2 1.75 0 1 1 2 11.5A2 1.75 0 1 1 6 11.5M13 10A2 1.75 0 1 1 9 10A2 1.75 0 1 1 13 10")],
-      ["Videos", "Demo day.mov", line("M2 3H14V13H2V3ZM5 3V13M11 3V13M2 6.33H5M2 9.67H5M11 6.33H14M11 9.67H14")],
+      ["Archives", "photos-export.zip", looks.archive],
+      ["Documents", "Budget 2026.xlsx", looks.table],
+      ["Documents", "Invoice March.pdf", looks.text],
+      ["Documents", "Lease agreement.docx", looks.text],
+      ["Images", "IMG_2041.HEIC", looks.dusk],
+      ["Images", "Receipt.jpg", looks.receipt],
+      ["Images", "Screenshot 2026-12-02 at 09.14.png", looks.window],
+      ["Images", "beach.jpg", looks.beach],
+      ["Installers", "Sorta-0.11.0.dmg", looks.program],
+      ["Music", "Rain sounds.mp3", looks.music],
+      ["Videos", "Demo day.mov", looks.film],
     ];
     const count = (n) => (n === 1 ? "1 file" : `${n} files`);
     const box = (name) => `<button class="tick" type="button" role="checkbox" aria-label="${name}"><svg class="yes" viewBox="1 1 10 10" aria-hidden="true"><path d="M3 7.2L5 8.85L9 3.5"/></svg><svg class="some" viewBox="1 1 10 10" aria-hidden="true"><path d="M3 6H9"/></svg></button>`;
@@ -909,7 +1049,7 @@ Put back 10 files.</span></pre>
     }));
     const groups = [...new Set(drawn.map(([home]) => home))].map((name) => ({
       name,
-      el: add("group", `${box(name)}<button class="open" type="button">${line("M6.5 5L9.5 8L6.5 11")}<svg class="shut" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg><svg class="wide" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg><b>${name}</b><small></small><small class="hint"></small></button>`),
+      el: add("group", `${box(name)}<button class="open" type="button">${glyph("M6.5 5L9.5 8L6.5 11")}<svg class="shut" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg><svg class="wide" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg><b>${name}</b><small></small><small class="hint"></small></button>`),
     }));
     let last = [], busy = false;
 
@@ -941,7 +1081,7 @@ Put back 10 files.</span></pre>
         if (mine.length) y += 1 + (group.open ? mine.length : 0);
       }
       const ready = entries.filter(({ on, gone }) => on && !gone).length;
-      go.hidden = !ready;
+      go.hidden = !ready || busy;
       if (ready && !busy) go.textContent = `Move ${count(ready)}`;
       part(".done").classList.toggle("on", !y);
     };
@@ -960,29 +1100,53 @@ Put back 10 files.</span></pre>
       entry.on = true;
       show();
     };
+    // Small pictures of the files go into the folders, between the lines and not over the names.
+    const fly = (entry, group, nth, delay) => {
+      const at = (el) => +el.style.getPropertyValue("--y") * 36 + 18;
+      const [x, y] = [64, at(group.el)];
+      const spots = group.open
+        ? [[78, at(entry.el)], [72, (at(entry.el) + y) / 2 + 6], [66, y + 14], [x, y]]
+        : [[330 + nth * 34, y], [270 + nth * 26, y - 18], [96, y - 18], [x, y]];
+      const card = document.createElement("div");
+      card.className = "flying look";
+      card.innerHTML = entry.look;
+      list.append(card);
+      const scale = unit();
+      card.animate(spots.map(([left, top], n) => ({
+        transform: `translate(${left * scale}px, ${top * scale}px) scale(${n === 3 ? .45 : 1})`,
+        opacity: n === 3 || (!n && !group.open) ? 0 : 1,
+        offset: [0, .25, .82, 1][n],
+      })), { duration: 620, delay, easing: "cubic-bezier(.45, .1, .4, 1)", fill: "backwards" }).onfinish = () => card.remove();
+    };
     const move = async () => {
       if (busy) return;
-      busy = true;
       last = groups.flatMap(within).filter(({ on }) => on);
-      toast.classList.remove("on");
-      foot.style.setProperty("--part", 0);
-      foot.classList.add("moving");
-      for (const [n, entry] of last.entries()) {
-        if (!still) await wait(90);
-        entry.gone = true;
-        foot.style.setProperty("--part", (n + 1) / last.length);
-        show();
-      }
-      if (!still) await wait(200);
-      busy = false;
-      foot.classList.remove("moving");
-      const places = [...new Set(last.map(({ to }) => to))];
-      said.innerHTML = `<b>Moved ${count(last.length)}</b> <span>to ${places.length === 1 ? places[0] : `${places.length} folders`}</span>`;
+      if (!last.length) return;
+      busy = true;
+      const places = groups.filter(({ name }) => last.some(({ to }) => to === name));
+      said.innerHTML = `<b>Moved ${count(last.length)}</b> <span>to ${places.length === 1 ? places[0].name : `${places.length} folders`}</span>`;
       toast.classList.add("on");
+      go.hidden = true;
+      if (!still) {
+        for (const [n, group] of places.entries()) {
+          group.el.classList.add("catching");
+          last.filter(({ to }) => to === group.name).forEach((entry, nth) => {
+            entry.el.classList.add("away");
+            fly(entry, group, nth, n * 40 + nth * 70);
+          });
+        }
+        await wait(1150);
+        for (const { el } of groups) el.classList.remove("catching");
+        await wait(180);
+      }
+      for (const entry of last) entry.gone = true;
+      busy = false;
       show();
+      for (const { el } of entries) el.classList.remove("away");
     };
     // A chosen folder counts for one move, so after an undo the file is back where the rules want it.
     const undo = () => {
+      if (busy) return;
       for (const entry of last) Object.assign(entry, { gone: false, to: entry.home });
       toast.classList.remove("on");
       show();
@@ -1026,6 +1190,12 @@ Put back 10 files.</span></pre>
 
     go.addEventListener("click", move);
     part(".undo").addEventListener("click", undo);
+    // In the app this opens the rule builder, which is further down here.
+    part(".top button").addEventListener("click", () => {
+      const search = document.querySelector("#maker input");
+      search.focus({ preventScroll: true });
+      search.closest(".makes").scrollIntoView({ behavior: still ? "auto" : "smooth", block: "center" });
+    });
     part(".hide").addEventListener("click", () => toast.classList.remove("on"));
     for (const group of groups) {
       group.el.querySelector(".open").addEventListener("click", () => { group.open = !group.open; show(); });
@@ -1134,6 +1304,314 @@ Put back 10 files.</span></pre>
         reset();
       }
     }, { threshold: [0, .55] }).observe(app);
+  }
+
+  // A scan is read from top to bottom, and what it says becomes its name. Then it goes into its folder.
+  {
+    const desk = document.getElementById("desk");
+    const [label, was, now, front, folder] = [".label", ".was", ".now", ".front", ".folder-name"].map((name) => desk.querySelector(name));
+    const picks = [...document.querySelectorAll(".reads .picks button")];
+    const bars = (...pairs) => pairs.map(([a, b]) => `<div class="rowed"><i style="width:${a}%"></i><i style="width:${b}%"></i></div>`).join("");
+    const scans = [
+      { was: "scan0042.pdf", to: "Invoices", lie: "-3deg", found: ["2026-03-14", "INV-204"], end: ".pdf",
+        page: `<strong>Hillside Electric</strong><div class="facts">Invoice<mark data-n="1">INV-204</mark>Date<mark data-n="0">14 March 2026</mark></div>${bars([46, 14], [58, 12], [38, 16], [52, 12])}<div class="sum"><span>Total</span><span>$86.40</span></div>` },
+      { was: "IMG_3391.jpg", to: "Receipts", lie: "2.5deg", slip: true, found: ["2026-05-12", "Order 5187"], end: ".jpg",
+        page: `<strong>Corner Café</strong><div class="facts"><mark data-n="0">12 May 2026</mark><mark data-n="1">Order 5187</mark></div>${bars([44, 18], [52, 16], [36, 18], [48, 16])}<div class="sum"><span>Total</span><span>$11.20</span></div>` },
+      { was: "scan0043.pdf", to: "Bank", lie: "-2deg", found: ["2026-04-30", "Account 7731"], end: ".pdf",
+        page: `<strong>Your statement</strong><div class="facts">Period to<mark data-n="0">30 April 2026</mark>For<mark data-n="1">Account 7731</mark></div>${bars([50, 15], [34, 13], [56, 15], [42, 12], [48, 16])}` },
+    ];
+    let turn = 0, sheet;
+    const ease = "cubic-bezier(.4, 0, .2, 1)";
+    const read = async (n) => {
+      const mine = ++turn, scan = scans[n];
+      const on = async (ms) => { await wait(ms); return turn === mine; };
+      picks.forEach((pick, i) => { pick.ariaPressed = String(i === n); });
+      desk.querySelectorAll(".sheet, .lifted").forEach((el) => el.remove());
+      sheet = document.createElement("div");
+      sheet.className = scan.slip ? "sheet slip" : "sheet";
+      sheet.ariaHidden = "true";
+      sheet.style.setProperty("--lie", scan.lie);
+      sheet.innerHTML = `${scan.page}<div class="beam"></div>`;
+      front.before(sheet);
+      // The name goes back up at once, so that the next page does not cover it.
+      label.style.transition = "none";
+      label.style.transform = "";
+      label.offsetHeight;
+      label.style.transition = "";
+      was.textContent = scan.was;
+      now.innerHTML = `${scan.found.map((word) => `<span>${word}</span>`).join(" ")}<span>${scan.end}</span>`;
+      folder.textContent = scan.to;
+      const slots = [...now.children];
+      const marks = [0, 1].map((i) => sheet.querySelector(`[data-n="${i}"]`));
+      const sunk = "translateY(100px) scale(.9)";
+      const finish = () => {
+        was.style.opacity = 0;
+        now.style.opacity = 1;
+        for (const slot of slots) slot.style.opacity = 1;
+        sheet.style.transform = sunk;
+        label.style.transform = "translateY(64px)";
+      };
+      if (still) {
+        for (const mark of marks) mark.classList.add("lit");
+        return finish();
+      }
+      was.style.opacity = 1;
+      now.style.opacity = 1;
+      for (const slot of slots) slot.style.opacity = 0;
+      sheet.animate([{ transform: "translateY(-46px)", opacity: 0 }, { transform: "none", opacity: 1 }], { duration: 420, easing: "cubic-bezier(.2, .8, .2, 1)" });
+      if (!await on(520)) return;
+      // The light passes over the page, and what it finds stays marked.
+      const high = sheet.offsetHeight, time = 1150;
+      sheet.querySelector(".beam").animate([{ opacity: 1, transform: "none" }, { opacity: 1, transform: `translateY(${high + 70}px)` }], { duration: time });
+      for (const mark of marks) wait(time * (mark.offsetTop + mark.offsetParent.offsetTop + 14) / (high + 70)).then(() => turn === mine && mark.classList.add("lit"));
+      if (!await on(time + 250)) return;
+      // Both words leave the page for the name.
+      was.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260 });
+      was.style.opacity = 0;
+      const box = desk.getBoundingClientRect();
+      marks.forEach((mark, i) => {
+        const from = mark.getBoundingClientRect(), to = slots[i].getBoundingClientRect();
+        const el = document.createElement("div");
+        el.className = "lifted";
+        el.ariaHidden = "true";
+        el.style.fontSize = getComputedStyle(now).fontSize;
+        el.innerHTML = `<span>${mark.textContent}</span><span>${scan.found[i]}</span>`;
+        desk.append(el);
+        const size = 11 / parseFloat(el.style.fontSize);
+        const start = [from.left - box.left, from.top - box.top], stop = [to.left - box.left, to.top - box.top];
+        el.style.lineHeight = `${to.height}px`;
+        const lift = { duration: 820, delay: i * 300, easing: ease, fill: "both" };
+        el.animate([
+          { transform: `translate(${start[0]}px, ${start[1]}px) scale(${size})`, color: "#1f1e1c", background: "#8dc0ff" },
+          { transform: `translate(${start[0] - 10}px, ${start[1] - 16}px) scale(${size * 1.5})`, color: "#1f1e1c", background: "#8dc0ff", offset: .25 },
+          { transform: `translate(${stop[0]}px, ${stop[1] + 46}px)`, color: "#1f1e1c", background: "#8dc0ff", offset: .75 },
+          { transform: `translate(${stop[0]}px, ${stop[1]}px)`, color: "#f2f2f4", background: "#8dc0ff00" },
+        ], lift).onfinish = () => { slots[i].style.opacity = 1; el.remove(); };
+        const [said, clean] = el.children;
+        const same = mark.textContent === scan.found[i];
+        said.animate([{ opacity: 1 }, { opacity: 1, offset: .35 }, { opacity: 0, offset: .6 }, { opacity: 0 }], { ...lift, easing: "linear" });
+        clean.animate(same ? [{ opacity: 0 }, { opacity: 0, offset: .35 }, { opacity: 1, offset: .36 }, { opacity: 1 }] : [{ opacity: 0 }, { opacity: 0, offset: .4 }, { opacity: 1, offset: .7 }, { opacity: 1 }], { ...lift, easing: "linear" });
+      });
+      if (!await on(1060)) return;
+      slots[2].animate([{ opacity: 0 }, { opacity: 1 }], { duration: 200, fill: "forwards" });
+      if (!await on(560)) return;
+      // The folder opens a little for it.
+      front.animate([{ transform: "none" }, { transform: "perspective(600px) rotateX(-26deg)", offset: .35 }, { transform: "perspective(600px) rotateX(-26deg)", offset: .6 }, { transform: "none" }], { duration: 760, easing: "ease-in-out" });
+      sheet.animate([{ transform: "none" }, { transform: "translateY(-12px)", offset: .3 }, { transform: sunk }], { duration: 760, easing: ease });
+      finish();
+    };
+    let taken = false;
+    picks.forEach((pick, n) => pick.addEventListener("click", () => { taken = true; read(n); }));
+    if (still) read(0);
+    else {
+      was.textContent = scans[0].was;
+      folder.textContent = scans[0].to;
+      new IntersectionObserver(async ([entry], watcher) => {
+        if (!entry.isIntersecting) return;
+        watcher.disconnect();
+        for (let n = 0; n < scans.length && !taken; n++) {
+          await read(n);
+          await wait(2300);
+        }
+      }, { threshold: .5 }).observe(desk);
+    }
+  }
+
+  // The rule builder understands the same words as the one in the app.
+  {
+    const maker = document.getElementById("maker");
+    const [find, ideas, hits, asks, once, keep] = [".find", ".ideas", ".hits", ".asks", ".once", ".keep"].map((name) => maker.querySelector(name));
+    const search = find.querySelector("input"), folder = maker.querySelector(".goes input");
+    const picks = [...document.querySelectorAll(".makes .picks button")];
+    // Name, how it looks, its age in days, its size in MB, and words inside.
+    const here = [
+      ["Budget 2026.xlsx", looks.table, 12, .1, "rent food travel total"],
+      ["Demo day.mov", looks.film, 60, 640, ""],
+      ["IMG_2041.HEIC", looks.dusk, 3, 2, ""],
+      ["Invoice April.pdf", looks.text, 8, .1, "invoice total due"],
+      ["Invoice March.pdf", looks.text, 39, .1, "invoice total due"],
+      ["Lease agreement.docx", looks.text, 200, .2, "lease rent tenant"],
+      ["photos-export.zip", looks.archive, 45, 250, ""],
+      ["Rain sounds.mp3", looks.music, 75, 9, ""],
+      ["Receipt.jpg", looks.receipt, 5, 1, "total order"],
+      ["Screenshot 2026-12-02 at 09.14.png", looks.window, 21, .4, ""],
+      ["Screenshot 2026-12-09 at 17.40.png", looks.window, 14, .4, ""],
+      ["beach copy.jpg", looks.beach, 2, 1.4, ""],
+      ["beach.jpg", looks.beach, 140, 1.4, ""],
+    ];
+    const kinds = {
+      documents: ["pdf", "docx", "xlsx"], images: ["heic", "jpg", "png"], videos: ["mov"], music: ["mp3"], archives: ["zip"], installers: ["dmg"],
+    };
+    const cursor = glyph("M5.5 2.5H10.5M8 2.5V13.5M5.5 13.5H10.5");
+    const sheet = glyph("M3.5 1.5H9.5L12.5 4.5V14.5H3.5V1.5ZM9.5 1.5V4.5H12.5");
+    const clock = glyph("M8 2A6 6 0 1 1 8 14A6 6 0 1 1 8 2M8 4.5V8L10.5 9.5");
+    const scale = glyph("M2.5 13.5V9.5H5.5V13.5M6.5 13.5V6H9.5V13.5M10.5 13.5V2.5H13.5V13.5");
+    const twin = glyph("M4.5 4.5V2.5H13.5V11.5H11.5M2.5 4.5H11.5V13.5H2.5Z");
+    const cross = glyph("M4.25 11.75L11.75 4.25M11.75 11.75L4.25 4.25");
+    const ending = (name) => name.split(".").pop().toLowerCase();
+    const has = (text, word) => text.toLowerCase().includes(word.toLowerCase());
+    const ask = {
+      name: (text) => ({ field: "Name", how: "contains", text, icon: cursor, fits: ([name]) => has(name, text) }),
+      starts: (text) => ({ field: "Name", how: "starts with", text, icon: cursor, fits: ([name]) => name.toLowerCase().startsWith(text.toLowerCase()) }),
+      not: (text) => ({ field: "Name", how: "doesn't contain", text, icon: cursor, fits: ([name]) => !has(name, text) }),
+      inside: (text) => ({ field: "Text inside", how: "contains", text, icon: looks.text, unknown: true, fits: ([, , , , words]) => has(words, text) }),
+      type: (text) => ({ field: "Type", how: "is", text, icon: sheet, fits: ([name]) => (kinds[text] ?? [text.slice(1)]).includes(ending(name)) }),
+      copy: () => ({ field: "Is an extra copy", how: "", text: "", icon: twin, trash: true, fits: ([name]) => name === "beach copy.jpg" }),
+      older: (days, text) => ({ field: "Age", how: "older than", text, icon: clock, fits: ([, , age]) => age > days }),
+      newer: (days, text) => ({ field: "Age", how: "newer than", text, icon: clock, fits: ([, , age]) => age < days }),
+      larger: (mb, text) => ({ field: "Size", how: "larger than", text, icon: scale, fits: ([, , , size]) => size > mb }),
+      smaller: (mb, text) => ({ field: "Size", how: "smaller than", text, icon: scale, fits: ([, , , size]) => size < mb }),
+    };
+    const understand = (query) => {
+      const text = query.trim(), lower = text.toLowerCase(), found = [];
+      if (!text) return found;
+      const without = lower.match(/^(?:not |without |-)\s*(.+)/);
+      if (without) return [ask.not(text.slice(-without[1].length))];
+      if (/^(copy|copies|duplicates?|extra cop.*|same file)$/.test(lower)) found.push(ask.copy());
+      if (/^\.\w{1,6}$/.test(lower) || Object.values(kinds).flat().includes(lower)) found.push(ask.type(`.${lower.replace(".", "")}`));
+      if (lower.length > 2) for (const kind in kinds) if (kind.startsWith(lower)) found.push(ask.type(kind));
+      const amount = lower.match(/^(older than |larger than |bigger than |over |>|newer than |smaller than |under |<)?\s*(\d+)\s*(days?|weeks?|months?|years?|kb|mb|gb)$/);
+      if (amount) {
+        const [, how = "", number, unit] = amount;
+        const more = /^(older|larger|bigger|over|>)/.test(how), less = how && !more;
+        const day = { d: 1, w: 7, m: 30, y: 365 }[unit[0]], bytes = { kb: .001, mb: 1, gb: 1000 }[unit];
+        const [most, least] = bytes ? [ask.larger, ask.smaller] : [ask.older, ask.newer];
+        const size = number * (bytes ?? day), words = `${number} ${bytes ? unit.toUpperCase() : unit}`;
+        if (!less) found.push(most(size, words));
+        if (!more) found.push(least(size, words));
+      }
+      return [...found, ask.name(text), ask.starts(text), ask.not(text), ask.inside(text)].slice(0, 4);
+    };
+
+    const safe = (text) => text.replace(/[&<>"]/g, (c) => `&#${c.charCodeAt(0)};`);
+    const count = (n) => (n === 1 ? "1 file" : `${n} files`);
+    const goes = maker.querySelector(".goes");
+    let rule = [], offers = [], picked = 0, saving = false, left = new Set();
+    const fitting = (extra) => here.filter((file) => [...rule, ...extra].every(({ fits }) => fits(file)));
+    const box = (name, on) => `<button class="tick" type="button" role="checkbox" aria-checked="${on}" aria-label="${name}"><svg class="yes" viewBox="1 1 10 10" aria-hidden="true"><path d="M3 7.2L5 8.85L9 3.5"/></svg></button>`;
+    const show = () => {
+      ideas.innerHTML = offers.map((idea, n) => `<button type="button" class="${n === picked ? "picked" : ""}" tabindex="-1">${idea.icon}<span>${idea.field} ${idea.how} ${safe(idea.text)}</span><small>${idea.unknown ? "" : count(fitting([idea]).length)}</small></button>`).join("");
+      const mine = fitting(offers.length ? [offers[picked]] : []);
+      const done = rule.length > 0 && !offers.length;
+      const trash = rule.some((one) => one.trash), to = trash ? "Trash" : folder.value.trim();
+      const chosen = mine.filter(([name]) => !left.has(name));
+      const title = !rule.length && !offers.length ? `${count(mine.length)} in Downloads` : mine.length === 1 ? "1 file fits" : mine.length ? `${mine.length} files fit` : "Nothing in Downloads fits now. The rule can still wait for new files.";
+      const line = ([name, look], kept) => `<div class="hit ${left.has(name) ? "off" : ""}">${done && !kept ? box(name, !left.has(name)) : ""}<div class="look">${look}</div><div><b>${name}</b>${done && to && !kept && !left.has(name) ? `<small>${glyph("M2.5 8H13.5M9 3.5L13.5 8L9 12.5")}${safe(to)}${trash ? "" : `/${name}`}</small>` : ""}</div>${kept ? '<small class="kept">Kept</small>' : ""}</div>`;
+      const first = trash && done ? here.filter(([name]) => name === "beach.jpg").map((file) => line(file, true)) : [];
+      hits.innerHTML = `<div class="fit"><small style="${mine.length ? "" : "white-space:normal"}">${title}</small></div>${[...first, ...mine.map((file) => line(file))].join("")}`;
+      asks.innerHTML = rule.length ? rule.map(({ icon, field, how, text }) => `<div class="ask">${icon}<b>${field}</b><em>${how}</em><span>${safe(text)}</span><button type="button" aria-label="Remove this condition">${cross}</button></div>`).join("") : '<div class="none">Search for files, or add a condition.</div>';
+      search.placeholder = rule.length ? "Add another condition…" : "Find files: invoice, pdf, older than 30 days…";
+      goes.querySelector("b").textContent = trash ? "Move to Trash" : "Move to";
+      folder.hidden = trash;
+      const ready = done && to && !saving;
+      once.disabled = !ready || !chosen.length;
+      keep.disabled = !ready;
+      if (!saving) once.textContent = ready && chosen.length ? (trash ? `Move ${count(chosen.length)} to Trash` : `Move ${count(chosen.length)} once`) : "Do it once";
+    };
+    const type = () => {
+      offers = understand(search.value);
+      picked = 0;
+      show();
+    };
+    const take = (n) => {
+      if (!offers[n]) return;
+      rule.push(offers[n]);
+      search.value = "";
+      type();
+      if (!still) asks.lastElementChild.animate([{ opacity: 0, transform: "translateX(-24px)" }, { opacity: 1, transform: "none" }], { duration: 320, easing: "cubic-bezier(.2, .8, .2, 1)" });
+    };
+    const clear = () => {
+      rule = [];
+      left.clear();
+      search.value = folder.value = "";
+      type();
+    };
+    clear();
+
+    // Someone who types or clicks takes over from the show.
+    let turn = 0, taken = false;
+    const stop = () => {
+      taken = true;
+      turn++;
+      find.classList.remove("typing");
+      picks.forEach((pick) => { pick.ariaPressed = "false"; });
+    };
+    for (const kind of ["pointerdown", "keydown"]) maker.addEventListener(kind, () => { if (!saving) stop(); }, true);
+    search.addEventListener("input", type);
+    folder.addEventListener("input", show);
+    search.addEventListener("keydown", (event) => {
+      const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
+      if (event.key === "Enter") take(picked);
+      else if (event.key === "Escape") { search.value = ""; type(); }
+      else if (step && offers.length) { picked = (picked + step + offers.length) % offers.length; show(); }
+      else return;
+      event.preventDefault();
+    });
+    ideas.addEventListener("click", (event) => take([...ideas.children].indexOf(event.target.closest("button"))));
+    asks.addEventListener("click", (event) => {
+      const line = event.target.closest("button")?.parentNode;
+      if (!line) return;
+      rule.splice([...asks.children].indexOf(line), 1);
+      show();
+    });
+    hits.addEventListener("click", (event) => {
+      const name = event.target.closest(".tick")?.ariaLabel;
+      if (!name || saving) return;
+      if (!left.delete(name)) left.add(name);
+      show();
+    });
+    maker.querySelector(".more").addEventListener("click", () => search.focus());
+    maker.querySelector(".cancel").addEventListener("click", () => { if (!saving) clear(); });
+    // The files go to their folder, and the builder is ready for the next idea.
+    for (const button of [once, keep]) button.addEventListener("click", async () => {
+      saving = true;
+      once.disabled = keep.disabled = true;
+      button.textContent = button === keep ? "Saved" : "Done";
+      if (!still) {
+        const goal = maker.querySelector(".goes").getBoundingClientRect();
+        hits.querySelectorAll(".hit:not(.off):has(.tick)").forEach((hit, n) => {
+          const box = hit.getBoundingClientRect();
+          hit.animate([{ transform: "none", opacity: 1 }, { transform: `translate(${goal.left - box.left}px, ${goal.top - box.top}px) scale(.5)`, opacity: 0 }], { duration: 520, delay: n * 60, easing: "cubic-bezier(.5, 0, .3, 1)", fill: "both" });
+        });
+      }
+      await wait(1500);
+      keep.textContent = "Save as rule";
+      saving = false;
+      clear();
+    });
+
+    const perform = async (word, to, quick) => {
+      const mine = ++turn;
+      const on = async (ms) => { await wait(still ? 0 : ms); return turn === mine; };
+      const write = async (input, text) => {
+        for (let n = 1; n <= text.length; n++) {
+          input.value = text.slice(0, n);
+          input === search ? type() : show();
+          if (!await on(quick ? 38 : 85)) return false;
+        }
+        return true;
+      };
+      clear();
+      find.classList.add("typing");
+      if (!await on(quick ? 100 : 500) || !await write(search, word) || !await on(quick ? 500 : 900)) return;
+      find.classList.remove("typing");
+      take(0);
+      if (!await on(quick ? 350 : 700)) return;
+      await write(folder, to);
+    };
+    picks.forEach((pick) => pick.addEventListener("click", () => {
+      if (saving) return;
+      stop();
+      pick.ariaPressed = "true";
+      perform(pick.textContent, pick.dataset.folder, true);
+    }));
+    if (!still) new IntersectionObserver(([entry], watcher) => {
+      if (!entry.isIntersecting) return;
+      watcher.disconnect();
+      if (taken) return;
+      picks[0].ariaPressed = "true";
+      perform("invoice", "Invoices");
+    }, { threshold: .5 }).observe(maker);
   }
 
   // Undo: every file's place follows from the slider alone, so it runs both ways.

@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Describes Sorta 0.10.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<!-- Describes Sorta 0.11.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -222,16 +222,18 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
       <li>Pick a folder on the left. Downloads and Desktop are already there. For another one, choose <b class="ui">Add folder…</b> or drop it on the window.</li>
       <li>Look at the list. It shows which folder each file will go to. Nothing has moved yet.</li>
       <li>Untick what should stay. Click a folder in the list to see its files.</li>
-      <li>Press <b class="ui">Move files</b>. The button says how many.</li>
+      <li>Press the <b class="ui">Move</b> button. It says how many files.</li>
     </ol>
     <p>Not what you wanted? Press <b class="ui">Undo</b>, and everything goes back.</p>
+    <p>To see the first steps again, open <b class="ui">Settings</b> and choose <b class="ui">Run again</b> next to <b class="ui">Setup</b>. Your folders, rules and history stay.</p>
   </article>
   <article>
-    <h3>What the tabs do</h3>
+    <h3>What a folder’s page does</h3>
+    <p>It lists what your <a href="#rules">rules</a> would move. Above the list are three ways to do something else.</p>
     <dl>
-      <dt><b class="ui">Sort</b></dt><dd>Moves files into folders, by your <a href="#rules">rules</a>.</dd>
-      <dt><b class="ui">Duplicates</b></dt><dd>Finds identical files and clears away the extra copies.</dd>
-      <dt><b class="ui">Rename</b></dt><dd>Gives files better names.</dd>
+      <dt><b class="ui">Find files to move, rename or clear out</b></dt><dd>Search for files, then say <a href="#rules">what happens to them</a>.</dd>
+      <dt><b class="ui">Rename files</b></dt><dd>Gives files <a href="#rename">better names</a>.</dd>
+      <dt><b class="ui">Find extra copies</b></dt><dd>Clears away <a href="#duplicates">identical files</a>.</dd>
     </dl>
   </article>
 </section>
@@ -240,7 +242,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   <h2>Sort files</h2>
   <article>
     <h3>Where files go</h3>
-    <p>To begin with, Sorta sorts by kind: Documents, Images, Videos, Music, Archives and Installers. It makes these folders inside the folder you picked. You can change all of this in <a href="#rules">Rules</a>.</p>
+    <p>To begin with, Sorta sorts by kind: Documents, Images, Videos, Music, Archives and Installers. It makes these folders inside the folder you picked. Each folder has its own <a href="#rules">rules</a>, which you can change.</p>
   </article>
   <article>
     <h3>Files under “No rule yet”</h3>
@@ -253,17 +255,33 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   </article>
   <article id="other-folder">
     <h3>Send a file somewhere else</h3>
-    <p>Is a file going to the wrong folder? Before you press <b class="ui">Move files</b>, drag it onto the right one in the list. Or right-click it and choose a folder under <b class="ui">Move to</b>.</p>
+    <p>Is a file going to the wrong folder? Before you press <b class="ui">Move</b>, drag it onto the right one in the list. Or right-click it and choose a folder under <b class="ui">Move to</b>.</p>
     <p>Undo takes your choice back. It counts for this one move, and your rules stay as they are.</p>
+  </article>
+  <article id="right-click">
+    <h3>Sort a folder from your file manager</h3>
+    <p>Right-click a folder and choose <b class="ui">Sort with Sorta</b>. Sorta opens with the list of what would move, and nothing moves before you press <b class="ui">Move</b>. The folder joins your list, but isn’t watched.</p>
+    <dl>
+      <dt>macOS</dt><dd>It is in the menu, or under <b class="ui">Services</b> or <b class="ui">Quick Actions</b>. Turn it on or off in System Settings, under Keyboard, Keyboard Shortcuts, Services.</dd>
+      <dt>Windows</dt><dd>On Windows 11 it is under <b class="ui">Show more options</b>.</dd>
+      <dt>Linux</dt><dd>It works in Files, Nemo, Caja and Dolphin. Files and Caja have it under <b class="ui">Scripts</b>. In Thunar, add a custom action that runs <code>sorta-app --sort %f</code>.</dd>
+    </dl>
+    <p>On Windows and Linux, <b class="ui">Right-click menu</b> in <b class="ui">Settings</b> turns it off.</p>
+  </article>
+  <article id="drop">
+    <h3>Drop files to sort them</h3>
+    <p>On a Mac, drag files from anywhere onto Sorta’s icon in the menu bar. Your rules sort them right away, without a preview. On Linux, drop them on <b class="ui">Today’s Files</b> instead. Windows doesn’t let apps take files on their icon.</p>
+    <p>Files that are in one of your folders stay in that folder. Files from anywhere else go into Downloads, or the folder you choose under <b class="ui">Dropped files</b> in <b class="ui">Settings</b>.</p>
+    <p>A file stays where it is if no rule fits it, or if it is in a project or on another disk, and Sorta says so. A folder that you drop opens, so you see what would move first. One drop has one <b class="ui">Undo</b>, however many files it has.</p>
   </article>
   <article id="subfolders">
     <h3>Folders inside the folder</h3>
-    <p>Sorta only looks at files lying loose in the folder you picked. The folders in it stay as they are.</p>
-    <p>Tick <b class="ui">Include subfolders</b> to sort their files too. Those files leave their subfolder, so look through the list first.</p>
+    <p>A rule looks at the files lying loose in your folder, and leaves the folders in it as they are.</p>
+    <p>To take their files too, turn on <b class="ui">Include subfolders</b> under <b class="ui">Advanced</b> in the rule. It is on for new rules, and off for ready-made ones and templates. Projects and the folders that your rules fill are left alone. Look through the list before you move, because those files leave their subfolder.</p>
   </article>
   <article>
     <h3>If a name is taken</h3>
-    <p>Sorta never replaces a file. If the folder already has a file with that name, yours stays put and is listed under <b class="ui">Left alone</b>, with the reason.</p>
+    <p>Sorta never replaces a file. If the folder already has a file with that name, yours moves in as <code>report 2.pdf</code>. The list shows the new name before anything moves, and undo brings back the old one.</p>
   </article>
   <article>
     <h3>Files that belong together</h3>
@@ -275,17 +293,13 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   <h2>Duplicates</h2>
   <article>
     <h3>Find extra copies</h3>
-    <p>Open the <b class="ui">Duplicates</b> tab. Sorta compares what is inside the files, not their names, so only files that are exactly the same count.</p>
-    <p>One copy always stays. Sorta keeps the original: the oldest one whose name and folders don’t say it is a copy, as “beach copy.jpg” and “beach (1).jpg” do. To keep another, choose <b class="ui">Keep this one</b>.</p>
-    <p>Copies can also be in subfolders. Tick <b class="ui">Include subfolders</b> to find those.</p>
+    <p>Choose <b class="ui">Find extra copies</b> above a folder’s files. Sorta compares what is inside them, not their names, so only files that are exactly the same count.</p>
+    <p>Copies are listed below the one marked <b class="ui">Kept</b>: the oldest one whose name and folders don’t say it is a copy, as “beach copy.jpg” and “beach (1).jpg” do. To keep another, press <b class="ui">Keep</b> next to it. The last copy never goes.</p>
   </article>
   <article>
-    <h3>Trash or set aside</h3>
-    <dl>
-      <dt><b class="ui">Move to Trash</b></dt><dd>The copies go to your system’s Trash or Recycle Bin.</dd>
-      <dt><b class="ui">Set aside</b></dt><dd>The copies go to a hidden folder, <code>.sorta/duplicates</code>, inside the folder you picked. They still take up space there.</dd>
-    </dl>
-    <p>You can undo both. After setting copies aside, you can also choose <b class="ui">Delete for good…</b> to free the space. That is the one thing in the app you can’t undo.</p>
+    <h3>Clear them out</h3>
+    <p>Under <b class="ui">What happens</b>, the copies go to the Trash, or to a folder you choose. Untick the ones that should stay, then press the button that says how many files go. You can undo it.</p>
+    <p>To have this happen whenever copies turn up, choose <b class="ui">Save as rule</b>. Its condition is <b class="ui">Is an extra copy</b>.</p>
   </article>
 </section>
 
@@ -293,13 +307,15 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   <h2>Rename</h2>
   <article>
     <h3>Rename many files at once</h3>
-    <p>Open the <b class="ui">Rename</b> tab and pick one of three ways. You see every new name before anything changes. The end of a name, such as <code>.pdf</code>, always stays.</p>
+    <p>Choose <b class="ui">Rename files</b> above a folder’s files. You see every new name before anything changes. The end of a name, such as <code>.pdf</code>, always stays.</p>
+    <p>Add what should happen with <b class="ui">Action</b>. Several work together.</p>
     <dl>
-      <dt><b class="ui">Clean up</b></dt><dd>Takes out leftovers such as “copy” and “final_v3”, and writes dates one way.</dd>
-      <dt><b class="ui">Replace text</b></dt><dd>Changes a word in every name. The part it found is marked in the old name.</dd>
-      <dt><b class="ui">Build a name</b></dt><dd>Puts names together from parts, such as the date and place of a photo.</dd>
+      <dt><b class="ui">Clean up the name</b></dt><dd>Takes out leftovers such as “copy” and “final_v3”, and writes dates one way.</dd>
+      <dt><b class="ui">Replace text</b></dt><dd>Changes a word in every name.</dd>
+      <dt><b class="ui">Rename to</b></dt><dd>Puts names together from <a href="#build">parts</a>, such as the date and place of a photo.</dd>
+      <dt><b class="ui">Letter case</b></dt><dd>Writes names like “my file”, “My File” or “my-file”.</dd>
     </dl>
-    <p><b class="ui">Letter case</b> writes names like “my file”, “My File” or “my-file”. It is in <b class="ui">Clean up</b> and <b class="ui">Build a name</b>.</p>
+    <p>Then press the button that says how many files are renamed. To rename files like these from now on, choose <b class="ui">Save as rule</b>. Files that keep their names are in a closed line at the end of the list.</p>
     <div class="names">
       <s>essay_final_v3.docx</s><i>→</i><b>essay.docx</b>
       <s>IMG_2041.jpg</s><i>→</i><b>2026-08-14 Lisbon.jpg</b>
@@ -308,24 +324,22 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   </article>
   <article>
     <h3>Type a name yourself</h3>
-    <p>Click the pencil next to a file, type, and press Return. Press Escape to leave it as it was.</p>
+    <p>Press the pencil next to a file, type, and press Return. Press Escape to leave it as it was. This counts for this one time only.</p>
   </article>
   <article id="build">
     <h3>Build a name</h3>
-    <ol>
-      <li>Choose which files: <b class="ui">All files</b>, <b class="ui">Photos and videos</b>, <b class="ui">Music</b> or <b class="ui">Documents</b>.</li>
-      <li>Press the parts you want, such as <b class="ui">Date</b> or <b class="ui">Place</b>. Press one again to take it out.</li>
-      <li>Type anything else between them.</li>
-    </ol>
-    <p>If a file has nothing for a part, such as a photo without a place, it keeps its old name. <b class="ui">Place or name</b> uses the name then.</p>
+    <p>In <b class="ui">Rename to</b>, press + and pick parts such as the date or the place. Type anything else between them. <b class="ui">Date in the text</b> is the first date written inside the file.</p>
+    <p>If a file has nothing for a part, such as a photo without a place, it keeps its old name.</p>
   </article>
   <article id="blocks">
     <h3>Parts as codes</h3>
-    <p>In rules and in the <code>sorta</code> command, each part is a word in braces. <code>{date} {name}</code> turns <code>Taxes.pdf</code> into <code>2026-12-22 Taxes.pdf</code>. You can type these in <b class="ui">Build a name</b> too, and they turn into parts.</p>
+    <p>In rules and in the <code>sorta</code> command, each part is a word in braces. <code>{date} {name}</code> turns <code>Taxes.pdf</code> into <code>2026-12-22 Taxes.pdf</code>. You can type these in <b class="ui">Rename to</b> too, and they turn into parts.</p>
     <dl>
       <dt><code>{name}</code></dt><dd>The name it has now.</dd>
       <dt><code>{number}</code></dt><dd>Counts 001, 002, 003. <code>{number:2}</code> counts 01, 02, 03.</dd>
       <dt><code>{date}</code> <code>{time}</code></dt><dd>When a photo was taken. For other files, the date in the name, then the date in a PDF, then the last change.</dd>
+      <dt><code>{found date}</code></dt><dd>The first date written in the file.</dd>
+      <dt><code>{after:Invoice No}</code></dt><dd>What follows those words in the file, such as <code>INV-204</code>.</dd>
       <dt><code>{year}</code> <code>{month}</code> <code>{day}</code></dt><dd>Parts of that date.</dd>
       <dt><code>{folder}</code></dt><dd>The folder it is in.</dd>
       <dt><code>{place}</code> <code>{region}</code> <code>{country}</code></dt><dd>Where a photo or video was taken.</dd>
@@ -340,51 +354,90 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 <section id="rules" data-name="Rules">
   <h2>Rules</h2>
   <article>
+    <h3>Every folder has its own</h3>
+    <p>A rule says which files go to which folder. Each of your folders has its own rules, so changing them never changes another folder. Choose <b class="ui">Rules</b> in the sidebar and pick the folder next to <b class="ui">Rules for</b>, or choose <b class="ui">Rules</b> at the top of a folder.</p>
+    <p>A new folder starts with the usual rules. If you come from version 0.10.0 or older, each folder got a copy of the rules it went by, so your files are sorted as before.</p>
+  </article>
+  <article>
     <h3>Make a rule</h3>
-    <p>A rule says which files go to which folder. Open <b class="ui">Rules</b> and choose <b class="ui">Add a rule…</b>.</p>
     <ol>
-      <li>Type what the names have in them, with commas between: <code>invoice, receipt, .pdf</code>. One of them is enough. Capitals don’t matter.</li>
-      <li>Type the folder, such as <code>Invoices</code>.</li>
-      <li>Choose <b class="ui">Save</b>.</li>
+      <li>Type in the search above a folder’s files, such as <code>invoice</code>, <code>pdf</code>, <code>images</code> or <code>older than 30 days</code>, and press Return. It becomes a condition.</li>
+      <li>The list shows the files that fit. Add more with <b class="ui">Condition</b>.</li>
+      <li>Say what happens with <b class="ui">Action</b>, such as <b class="ui">Move to a folder</b>. The list shows each file’s new place and name.</li>
+      <li>Choose <b class="ui">Save as rule</b>.</li>
     </ol>
-    <p>While you type, Sorta shows which files on screen the rule fits. To change a rule, click it.</p>
+    <p>To do it just this time, press the button next to it, such as <b class="ui">Move 3 files once</b>. No rule is kept, and you can undo it. You can also start from <b class="ui">Add a rule…</b> on the <b class="ui">Rules</b> page, and click a rule there to change it.</p>
+  </article>
+  <article id="which">
+    <h3>Which files</h3>
+    <p>A file has to fit every condition, and a comma means “or”. So <code>pdf</code> with a name that contains <code>invoice, receipt</code> takes PDFs that have either word. Capitals don’t matter. <code>images</code> stands for every image type, and the same works for documents, videos, music, archives and installers.</p>
+    <p>To take files that fit any one condition instead, choose <b class="ui">Any of them</b> under <b class="ui">Advanced</b>.</p>
   </article>
   <article>
     <h3>When two rules fit</h3>
     <p>The top one wins. To change the order, drag a rule by its dots. From the keyboard, go to the dots and press <kbd>⌥ ↑</kbd> or <kbd>⌥ ↓</kbd>, or Alt with the arrows on Windows and Linux.</p>
-    <p>A new rule goes to the top. A rule for <code>*</code> takes everything that no other rule fits, so it stays at the bottom.</p>
+    <p>A new rule goes to the top. In the rule, <b class="ui">Order</b> under <b class="ui">Advanced</b> moves it too. Each rule has a switch: a rule that is off keeps its place and takes no files.</p>
+    <p>Not sure why a file goes where it does? Choose <b class="ui">Try a file…</b>, or drop a file on <b class="ui">Rules</b>. You see which rule takes it and why the others don’t. The file stays where it is.</p>
   </article>
   <article id="conditions">
-    <h3>More than a name</h3>
-    <p>Under <b class="ui">Only if</b>, add what else a file has to be. It must meet all of them. Leave the names empty to take files with any name.</p>
+    <h3>Conditions</h3>
     <dl>
-      <dt><b class="ui">Age</b></dt><dd>Such as <code>30 days</code> or <code>6 months</code>, since the file arrived or last changed.</dd>
-      <dt><b class="ui">Larger</b>, <b class="ui">Smaller</b></dt><dd>Such as <code>100 MB</code>.</dd>
+      <dt><b class="ui">Name</b></dt><dd>Contains, starts with, ends with or is some words, or doesn’t contain them. Under <b class="ui">Advanced</b> it can also match a pattern.</dd>
+      <dt><b class="ui">Type</b></dt><dd>Such as <code>.pdf</code> or <code>images</code>.</dd>
+      <dt><b class="ui">Age</b></dt><dd>Older or newer than, say, <code>30 days</code> or <code>6 months</code>, since the file arrived or last changed.</dd>
+      <dt><b class="ui">Size</b></dt><dd>Larger or smaller than, say, <code>100 MB</code>.</dd>
       <dt><b class="ui">Website</b></dt><dd>Where it was downloaded from, such as <code>example.com</code>. Few browsers on Linux note this.</dd>
-      <dt><b class="ui">PDF text</b></dt><dd>Words in the first 20 pages, such as <code>account statement</code>. Scans have no text to find.</dd>
+      <dt><b class="ui">Text inside</b></dt><dd>Words written inside the file, such as <code>account statement</code>. <a href="#reading">What Sorta can read</a></dd>
+      <dt><b class="ui">Is an extra copy</b></dt><dd>An identical file that isn’t the one <a href="#duplicates">kept</a>.</dd>
     </dl>
+  </article>
+  <article id="reading">
+    <h3>Words inside files</h3>
+    <p>Sorta reads PDFs, scans, photos of receipts, screenshots, Word, Excel, PowerPoint, OpenDocument, EPUB, web pages and text files. It reads the first 20 pages of a document, and the first 3 of a scan.</p>
+    <p>Everything is read on your computer. On Linux, pictures and scans need the free Tesseract package, which reads English.</p>
+  </article>
+  <article id="elsewhere">
+    <h3>Folders somewhere else</h3>
+    <p>A rule can send files to any folder. Write it in full, such as <code>~/Pictures</code> or <code>/Volumes/Backup</code>. Outside your home folder, the folder has to exist already.</p>
+    <p>Undo brings the files back, also from another disk. While a disk isn’t connected, the files stay where they are. System folders, apps and libraries are refused.</p>
   </article>
   <article>
     <h3>A folder for each month</h3>
-    <p>Put the date in the folder’s name. <code>Archive/{year}-{month}</code> fills folders such as <code>Archive/2026-12</code>.</p>
+    <p>Next to <b class="ui">Move to</b>, choose a folder for each year, month or day. Typing <code>Archive/{year}-{month}</code> as the folder does the same.</p>
   </article>
   <article>
     <h3>Send files to the Trash</h3>
-    <p>Tick <b class="ui">Move them to the Trash instead</b>. With an age, this can clear out installers older than 30 days. You can undo it as long as the Trash hasn’t been emptied. If your Mac doesn’t let Sorta do that, put the file back from the Trash yourself.</p>
+    <p>Choose <b class="ui">Move to Trash</b> as the action. With an age, this can clear out installers older than 30 days. You can undo it as long as the Trash hasn’t been emptied. If your Mac doesn’t let Sorta do that, put the file back from the Trash yourself.</p>
   </article>
   <article>
     <h3>Rename files as they move</h3>
-    <p>Fill in <b class="ui">Give them new names</b> with <a href="#blocks">codes</a>, or tick <b class="ui">Clean up their names</b>.</p>
+    <p>Add a <a href="#rename">rename action</a> to the rule. A rule can also only rename files and leave them where they are.</p>
+  </article>
+  <article id="actions">
+    <h3>Copy, unzip and run</h3>
+    <p>A rule can do more with its files. Add these with <b class="ui">Action</b>, or under <b class="ui">Advanced</b>.</p>
+    <dl>
+      <dt><b class="ui">Keep a copy in</b></dt><dd>Puts a copy in another folder, such as <code>~/Backup</code>.</dd>
+      <dt><b class="ui">Unzip it</b></dt><dd>Unzips each <code>.zip</code> into a new folder next to it. The file itself is kept.</dd>
+      <dt><b class="ui">Run</b></dt><dd>Runs a command on each file after the move. In it, <code>$1</code> is the file, or <code>$env:SORTA_FILE</code> on Windows.</dd>
+    </dl>
+    <p>Undo takes back copies and unzipped folders that you haven’t changed. It can’t take back what a command did.</p>
+  </article>
+  <article id="commands-allow">
+    <h3>Commands from someone else</h3>
+    <p>A command can change or delete any of your files. One that came with someone else’s rules doesn’t run until you choose <b class="ui">Allow</b> under <b class="ui">Commands that don’t run yet</b>. Allow it only if you know what it does.</p>
+  </article>
+  <article id="templates">
+    <h3>Templates</h3>
+    <p><b class="ui">Templates…</b> has rules to pick from, for any folder. A folder gets its own copies. To keep a rule of yours there, choose <b class="ui">Save as template</b> under <b class="ui">Advanced</b>. When you change a template, Sorta asks whether the folders that have it should change too.</p>
+  </article>
+  <article>
+    <h3>Share your rules</h3>
+    <p><b class="ui">Export…</b> saves a folder’s rules to a file, and <b class="ui">Import…</b> adds the rules from one on top. <b class="ui">Start over</b> goes back to the rules that Sorta comes with.</p>
   </article>
   <article>
     <h3>Files to never touch</h3>
     <p>List them under <b class="ui">Never touch</b>, at the bottom of <b class="ui">Rules</b>. <code>*</code> stands for anything, so <code>*.tmp</code> covers every file that ends in <code>.tmp</code>.</p>
-  </article>
-  <article>
-    <h3>Rules for one folder only</h3>
-    <p>Rules count for every folder, unless it has its own. To give a folder some, open it and choose <b class="ui">Rules</b> at the top. Then choose <b class="ui">Give Downloads its own rules</b>, with your folder’s name in it.</p>
-    <p>They start as a copy of the rules for all folders. From then on, only they count in that folder. To go back, choose <b class="ui">Use the rules for all folders</b>.</p>
-    <p><b class="ui">Rules</b> in the sidebar has them all. Pick a folder at the top.</p>
   </article>
 </section>
 
@@ -393,6 +446,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   <article>
     <h3>Sort files as they arrive</h3>
     <p>Open a folder and tick <b class="ui">Watch for new files</b>. A finished download is sorted after about a second. Other new files wait until they haven’t changed for five seconds.</p>
+    <p>Want a new file to stay a while, so you can use it first? In <b class="ui">Settings</b>, set <b class="ui">Wait before sorting</b> to 1, 5 or 15 minutes, or an hour. It counts for all watched folders.</p>
     <p>Files that were already there stay put. So does a file you put back yourself.</p>
   </article>
   <article>
@@ -402,7 +456,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   </article>
   <article id="menu-bar">
     <h3>See what arrived today</h3>
-    <p>Click Sorta’s icon in the menu bar or tray. On Linux, choose <b class="ui">Today’s Files</b> in its menu. You see each new file and where it went, with an <b class="ui">Undo</b> next to it. Click a file to show it in its folder.</p>
+    <p>Click Sorta’s icon in the menu bar or tray. On Linux, choose <b class="ui">Today’s Files</b> in its menu. You see each new file and where it went, with an <b class="ui">Undo</b> next to it. Click a file to show it in its folder. Ten or more files that were sorted together are one line, with one <b class="ui">Undo</b>.</p>
     <p>If you moved a file yourself, it says so, and <b class="ui">Sort again</b> hands the file back to your rules.</p>
     <p>The switch below turns watching on or off for all your folders. <b class="ui">Folders…</b> opens <b class="ui">Settings</b>, where each folder has its own.</p>
   </article>
@@ -413,10 +467,15 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   <article>
     <h3>Put files back</h3>
     <p>Right after a change, press <b class="ui">Undo</b> in the small note over the list. When the note is gone, <kbd>⌘ Z</kbd> or <kbd>Ctrl Z</kbd> still does it. For anything older, open <b class="ui">History</b> and choose <b class="ui">Undo</b> next to the change. It doesn’t matter how long ago it was.</p>
+    <p><b class="ui">History</b> is a short list by day. New files that were sorted in one folder on one day are one line. After an undo, the change says so, such as “1 put back”.</p>
   </article>
   <article id="one-file">
     <h3>Put back just one file</h3>
-    <p>Click a change in <b class="ui">History</b> to see its files and where each one is now. Each has its own <b class="ui">Undo</b>. Click a file to show it in its folder.</p>
+    <p>Click a change in <b class="ui">History</b> to see its files, below the folders they went to. Point at a file to see its <b class="ui">Undo</b>. Click a file to show it in its folder.</p>
+  </article>
+  <article id="find">
+    <h3>Find a file</h3>
+    <p>Type its name under <b class="ui">Find a file</b> at the top of <b class="ui">History</b>. Sorta says where it is now, also if you moved it or renamed it. <kbd>⌘ F</kbd> or <kbd>Ctrl F</kbd> gets you there from anywhere in the app.</p>
   </article>
   <article id="sort-again">
     <h3>Files you moved yourself</h3>
@@ -425,7 +484,7 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   <article>
     <h3>When a file can’t go back</h3>
     <p>Sorta leaves a file alone if you moved it since, or if another file has taken its old place. It puts back the rest and tells you. Files you only edited still go back.</p>
-    <p>Two things are gone for good: files you removed with <b class="ui">Delete for good</b>, and files in a Trash that was emptied.</p>
+    <p>Files in a Trash that was emptied are gone for good.</p>
   </article>
   <article>
     <h3>If Sorta was interrupted</h3>
@@ -469,16 +528,17 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
       <thead><tr><th>To</th><th>Mac</th><th>Windows, Linux</th></tr></thead>
       <tbody>
         <tr><td>Open a folder</td><td><kbd>⌘ O</kbd></td><td><kbd>Ctrl O</kbd></td></tr>
-        <tr><td>Move or rename the ticked files</td><td><kbd>⌘ Return</kbd></td><td><kbd>Ctrl Enter</kbd></td></tr>
+        <tr><td>Move or rename the ticked files, or save the rule</td><td><kbd>⌘ Return</kbd></td><td><kbd>Ctrl Enter</kbd></td></tr>
         <tr><td>Preview the selected file</td><td><kbd>Space</kbd></td><td><kbd>Space</kbd></td></tr>
         <tr><td>Choose another folder for it</td><td><kbd>⌘ Shift M</kbd></td><td><kbd>Ctrl Shift M</kbd></td></tr>
         <tr><td>Tick or untick it</td><td><kbd>Return</kbd></td><td><kbd>Enter</kbd></td></tr>
         <tr><td>Undo the change you just made</td><td><kbd>⌘ Z</kbd></td><td><kbd>Ctrl Z</kbd></td></tr>
-        <tr><td><b class="ui">Sort</b></td><td><kbd>⌘ 1</kbd></td><td><kbd>Ctrl 1</kbd></td></tr>
-        <tr><td><b class="ui">Duplicates</b></td><td><kbd>⌘ 2</kbd></td><td><kbd>Ctrl 2</kbd></td></tr>
-        <tr><td><b class="ui">Rename</b></td><td><kbd>⌘ 3</kbd></td><td><kbd>Ctrl 3</kbd></td></tr>
+        <tr><td>The files of the folder</td><td><kbd>⌘ 1</kbd></td><td><kbd>Ctrl 1</kbd></td></tr>
+        <tr><td>Find extra copies</td><td><kbd>⌘ 2</kbd></td><td><kbd>Ctrl 2</kbd></td></tr>
+        <tr><td>Rename files</td><td><kbd>⌘ 3</kbd></td><td><kbd>Ctrl 3</kbd></td></tr>
         <tr><td><b class="ui">Rules</b></td><td><kbd>⌘ 4</kbd></td><td><kbd>Ctrl 4</kbd></td></tr>
         <tr><td><b class="ui">History</b></td><td><kbd>⌘ 5</kbd></td><td><kbd>Ctrl 5</kbd></td></tr>
+        <tr><td>Find a file in History</td><td><kbd>⌘ F</kbd></td><td><kbd>Ctrl F</kbd></td></tr>
         <tr><td>Add a rule</td><td><kbd>⌘ N</kbd></td><td><kbd>Ctrl N</kbd></td></tr>
         <tr><td><b class="ui">Settings</b></td><td><kbd>⌘ ,</kbd></td><td><kbd>Ctrl ,</kbd></td></tr>
         <tr><td>Show or hide the sidebar</td><td><kbd>⌘ Shift B</kbd></td><td><kbd>Ctrl Shift B</kbd></td></tr>
@@ -541,23 +601,33 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
   </article>
   <article>
     <h3>Rules from a terminal</h3>
+    <p>Each folder has its own. <code>--in</code> says which one, or else it is the folder you are in.</p>
     <p class="label">Add a rule, and see them all:</p>
-    <pre>sorta config add "Invoices = invoice, receipt"
-sorta config list</pre>
+    <pre>sorta config add "Invoices = invoice, receipt" --in ~/Downloads
+sorta config list --in ~/Downloads</pre>
+    <p class="label">Ask for more than one thing, such as PDFs with “invoice” in the name:</p>
+    <pre>sorta config add "Bills = .pdf" --and "invoice, bill" --name "Bills"</pre>
     <p class="label">Add <a href="#conditions">conditions</a>:</p>
     <pre>sorta config add ".dmg, .pkg" --older-than "30 days" --trash
 sorta config add "Bank =" --text "account statement"
 sorta config add "Work =" --from example.com
-sorta config add "Big files =" --larger-than "1 GB"</pre>
+sorta config add "Big files =" --larger-than "1 GB"
+sorta config add "Extras =" --extra-copy</pre>
     <p class="label">Rename the files that a rule moves:</p>
     <pre>sorta config add "Invoices = invoice" --rename "{year}-{month} {name}"</pre>
+    <p class="label"><a href="#actions">Copy, unzip and run</a>:</p>
+    <pre>sorta config add "Scans = scan" --copy-to ~/Backup
+sorta config add "Archives = .zip" --unzip</pre>
+    <p class="label">Switch a rule off and on, or remove it:</p>
+    <pre>sorta config off Bills
+sorta config on Bills
+sorta config remove Invoices</pre>
+    <p class="label">Share rules, or open them in your editor:</p>
+    <pre>sorta config export rules.yaml
+sorta config import rules.yaml
+sorta config edit</pre>
     <p class="label">Leave files alone:</p>
     <pre>sorta config add '!*.iso'</pre>
-    <p class="label">Give a folder its own rules:</p>
-    <pre>sorta config init ~/Photos</pre>
-    <p class="label">Remove a rule, or open them all in your editor:</p>
-    <pre>sorta config remove Invoices
-sorta config edit</pre>
     <p>The list shows the rule that wins first, and a new one goes to the top. In a YAML rules file that you wrote yourself, the lower rule wins unless you add <code>top_rule_wins: true</code>.</p>
   </article>
 </section>
@@ -596,11 +666,12 @@ sorta config edit</pre>
   <article>
     <h3>Your files stay on your computer</h3>
     <p>There is no account, and nothing about your files is sent anywhere. Even the places in photo names are looked up on your computer.</p>
+    <p>The text in documents, pictures and scans is read on your computer too, and isn’t saved.</p>
     <p>Sorta only goes online to look for updates on GitHub.</p>
   </article>
   <article>
     <h3>What Sorta keeps</h3>
-    <p>Your rules, history and settings are in a hidden folder called <code>.sorta</code> in your home folder.</p>
+    <p>Your history, settings and templates are in a hidden folder called <code>.sorta</code> in your home folder. Each folder’s rules are in a <code>.sorta</code> folder inside it.</p>
   </article>
   <article>
     <h3>What this website counts</h3>
@@ -614,8 +685,8 @@ sorta config edit</pre>
   <article>
     <h3>Before you remove it</h3>
     <ul>
-      <li>In <b class="ui">Settings</b>, turn off <b class="ui">Open at login</b>, and remove the skill for AI agents if you added it.</li>
-      <li>If you set duplicates aside, they are still in <code>.sorta/duplicates</code> inside that folder. Undo that, or delete them.</li>
+      <li>In <b class="ui">Settings</b>, turn off <b class="ui">Open at login</b> and, on Windows and Linux, <b class="ui">Right-click menu</b>. Also remove the skill for AI agents if you added it.</li>
+      <li>If you set duplicates aside with the <code>sorta</code> command or an older version, they are still in <code>.sorta/duplicates</code> inside that folder. Undo that, or delete them.</li>
       <li>Click Sorta’s icon and choose <b class="ui">Quit</b>.</li>
     </ul>
     <p>Your sorted files stay where they are.</p>
@@ -640,7 +711,7 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
   </article>
   <article>
     <h3>Rules and history</h3>
-    <p>These stay, in case you come back. To remove them too, delete the <code>.sorta</code> folder in your home folder. After that, you can’t undo old changes.</p>
+    <p>These stay, in case you come back. To remove them too, delete the <code>.sorta</code> folder in your home folder and the ones in your sorted folders. After that, you can’t undo old changes.</p>
   </article>
 </section>
 
@@ -660,15 +731,15 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
     <h3>New files aren’t sorted</h3>
     <ul>
       <li>Is <b class="ui">Watch for new files</b> ticked for that folder, and is Sorta’s icon in the menu bar or tray?</li>
-      <li>Was the file there before you turned it on? Those stay put. Move them in the <b class="ui">Sort</b> tab.</li>
+      <li>Was the file there before you turned it on? Those stay put. Move them from the folder’s page.</li>
       <li>Does a rule fit the file? If not, it is listed under <b class="ui">No rule yet</b>.</li>
-      <li>Does its folder already have a file with that name? Then the new one waits outside.</li>
+      <li>Did you set <b class="ui">Wait before sorting</b> in <b class="ui">Settings</b>? Then it moves after that time.</li>
       <li>Did it land in a subfolder? Only files directly in the folder are sorted as they arrive.</li>
     </ul>
   </article>
   <article>
     <h3>A file went to the wrong folder</h3>
-    <p>Undo it, then look at <b class="ui">Rules</b>. If two rules fit a file, the top one wins, so drag the right one up. Words also match inside longer words, so <code>art</code> also fits <code>party.jpg</code>.</p>
+    <p>Undo it, then look at the folder’s <b class="ui">Rules</b>. <b class="ui">Try a file…</b> shows which rule takes it. If two rules fit, the top one wins, so drag the right one up. Words also match inside longer words, so <code>art</code> also fits <code>party.jpg</code>.</p>
   </article>
   <article>
     <h3>A file is left alone</h3>
@@ -677,7 +748,7 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
   </article>
   <article>
     <h3>I can’t find the duplicates I set aside</h3>
-    <p>They are in <code>.sorta/duplicates</code> inside the folder, which is hidden. In Finder, press <kbd>⌘ Shift .</kbd> to see hidden folders. Or undo the change in <b class="ui">History</b>.</p>
+    <p>The <code>sorta duplicates</code> command, and versions up to 0.10.0, set copies aside. They are in <code>.sorta/duplicates</code> inside the folder, which is hidden. In Finder, press <kbd>⌘ Shift .</kbd> to see hidden folders. Or undo the change in <b class="ui">History</b>.</p>
   </article>
   <article>
     <h3>The terminal can’t find sorta</h3>
