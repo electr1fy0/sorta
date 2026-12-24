@@ -1083,7 +1083,8 @@ mod tests {
     #[test]
     fn a_file_that_is_still_written_waits() {
         let mut t = setup();
-        t.watch.pace = Pace { settle: Duration::from_millis(1000), ..PACE };
+        let second = Duration::from_millis(1000);
+        t.watch.pace = Pace { settle: second, settle_grown: second, ..PACE };
         let path = t.root.join("film.mp4");
         let writer = std::thread::spawn(move || {
             use std::io::Write;
