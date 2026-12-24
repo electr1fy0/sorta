@@ -273,7 +273,17 @@ A mistake here costs a whole folder, so the folder is read all the way through, 
 
 System folders, home folders and their Documents, Desktop and so on, cloud storage folders, watched folders and
 folders that a rule fills stay too. It is read again just before it moves, and stays if anything in it changed.
-Watching doesn't move folders, because a folder that is being filled looks finished between two files.
+Watching doesn't move folders, because a folder that is being filled looks finished between two files. It only sorts
+files that are directly in the watched folder, so it doesn't take files out of a folder that waits to be moved.
+
+The order of rules counts between folder rules and file rules that look into subfolders:
+
+- A file rule above the folder rule takes its files first, and then the rest of the folder moves. The files move
+  before the folder, and Undo puts the folder back before them. If one of them can't leave, the folder stays.
+- A file rule below takes nothing out of a folder that the folder rule wants, also when the folder has to stay, such
+  as for an unfinished download or a file that changed after the preview.
+- A rule that is off or doesn't fit holds nothing back, and neither does it for a folder that no folder rule may
+  take, such as one that rules fill.
 
 ## Finder tags
 

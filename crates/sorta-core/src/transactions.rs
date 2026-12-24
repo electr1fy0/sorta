@@ -300,11 +300,19 @@ impl Sorta {
         step("saved intent")?;
 
         let mut mover = Mover::new(&record, step);
-        match mover.run(job).and_then(|()| mover.tag(job)) {
+        let mut moved_all = Ok(());
+        for turn in turns(&record.operations, record.undo_of.is_some()) {
+            mover.turn = turn;
+            moved_all = mover.run(job).and_then(|()| mover.tag(job));
+            if moved_all.is_err() {
+                break;
+            }
+            // From here on nothing is put back, because the system may not let go of its Trash.
+            mover.copy(job);
+            mover.trash(job)?;
+        }
+        match moved_all {
             Ok(()) => {
-                // From here on nothing is put back, because the system may not let go of its Trash.
-                mover.copy(job);
-                mover.trash(job)?;
                 mover.take_back_made();
                 let (moved, mut missed, mut notes) = mover.outcome();
                 record.notes.append(&mut notes);
@@ -345,81 +353,85 @@ impl Sorta {
             );
         }
         record.warnings.clear();
-        let mut staged = Vec::new();
-        for (n, op) in record.operations.iter().enumerate() {
-            // Tags that were put on come off again, and those that were taken off go back.
-            for rel in [&op.source, &op.destination] {
-                let path = paths::on_disk(&root, rel);
-                for (tags, add) in [(&op.tags, false), (&op.untag, true)] {
-                    if !tags.is_empty() && op.kind != Kind::Trash && stat(&path).is_ok() {
-                        let _ = change_tags(&path, tags, add);
-                    }
-                }
-            }
-            if op.kind == Kind::Tag {
-                continue;
-            }
-            if op.kind == Kind::Trash {
-                // This is the last step, so few of these have happened. Those files are safe where they are.
-                let from = if op.trashed.is_empty() { &op.source } else { &op.destination };
-                if stat(&paths::on_disk(&root, from)).is_ok() != op.trashed.is_empty() {
-                    let place =
-                        if op.trashed.is_empty() { t!("it is in the Trash") } else { t!("it is out of the Trash") };
-                    record.skipped.push(Skipped { path: from.clone(), reason: place.into() });
-                }
-                continue;
-            }
-            let stage = stage_path(&record.id, n);
-            if op.goes_elsewhere() {
-                elsewhere::clear_copy(&paths::on_disk(&root, &op.source), &paths::on_disk(&root, &op.destination));
-                match locate(&root, op, &stage) {
-                    Place::Source => {}
-                    // Straight back, without a stop in between that would copy it twice.
-                    Place::Destination | Place::Stage => {
-                        if let Err(e) = move_file(&root, &op.destination, &op.source) {
-                            record.warnings.push(t!(
-                                "{file} is still at {place}: {error}",
-                                file = op.source,
-                                place = op.destination,
-                                error = e
-                            ));
+        // The last to move go back first, so that a folder is there again before what left it.
+        for turn in turns(&record.operations, record.undo_of.is_some()).iter().rev() {
+            let mut staged = Vec::new();
+            for (n, op) in record.operations.iter().enumerate().filter(|(n, _)| turn[*n]) {
+                // Tags that were put on come off again, and those that were taken off go back.
+                for rel in [&op.source, &op.destination] {
+                    let path = paths::on_disk(&root, rel);
+                    for (tags, add) in [(&op.tags, false), (&op.untag, true)] {
+                        if !tags.is_empty() && op.kind != Kind::Trash && stat(&path).is_ok() {
+                            let _ = change_tags(&path, tags, add);
                         }
                     }
+                }
+                if op.kind == Kind::Tag {
+                    continue;
+                }
+                if op.kind == Kind::Trash {
+                    // This is the last step, so few of these have happened. Those files are safe where they are.
+                    let from = if op.trashed.is_empty() { &op.source } else { &op.destination };
+                    if stat(&paths::on_disk(&root, from)).is_ok() != op.trashed.is_empty() {
+                        let place =
+                            if op.trashed.is_empty() { t!("it is in the Trash") } else { t!("it is out of the Trash") };
+                        record.skipped.push(Skipped { path: from.clone(), reason: place.into() });
+                    }
+                    continue;
+                }
+                let stage = stage_path(&record.id, n);
+                if op.goes_elsewhere() {
+                    elsewhere::clear_copy(&paths::on_disk(&root, &op.source), &paths::on_disk(&root, &op.destination));
+                    match locate(&root, op, &stage) {
+                        Place::Source => {}
+                        // Straight back, without a stop in between that would copy it twice.
+                        Place::Destination | Place::Stage => {
+                            if let Err(e) = move_file(&root, &op.destination, &op.source) {
+                                record.warnings.push(t!(
+                                    "{file} is still at {place}: {error}",
+                                    file = op.source,
+                                    place = op.destination,
+                                    error = e
+                                ));
+                            }
+                        }
+                        Place::Lost => record.warnings.push(t!("{file} could not be found", file = op.source)),
+                    }
+                    continue;
+                }
+                let only_case = paths::collision_key(&op.source) == paths::collision_key(&op.destination);
+                match locate(&root, op, &stage) {
+                    // Both names may find the file, so give it the old one whichever it has.
+                    Place::Source if only_case => match move_file(&root, &op.source, &stage) {
+                        Ok(()) => staged.push((op, stage)),
+                        Err(e) => record.warnings.push(format!("{}: {e}", op.source)),
+                    },
+                    Place::Source => {}
+                    Place::Stage => staged.push((op, stage)),
+                    Place::Destination => match move_file(&root, &op.destination, &stage) {
+                        Ok(()) => staged.push((op, stage)),
+                        Err(e) => record.warnings.push(t!(
+                            "{file} is still at {place}: {error}",
+                            file = op.source,
+                            place = op.destination,
+                            error = e
+                        )),
+                    },
                     Place::Lost => record.warnings.push(t!("{file} could not be found", file = op.source)),
                 }
-                continue;
             }
-            let only_case = paths::collision_key(&op.source) == paths::collision_key(&op.destination);
-            match locate(&root, op, &stage) {
-                // Both names may find the file, so give it the old one whichever it has.
-                Place::Source if only_case => match move_file(&root, &op.source, &stage) {
-                    Ok(()) => staged.push((op, stage)),
-                    Err(e) => record.warnings.push(format!("{}: {e}", op.source)),
-                },
-                Place::Source => {}
-                Place::Stage => staged.push((op, stage)),
-                Place::Destination => match move_file(&root, &op.destination, &stage) {
-                    Ok(()) => staged.push((op, stage)),
-                    Err(e) => record.warnings.push(t!(
+            for (op, stage) in staged {
+                if let Err(e) = move_file(&root, &stage, &op.source) {
+                    // Leave it somewhere visible instead of a hidden folder.
+                    let place =
+                        if move_file(&root, &stage, &op.destination).is_ok() { &op.destination } else { &stage };
+                    record.warnings.push(t!(
                         "{file} is still at {place}: {error}",
                         file = op.source,
-                        place = op.destination,
+                        place = place,
                         error = e
-                    )),
-                },
-                Place::Lost => record.warnings.push(t!("{file} could not be found", file = op.source)),
-            }
-        }
-        for (op, stage) in staged {
-            if let Err(e) = move_file(&root, &stage, &op.source) {
-                // Leave it somewhere visible instead of a hidden folder.
-                let place = if move_file(&root, &stage, &op.destination).is_ok() { &op.destination } else { &stage };
-                record.warnings.push(t!(
-                    "{file} is still at {place}: {error}",
-                    file = op.source,
-                    place = place,
-                    error = e
-                ));
+                    ));
+                }
             }
         }
         remove_staging(&root, &record.id);
@@ -539,9 +551,16 @@ impl Sorta {
         let left: Vec<_> = record.operations.iter().filter(|op| !record.is_put_back(&op.destination)).collect();
         let moved = left.iter().filter(|op| !op.kind.stays_put());
         let leaving: HashSet<_> = moved.map(|op| paths::collision_key(&op.destination)).collect();
-        for op in left {
+        for &op in &left {
             let trashed = op.kind == Kind::Trash;
-            let now_at = if trashed { PathBuf::from(&op.trashed) } else { paths::on_disk(&root.path, &op.destination) };
+            // A file that got a new name in a folder is wherever the folder went afterwards.
+            let carried = left.iter().filter(|folder| folder.folder && !op.folder && !folder.kind.stays_put());
+            let carried = carried.into_iter().find_map(|folder| {
+                let rest = paths::inside(&folder.source, &op.destination)?;
+                Some(paths::join(Some(&folder.destination), rest))
+            });
+            let at = carried.as_deref().unwrap_or(&op.destination);
+            let now_at = if trashed { PathBuf::from(&op.trashed) } else { paths::on_disk(&root.path, at) };
             let unplugged = !trashed && is_elsewhere(&op.destination) && !now_at.parent().is_some_and(Path::is_dir);
             let found = stat(&now_at);
             // A Mac can keep apps from looking into the Trash.
@@ -714,6 +733,29 @@ fn locate(root: &Path, op: &Operation, stage: &str) -> Place {
         .unwrap_or(Place::Lost)
 }
 
+/// Which operations go when. A folder that files leave first moves after them, and undoing that puts the folder
+/// back first. Each turn says for every operation whether it is its turn.
+fn turns(operations: &[Operation], undo: bool) -> Vec<Vec<bool>> {
+    let holds = |folder: &Operation| folder.folder && folder.kind != Kind::Tag;
+    let nested: Vec<bool> = operations
+        .iter()
+        .map(|folder| {
+            // Undoing, the files go back into where the folder goes back to.
+            let at = if undo { &folder.destination } else { &folder.source };
+            holds(folder)
+                && operations.iter().any(|file| {
+                    let path = if undo { &file.destination } else { &file.source };
+                    !file.folder && paths::inside(at, path).is_some()
+                })
+        })
+        .collect();
+    if !nested.contains(&true) {
+        return vec![vec![true; operations.len()]];
+    }
+    let rest = nested.iter().map(|nested| !nested).collect();
+    if undo { vec![nested, rest] } else { vec![rest, nested] }
+}
+
 fn stage_path(id: &str, n: usize) -> String {
     format!("{STAGING}/{id}/{n}")
 }
@@ -849,6 +891,8 @@ struct Mover<'a> {
     tagged: HashMap<usize, Vec<String>>,
     notes: Vec<Skipped>,
     done: usize,
+    /// The operations whose turn it is.
+    turn: Vec<bool>,
 }
 
 impl<'a> Mover<'a> {
@@ -862,6 +906,7 @@ impl<'a> Mover<'a> {
             trashed: HashMap::new(),
             copied: HashMap::new(),
             tagged: HashMap::new(),
+            turn: Vec::new(),
             notes: Vec::new(),
             done: 0,
         }
@@ -871,7 +916,7 @@ impl<'a> Mover<'a> {
         let operations = &self.record.operations;
         // A file steps aside first if its name is where another file is going. That covers swaps,
         // and changing only the case of a name on a disk that ignores case.
-        let moves = (0..operations.len()).filter(|n| !operations[*n].kind.stays_put());
+        let moves = (0..operations.len()).filter(|n| self.turn[*n] && !operations[*n].kind.stays_put());
         let wanted: HashSet<_> = moves.clone().map(|n| paths::collision_key(&operations[n].destination)).collect();
         let (aside, direct): (Vec<_>, Vec<_>) =
             moves.partition(|n| wanted.contains(&paths::collision_key(&operations[*n].source)));
@@ -916,7 +961,7 @@ impl<'a> Mover<'a> {
     fn tag(&mut self, job: &Job) -> Result<()> {
         for (n, op) in self.record.operations.iter().enumerate() {
             let only = op.kind == Kind::Tag;
-            if self.failures[n].is_some() || op.tags.is_empty() && op.untag.is_empty() && !only {
+            if !self.turn[n] || self.failures[n].is_some() || op.tags.is_empty() && op.untag.is_empty() && !only {
                 continue;
             }
             job.check()?;
@@ -952,6 +997,9 @@ impl<'a> Mover<'a> {
     /// Moves files to the Trash, or out of it to undo that. Cancelling leaves the rest where it is.
     fn trash(&mut self, job: &Job) -> Result<()> {
         for (n, op) in self.record.operations.iter().enumerate().filter(|(_, op)| op.kind == Kind::Trash) {
+            if !self.turn[n] {
+                continue;
+            }
             let result = match job.check() {
                 Err(_) => Err(Failure::File(t!("you stopped before its turn").into())),
                 Ok(()) => self.trash_one(n, op),
@@ -1002,7 +1050,7 @@ impl<'a> Mover<'a> {
     /// Makes the copies that rules ask for. A file for the Trash stays if that fails.
     fn copy(&mut self, job: &Job) {
         for (n, op) in self.record.operations.iter().enumerate().filter(|(_, op)| !op.copy.is_empty()) {
-            if self.failures[n].is_some() || job.check().is_err() {
+            if !self.turn[n] || self.failures[n].is_some() || job.check().is_err() {
                 continue;
             }
             job.report(Progress { stage: "copying", completed: 0, total: 0 });
@@ -1057,7 +1105,17 @@ impl<'a> Mover<'a> {
             // Undoing takes a folder back as it is now. Otherwise nothing in it may have changed.
             Ok(found) if op.folder && found.is_dir() && op.fingerprint.same_object(&(&found).into()) => {
                 if self.record.undo_of.is_none() {
-                    let inside = folders::survey(&path, &op.source, None, &Job::default()).map_err(Failure::Stop)?;
+                    // Files that a rule above the folder's took have left by now.
+                    let except = folders::leaving(self.record.operations.iter(), &op.source);
+                    let stayed = self.record.operations.iter().zip(&self.failures).find_map(|(file, failure)| {
+                        let reason = failure.as_ref().filter(|_| except.contains(&file.source))?;
+                        Some(format!("{}: {reason}", file.source))
+                    });
+                    if let Some(reason) = stayed {
+                        return Err(Failure::File(reason));
+                    }
+                    let inside =
+                        folders::survey(&path, &op.source, None, &except, &Job::default()).map_err(Failure::Stop)?;
                     if inside.stays.is_some() || inside.digest != op.fingerprint.sha256 {
                         return Err(Failure::File(t!("something in it changed after the preview").into()));
                     }

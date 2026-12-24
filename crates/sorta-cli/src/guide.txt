@@ -86,8 +86,9 @@ Some folders always stay, and "skipped" says why: projects, apps and libraries, 
 of those, folders that rules fill or that have rules of their own, your home folder's own folders
 (Desktop, Documents and so on), and folders with unfinished downloads, open documents, files only in
 the cloud or files that you told Sorta to never touch. Sorta only moves folders within one disk.
-Watching sorts files only: folder rules run when you "sort". A folder rule and a file rule don't
-compete: files inside a folder that moves go with it.
+Watching sorts files only: folder rules run when you "sort". The higher rule wins between a folder
+rule and a file rule with --subfolders: a file rule above takes its files out first and the rest of
+the folder moves, and one below leaves the folder's files alone, also when the folder has to stay.
 
 Extra copies
   sorta do DIR --extra-copy --trash --subfolders

@@ -863,6 +863,10 @@ pub(crate) struct Draft {
     pub folder_copies: Vec<FolderCopy>,
     /// The extra copies that only go if someone picks them.
     pub optional: HashSet<String>,
+    /// Files in folders that go, which leave first because a rule above the folder's wants them, by the folder.
+    pub above: Vec<(String, String)>,
+    /// Files in subfolders that a rule can't decide about before they are read, with that rule.
+    pub unread: Vec<(String, usize)>,
 }
 
 /// Why pictures and scans can't be read on this computer, if they can't.
@@ -903,6 +907,8 @@ impl Draft {
             copies: HashMap::new(),
             folder_copies: Vec::new(),
             optional: HashSet::new(),
+            above: Vec::new(),
+            unread: Vec::new(),
             id: Uuid::new_v4().to_string(),
             mode,
             root,
@@ -1060,6 +1066,8 @@ impl Draft {
             if open && !by_hand.contains_key(file.rel.as_str()) {
                 if i < asked && !self.inner.contains(&file.rel) {
                     self.pending.push(file.rel);
+                } else if let Some(rule) = rule.filter(|rule| rules[*rule].subfolders) {
+                    self.unread.push((file.rel, rule));
                 }
                 continue;
             }
@@ -1355,6 +1363,8 @@ impl Draft {
             .filter(|(_, also)| *also != Extras::default())
             .collect();
         let (mut operations, skipped) = compile(&self.root.path, &self.id, candidates, job)?;
+        self.skipped.extend(skipped);
+        self.settle_folders(&mut operations, job)?;
         for op in &mut operations {
             if let Some(also) = also.get(&op.source).filter(|_| op.kind != Kind::Trash) {
                 op.tags = missing_tags(&paths::on_disk(&self.root.path, &op.source), &also.tags);
@@ -1381,7 +1391,6 @@ impl Draft {
             }
         }
         self.operations = operations;
-        self.skipped.extend(skipped);
         Ok(())
     }
 

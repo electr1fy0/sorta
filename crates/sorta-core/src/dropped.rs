@@ -141,6 +141,8 @@ impl Sorta {
             copies: Default::default(),
             folder_copies: Vec::new(),
             optional: Default::default(),
+            above: Vec::new(),
+            unread: Vec::new(),
         };
         let files = std::mem::take(&mut draft.scan.files);
         let mut candidates = draft.sort_candidates(files, Vec::new(), &Request::default(), self, job)?;

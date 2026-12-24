@@ -17,7 +17,7 @@ use crate::ignore::{Ignore, UNFINISHED};
 use crate::platform::{self, FileKind, stat, unsupported};
 use crate::scan::FoundFile;
 use crate::sorta::{Draft, Job, Request, Root, Sorta, rule_folder};
-use crate::{Fingerprint, Kind, Plan, Result, Skipped, names, paths, trash};
+use crate::{Fingerprint, Kind, Operation, Plan, Result, Skipped, names, paths, trash};
 
 /// More than this in one folder is too much to be sure about.
 const LIMIT: usize = 100_000;
@@ -66,9 +66,16 @@ fn is_litter(name: &str) -> bool {
     name.starts_with("._") || [".ds_store", "thumbs.db", "desktop.ini", "ehthumbs.db", "icon\r"].contains(&&*name)
 }
 
-/// Looks at everything in a folder. It stops early at the first thing that keeps the folder where it is, and then
-/// the rest of the answer is incomplete. `ignore` has what never to touch, with paths that start at `rel`.
-pub(crate) fn survey(path: &Path, rel: &str, ignore: Option<&Ignore>, job: &Job) -> Result<Inside> {
+/// Looks at everything in a folder. It goes on past what keeps the folder where it is, so rules can still be asked
+/// about it. `ignore` has what never to touch, with paths that start at `rel`. The paths in `except` count as not
+/// there, such as files that leave before the folder moves.
+pub(crate) fn survey(
+    path: &Path,
+    rel: &str,
+    ignore: Option<&Ignore>,
+    except: &HashSet<String>,
+    job: &Job,
+) -> Result<Inside> {
     let mut inside = Inside::default();
     let Ok(top) = stat(path) else {
         inside.stays = Some(t!("it can't be read").into());
@@ -82,32 +89,35 @@ pub(crate) fn survey(path: &Path, rel: &str, ignore: Option<&Ignore>, job: &Job)
         job.check()?;
         let entries = std::fs::read_dir(&folder).and_then(|entries| entries.collect::<std::io::Result<Vec<_>>>());
         let Ok(entries) = entries else {
-            inside.stays = Some(t!("{path} can't be read", path = rel));
-            break;
+            inside.stays.get_or_insert_with(|| t!("{path} can't be read", path = rel));
+            continue;
         };
         let mut names = Names::default();
         entries.iter().for_each(|entry| names.add(&entry.file_name().to_string_lossy()));
         if let Some(kind) = whole(&folder, &names, false) {
-            let is_top = folder == path;
-            inside.stays = Some(if is_top {
-                t!("it is {kind}", kind = kind)
-            } else {
-                t!("{path} is {kind}", path = rel, kind = kind)
-            });
-            break;
+            // A project that was asked about can be huge, and no rule goes into one.
+            if folder == path {
+                inside.stays = Some(t!("it is {kind}", kind = kind));
+                break;
+            }
+            inside.stays.get_or_insert_with(|| t!("{path} is {kind}", path = rel, kind = kind));
         }
         for entry in entries {
             let name = entry.file_name().to_string_lossy().into_owned();
             let child = format!("{rel}/{name}");
             let at = entry.path();
+            if except.contains(&child) {
+                continue;
+            }
             let Some(left_now) = left.checked_sub(1) else {
-                inside.stays = Some(t!("there is too much in it to check").into());
+                inside.stays.get_or_insert_with(|| t!("there is too much in it to check").into());
+                folders.clear();
                 break;
             };
             left = left_now;
             let Ok(found) = stat(&at) else {
-                inside.stays = Some(t!("{path} can't be read", path = child));
-                break;
+                inside.stays.get_or_insert_with(|| t!("{path} can't be read", path = child));
+                continue;
             };
             if is_litter(&name) {
                 continue;
@@ -137,9 +147,13 @@ pub(crate) fn survey(path: &Path, rel: &str, ignore: Option<&Ignore>, job: &Job)
             } else {
                 None
             };
-            if why.is_some() {
-                inside.stays = why;
-                break;
+            let elsewhere = is_dir && found.device != top.device;
+            if let Some(why) = why {
+                inside.stays.get_or_insert(why);
+            }
+            // Another disk can be slow, and nothing on it moves with the folder.
+            if elsewhere {
+                continue;
             }
             let changed = platform::arrived(&at, found.mod_time);
             inside.changed = inside.changed.max(changed);
@@ -160,9 +174,6 @@ pub(crate) fn survey(path: &Path, rel: &str, ignore: Option<&Ignore>, job: &Job)
                     }
                 }
             }
-        }
-        if inside.stays.is_some() {
-            break;
         }
     }
     lines.sort_unstable();
@@ -247,7 +258,7 @@ impl Sorta {
         ignore: &Ignore,
         job: &Job,
     ) -> Result<FoundFile> {
-        let inside = survey(path, name, Some(ignore), job)?;
+        let inside = survey(path, name, Some(ignore), &HashSet::new(), job)?;
         let fingerprint =
             Fingerprint { size: inside.size, mod_time: inside.changed, sha256: inside.digest.clone(), ..found.into() };
         Ok(FoundFile { rel: name.to_owned(), path: path.to_owned(), fingerprint, folder: Some(Arc::new(inside)) })
@@ -317,6 +328,8 @@ impl Draft {
         let copies = Copies::default();
         let look = Look { cache: &sorta.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
         let mut chosen: Vec<Candidate> = Vec::new();
+        // Folders that a rule wants and that stay all the same, with the place of the rule.
+        let mut held: Vec<(String, usize)> = Vec::new();
         let mut trashed = BTreeSet::new();
         // Folders that this plan puts something into, such as one that someone chose for a file.
         let into: HashSet<String> = candidates
@@ -333,19 +346,25 @@ impl Draft {
             }
             // The scan may have said something about it already, such as that it is an app.
             self.skipped.retain(|skipped| skipped.path != name);
-            let stays = sorta
-                .folder_stays(&path, &name, &self.root.path, &self.config)
-                .or_else(|| into.contains(&paths::collision_key(&name)).then(|| t!("files go into it").into()));
-            if let Some(reason) = stays {
+            if let Some(reason) = sorta.folder_stays(&path, &name, &self.root.path, &self.config) {
                 self.skipped.push(Skipped { path: name, reason });
                 continue;
             }
             let item = sorta.folder_item(&name, &path, &found, &self.ignore, job)?;
-            if let Some(reason) = item.folder.as_ref().and_then(|inside| inside.stays.clone()) {
+            let Some(index) = self.config.folder_rule_for(&name, |rule| rule.holds(&item, &look)) else { continue };
+            // A file rule above this one needs the text of a file in it, so it waits for that.
+            if self.unread.iter().any(|(file, rule)| *rule < index && paths::inside(&name, file).is_some()) {
+                held.push((name, index));
+                continue;
+            }
+            let reason = item.folder.as_ref().and_then(|inside| inside.stays.clone());
+            let reason =
+                reason.or_else(|| into.contains(&paths::collision_key(&name)).then(|| t!("files go into it").into()));
+            if let Some(reason) = reason {
+                held.push((name.clone(), index));
                 self.skipped.push(Skipped { path: name, reason });
                 continue;
             }
-            let Some(index) = self.config.folder_rule_for(&name, |rule| rule.holds(&item, &look)) else { continue };
             let rule = &self.config.rules[index];
             let missing = || missing_tags(&item.path, &rule.also.tags);
             let placed: std::result::Result<(String, Kind, String), String> = if rule.trash {
@@ -375,6 +394,7 @@ impl Draft {
             let (destination, mut kind, reason) = match placed {
                 Ok(placed) => placed,
                 Err(reason) => {
+                    held.push((name.clone(), index));
                     self.skipped.push(Skipped { path: name, reason });
                     continue;
                 }
@@ -396,13 +416,32 @@ impl Draft {
             });
         }
 
-        // A file inside a folder that goes, goes with it and not by itself.
-        let going: Vec<&str> =
-            chosen.iter().filter(|item| item.kind != Kind::Tag).map(|item| item.file.rel.as_str()).collect();
-        let goes = |rel: &str| going.iter().any(|folder| paths::inside(folder, rel).is_some());
-        candidates.retain(|item| !goes(&item.file.rel));
-        self.pending.retain(|rel| !goes(rel));
-        self.following.retain(|(file, _)| !goes(&file.rel));
+        // The higher rule wins. A file that a rule above the folder's wants, or that someone chose a folder for,
+        // leaves first. The other files go with the folder, or stay with it if it can't move.
+        let going = chosen.iter().filter(|item| item.kind != Kind::Tag);
+        let taken: Vec<(&str, usize, bool)> = going
+            .map(|item| (item.file.rel.as_str(), item.rule.unwrap_or_default(), true))
+            .chain(held.iter().map(|(folder, rule)| (folder.as_str(), *rule, false)))
+            .collect();
+        let holder = |rel: &str| taken.iter().find(|(folder, ..)| paths::inside(folder, rel).is_some());
+        let mut above = Vec::new();
+        candidates.retain(|item| {
+            let Some((folder, rule, moves)) = holder(&item.file.rel) else { return true };
+            let first = request.folders.contains_key(&item.file.rel) || item.rule.is_some_and(|own| own < *rule);
+            if first && *moves {
+                above.push(((*folder).to_owned(), item.file.rel.clone()));
+            }
+            first
+        });
+        let kept: HashSet<&str> = candidates.iter().map(|item| item.file.rel.as_str()).collect();
+        self.pending.retain(|rel| holder(rel).is_none());
+        self.following.retain(|(file, leader)| holder(&file.rel).is_none() || kept.contains(leader.as_str()));
+        above.extend(
+            self.following.iter().filter_map(|(file, _)| {
+                Some((holder(&file.rel).filter(|held| held.2)?.0.to_owned(), file.rel.clone()))
+            }),
+        );
+        self.above = above;
         // And the copy to keep must not be in one that goes to the Trash.
         let thrown: Vec<&str> =
             chosen.iter().filter(|item| item.kind == Kind::Trash).map(|item| item.file.rel.as_str()).collect();
@@ -420,6 +459,12 @@ impl Draft {
     }
 }
 
+/// The files that leave a folder, or get a new name in it, before it moves: where they are and where they go.
+pub(crate) fn leaving<'a>(operations: impl Iterator<Item = &'a Operation>, folder: &str) -> HashSet<String> {
+    let inside = operations.filter(|op| !op.folder && paths::inside(folder, &op.source).is_some());
+    inside.flat_map(|op| [op.source.clone(), op.destination.clone()]).collect()
+}
+
 /// The tags that a file or folder doesn't have yet.
 pub(crate) fn missing_tags(path: &Path, tags: &[String]) -> Vec<String> {
     if !platform::HAS_TAGS || tags.is_empty() {
@@ -431,6 +476,41 @@ pub(crate) fn missing_tags(path: &Path, tags: &[String]) -> Vec<String> {
 
 fn same_disk(destination: &Path, device: u64) -> bool {
     destination.ancestors().find_map(|folder| stat(folder).ok()).is_some_and(|found| found.device == device)
+}
+
+impl Draft {
+    /// Makes the folders that files leave first ready for that. One stays if such a file turns out not to move.
+    pub(crate) fn settle_folders(&mut self, operations: &mut Vec<Operation>, job: &Job) -> Result<()> {
+        for (folder, file) in std::mem::take(&mut self.above) {
+            if operations.iter().any(|op| op.source == file) {
+                continue;
+            }
+            let Some(reason) = self.skipped.iter().find(|skipped| skipped.path == file).map(|s| s.reason.clone())
+            else {
+                continue;
+            };
+            let before = operations.len();
+            operations.retain(|op| !(op.folder && op.source == folder));
+            if operations.len() < before {
+                self.skipped.push(Skipped { path: folder, reason: format!("{file}: {reason}") });
+            }
+        }
+        // The check before the move compares the folder without them.
+        for i in 0..operations.len() {
+            let op = &operations[i];
+            if !op.folder || op.kind.stays_put() {
+                continue;
+            }
+            let except = leaving(operations.iter(), &op.source);
+            if except.is_empty() {
+                continue;
+            }
+            let path = paths::on_disk(&self.root.path, &op.source);
+            let inside = survey(&path, &op.source, None, &except, job)?;
+            operations[i].fingerprint.sha256 = inside.digest;
+        }
+        Ok(())
+    }
 }
 
 impl Sorta {
@@ -778,5 +858,72 @@ mod tests {
         assert_eq!(without, ["empty > Out/empty", "hidden > Out/hidden"]);
         // A folder with only a hidden file isn't empty: trashing it would lose that file.
         assert_eq!(moved("empty: true"), ["empty > Out/empty"]);
+    }
+
+    /// A file rule above a folder rule, one below it, and the folder rule between them.
+    const ORDER: &str = "top_rule_wins: true\nrules:\n  - {folder: Papers, keywords: [.pdf], subfolders: true}\n  \
+                         - {folder: Archive, keywords: [Trip], fit: folders}\n  \
+                         - {folder: Images, keywords: [.jpg], subfolders: true}\n";
+
+    #[test]
+    fn the_higher_rule_wins_between_folders_and_files() {
+        let t = Bench::new(&["Trip/ticket.pdf", "Trip/beach.jpg", "Trip/deep/map.pdf"]);
+        let before = t.files();
+        let plan = t.plan(ORDER);
+        let mut moves = t.moves(&plan);
+        moves.sort();
+        assert_eq!(
+            moves,
+            ["Trip > Archive/Trip", "Trip/deep/map.pdf > Papers/map.pdf", "Trip/ticket.pdf > Papers/ticket.pdf"]
+        );
+        let record = t.sorta.apply(&plan, None, &Job::default()).unwrap();
+        assert_eq!(record.operations.len(), 3, "{:?}", record.skipped);
+        assert!(t.root.join("Papers/ticket.pdf").is_file() && t.root.join("Archive/Trip/beach.jpg").is_file());
+        assert!(!t.root.join("Trip").exists() && !t.root.join("Archive/Trip/ticket.pdf").exists());
+        let undo = t.sorta.undo_plan(&record.id).unwrap();
+        assert_eq!(undo.operations.len(), 3, "{:?}", undo.skipped);
+        t.sorta.apply(&undo, None, &Job::default()).unwrap();
+        assert_eq!(t.files(), before);
+    }
+
+    #[test]
+    fn a_folder_that_cant_move_keeps_lower_rules_off_its_files() {
+        let t = Bench::new(&["Trip/ticket.pdf", "Trip/beach.jpg", "Trip/film.mkv.part", "loose.jpg"]);
+        let plan = t.plan(ORDER);
+        let mut moves = t.moves(&plan);
+        moves.sort();
+        assert_eq!(moves, ["Trip/ticket.pdf > Papers/ticket.pdf", "loose.jpg > Images/loose.jpg"]);
+        assert_eq!(t.skipped(&plan, "Trip"), "Trip/film.mkv.part is still downloading");
+    }
+
+    #[test]
+    fn a_folder_stays_if_a_file_above_it_does_not_leave() {
+        let t = Bench::new(&["Trip/ticket.pdf", "Trip/beach.jpg"]);
+        let plan = t.plan(ORDER);
+        std::fs::write(t.root.join("Trip/ticket.pdf"), "changed since").unwrap();
+        let record = t.sorta.apply(&plan, None, &Job::default()).unwrap_or_else(|e| panic!("{e}"));
+        assert!(record.operations.is_empty(), "{:?}", record.operations);
+        assert!(t.root.join("Trip/beach.jpg").is_file() && t.root.join("Trip/ticket.pdf").is_file());
+        // A file that someone unticked stays too, and the folder with it.
+        let plan = t.plan(ORDER);
+        let folder = plan.operations.iter().filter(|op| op.folder).map(|op| op.id.clone()).collect();
+        let record = t.sorta.apply(&plan, Some(&folder), &Job::default()).unwrap();
+        assert!(record.operations.is_empty() && t.root.join("Trip/ticket.pdf").is_file());
+    }
+
+    #[test]
+    fn files_renamed_or_trashed_first_come_back_with_their_folder() {
+        let rules = "top_rule_wins: true\nrules:\n  - {trash: true, keywords: [junk], subfolders: true}\n  \
+                     - {stay: true, keywords: [notes], case: snake, subfolders: true}\n  \
+                     - {folder: Archive, keywords: [Old], fit: folders}\n";
+        let t = Bench::new(&["Old/junk.tmp2", "Old/My Notes.txt", "Old/kept.txt"]);
+        let before = t.files();
+        let plan = t.plan(rules);
+        let record = t.sorta.apply(&plan, None, &Job::default()).unwrap();
+        assert_eq!(record.operations.len(), 3, "{:?} {:?}", record.operations, record.skipped);
+        assert!(t.root.join("Archive/Old/my_notes.txt").is_file() && !t.root.join("Archive/Old/junk.tmp2").exists());
+        let undo = t.sorta.undo_plan(&record.id).unwrap();
+        t.sorta.apply(&undo, None, &Job::default()).unwrap();
+        assert_eq!(t.files(), before);
     }
 }
