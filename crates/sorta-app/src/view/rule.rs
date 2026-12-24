@@ -38,7 +38,7 @@ fn longer() -> (f32, f32) {
 }
 /// How wide the rule is next to the files.
 const PANEL: f32 = 400.0;
-const NARROW: f32 = 360.0;
+const NARROW: f32 = 380.0;
 /// In a narrower window the files go below the rule.
 const WIDE: f32 = 900.0;
 
@@ -792,6 +792,9 @@ fn handle(k: &Kit, ask: Ask, key: &str) -> El {
         .build(k)
         .key(format!("scrub-{key}"))
         .cursor(Cursor::ResizeEw)
+        // Narrow, so that the whole of "12 months" still shows beside it.
+        .w(20.0)
+        .min_w(20.0)
         .on_drag(move |app: &mut App, drag: &mut Drag, _| {
             let Some(line) = app.rule.line_mut(&dragged) else { return };
             if drag.phase == Phase::Down {

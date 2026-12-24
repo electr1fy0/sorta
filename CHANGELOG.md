@@ -1,23 +1,33 @@
 # Changes
 
-## Unreleased
+## 0.16.0
+
+Type what to sort, work on all your folders at once, and look back at how a folder was.
+
+### New
 
 - Press ⌘K (Ctrl+K) and type what to do, such as **move last week's PDFs to Work**. You see the files, leave out any, and press Return. No rule is saved, and words that only say which files list them.
 - **Ctrl+Option+K** (Ctrl+Alt+K) opens the same bar from any app, for every folder, without Sorta's window. Change it or turn it off in **Settings**.
-- Drag the arrows beside an age or a size in the rule builder, and the list of files follows.
-- Type a rule as a sentence in the search of the rule builder, such as **pdfs older than 30 days to Trash**. The words Sorta understands light up and become the rule, in all eight languages. It goes by fixed words, not by guessing.
 - **All folders** in the sidebar shows what is waiting in every folder and moves it with one press, each folder by its own rules. Search, move, rename, trash and find extra copies across them, and undo it all at once.
 - **Go back in time**: the clock button on a folder's page (⌘/Ctrl-Y) opens a slider that shows how the folder looked before earlier sorts, and puts it back that way. It only takes back what Sorta moved, and says which files can't return and why. **Undo** right after does the sorts again.
+- Type a rule as a sentence in the search of the rule builder, such as **pdfs older than 30 days to Trash**. The words Sorta understands light up and become the rule, in all eight languages. It goes by fixed words, not by guessing.
+- Drag the arrows beside an age or a size in the rule builder, and the list of files follows.
 - Select several files and move them together: Shift-click a range or ⌘/Ctrl-click one at a time, then drag them or right-click for **Move to**. Shift with the arrows does it from the keyboard.
 - The right-click menu of a file has **Open** and **Show in Finder** (Explorer, or file manager).
+
+### Changed
+
 - Watching a folder is a switch below its files that says what happens to new ones. Selected files next to each other show as one block.
-- **Add a rule…** next to a file without a rule is gone. It filled in the file's type, which was a guess. Make rules from the search above the files or on **Rules**.
-- **Try a file**, **Import** and **Export** on the Rules page, and **Delete for good** are gone, and so are `sorta rules export` and `import`. `sorta why` still says which rule takes a file. A file that you drop on **Rules** is sorted, like anywhere else in the window.
 - **Settings** no longer has a watch switch for each folder, and the menu bar window no longer has **Folders…**. Each folder's page has its switch. **Dropped files** is under **General**.
 - **Not used for** is now part of **Age**: older than, newer than or **not opened for**. It counts the same things as before.
 - The rule builder has one **Rename** action, where each line says how: a new name, clean up, replace text or letter case.
 - The list in the rule builder says what will happen, such as **2 will move**. What fits but stays is in a closed **2 stay** line below, with the reason for each.
 - On a Mac, the **⋯** menu of the menu bar window opens over an app in full screen. It is now a frosted menu that Sorta draws itself.
+
+### Removed
+
+- **Add a rule…** next to a file without a rule is gone. It filled in the file's type, which was a guess. Make rules from the search above the files or on **Rules**.
+- **Try a file**, **Import** and **Export** on the Rules page, and **Delete for good** are gone, and so are `sorta rules export` and `import`. `sorta why` still says which rule takes a file. A file that you drop on **Rules** is sorted, like anywhere else in the window.
 
 ## 0.15.0
 
