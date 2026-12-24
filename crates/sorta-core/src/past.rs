@@ -106,6 +106,10 @@ fn same_number(before: &Fingerprint, moved: i64, now: &Fingerprint) -> bool {
 /// that someone put another one there.
 pub(crate) fn is_still(records: &[Record], record: &Record, op: &Operation, path: &Path, found: &Stat) -> bool {
     let (before, now, moved) = (&op.fingerprint, Fingerprint::from(found), nanoseconds(record));
+    // What is in a folder changes all the time, so only its number says which one it is.
+    if op.folder {
+        return before.inode == now.inode;
+    }
     // v0.7.0 noted next to nothing.
     let unknown = before.inode == 0 && before.mod_time == 0;
     if unknown || same_number(before, moved, &now) || same_stamp(before, &now) {
@@ -217,7 +221,10 @@ impl<'a> Index<'a> {
         let path =
             if trashed { PathBuf::from(&op.trashed) } else { paths::on_disk(Path::new(&record.root), &op.destination) };
         match stat(&path) {
-            Ok(found) if found.is_file() && is_still(self.records, record, op, &path, &found) => {
+            Ok(found)
+                if (found.is_file() || op.folder && found.is_dir())
+                    && is_still(self.records, record, op, &path, &found) =>
+            {
                 file(Place::Here, Some(path))
             }
             Err(e) if e.kind() == io::ErrorKind::PermissionDenied => file(Place::Unknown, None),

@@ -428,6 +428,7 @@ mod tests {
             let mut members: Vec<_> = files
                 .iter()
                 .map(|&(rel, created, mod_time)| FoundFile {
+                    folder: None,
                     rel: rel.into(),
                     path: rel.into(),
                     fingerprint: Fingerprint { created, mod_time, ..Fingerprint::default() },
@@ -447,7 +448,7 @@ mod tests {
             .map(|name| {
                 let path = dir.path().join(name);
                 std::fs::write(&path, "same").unwrap();
-                FoundFile { rel: (*name).into(), fingerprint: (&stat(&path).unwrap()).into(), path }
+                FoundFile { rel: (*name).into(), fingerprint: (&stat(&path).unwrap()).into(), path, folder: None }
             })
             .collect();
         std::fs::remove_file(&files[1].path).unwrap();

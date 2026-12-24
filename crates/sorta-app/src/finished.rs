@@ -25,6 +25,7 @@ impl Place {
         match op.kind {
             Kind::Trash if record.mode != Mode::Undo => Some(Place::Trash),
             Kind::Rename | Kind::Dedupe if record.mode != Mode::Undo => None,
+            Kind::Tag => None,
             _ => Some(Place::Folder(folder_of(record, &op.destination))),
         }
     }
@@ -105,7 +106,7 @@ impl Finished {
             _ if ops.is_empty() => "Nothing changed".to_owned(),
             Mode::Undo => record.summary(),
             _ if ops.iter().all(|op| matches!(op.kind, Kind::Move | Kind::Trash)) => {
-                format!("Moved {}", files(ops.len()))
+                format!("Moved {}", crate::rows::items(ops.iter()))
             }
             _ => record.summary(),
         };

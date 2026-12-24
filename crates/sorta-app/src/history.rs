@@ -117,11 +117,14 @@ impl Entry {
                 None => format!("Renamed {}", files(count)),
             };
         }
+        if ops().all(|op| op.kind == Kind::Tag) {
+            return format!("Tagged {}", what(crate::rows::items(ops())));
+        }
         if ops().all(|op| op.kind == Kind::Dedupe) {
             return format!("Set aside {}", what(format!("{count} extra copies")));
         }
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-        for op in ops().filter(|op| op.kind != Kind::Rename) {
+        for op in ops().filter(|op| !matches!(op.kind, Kind::Rename | Kind::Tag)) {
             *counts.entry(place(record, op)).or_default() += 1;
         }
         let mut places: Vec<_> = counts.into_iter().collect();
@@ -138,7 +141,7 @@ impl Entry {
         } else if record.dropped {
             format!("Sorted {} into {places}", what(format!("{count} dropped files")))
         } else {
-            format!("Moved {} to {places}", what(files(count)))
+            format!("Moved {} to {places}", what(crate::rows::items(ops())))
         }
     }
 
@@ -280,6 +283,7 @@ pub fn now(past: &Past, file: usize) -> (&str, String) {
     let place = became.unwrap_or_else(|| match op.kind {
         Kind::Trash => "In the Trash".into(),
         Kind::Dedupe => format!("Set aside from {}", folder(&op.source)),
+        Kind::Tag if !op.tags.is_empty() => format!("Tagged {}", op.tags.join(", ")),
         _ => format!("In {}", folder(&op.destination)),
     });
     (name, place)

@@ -112,8 +112,9 @@ pub fn exact_words(rule: &Rule) -> String {
 
 fn describe(rule: &Rule, say_kind: impl Fn(&str) -> String) -> String {
     if rule.is_fallback() {
-        return "Everything else".into();
+        return if rule.folders { "Every other folder" } else { "Everything else" }.into();
     }
+    let subject = if rule.folders { "Folders" } else { "Files" };
     let mut types = None;
     let (mut with, mut without, mut other) = (Vec::new(), Vec::new(), Vec::new());
     for words in &rule.words {
@@ -136,7 +137,7 @@ fn describe(rule: &Rule, say_kind: impl Fn(&str) -> String) -> String {
             let endings = (!endings.is_empty()).then(|| join(&endings, "or") + " files");
             join(&kinds.into_iter().chain(endings).collect::<Vec<_>>(), "and")
         }
-        None => "Files".into(),
+        None => subject.into(),
     };
     if rule.only_if.any {
         let mut parts = Vec::new();
@@ -145,7 +146,7 @@ fn describe(rule: &Rule, say_kind: impl Fn(&str) -> String) -> String {
         parts.extend((!without.is_empty()).then(|| format!("no {} in the name", join(&without, "or"))));
         parts.extend((!other.is_empty()).then(|| format!("not {}", join(&other, "or"))));
         parts.extend(rule.only_if.describe());
-        return format!("Files with any of these: {}", parts.join("; "));
+        return format!("{subject} with any of these: {}", parts.join("; "));
     }
     if !other.is_empty() {
         text += &format!(" that aren't {}", join(&name_types(&other), "or"));
@@ -161,7 +162,7 @@ fn describe(rule: &Rule, say_kind: impl Fn(&str) -> String) -> String {
     }
     let only_if = rule.only_if.describe();
     if !only_if.is_empty() {
-        let plain = text == "Files";
+        let plain = text == subject;
         text += if plain { " " } else { ", " };
         text += &only_if.join(", ");
     }
@@ -184,7 +185,13 @@ pub fn place_of(rule: &Rule) -> String {
 
 /// What a rule is called: its name, or else where it puts files.
 pub fn title_of(rule: &Rule) -> String {
-    rule.name.clone().unwrap_or_else(|| if rule.stay { "New names".to_owned() } else { place_of(rule) })
+    rule.name.clone().unwrap_or_else(|| match rule.stay {
+        true if rule.names.changes_nothing() && !rule.also.tags.is_empty() => {
+            format!("Tag {}", rule.also.tags.join(", "))
+        }
+        true => "New names".to_owned(),
+        false => place_of(rule),
+    })
 }
 
 /// What else there is to know about the rule, in a few words each, so that nobody is surprised by a copy or a command.
@@ -197,6 +204,8 @@ pub fn also_words(rule: &Rule) -> Vec<String> {
         rule.subfolders.then(|| "Includes subfolders".to_owned()),
         rule.also.copy_to.as_ref().map(|folder| format!("Copy in {folder}")),
         rule.also.run.as_ref().map(|_| "Runs a command".to_owned()),
+        // A rule that only tags says so in its title.
+        (!rule.also.tags.is_empty() && !rule.stay).then(|| format!("Tag {}", rule.also.tags.join(", "))),
     ];
     also.into_iter().flatten().collect()
 }
@@ -206,7 +215,11 @@ pub fn rule_sentence(rule: &Rule) -> String {
     let files = files_of(rule);
     // It is in the middle of the sentence here.
     let files = files.get(..1).map(|first| first.to_lowercase() + &files[1..]).unwrap_or(files);
+    let tags = rule.also.tags.join(", ");
     if rule.stay {
+        if rule.names.changes_nothing() && !tags.is_empty() {
+            return format!("Add the tag {tags} to {files}.");
+        }
         return format!("Rename {files}.");
     }
     let to = if rule.trash { "the Trash".to_owned() } else { Split::of(&rule.folder).0.replace(['{', '}'], "") };
@@ -226,7 +239,8 @@ pub fn rule_sentence(rule: &Rule) -> String {
     let comma = if files.contains(',') { "," } else { "" };
     let copy = rule.also.copy_to.as_ref().map(|folder| format!(", with a copy in {folder}")).unwrap_or_default();
     let then = if rule.also.run.is_some() { ", then run a command on them" } else { "" };
-    format!("Move {files}{comma} to {to}{each}{names}{copy}{then}.")
+    let tag = if tags.is_empty() { String::new() } else { format!(", with the tag {tags}") };
+    format!("Move {files}{comma} to {to}{each}{names}{copy}{tag}{then}.")
 }
 
 /// The words that a name must have, as someone could write them.
@@ -281,6 +295,12 @@ pub fn trial_sentence(trial: &Trial, config: &Config) -> String {
     let rule = trial.verdicts.iter().position(|verdict| *verdict == Verdict::Takes).map(|i| &config.rules[i]);
     match (&trial.place, rule) {
         (Some(_), Some(rule)) if rule.trash => format!("{name} goes to the Trash"),
+        (Some(place), Some(rule)) if rule.stay && place == name && !rule.also.tags.is_empty() => {
+            format!("{name} gets the tag {}", rule.also.tags.join(", "))
+        }
+        (Some(place), Some(rule)) if rule.stay => {
+            format!("{name} becomes {}", place.rsplit_once('/').map_or(place.as_str(), |(_, new)| new))
+        }
         (Some(place), _) => {
             let (folder, new) = place.rsplit_once('/').unwrap_or(("", place));
             let named = if new == name { String::new() } else { format!(" as {new}") };

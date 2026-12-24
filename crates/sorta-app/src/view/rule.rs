@@ -3,7 +3,7 @@
 use std::collections::HashSet;
 use std::ops::Range;
 
-use rune::{El, FileDialogOptions, Icon, Key, KeyEvent, Mods, ScrollSpec, Span, Tx, col, icon, row, text};
+use rune::{El, FileDialogOptions, Icon, Key, KeyEvent, Mods, ScrollSpec, Span, TextEdit, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Select,
     SelectOption, Spinner, TextInput, glyphs,
@@ -55,6 +55,7 @@ symbol!(
     "sorta-case",
     "M2 12.5L5 4L8 12.5M3 9.75H7M13.5 7.5V12.5M13.5 10A2 2.25 0 1 1 9.5 10A2 2.25 0 1 1 13.5 10"
 );
+symbol!(LABEL, "sorta-tag", "M2.5 2.5H8L13.5 8L8 13.5L2.5 8ZM5.6 5.5V5.6");
 symbol!(PROMPT, "sorta-run", "M2.5 3H13.5V13H2.5V3ZM5 6.25L7 8L5 9.75M8.5 10H11");
 
 fn ask_icon(ask: Ask) -> &'static Icon {
@@ -66,6 +67,8 @@ fn ask_icon(ask: Ask) -> &'static Icon {
         "Website" => &GLOBE,
         "Text inside" => &glyphs::FILE_TEXT,
         "Is an extra copy" => &glyphs::COPY,
+        "Mostly" => &glyphs::FILE,
+        "Tag" => &LABEL,
         _ => &glyphs::CHECK,
     }
 }
@@ -80,6 +83,7 @@ fn act_icon(act: Act) -> &'static Icon {
         Act::Trash => &super::TRASH,
         Act::Copy => &glyphs::COPY,
         Act::Run => &PROMPT,
+        Act::Tag => &LABEL,
     }
 }
 
@@ -416,6 +420,7 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
     let sure = preview.hits.iter().filter(|hit| !hit.optional).count();
     let asks_copies = rule.lines.iter().any(|line| line.ask == Ask::ExtraCopy);
     let title = match count {
+        _ if preview.everything && rule.folders => format!("{} in {name}", rows::count_items(0, count)),
         _ if preview.everything => format!("{} in {name}", rows::files(count)),
         0 => String::new(),
         _ if !groups.is_empty() => {
@@ -426,6 +431,8 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
                 _ => format!("{sure} extra copies, {}", rows::size(bytes)),
             }
         }
+        1 if rule.folders => "1 folder fits".to_owned(),
+        _ if rule.folders => format!("{count} folders fit"),
         1 => "1 file fits".to_owned(),
         _ => format!("{} fit", rows::files(count)),
     };
@@ -462,7 +469,8 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
         let why = if preview.settled.is_empty() {
             format!("Nothing in {name} fits now. The rule can still wait for new files.")
         } else if !rule.stays() {
-            "Nothing left to do. Every file that fits is in its place.".to_owned()
+            let what = if rule.folders { "folder" } else { "file" };
+            format!("Nothing left to do. Every {what} that fits is in its place.")
         } else {
             "Nothing to rename. Every name already looks like that.".to_owned()
         };
@@ -592,7 +600,7 @@ fn words_select(line: &Line) -> Select {
         })
 }
 
-fn condition(k: &Kit, asked: &Line) -> El {
+fn condition(k: &Kit, asked: &Line, folders: bool) -> El {
     let (ask, key) = (asked.ask, asked.key.clone());
     let field = text(ask.field()).font(k.ty.ui_medium).color(k.c.text_base);
     let removes = key.clone();
@@ -622,11 +630,14 @@ fn condition(k: &Kit, asked: &Line) -> El {
         .child_if(how)
         .child(input.grow(1.0).min_w(0.0));
     let line = line(k, ask_icon(ask), content, Some(remove)).key(format!("line:{key}"));
-    if ask != Ask::Unused {
+    let age = folders && ask.field() == "Age";
+    if ask != Ask::Unused && !age {
         return line;
     }
     // Only a Mac notes every file that someone opens.
-    let counts = if cfg!(target_os = "macos") {
+    let counts = if age {
+        "Counted from when anything inside was last added or changed."
+    } else if cfg!(target_os = "macos") {
         "Since it came, changed or was opened."
     } else {
         "Since the last change. Opening may not count."
@@ -695,15 +706,27 @@ fn which_files(app: &App, k: &Kit) -> El {
         } else {
             "Projects are left alone."
         });
-    let head = row().w_full().h(26.0).center_y().child(title(k, "Which files")).child(row().grow(1.0)).child_if(fit);
+    let about = |folders| move |app: &mut App| app.set_rule_folders(folders);
+    let what = row()
+        .gap(2.0)
+        .center_y()
+        .child(title(k, "Which").pr(6.0))
+        .child(pick(k, "Files", !rule.folders, "about-files", about(false)))
+        .child(pick(k, "Folders", rule.folders, "about-folders", about(true)));
+    let head = row().w_full().h(26.0).center_y().child(what).child(row().grow(1.0)).child_if(fit);
     let foot = row().w_full().gap(8.0).center_y().child(opens(app, k, "Condition", "add-condition", Open::Conditions));
     col()
         .w_full()
         .gap(6.0)
         .child(head)
         .child_if(empty)
-        .children(rule.lines.iter().map(|line| condition(k, line)))
-        .child(foot.child(row().grow(1.0)).child(deep))
+        .children(rule.lines.iter().map(|line| condition(k, line, rule.folders)))
+        .child(foot.child(row().grow(1.0)).child_if((!rule.folders).then_some(deep)))
+        .child_if(rule.folders.then(|| {
+            let note = "Each folder moves as one piece. Projects, apps and your own home folders stay. \
+                        Watching doesn't move folders.";
+            small(k, note).wrap().px(10.0).key("rule-folders-note")
+        }))
 }
 
 fn split_select(app: &App) -> Select {
@@ -812,6 +835,12 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
         }
         Act::Case => content.child(verb(act.label())).child(case_select(app).build_trigger(k)),
         Act::Trash => content.child(verb(act.label())),
+        Act::Tag => {
+            let empty = TextEdit::default();
+            let tags = TextInput::new(rule.tags.as_ref().unwrap_or(&empty)).label("Tag").placeholder("Red, Work");
+            let tags = tags.on_edit(|app: &mut App| app.rule.tags.get_or_insert_default());
+            content.child(verb("Add the tag")).child(part(k, tags, "rule-tag"))
+        }
         Act::Copy => {
             let folder =
                 TextInput::new(rule.copy_to.as_ref().unwrap_or(&rule.folder)).label("Copy to").placeholder("~/Backup");
@@ -975,7 +1004,7 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
     match open {
         Open::Conditions => {
             let mut menu = menu("add-condition", "Add a condition");
-            for ask in Ask::FIRST {
+            for ask in Ask::FIRST.into_iter().filter(|ask| ask.fits(rule.folders)) {
                 let add = move |app: &mut App, tx: &mut Tx| {
                     let key = app.add_ask(ask);
                     tx.focus(key, true);

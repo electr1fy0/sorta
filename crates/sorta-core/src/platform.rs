@@ -151,15 +151,103 @@ fn recently_used(list: &str) -> std::collections::HashMap<std::path::PathBuf, i6
     list.split("<bookmark").skip(1).filter_map(entry).collect()
 }
 
+/// Whether this system has Finder tags. Tests give Linux a stand-in, so that they run everywhere.
+pub const HAS_TAGS: bool = cfg!(any(target_os = "macos", all(test, target_os = "linux")));
+
+/// The names of the Finder tags on a file or folder.
+pub(crate) fn tags(path: &Path) -> Vec<String> {
+    let noted = imp::noted_tags(path).and_then(|data| texts_in_plist(&data)).unwrap_or_default();
+    // A color can follow the name, on a line of its own.
+    noted.iter().filter_map(|tag| tag.split('\n').next()).filter(|name| !name.is_empty()).map(str::to_owned).collect()
+}
+
+/// Puts tags on a file, or takes them off. The others stay, with their colors. Returns those that changed.
+pub(crate) fn change_tags(path: &Path, names: &[String], add: bool) -> io::Result<Vec<String>> {
+    if !HAS_TAGS {
+        return Err(io::Error::other("only a Mac has Finder tags"));
+    }
+    let data = imp::noted_tags(path);
+    let mut noted = match &data {
+        Some(data) => texts_in_plist(data).ok_or_else(|| io::Error::other("its tags can't be read"))?,
+        None => Vec::new(),
+    };
+    let name_of = |tag: &str| tag.split('\n').next().unwrap_or_default().to_lowercase();
+    let mut changed = Vec::new();
+    for name in names {
+        let has = noted.iter().any(|tag| name_of(tag) == name.to_lowercase());
+        if has != add {
+            if add {
+                // Finder's own colors go by these names.
+                const COLORS: [&str; 7] = ["gray", "green", "purple", "blue", "yellow", "red", "orange"];
+                let color = COLORS.iter().position(|color| *color == name.to_lowercase());
+                noted.push(color.map_or_else(|| name.clone(), |color| format!("{name}\n{}", color + 1)));
+            } else {
+                noted.retain(|tag| name_of(tag) != name.to_lowercase());
+            }
+            changed.push(name.clone());
+        }
+    }
+    if !changed.is_empty() {
+        imp::note_tags(path, &plist_of_texts(&noted))?;
+    }
+    Ok(changed)
+}
+
+/// A binary property list with a list of texts, which is what Finder reads.
+fn plist_of_texts(texts: &[String]) -> Vec<u8> {
+    // An object starts with its type and length. A length of 15 or more follows as a number of its own.
+    fn head(out: &mut Vec<u8>, kind: u8, length: usize) {
+        if length < 15 {
+            out.push(kind << 4 | length as u8);
+        } else {
+            out.extend([kind << 4 | 15, 0x12]);
+            out.extend((length as u32).to_be_bytes());
+        }
+    }
+    let mut out = b"bplist00".to_vec();
+    let mut offsets = vec![out.len()];
+    head(&mut out, 0xA, texts.len());
+    for n in 0..texts.len() {
+        out.extend((n as u16 + 1).to_be_bytes());
+    }
+    for text in texts {
+        offsets.push(out.len());
+        if text.is_ascii() {
+            head(&mut out, 5, text.len());
+            out.extend(text.as_bytes());
+        } else {
+            let units: Vec<u16> = text.encode_utf16().collect();
+            head(&mut out, 6, units.len());
+            out.extend(units.iter().flat_map(|unit| unit.to_be_bytes()));
+        }
+    }
+    let table = out.len();
+    for offset in &offsets {
+        out.extend((*offset as u32).to_be_bytes());
+    }
+    // Sizes of an offset and of a reference, then the number of objects, the first one and the table.
+    out.extend([0, 0, 0, 0, 0, 0, 4, 2]);
+    for number in [offsets.len(), 0, table] {
+        out.extend((number as u64).to_be_bytes());
+    }
+    out
+}
+
 /// Moves a file and fails with `AlreadyExists` if anything has the new name.
 pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     match imp::rename_new(from, to) {
         // Some disks, such as exFAT on a Mac, can't do that in one step. Claiming the name with an
         // empty file first means the rename can only replace that empty file.
         Err(e) if matches!(e.kind(), io::ErrorKind::Unsupported | io::ErrorKind::InvalidInput) => {
-            File::create_new(to)?;
+            // A folder can only replace an empty folder.
+            let folder = from.symlink_metadata()?.is_dir();
+            if folder {
+                std::fs::create_dir(to)?;
+            } else {
+                File::create_new(to)?;
+            }
             std::fs::rename(from, to).inspect_err(|_| {
-                let _ = std::fs::remove_file(to);
+                let _ = if folder { std::fs::remove_dir(to) } else { std::fs::remove_file(to) };
             })
         }
         result => result,
@@ -288,6 +376,31 @@ mod imp {
         notes.filter_map(|name| String::from_utf8(attribute(path, name)?).ok()).collect()
     }
 
+    #[cfg(target_os = "macos")]
+    const TAGS: &str = "com.apple.metadata:_kMDItemUserTags";
+    #[cfg(all(test, target_os = "linux"))]
+    const TAGS: &str = "user.sorta.test.tags";
+
+    #[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
+    pub fn noted_tags(path: &Path) -> Option<Vec<u8>> {
+        attribute(path, TAGS)
+    }
+
+    #[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
+    pub fn note_tags(path: &Path, data: &[u8]) -> io::Result<()> {
+        Ok(rustix::fs::lsetxattr(path, TAGS, data, rustix::fs::XattrFlags::empty())?)
+    }
+
+    #[cfg(not(any(target_os = "macos", all(test, target_os = "linux"))))]
+    pub fn noted_tags(_: &Path) -> Option<Vec<u8>> {
+        None
+    }
+
+    #[cfg(not(any(target_os = "macos", all(test, target_os = "linux"))))]
+    pub fn note_tags(_: &Path, _: &[u8]) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
     /// When a file was put in its folder, which Finder calls Date Added.
     #[cfg(target_os = "macos")]
     pub fn added(path: &Path) -> Option<i64> {
@@ -355,6 +468,14 @@ mod imp {
 
 #[cfg(windows)]
 mod imp {
+    pub fn noted_tags(_: &Path) -> Option<Vec<u8>> {
+        None
+    }
+
+    pub fn note_tags(_: &Path, _: &[u8]) -> io::Result<()> {
+        Err(io::ErrorKind::Unsupported.into())
+    }
+
     use std::fs::OpenOptions;
     use std::os::windows::ffi::OsStrExt;
     use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
@@ -496,7 +617,6 @@ mod imp {
 }
 
 /// Reads the texts in a binary property list, which is how a Mac stores a list of them.
-#[cfg(any(target_os = "macos", test))]
 fn texts_in_plist(data: &[u8]) -> Option<Vec<String>> {
     let number = |at: usize, size: usize| {
         let bytes = data.get(at..at.checked_add(size)?).filter(|_| size <= 8)?;

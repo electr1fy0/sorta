@@ -640,6 +640,41 @@ fn new_rule(app: &mut App) {
     wait_for_rule(app);
 }
 
+/// A rule about whole folders, and the folders that it would move.
+fn rule_folders(app: &mut App) {
+    open(app);
+    for (folder, files) in [
+        ("Goa trip", ["IMG_1.jpg", "IMG_2.jpg", "IMG_3.jpg"]),
+        ("Mum's birthday", ["cake.jpg", "family.jpg", "wishes.txt"]),
+        ("portfolio-site", ["logo.png", "hero.png", "package.json"]),
+    ] {
+        let at = app.folder.path.join(folder);
+        fs::create_dir_all(&at).expect("a temporary folder");
+        for file in files {
+            fs::write(at.join(file), folder).expect("a temporary file");
+        }
+    }
+    app.preview();
+    app.settle();
+    app.new_rule(None);
+    app.set_rule_folders(true);
+    app.rule.add(Ask::Mostly, "images");
+    app.rule.set(Act::Move, true);
+    app.rule.folder = TextEdit::new("Albums");
+    wait_for_rule(app);
+}
+
+/// A rule that looks for a tag of the Finder and adds one. Only a Mac shows this.
+fn rule_tags(app: &mut App) {
+    open(app);
+    app.new_rule(None);
+    app.rule.add(Ask::Name, "invoice");
+    app.rule.add(Ask::NotTagged, "Work");
+    app.rule.set(Act::Tag, true);
+    app.rule.tags = Some(TextEdit::new("Red"));
+    wait_for_rule(app);
+}
+
 /// A name that needs several words, and gets cleaned up.
 fn rule_names(app: &mut App) {
     open(app);
@@ -962,6 +997,8 @@ pub const ALL: &[Scene] = &[
     ("rule-names", rule_names),
     ("empty-rule", empty_rule),
     ("rule-actions", rule_actions),
+    ("rule-folders", rule_folders),
+    ("rule-tags", rule_tags),
     ("rule-more", rule_more),
     ("rule-search", rule_search),
     ("trying", trying),

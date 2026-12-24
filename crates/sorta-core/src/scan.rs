@@ -1,6 +1,8 @@
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
+use std::sync::Arc;
 
+use crate::folders::Inside;
 use crate::guard::{Names, is_housekeeping, is_package, is_system, whole};
 use crate::ignore::Ignore;
 use crate::platform::{FileKind, Stat, stat, unsupported};
@@ -11,7 +13,10 @@ use crate::{Error, Fingerprint, Progress, Result, Skipped, paths};
 pub(crate) struct FoundFile {
     pub rel: String,
     pub path: PathBuf,
+    /// For a folder, the size of all that is in it, and the last time that something in it changed.
     pub fingerprint: Fingerprint,
+    /// It is a folder, and this is what is in it.
+    pub folder: Option<Arc<Inside>>,
 }
 
 #[derive(Debug, Default)]
@@ -214,7 +219,12 @@ impl<'a> Scanner<'a> {
                 if siblings.folder_of(&lossy) {
                     self.found.pages.insert(rel.clone());
                 }
-                self.found.files.push(FoundFile { rel, path: path.to_owned(), fingerprint: (&stat).into() });
+                self.found.files.push(FoundFile {
+                    rel,
+                    path: path.to_owned(),
+                    fingerprint: (&stat).into(),
+                    folder: None,
+                });
                 if self.found.files.len().is_multiple_of(250) {
                     self.job.report(Progress { stage: "discovery", completed: self.found.files.len(), total: 0 });
                 }

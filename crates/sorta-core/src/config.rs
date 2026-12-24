@@ -71,6 +71,8 @@ pub struct Rule {
     pub stay: bool,
     /// It also takes files from the folders inside.
     pub subfolders: bool,
+    /// It is about the folders directly inside, each moved as one piece, and not about files.
+    pub folders: bool,
     /// It keeps its place and takes no files. A file says so with a priority below zero, which every version knows.
     pub off: bool,
     /// What to look for in names. One word of each of these lists has to fit, or of any list if the conditions
@@ -265,16 +267,30 @@ impl Rule {
         let name = self.name.take().map(|name| name.trim().to_owned());
         self.name = name.filter(|name| !name.is_empty() && name != self.place());
         self.words.retain(|words| !words.is_empty());
+        let tidy = |tags: &mut Vec<String>| {
+            let clean = |tag: &String| tag.split_whitespace().collect::<Vec<_>>().join(" ");
+            *tags = tags.iter().map(clean).filter(|tag| !tag.is_empty()).collect();
+        };
+        [&mut self.only_if.tags, &mut self.only_if.not_tags, &mut self.also.tags].into_iter().for_each(tidy);
+        if self.trash {
+            self.also.tags.clear();
+        }
+        if self.folders {
+            self.subfolders = false;
+        }
+        if let Some(problem) = self.folder_problem() {
+            return Err(Error::new("invalid_config", problem));
+        }
         self.also.run = self.also.run.take().filter(|command| !command.trim().is_empty());
         if let Some(folder) = self.also.copy_to.take().filter(|folder| !folder.trim().is_empty()) {
             let folder = crate::sorta::rule_folder(folder.trim())?;
             check_dates(&folder).map_err(|e| Error::new("invalid_config", e))?;
             self.also.copy_to = Some(folder);
         }
-        if self.stay && (self.trash || self.names.changes_nothing()) {
+        if self.stay && (self.trash || self.names.changes_nothing() && self.also.tags.is_empty()) {
             return Err(Error::new("invalid_config", "a rule for files that stay needs to change their names"));
         }
-        if self.stay && self.also != Extras::default() {
+        if self.stay && (self.also.copy_to.is_some() || self.also.run.is_some()) {
             let message = "a rule that copies or runs a command also has to move its files";
             return Err(Error::new("invalid_config", message));
         }
@@ -289,6 +305,28 @@ impl Rule {
             return Err(Error::new("invalid_config", format!("{name} needs at least one word or condition")));
         }
         Ok(self)
+    }
+
+    /// What it asks or does that doesn't work for what it is about.
+    fn folder_problem(&self) -> Option<&'static str> {
+        let only_if = &self.only_if;
+        if !self.folders {
+            return (!only_if.mostly.is_empty()).then_some("only a rule for folders can ask what is in them");
+        }
+        let types = self.words.iter().flatten().any(|word| matches!(word.pattern, Pattern::Extension(_)));
+        if types {
+            return Some("folders have no type. Ask what they hold mostly instead");
+        }
+        let about_files = only_if.unused_for.is_some()
+            || !only_if.from.is_empty()
+            || !only_if.not_from.is_empty()
+            || only_if.reads_text()
+            || only_if.extra_copy;
+        if about_files {
+            return Some("a rule for folders can ask their name, size, age, tags and what they hold");
+        }
+        let extras = self.also.copy_to.is_some() || self.also.run.is_some();
+        extras.then_some("a rule for folders can't copy them or run a command")
     }
 
     /// Whether it does the same. One of the two can be off, and they can have other names.
@@ -489,8 +527,17 @@ impl Config {
                 }
             }
             let only_if = &rule.only_if;
-            if only_if.any {
-                out += "    fit: any\n";
+            // An older version knows none of these words, and leaves out the whole rule.
+            let fit: Vec<&str> = [
+                (only_if.any, "any"),
+                (rule.folders, "folders"),
+                (!only_if.tags.is_empty() || !only_if.not_tags.is_empty(), "tags"),
+            ]
+            .into_iter()
+            .filter_map(|(on, word)| on.then_some(word))
+            .collect();
+            if !fit.is_empty() {
+                out += &format!("    fit: {}\n", fit.join(" "));
             }
             // An older version that knows no `not` leaves out the whole rule, instead of taking more files.
             let ages: Vec<String> = [
@@ -512,9 +559,15 @@ impl Config {
             if let Some(size) = only_if.smaller_than {
                 out += &format!("    smaller_than: {size}\n");
             }
-            for (name, words, not) in
-                [("from", &only_if.from, &only_if.not_from), ("text", &only_if.text, &only_if.not_text)]
-            {
+            if !only_if.mostly.is_empty() {
+                let kinds = name_types(&only_if.mostly).into_iter().map(|kind| kind.to_lowercase());
+                out += &format!("    mostly: [{}]\n", list(kinds.collect()));
+            }
+            for (name, words, not) in [
+                ("from", &only_if.from, &only_if.not_from),
+                ("text", &only_if.text, &only_if.not_text),
+                ("tag", &only_if.tags, &only_if.not_tags),
+            ] {
                 let not = not.iter().map(|word| format!("not({word})"));
                 let words: Vec<String> = words.iter().cloned().chain(not).collect();
                 if !words.is_empty() {
@@ -548,6 +601,9 @@ impl Config {
             }
             if let Some(command) = &rule.also.run {
                 out += &format!("    run: {}\n", scalar(command));
+            }
+            if !rule.also.tags.is_empty() {
+                out += &format!("    add_tag: [{}]\n", list(rule.also.tags.clone()));
             }
             if rule.off {
                 out += "    priority: -1\n";
@@ -616,8 +672,21 @@ impl Config {
     /// The rule that wants a file, by index: the first that fits. `holds` is asked about as few rules as
     /// possible, because it can be slow.
     pub(crate) fn rule_for(&self, filename: &str, holds: impl Fn(&Rule) -> bool) -> Option<usize> {
+        self.winner(self.fits(filename), filename, holds)
+    }
+
+    /// The same for a folder, among the rules for folders.
+    pub(crate) fn folder_rule_for(&self, name: &str, holds: impl Fn(&Rule) -> bool) -> Option<usize> {
+        self.winner(self.fits_as(name, true), name, holds)
+    }
+
+    fn winner(
+        &self,
+        mut fits: impl Iterator<Item = usize>,
+        filename: &str,
+        holds: impl Fn(&Rule) -> bool,
+    ) -> Option<usize> {
         let lower = filename.to_lowercase();
-        let mut fits = self.fits(filename);
         let winner = fits.find(|i| {
             let rule = &self.rules[*i];
             rule.is_settled(filename, &lower) || holds(rule)
@@ -628,9 +697,15 @@ impl Config {
 
     /// The rules that a file's name fits, the winning one first.
     pub(crate) fn fits(&self, filename: &str) -> impl Iterator<Item = usize> {
+        self.fits_as(filename, false)
+    }
+
+    pub(crate) fn fits_as(&self, filename: &str, folders: bool) -> impl Iterator<Item = usize> {
         let lower = filename.to_lowercase();
         let rules = self.rules.iter().enumerate();
-        rules.filter(move |(_, rule)| !rule.off && rule.matches(filename, &lower)).map(|(i, _)| i)
+        let fits =
+            move |(_, rule): &(usize, &Rule)| !rule.off && rule.folders == folders && rule.matches(filename, &lower);
+        rules.filter(fits).map(|(i, _)| i)
     }
 }
 
@@ -752,6 +827,12 @@ struct YamlRule {
     text: Option<Words>,
     #[serde(default)]
     extra_copy: Option<bool>,
+    #[serde(default)]
+    mostly: Option<Words>,
+    #[serde(default)]
+    tag: Option<Words>,
+    #[serde(default)]
+    add_tag: Option<Words>,
 }
 
 /// One text, or a list of them.
@@ -762,7 +843,10 @@ enum Words {
     Many(Vec<Option<String>>),
 }
 
-const RULE_FIELDS: [&str; 26] = [
+const RULE_FIELDS: [&str; 29] = [
+    "mostly",
+    "tag",
+    "add_tag",
     "stay",
     "subfolders",
     "fit",
@@ -847,15 +931,26 @@ fn wanted_and_not(words: Vec<String>) -> (Vec<String>, Vec<String>) {
 /// The conditions of a rule. If one can't be read the rule must not run, because it would take more files
 /// than it should.
 fn conditions(rule: &mut YamlRule) -> std::result::Result<Conditions, String> {
-    let any = match rule.fit.take().unwrap_or_default().to_lowercase().as_str() {
-        "any" => true,
-        "all" | "" => false,
-        other => return Err(format!("unknown fit {other:?}. Write any or all")),
-    };
+    let mut any = false;
+    for word in rule.fit.take().unwrap_or_default().to_lowercase().split_whitespace() {
+        match word {
+            "any" => any = true,
+            "all" | "tags" => {}
+            // Read before this.
+            "folders" => {}
+            other => return Err(format!("unknown fit {other:?}. Write any or all")),
+        }
+    }
     let (older_than, newer_than, unused_for) = ages(rule.older_than.take())?;
     let (from, not_from) = wanted_and_not(condition_words("from", rule.from.take())?);
     let (text, not_text) = wanted_and_not(condition_words("text", rule.text.take())?);
+    let (tags, not_tags) = wanted_and_not(condition_words("tag", rule.tag.take())?);
+    let mostly = condition_words("mostly", rule.mostly.take())?.join(",");
+    let mostly = Matcher::types(&mostly).map_err(|e| e.to_string())?;
     Ok(Conditions {
+        mostly: mostly.iter().map(Matcher::text).collect(),
+        tags,
+        not_tags,
         any,
         older_than,
         newer_than,
@@ -891,6 +986,8 @@ fn parse_yaml(text: &str) -> Result<Config> {
             continue;
         }
         let folder = rule.folder.take().filter(|_| !trash).unwrap_or_default();
+        let fit = rule.fit.as_deref().unwrap_or_default().to_lowercase();
+        let folders = fit.split_whitespace().any(|word| word == "folders");
         let checked = conditions(&mut rule).and_then(|only_if| check_dates(&folder).map(|()| only_if));
         let only_if = match checked {
             Ok(only_if) => only_if,
@@ -970,12 +1067,19 @@ fn parse_yaml(text: &str) -> Result<Config> {
             }
         };
         let names = Recipe { clean: rule.clean.unwrap_or_default(), replace, pattern, case, files: None };
-        if stay && names.changes_nothing() {
+        let tags = match condition_words("add_tag", rule.add_tag) {
+            Ok(tags) => tags.into_iter().filter(|_| !trash).collect::<Vec<_>>(),
+            Err(e) => {
+                config.warnings.push(format!("rule {n}: {e}, skipping"));
+                continue;
+            }
+        };
+        if stay && names.changes_nothing() && tags.is_empty() {
             config.warnings.push(format!("rule {n}: its files stay and get no new names, skipping"));
             continue;
         }
         let folder = if stay { String::new() } else { folder };
-        let subfolders = rule.subfolders.unwrap_or_default();
+        let subfolders = rule.subfolders.unwrap_or_default() && !folders;
         let priority = rule.priority.unwrap_or_default();
         let name = rule.name.map(|name| name.trim().to_owned()).filter(|name| !name.is_empty());
         let mut run = rule.run.filter(|command| !command.trim().is_empty());
@@ -988,13 +1092,18 @@ fn parse_yaml(text: &str) -> Result<Config> {
             config.warnings.push(format!("rule {n}: {e}, skipping"));
             continue;
         }
-        let mut also = Extras { copy_to, run };
-        if stay && also != Extras::default() {
+        let mut also = Extras { copy_to, run, tags };
+        if stay && (also.copy_to.is_some() || also.run.is_some()) {
             config.warnings.push(format!("rule {n}: its files stay, so it doesn't copy or run anything"));
-            also = Extras::default();
+            (also.copy_to, also.run) = (None, None);
         }
         let off = priority < 0;
-        rules.push((priority, Rule { name, folder, trash, stay, subfolders, off, words, only_if, names, also }));
+        let read = Rule { name, folder, trash, stay, subfolders, folders, off, words, only_if, names, also };
+        if let Some(problem) = read.folder_problem() {
+            config.warnings.push(format!("rule {n}: {problem}, skipping"));
+            continue;
+        }
+        rules.push((priority, read));
     }
     config.arrange(rules, yaml.top_rule_wins.unwrap_or_default());
     config.ignore = texts(yaml.ignore).collect();

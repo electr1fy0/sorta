@@ -152,6 +152,10 @@ fn is_unfinished(path: &Path, name: &str, size: u64) -> bool {
 }
 
 impl Sorta {
+    pub(crate) fn is_watched(&self, root: &Path) -> bool {
+        self.watch_path(root).is_file()
+    }
+
     fn watch_path(&self, root: &Path) -> PathBuf {
         self.data_dir().join("watched").join(format!("{}.json", &sha256(root.to_string_lossy().as_ref())[..16]))
     }
@@ -286,7 +290,7 @@ impl Sorta {
 
         // A file that Sorta moved before and that is back was put back by the user.
         let moved: BTreeSet<(&str, u64)> = history()
-            .filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Trash))
+            .filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Trash | Kind::Tag))
             .filter_map(|(record, op)| Some((record.inside(&op.source)?, op.fingerprint.inode)))
             .collect();
         // On another disk a file gets a new number, so one that comes back from there is known by its stamp.

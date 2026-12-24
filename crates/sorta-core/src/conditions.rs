@@ -183,6 +183,12 @@ pub struct Conditions {
     pub not_text: Vec<String>,
     /// Another file that stays has the same content. It is never the last one.
     pub extra_copy: bool,
+    /// Only for folders: most of the files in it have one of these endings, such as `.jpg`.
+    pub mostly: Vec<String>,
+    /// It has one of these Finder tags. Only a Mac has them, and elsewhere a rule that asks takes nothing.
+    pub tags: Vec<String>,
+    /// It has none of these.
+    pub not_tags: Vec<String>,
 }
 
 /// What answers need besides the file.
@@ -227,13 +233,18 @@ impl Conditions {
     /// Whether answering needs more than what a scan already found out.
     pub(crate) fn read_the_file(&self) -> bool {
         let ages = self.older_than.is_some() || self.newer_than.is_some() || self.unused_for.is_some();
-        ages || !self.from.is_empty() || !self.not_from.is_empty() || self.reads_text()
+        let tags = !self.tags.is_empty() || !self.not_tags.is_empty();
+        ages || tags || !self.from.is_empty() || !self.not_from.is_empty() || self.reads_text()
     }
 
     /// The first condition that a file doesn't meet. The quick questions come first, so few files are opened.
     /// Copies in subfolders count if `deep` is set.
     pub(crate) fn why_not(&self, file: &FoundFile, deep: bool, look: &Look) -> Option<&'static str> {
         let size = file.fingerprint.size;
+        // Without tags, "not tagged Keep" would be true of every file.
+        if !platform::HAS_TAGS && (!self.tags.is_empty() || !self.not_tags.is_empty()) {
+            return Some("only a Mac has tags");
+        }
         // Each of these is `None` if nobody asks, and says otherwise if the file fits and why it doesn't.
         type Answer = Option<(bool, &'static str)>;
         let since = |age: Age, then: i64| {
@@ -245,6 +256,15 @@ impl Conditions {
             let sources = platform::downloaded_from(&file.path);
             sites.iter().any(|site| sources.iter().any(|source| is_from(source, site)))
         };
+        let tagged = |wanted: &[String]| {
+            let tags = platform::tags(&file.path);
+            wanted.iter().any(|wanted| tags.iter().any(|tag| squash(tag) == squash(wanted)))
+        };
+        let holds_mostly = |endings: &[String]| {
+            let names = file.folder.as_ref().map(|inside| &inside.names[..]).unwrap_or_default();
+            let of_these = |name: &&String| endings.iter().any(|end| name.ends_with(&end.to_lowercase()));
+            names.iter().filter(of_these).count() * 2 > names.len()
+        };
         let says = |list: &[String]| {
             let text = match look.unread {
                 Some(unread) => look.cache.known_text(file).unwrap_or_else(|| {
@@ -255,13 +275,16 @@ impl Conditions {
             };
             list.iter().any(|words| text.squashed.contains(&squash(words)))
         };
-        let asks: [&dyn Fn() -> Answer; 10] = [
+        let asks: [&dyn Fn() -> Answer; 13] = [
             &|| self.larger_than.map(|limit| (size > limit.0, "too small")),
             &|| self.smaller_than.map(|limit| (size < limit.0, "too large")),
             &|| self.extra_copy.then(|| (look.copies.is_extra(&file.rel, deep), "not an extra copy")),
             &|| self.older_than.map(|age| (past(age), "not old enough yet")),
             &|| self.newer_than.map(|age| (!past(age), "too old")),
             &|| self.unused_for.map(|age| (since(age, look.used(file)), "used too recently")),
+            &|| (!self.mostly.is_empty()).then(|| (holds_mostly(&self.mostly), "mostly other files")),
+            &|| (!self.tags.is_empty()).then(|| (tagged(&self.tags), "without that tag")),
+            &|| (!self.not_tags.is_empty()).then(|| (!tagged(&self.not_tags), "with a tag it leaves out")),
             &|| (!self.from.is_empty()).then(|| (came_from(&self.from), "from somewhere else")),
             &|| (!self.not_from.is_empty()).then(|| (!came_from(&self.not_from), "from a site it leaves out")),
             &|| (!self.text.is_empty()).then(|| (says(&self.text), "without that text")),
@@ -278,6 +301,10 @@ impl Conditions {
     pub fn describe(&self) -> Vec<String> {
         let mut out = Vec::new();
         out.extend(self.extra_copy.then(|| "that are extra copies".to_owned()));
+        if !self.mostly.is_empty() {
+            let kinds = crate::config::name_types(&self.mostly);
+            out.push(format!("that hold mostly {}", kinds.join(" or ").to_lowercase()));
+        }
         out.extend(self.older_than.map(|age| format!("older than {age}")));
         out.extend(self.newer_than.map(|age| format!("newer than {age}")));
         out.extend(self.unused_for.map(|age| format!("not used for {age}")));
@@ -292,6 +319,8 @@ impl Conditions {
         say("not from", self.not_from.clone(), "");
         say("with", quoted(&self.text), " in the text");
         say("without", quoted(&self.not_text), " in the text");
+        say("tagged", quoted(&self.tags), "");
+        say("not tagged", quoted(&self.not_tags), "");
         out
     }
 }

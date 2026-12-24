@@ -40,7 +40,7 @@ mod imp {
 
     pub fn put(path: &Path) -> io::Result<Option<PathBuf>> {
         let text = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
-        let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(text), false);
+        let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(text), path.is_dir());
         let mut trashed = None;
         NSFileManager::defaultManager()
             .trashItemAtURL_resultingItemURL_error(&url, Some(&mut trashed))

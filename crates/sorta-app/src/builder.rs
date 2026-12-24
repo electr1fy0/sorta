@@ -17,8 +17,8 @@ use sorta_core::{Error, Extras, Job, Kind as Change, Operation, Plan, Request, R
 use crate::ideas::{Idea, ideas};
 use crate::lesson::Task;
 use crate::rename::{Kind, NameField, TypedName};
-use crate::rows::{file_name, files};
-use crate::rule::{place_of, title_of};
+use crate::rows::{count_items, file_name};
+use crate::rule::title_of;
 use crate::state::{App, Page, sentence};
 
 /// Something a rule can ask about a file.
@@ -42,11 +42,14 @@ pub enum Ask {
     Text,
     NotText,
     ExtraCopy,
+    Mostly,
+    Tagged,
+    NotTagged,
     Every,
 }
 
 impl Ask {
-    pub const ALL: [Ask; 19] = [
+    pub const ALL: [Ask; 22] = [
         Ask::Name,
         Ask::NotName,
         Ask::Starts,
@@ -65,11 +68,14 @@ impl Ask {
         Ask::Text,
         Ask::NotText,
         Ask::ExtraCopy,
+        Ask::Mostly,
+        Ask::Tagged,
+        Ask::NotTagged,
         Ask::Every,
     ];
 
     /// The first way to ask about each thing.
-    pub const FIRST: [Ask; 9] = [
+    pub const FIRST: [Ask; 11] = [
         Ask::Name,
         Ask::Type,
         Ask::OlderThan,
@@ -78,8 +84,20 @@ impl Ask {
         Ask::From,
         Ask::Text,
         Ask::ExtraCopy,
+        Ask::Mostly,
+        Ask::Tagged,
         Ask::Every,
     ];
+
+    /// Whether it can be asked about files, or about folders. Tags are only there on a Mac.
+    pub fn fits(self, folders: bool) -> bool {
+        match self.field() {
+            "Name" | "Size" | "Age" | "Every file" => true,
+            "Mostly" => folders,
+            "Tag" => sorta_core::HAS_TAGS,
+            _ => !folders,
+        }
+    }
 
     pub fn field(self) -> &'static str {
         match self {
@@ -92,6 +110,8 @@ impl Ask {
             Ask::Text | Ask::NotText => "Text inside",
             Ask::ExtraCopy => "Is an extra copy",
             Ask::Every => "Every file",
+            Ask::Mostly => "Mostly",
+            Ask::Tagged | Ask::NotTagged => "Tag",
         }
     }
 
@@ -102,14 +122,14 @@ impl Ask {
             Ask::NotName | Ask::NotText => "doesn't contain",
             Ask::Starts => "starts with",
             Ask::Ends => "ends with",
-            Ask::Is | Ask::Type | Ask::From => "is",
+            Ask::Is | Ask::Type | Ask::From | Ask::Tagged => "is",
             Ask::Pattern => "matches pattern",
-            Ask::NotType | Ask::NotFrom => "is not",
+            Ask::NotType | Ask::NotFrom | Ask::NotTagged => "is not",
             Ask::OlderThan => "older than",
             Ask::NewerThan => "newer than",
             Ask::LargerThan => "larger than",
             Ask::SmallerThan => "smaller than",
-            Ask::Unused | Ask::ExtraCopy | Ask::Every => "",
+            Ask::Unused | Ask::ExtraCopy | Ask::Every | Ask::Mostly => "",
         }
     }
 
@@ -131,6 +151,8 @@ impl Ask {
             Ask::From | Ask::NotFrom => "example.com",
             Ask::Text | Ask::NotText => "account statement",
             Ask::ExtraCopy | Ask::Every => "",
+            Ask::Mostly => "images, videos",
+            Ask::Tagged | Ask::NotTagged => "Red, Work",
         }
     }
 
@@ -215,14 +237,15 @@ pub enum Act {
     Trash,
     Copy,
     Run,
+    Tag,
 }
 
 impl Act {
-    pub const ALL: [Act; 8] =
-        [Act::CleanUp, Act::Replace, Act::Rename, Act::Case, Act::Move, Act::Trash, Act::Copy, Act::Run];
+    pub const ALL: [Act; 9] =
+        [Act::CleanUp, Act::Replace, Act::Rename, Act::Case, Act::Move, Act::Trash, Act::Copy, Act::Run, Act::Tag];
     /// What most rules do. The others are at the end of the menu.
     pub const USUAL: [Act; 6] = [Act::Move, Act::Rename, Act::CleanUp, Act::Replace, Act::Case, Act::Trash];
-    pub const RARE: [Act; 2] = [Act::Copy, Act::Run];
+    pub const RARE: [Act; 3] = [Act::Tag, Act::Copy, Act::Run];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -234,6 +257,7 @@ impl Act {
             Act::Trash => "Move to Trash",
             Act::Copy => "Keep a copy",
             Act::Run => "Run a command",
+            Act::Tag => "Add a Finder tag",
         }
     }
 
@@ -247,6 +271,7 @@ impl Act {
             Act::Trash => "trash",
             Act::Copy => "copy",
             Act::Run => "run",
+            Act::Tag => "tag",
         }
     }
 
@@ -258,6 +283,7 @@ impl Act {
             Act::Move => Some("rule-folder"),
             Act::Copy => Some("rule-copy"),
             Act::Run => Some("rule-command"),
+            Act::Tag => Some("rule-tag"),
             Act::CleanUp | Act::Case | Act::Trash => None,
         }
     }
@@ -330,6 +356,10 @@ pub struct RuleEditor {
     pub any: bool,
     /// Files in folders inside are for it too.
     pub subfolders: bool,
+    /// It is about whole folders.
+    pub folders: bool,
+    /// The Finder tags to add, if the rule adds some.
+    pub tags: Option<TextEdit>,
     /// What the rule is called. While it is empty, the rule goes by its folder.
     pub title: TextEdit,
     /// The files go to the folder. Without this and without `trash` they stay.
@@ -405,6 +435,8 @@ impl Default for RuleEditor {
             any: false,
             // For new ones. Others say it themselves.
             subfolders: true,
+            folders: false,
+            tags: None,
             title: TextEdit::default(),
             moves: true,
             folder: TextEdit::default(),
@@ -543,6 +575,14 @@ fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Vec<Ve
                 }
                 words.extend(list());
             }
+            Ask::Mostly => {
+                if !only_if.mostly.is_empty() {
+                    return Err(bad("put the types for \u{201c}Mostly\u{201d} in one line".to_owned()));
+                }
+                only_if.mostly = Matcher::types(text)?.iter().map(Matcher::text).collect();
+            }
+            Ask::Tagged => only_if.tags.extend(list()),
+            Ask::NotTagged => only_if.not_tags.extend(list()),
             Ask::ExtraCopy | Ask::Every => {}
         }
     }
@@ -608,6 +648,16 @@ impl RuleEditor {
             (Ask::NotFrom, only_if.not_from.join(", ")),
             (Ask::Text, only_if.text.join(", ")),
             (Ask::NotText, only_if.not_text.join(", ")),
+            (
+                Ask::Mostly,
+                name_types(&only_if.mostly)
+                    .into_iter()
+                    .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
+            (Ask::Tagged, only_if.tags.join(", ")),
+            (Ask::NotTagged, only_if.not_tags.join(", ")),
         ];
         for (ask, text) in asks.iter().filter(|(_, text)| !text.is_empty()) {
             editor.add(*ask, text);
@@ -616,6 +666,8 @@ impl RuleEditor {
             editor.add(Ask::ExtraCopy, "");
         }
         (editor.any, editor.subfolders) = (only_if.any, rule.subfolders);
+        editor.folders = rule.folders;
+        editor.tags = (!rule.also.tags.is_empty()).then(|| TextEdit::new(rule.also.tags.join(", ")));
         let (folder, split) = Split::of(&rule.folder);
         (editor.folder, editor.split) = (TextEdit::new(folder), split);
         (editor.moves, editor.trash) = (!rule.trash && !rule.stay, rule.trash);
@@ -680,6 +732,7 @@ impl RuleEditor {
             Act::Trash => self.trash,
             Act::Copy => self.copy_to.is_some(),
             Act::Run => self.run.is_some(),
+            Act::Tag => self.tags.is_some(),
         }
     }
 
@@ -687,8 +740,10 @@ impl RuleEditor {
     pub fn allows(&self, act: Act) -> bool {
         match act {
             Act::CleanUp | Act::Replace | Act::Rename | Act::Case => !self.trash,
-            Act::Run => self.moves,
-            Act::Copy => self.moves || self.trash,
+            Act::Run => self.moves && !self.folders,
+            Act::Copy => (self.moves || self.trash) && !self.folders,
+            // A rule that has it keeps it on screen on every system.
+            Act::Tag => !self.trash && (sorta_core::HAS_TAGS || self.tags.is_some()),
             Act::Move | Act::Trash => true,
         }
     }
@@ -706,6 +761,7 @@ impl RuleEditor {
             Act::Trash => (self.trash, self.moves) = (on, self.moves && !on),
             Act::Copy => self.copy_to = on.then(TextEdit::default),
             Act::Run => self.run = on.then(TextEdit::default),
+            Act::Tag => self.tags = on.then(TextEdit::default),
         }
         for act in Act::ALL {
             if self.has(act) && !self.allows(act) {
@@ -736,13 +792,25 @@ impl RuleEditor {
     /// What the rule is called without a name.
     pub fn usual_title(&self) -> String {
         let folder = self.place().unwrap_or_default();
-        place_of(&Rule { folder, trash: self.trash, stay: self.stays(), ..Rule::default() })
+        let also = Extras { tags: self.tags(), ..Extras::default() };
+        title_of(&Rule {
+            folder,
+            trash: self.trash,
+            stay: self.stays(),
+            names: self.names().unwrap_or_default(),
+            also,
+            ..Rule::default()
+        })
     }
 
     /// Whether the files stay in their folder. They do too when they get a new name, and nobody says where to.
     pub fn stays(&self) -> bool {
         let extras = self.copy_to.is_some() || self.run.is_some();
-        !self.trash && (!self.moves || self.place().is_none() && !extras && self.renames_files())
+        !self.trash && (!self.moves || self.place().is_none() && !extras && (self.renames_files() || self.adds_tags()))
+    }
+
+    fn adds_tags(&self) -> bool {
+        self.tags.as_ref().is_some_and(|tags| split_words(&tags.text).next().is_some())
     }
 
     fn renames_files(&self) -> bool {
@@ -751,20 +819,26 @@ impl RuleEditor {
 
     /// Whether the rule says what happens to its files.
     fn does_something(&self) -> bool {
-        self.trash || self.place().is_some() || self.stays() && self.renames_files()
+        self.trash || self.place().is_some() || self.stays() && (self.renames_files() || self.adds_tags())
+    }
+
+    fn tags(&self) -> Vec<String> {
+        let tags = self.tags.iter().flat_map(|tags| split_words(&tags.text));
+        tags.map(str::to_owned).filter(|_| !self.trash).collect()
     }
 
     fn rule_with(&self, asks: &[(Ask, String)], finished: bool, off: bool) -> Result<Rule> {
         let (words, only_if) = question(asks, self.any, finished)?;
         let name = Some(self.title.text.clone()).filter(|name| name.trim() != self.usual_title());
         let written = |edit: &Option<TextEdit>| edit.as_ref().map(|edit| edit.text.trim().to_owned());
-        let also = Extras { copy_to: written(&self.copy_to), run: written(&self.run) };
+        let also = Extras { copy_to: written(&self.copy_to), run: written(&self.run), tags: self.tags() };
         let mut rule = Rule {
             name,
             folder: self.place().unwrap_or_default(),
             trash: self.trash,
             stay: self.stays(),
-            subfolders: self.subfolders,
+            subfolders: self.subfolders && !self.folders,
+            folders: self.folders,
             off,
             words,
             only_if,
@@ -782,8 +856,11 @@ impl RuleEditor {
             if !rule.stay && !rule.trash && rule.folder.is_empty() {
                 return Err(Error::new("invalid_config", "choose a folder for these files"));
             }
-            if rule.stay && rule.names.changes_nothing() {
+            if rule.stay && rule.names.changes_nothing() && rule.also.tags.is_empty() {
                 return Err(Error::new("invalid_config", "add what happens to these files"));
+            }
+            if self.tags.is_some() && !self.trash && !self.adds_tags() {
+                return Err(Error::new("invalid_config", "name the tag to add, or remove that line"));
             }
             if self.replace.as_ref().is_some_and(|swap| swap.find.text.is_empty()) {
                 return Err(Error::new("invalid_config", "fill in the text to replace, or remove that line"));
@@ -822,9 +899,11 @@ impl RuleEditor {
 
     /// What the button for doing it once says.
     pub fn once_label(&self) -> String {
-        let count = files(self.ready());
+        let folders = if self.folders { self.ready() } else { 0 };
+        let count = count_items(self.ready() - folders, folders);
         match self.changes().next().map(|op| op.kind) {
             None => "Do it once".to_owned(),
+            Some(Change::Tag) => format!("Tag {count}"),
             Some(Change::Trash) => format!("Move {count} to Trash"),
             Some(Change::Rename) => format!("Rename {count}"),
             Some(_) => format!("Move {count} once"),
@@ -843,7 +922,7 @@ impl RuleEditor {
 
     /// Whether files get a name that someone could want to change by hand.
     pub fn can_type(&self) -> bool {
-        !self.trash && !self.template && self.does_something()
+        !self.trash && !self.template && !self.folders && self.does_something()
     }
 }
 
@@ -921,7 +1000,7 @@ impl App {
         };
         let is_same = match old {
             Some(old) => editor.rule(old.off).is_ok_and(|rule| rule.same_as(old) && rule.name == old.name),
-            None => editor.is_blank() && !editor.does_something() && editor.query.text.is_empty(),
+            None => editor.is_blank() && !editor.does_something() && editor.query.text.is_empty() && !editor.folders,
         };
         if is_same {
             self.close_rule();
@@ -1132,6 +1211,30 @@ impl App {
         self.try_rule();
     }
 
+    /// Turns the rule to files or to whole folders. What only the other one can have goes.
+    pub fn set_rule_folders(&mut self, folders: bool) {
+        let rule = &mut self.rule;
+        if rule.folders == folders {
+            return;
+        }
+        (rule.folders, rule.subfolders, rule.menu) = (folders, !folders, None);
+        // A type of file is what a folder holds.
+        for line in &mut rule.lines {
+            if folders && line.ask == Ask::Type {
+                line.ask = Ask::Mostly;
+            } else if !folders && line.ask == Ask::Mostly {
+                line.ask = Ask::Type;
+            }
+        }
+        rule.lines.retain(|line| line.ask.fits(folders));
+        if folders {
+            (rule.copy_to, rule.run) = (None, None);
+        }
+        (rule.files, rule.preview) = (Arc::default(), None);
+        (rule.unticked, rule.ticked, rule.names) = Default::default();
+        self.search_changed();
+    }
+
     pub fn toggle_rule_block(&mut self, block: Block) {
         self.rule.name.toggle(block);
         self.try_rule();
@@ -1139,7 +1242,13 @@ impl App {
 
     /// Something was typed in the search box.
     pub fn search_changed(&mut self) {
-        (self.rule.ideas, self.rule.picked) = (ideas(&self.rule.query.text), 0);
+        let folders = self.rule.folders;
+        let mut found = ideas(&self.rule.query.text);
+        if folders {
+            found.iter_mut().filter(|idea| idea.ask == Ask::Type).for_each(|idea| idea.ask = Ask::Mostly);
+        }
+        found.retain(|idea| idea.ask.fits(folders));
+        (self.rule.ideas, self.rule.picked) = (found, 0);
         self.try_rule();
     }
 
@@ -1207,7 +1316,7 @@ impl App {
                 return;
             }
         };
-        let says = editor.does_something() && !everything;
+        let (says, folders) = (editor.does_something() && !everything, editor.folders);
         let above = if editor.template { 0 } else { editor.at };
         let (root, search, tried) = (editor.root.clone(), editor.search.clone(), editor.tried.clone());
         let (guesses, mut own) = (editor.ideas.clone(), editor.asks());
@@ -1246,11 +1355,14 @@ impl App {
                     .map(|op| {
                         let to = says.then(|| match op.kind {
                             Change::Trash => "Trash".to_owned(),
+                            Change::Tag => format!("Tag {}", op.tags.join(", ")),
                             _ => shown(&op.destination),
                         });
                         let extras = [
                             (!op.copy.is_empty()).then(|| "a copy".to_owned()),
                             (!op.run.is_empty()).then(|| "your command".to_owned()),
+                            (!op.tags.is_empty() && op.kind != Change::Tag)
+                                .then(|| format!("tag {}", op.tags.join(", "))),
                         ];
                         let extras: Vec<String> = extras.into_iter().flatten().filter(|_| says).collect();
                         let extras = (!extras.is_empty()).then(|| format!("+ {}", extras.join(", ")));
@@ -1293,6 +1405,10 @@ impl App {
             });
             // How many files each idea leaves. Text is only read for the one that is picked.
             let mut files = files;
+            // Counting is only for files.
+            if folders {
+                return;
+            }
             if files.is_empty() && !guesses.is_empty() {
                 let Ok((words, _)) = question(&[(Ask::Every, String::new())], false, false) else { return };
                 let every = Rule { folder: NEW_FOLDER.into(), words, ..Rule::default() };
@@ -1342,7 +1458,12 @@ rules:
   - {folder: Either, all_of: [['!a'], ['!b'], ['!.pdf']], larger_than: 1 MB, fit: any}
   - {folder: Zips, keywords: [.zip], copy_to: ~/Backup, run: 'echo "$1"'}
   - {folder: Odd, keywords: ['.tar gz', '!.a b']}
-  - {folder: Rest, catch_all: true}"#;
+  - {folder: Rest, catch_all: true}
+  - {folder: Archive, older_than: 60 days, catch_all: true, fit: folders}
+  - {folder: Albums, keywords: [trip], mostly: [images], larger_than: 1 MB, fit: folders}
+  - {trash: true, keywords: [old], fit: folders}
+  - {stay: true, keywords: [.pdf], add_tag: [Red]}
+  - {folder: Kept, tag: [Keep, not(Old)], fit: tags}"#;
 
     #[test]
     fn the_builder_never_changes_what_a_rule_means() {

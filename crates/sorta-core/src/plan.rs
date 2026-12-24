@@ -58,6 +58,8 @@ pub enum Kind {
     Dedupe,
     /// To the system's Trash, or out of it to undo that.
     Trash,
+    /// Stays where it is, and gets a Finder tag, or loses it again.
+    Tag,
 }
 
 impl Kind {
@@ -67,7 +69,13 @@ impl Kind {
             Kind::Rename => "rename",
             Kind::Dedupe => "dedupe",
             Kind::Trash => "trash",
+            Kind::Tag => "tag",
         }
+    }
+
+    /// Whether the file keeps its path: one for the Trash keeps it until everything else has moved.
+    pub(crate) fn stays_put(self) -> bool {
+        matches!(self, Kind::Trash | Kind::Tag)
     }
 }
 
@@ -127,6 +135,15 @@ pub struct Operation {
     /// goes if someone picks it: [`Sorta::apply`](crate::Sorta::apply) leaves it out unless its id is selected.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub optional: bool,
+    /// It is a whole folder.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub folder: bool,
+    /// Finder tags to put on it.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub tags: Vec<String>,
+    /// Finder tags to take off again, to undo that.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub untag: Vec<String>,
 }
 
 /// A folder that is a copy of another one, such as `Review - Copy` of `Review`.

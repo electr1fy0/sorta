@@ -60,7 +60,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
             _ => continue,
         };
         mode = match kind {
-            Kind::Move | Kind::Trash => mode,
+            Kind::Move | Kind::Trash | Kind::Tag => mode,
             Kind::Rename => Mode::Rename,
             Kind::Dedupe => Mode::Duplicates,
         };
@@ -83,6 +83,9 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
             copy: String::new(),
             copied: None,
             optional: false,
+            folder: false,
+            tags: Vec::new(),
+            untag: Vec::new(),
         });
     }
     // Deleted files can't be put back, and v0.7.0 didn't always say what it had deleted.

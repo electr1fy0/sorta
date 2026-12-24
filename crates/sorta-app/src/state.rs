@@ -125,7 +125,6 @@ pub enum Today<'a> {
     /// So many files of one change that they are one line, with one way back.
     Many {
         past: &'a Past,
-        count: usize,
     },
 }
 
@@ -1028,7 +1027,11 @@ impl App {
         let Some(plan) = &self.folder.plan else { return String::new() };
         match plan.mode {
             Mode::Rename => format!("Rename {}", files(count)),
-            _ => format!("Move {}", files(count)),
+            _ => {
+                // Folders that rules move are counted as folders.
+                let ticked = plan.operations.iter().filter(|op| !self.folder.unchecked.contains(&op.id));
+                format!("Move {}", crate::rows::items(ticked))
+            }
         }
     }
 
@@ -1551,7 +1554,7 @@ impl App {
         for arrival in arrivals {
             match counts.get_mut(arrival.record.id.as_str()) {
                 Some(count) if *count >= MANY => {
-                    lines.push(Today::Many { past: arrival.past, count: *count });
+                    lines.push(Today::Many { past: arrival.past });
                     *count = 0;
                 }
                 Some(0) => {}

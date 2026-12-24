@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use serde_json::{Value, json};
-use sorta_core::{Error, Job, Mode, Operation, Plan, Record, Result, Skipped, Sorta, count_files};
+use sorta_core::{Error, Job, Kind, Mode, Operation, Plan, Record, Result, Skipped, Sorta, count_files};
 
 use crate::Global;
 use crate::output::{Output, print_line, size};
@@ -119,7 +119,7 @@ pub fn changes(operations: &[Operation]) -> Vec<Value> {
     let change = |op: &Operation| {
         json!({
             "id": op.id, "kind": op.kind, "from": op.source, "to": op.destination,
-            "size": op.size, "reason": op.reason, "optional": op.optional,
+            "size": op.size, "reason": op.reason, "optional": op.optional, "folder": op.folder, "tags": op.tags,
         })
     };
     operations.iter().map(change).collect()
@@ -150,16 +150,27 @@ fn describe(plan: &Plan) -> String {
         };
     }
 
-    let mut folders: BTreeMap<&str, Vec<String>> = BTreeMap::new();
+    let mut folders: BTreeMap<String, Vec<String>> = BTreeMap::new();
     for op in plan.operations.iter().filter(|op| !op.optional && !in_copy.contains(op.source.as_str())) {
         let (folder, name) = op.destination.rsplit_once('/').unwrap_or((".", &op.destination));
         let renamed = !op.is_extra_copy() && op.source.rsplit('/').next() != Some(name);
-        let line = if renamed { format!("{} → {name}", op.source) } else { op.source.clone() };
-        let heading = if op.is_extra_copy() { "Extra copies" } else { folder };
+        let slash = if op.folder { "/" } else { "" };
+        let mut line =
+            if renamed { format!("{}{slash} → {name}{slash}", op.source) } else { format!("{}{slash}", op.source) };
+        let tags = op.tags.join(", ");
+        if !tags.is_empty() && op.kind != Kind::Tag {
+            line += &format!("  (tag {tags})");
+        }
+        let heading = match op.kind {
+            _ if op.is_extra_copy() => "Extra copies".to_owned(),
+            Kind::Tag if op.untag.is_empty() => format!("Gets the tag {tags}"),
+            Kind::Tag => format!("Loses the tag {}", op.untag.join(", ")),
+            _ => sorta_core::shown(folder),
+        };
         folders.entry(heading).or_default().push(line);
     }
     for (folder, files) in folders {
-        text += &format!("{} ({})\n", sorta_core::shown(folder), files.len());
+        text += &format!("{folder} ({})\n", files.len());
         text += &list(&files);
     }
     let extra = plan.operations.iter().filter(|op| op.is_extra_copy() && !op.optional);

@@ -17,6 +17,8 @@ pub struct Extras {
     pub copy_to: Option<String>,
     /// Then run this on it. Only once [`Sorta::allow_command`] was told to.
     pub run: Option<String>,
+    /// Put these Finder tags on it. Only a Mac has them.
+    pub tags: Vec<String>,
 }
 
 impl Sorta {

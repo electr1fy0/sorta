@@ -31,7 +31,7 @@ impl Candidate {
 /// Gives files whose place is taken the first free number, as in `report 2.pdf`. Files that belong together
 /// get the same one. Whatever can't be helped this way is left to [`compile`].
 pub(crate) fn number_taken(root: &Path, candidates: &mut [Candidate], job: &Job) -> Result<()> {
-    let moving = |item: &&Candidate| item.kind != Kind::Trash;
+    let moving = |item: &&Candidate| !item.kind.stays_put();
     let leaving: HashSet<String> =
         candidates.iter().filter(moving).map(|item| paths::collision_key(&item.file.rel)).collect();
     let mut sets: BTreeMap<String, Vec<usize>> = BTreeMap::new();
@@ -47,7 +47,9 @@ pub(crate) fn number_taken(root: &Path, candidates: &mut [Candidate], job: &Job)
         job.check()?;
         let leader = candidates[set[0]].destination.clone();
         let folder = paths::parent(&leader);
-        let (stem, own_ending) = paths::split_extension(paths::name(&leader));
+        let is_folder = candidates[set[0]].file.folder.is_some();
+        let name = paths::name(&leader);
+        let (stem, own_ending) = if is_folder { (name, "") } else { paths::split_extension(name) };
         let endings: Vec<String> = set
             .iter()
             .map(|i| ending_after(&leader, &candidates[*i].destination).unwrap_or(own_ending).to_owned())
@@ -60,7 +62,7 @@ pub(crate) fn number_taken(root: &Path, candidates: &mut [Candidate], job: &Job)
         let taken = |rel: &str| {
             !is_free(&used, rel)
                 && (used.contains(&paths::collision_key(rel))
-                    || stat(&paths::on_disk(root, rel)).is_ok_and(|found| found.is_file()))
+                    || stat(&paths::on_disk(root, rel)).is_ok_and(|found| found.is_file() || is_folder))
         };
         if set.iter().any(|i| taken(&candidates[*i].destination)) {
             let number = last.entry(paths::collision_key(&leader)).or_insert(1);
@@ -105,7 +107,7 @@ pub(crate) fn compile(
     // Skipping a file means its name stays taken, which can block another file in the next round.
     loop {
         // Files go to the Trash last, so their names are still taken while others move.
-        let moving = candidates.iter().filter(|item| item.kind != Kind::Trash);
+        let moving = candidates.iter().filter(|item| !item.kind.stays_put());
         let sources: HashSet<String> = moving.map(|item| paths::collision_key(&item.file.rel)).collect();
         let mut destinations = HashSet::new();
         let before = candidates.len();
@@ -113,8 +115,8 @@ pub(crate) fn compile(
         let mut broken = HashSet::new();
         for item in candidates {
             job.check()?;
-            // The Trash has room for any name.
-            if item.kind == Kind::Trash {
+            // The Trash has room for any name, and a file that only gets a tag keeps its own.
+            if item.kind.stays_put() {
                 kept.push(item);
                 continue;
             }
@@ -152,6 +154,9 @@ pub(crate) fn compile(
     let operations = candidates.into_iter().map(|item| Operation {
         id: operation_id(plan_id, item.kind, &item.file.rel, &item.destination),
         kind: item.kind,
+        folder: item.file.folder.is_some(),
+        tags: Vec::new(),
+        untag: Vec::new(),
         source: item.file.rel,
         destination: item.destination,
         size: item.file.fingerprint.size,

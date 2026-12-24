@@ -76,6 +76,18 @@ pub struct Which {
     /// Also files in the folders inside
     #[arg(long)]
     subfolders: bool,
+    /// Whole folders, each moved as one piece with what is in it, and not files
+    #[arg(long, conflicts_with = "subfolders")]
+    folders: bool,
+    /// For folders: most files in it are of these types, such as "images"
+    #[arg(long, value_name = "TYPES")]
+    mostly: Vec<String>,
+    /// With one of these Finder tags (Mac only)
+    #[arg(long, value_name = "TAGS")]
+    tag: Vec<String>,
+    /// With none of these Finder tags
+    #[arg(long, value_name = "TAGS")]
+    not_tag: Vec<String>,
 }
 
 /// What happens to the files.
@@ -112,6 +124,9 @@ pub struct What {
     /// Then run this on each file, which is in $SORTA_FILE
     #[arg(long, value_name = "COMMAND", conflicts_with = "trash")]
     run: Option<String>,
+    /// Put these Finder tags on them (Mac only). Without --move they stay where they are
+    #[arg(long, value_name = "TAGS", conflicts_with = "trash")]
+    add_tag: Vec<String>,
 }
 
 #[derive(Args, Default)]
@@ -154,6 +169,11 @@ pub enum Part {
     Case,
     CopyTo,
     Run,
+    AddTag,
+    Folders,
+    Mostly,
+    Tag,
+    NotTag,
     Title,
 }
 
@@ -226,7 +246,10 @@ impl Flags {
             || !which.not_from.is_empty()
             || !which.text.is_empty()
             || !which.not_text.is_empty()
-            || which.extra_copy;
+            || which.extra_copy
+            || !which.mostly.is_empty()
+            || !which.tag.is_empty()
+            || !which.not_tag.is_empty();
         rule.words.retain(|words| {
             let ask = ask_of(words);
             // A rule for every file stops being one as soon as it asks for something.
@@ -279,12 +302,20 @@ impl Flags {
             (&mut only_if.not_from, &which.not_from, Part::NotFrom),
             (&mut only_if.text, &which.text, Part::Text),
             (&mut only_if.not_text, &which.not_text, Part::NotText),
+            (&mut only_if.tags, &which.tag, Part::Tag),
+            (&mut only_if.not_tags, &which.not_tag, Part::NotTag),
         ] {
             if !values.is_empty() || drop(part) {
                 *list = split(values);
             }
         }
         only_if.extra_copy = which.extra_copy || only_if.extra_copy && !drop(Part::ExtraCopy);
+        if !which.mostly.is_empty() {
+            only_if.mostly = Matcher::types(&which.mostly.join(","))?.iter().map(Matcher::text).collect();
+        } else if drop(Part::Mostly) {
+            only_if.mostly.clear();
+        }
+        rule.folders = which.folders || rule.folders && !drop(Part::Folders);
         rule.subfolders = which.subfolders || rule.subfolders && !drop(Part::Subfolders);
 
         if drop(Part::Title) {
@@ -314,6 +345,9 @@ impl Flags {
         if drop(Part::Run) {
             rule.also.run = None;
         }
+        if !what.add_tag.is_empty() || drop(Part::AddTag) {
+            rule.also.tags = split(&what.add_tag);
+        }
         rule.names.clean |= what.clean;
         rule.names.pattern = what.rename.or(rule.names.pattern);
         rule.names.case = what.case.or(rule.names.case);
@@ -336,15 +370,17 @@ impl Flags {
         if what.trash {
             // Nothing else makes sense for files that are on their way out.
             (rule.folder, rule.trash, rule.also.run) = (String::new(), true, None);
+            rule.also.tags.clear();
             rule.names = Default::default();
         }
-        rule.stay = !rule.trash && rule.folder.trim().is_empty() && !rule.names.changes_nothing();
+        let in_place = !rule.names.changes_nothing() || !rule.also.tags.is_empty();
+        rule.stay = !rule.trash && rule.folder.trim().is_empty() && in_place;
 
         if rule.words.is_empty() && rule.only_if.is_empty() {
             return Err(usage("say which files, such as --type pdf, --name invoice or --every"));
         }
         if !rule.trash && !rule.stay && rule.folder.trim().is_empty() {
-            return Err(usage("say what happens to them: --move FOLDER, --trash or a new name"));
+            return Err(usage("say what happens to them: --move FOLDER, --trash, a new name or --add-tag"));
         }
         rule.checked()
     }
@@ -420,6 +456,16 @@ pub struct Shown {
     copy_to: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     run: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    add_tag: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    folders: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    mostly: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    tag: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    not_tag: Vec<String>,
     /// Whether the command may run on this computer.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub run_allowed: Option<bool>,
@@ -454,6 +500,14 @@ impl Shown {
             case: rule.names.case.map(Case::as_str),
             copy_to: rule.also.copy_to.clone(),
             run: rule.also.run.clone(),
+            add_tag: rule.also.tags.clone(),
+            folders: rule.folders,
+            mostly: name_types(&only_if.mostly)
+                .iter()
+                .map(|name| name.trim_start_matches('.').to_lowercase())
+                .collect(),
+            tag: only_if.tags.clone(),
+            not_tag: only_if.not_tags.clone(),
             ..Shown::default()
         };
         for words in &rule.words {
@@ -484,8 +538,13 @@ impl Shown {
     pub fn flags(&self) -> String {
         let mut out = Vec::new();
         let value = serde_json::to_value(self).unwrap_or_default();
-        const ORDER: [&str; 30] = [
+        const ORDER: [&str; 35] = [
+            "folders",
             "every",
+            "mostly",
+            "tag",
+            "not_tag",
+            "add_tag",
             "type",
             "not_type",
             "name",

@@ -84,6 +84,14 @@ pub fn files(count: usize) -> String {
     sorta_core::count_files(count)
 }
 
+pub use sorta_core::count_items;
+
+/// How many files and folders these changes are about.
+pub fn items<'a>(operations: impl Iterator<Item = &'a Operation>) -> String {
+    let (folders, files): (Vec<_>, Vec<_>) = operations.partition(|op| op.folder);
+    count_items(files.len(), folders.len())
+}
+
 pub fn size(bytes: u64) -> String {
     const UNITS: [&str; 5] = ["bytes", "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;
@@ -177,6 +185,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
                 Kind::Rename => (1, ""),
                 Kind::Trash => (2, ""),
                 Kind::Dedupe => continue,
+                Kind::Tag => (3, ""),
             };
             groups.entry(group).or_default().push(i);
         }
@@ -185,6 +194,16 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
                 (0, "") => (folder_key(folder), "This folder".to_owned(), GroupIcon::Folder),
                 (0, folder) => (folder_key(folder), sorta_core::shown(folder), GroupIcon::Folder),
                 (2, _) => ("trash:".to_owned(), "Trash".to_owned(), GroupIcon::Trash),
+                (3, _) => {
+                    let mut tags: Vec<&str> = operations
+                        .iter()
+                        .flat_map(|i| plan.operations[*i].tags.iter().chain(&plan.operations[*i].untag))
+                        .map(String::as_str)
+                        .collect();
+                    tags.sort_unstable();
+                    tags.dedup();
+                    ("tagged:".to_owned(), format!("Tag {}", tags.join(", ")), GroupIcon::Rename)
+                }
                 _ => ("renamed:".to_owned(), "New names".to_owned(), GroupIcon::Rename),
             };
             let open = toggled.contains(&key);
@@ -192,7 +211,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
                 key,
                 title,
                 icon,
-                detail: files(operations.len()),
+                detail: items(operations.iter().map(|i| &plan.operations[*i])),
                 hint: hint(operations.iter().map(|i| plan.operations[*i].source.as_str())),
                 operations: operations.clone(),
             });

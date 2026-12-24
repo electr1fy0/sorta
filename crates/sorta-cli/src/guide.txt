@@ -52,6 +52,9 @@ Which files. All of them have to fit, or with --any one of them.
   --extra-copy                 The same as another file. One of them is always kept.
   --every                      Every file.
   --subfolders                 Also files in the folders inside, but not in projects or folders that rules fill.
+  --tag Red,Work               Has one of these Finder tags. Also --not-tag. Mac only: elsewhere such a
+                               rule takes nothing.
+  --folders                    The rule is about whole folders instead of files. See below.
 
 What happens
   --move FOLDER                Inside the sorted folder, or a full path such as "~/Archive" (quoted).
@@ -63,9 +66,25 @@ What happens
   --case CASE                  snake, kebab, camel, pascal, upper, lower or title.
   --copy-to FOLDER             Also put a copy there.
   --run 'COMMAND'              Then run it on each file. See below.
+  --add-tag Red,Work           Put these Finder tags on it. Mac only.
 
-With new names and no --move or --trash, files stay where they are and are only renamed. A file's
-ending never changes.
+With new names or tags and no --move or --trash, files stay where they are. A file's ending never
+changes.
+
+Whole folders
+  sorta rules add --in ~/Downloads --folders --older-than "60 days" --move Archive
+  sorta do ~/Downloads --folders --mostly images --move ~/Pictures
+
+With --folders a rule takes the folders directly inside DIR, and moves, renames, tags or trashes each
+one as one piece, with everything in it. It can ask --name and the other name flags, --larger-than and
+--smaller-than (all that is in it), --older-than and --newer-than (the last time anything inside was
+added or changed), --mostly (more than half of its files are of these types), --tag and --any.
+Some folders always stay, and "skipped" says why: projects, apps and libraries, folders that hold one
+of those, folders that rules fill or that have rules of their own, your home folder's own folders
+(Desktop, Documents and so on), and folders with unfinished downloads, open documents, files only in
+the cloud or files that you told Sorta to never touch. Sorta only moves folders within one disk.
+Watching sorts files only: folder rules run when you "sort". A folder rule and a file rule don't
+compete: files inside a folder that moves go with it.
 
 Extra copies
   sorta do DIR --extra-copy --trash --subfolders
@@ -188,7 +207,7 @@ Output with --json is one line on stdout:
   {"ok":true,"result":{...}}
   {"ok":false,"error":{"code":"...","message":"...","recovery_action":"..."}}
 
-  Preview  status "preview", token, summary, changes [{id, kind, from, to, size, reason, optional}],
+  Preview  status "preview", token, summary, changes [{id, kind, from, to, size, reason, optional, folder, tags}],
            skipped [{path, reason}], unmatched [path], warnings, duplicate_groups
   Applied  status "applied", id, summary, changes, skipped
 

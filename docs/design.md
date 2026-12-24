@@ -255,6 +255,30 @@ compared.
 - A watched folder that becomes a project is no longer sorted.
 - System folders are always refused. Undo works everywhere.
 
+## Rules about whole folders
+
+A rule is about files or about folders (`fit: folders`, code in `sorta-core/src/folders.rs`). Older versions don't
+know that word and skip the whole rule. A folder rule takes the folders directly in the sorted folder. It can ask for
+the name, the total size, how long since anything inside arrived or changed, and what most of its files are. The
+folder is moved, renamed or trashed as one piece, and only within one disk.
+
+A mistake here costs a whole folder, so the folder is read all the way through, and it stays when it is, or holds:
+
+- a project, an app or another of the folders that are one thing, or a folder with rules of its own,
+- an unfinished download, an open document's lock file, a file that is only in the cloud, another disk, or a file
+  on the never-touch list,
+- anything that can't be read, or more than 100,000 files.
+
+System folders, home folders and their Documents, Desktop and so on, cloud storage folders, watched folders and
+folders that a rule fills stay too. It is read again just before it moves, and stays if anything in it changed.
+Watching doesn't move folders, because a folder that is being filled looks finished between two files.
+
+## Finder tags
+
+Only on a Mac (`HAS_TAGS`). A rule can ask for a tag, or for no tag of that name (`tag: [Red, not(Old)]`), and can
+add tags (`add_tag`), with or without moving. Tags that are already there are kept, and Undo takes off only what was
+added. Elsewhere a rule that asks for a tag takes nothing, and the app doesn't show tags.
+
 ## Files that are always left alone
 
 Some files are left where they are by every way of moving or renaming, and no rule can ask for them:

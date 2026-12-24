@@ -105,7 +105,10 @@ pub fn mark(k: &Kit, rule: &Rule) -> El {
     };
     let drawing = row().w(68.0).min_w(68.0).h(28.0).center_y().a11y_hidden();
     drawing
-        .child(place(drawings::file_kind(&takes(rule), DRAWN), 26.0))
+        .child(place(
+            if rule.folders { drawings::folder(FOLDER, 2, false) } else { drawings::file_kind(&takes(rule), DRAWN) },
+            26.0,
+        ))
         .child(place(icon(&ARROW, 10.0).color(k.c.icon_muted.alpha(0.6)), 12.0))
         .child(place(result, 30.0))
 }

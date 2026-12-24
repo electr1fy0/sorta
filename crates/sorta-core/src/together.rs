@@ -172,7 +172,12 @@ mod tests {
     fn leader(names: &[&str], name: &str) -> Option<String> {
         let files: Vec<_> = names
             .iter()
-            .map(|rel| FoundFile { rel: (*rel).into(), path: rel.into(), fingerprint: Default::default() })
+            .map(|rel| FoundFile {
+                rel: (*rel).into(),
+                path: rel.into(),
+                fingerprint: Default::default(),
+                folder: None,
+            })
             .collect();
         let mut together = Together::default();
         together.add(files.iter());

@@ -10,7 +10,7 @@ use sorta_core::Past;
 
 use super::files::kind;
 use super::{ChildIf, divider, muted, small, theme, trouble};
-use crate::rows::{file_name, files, folder_of, whereabouts};
+use crate::rows::{file_name, folder_of, whereabouts};
 use crate::state::{App, Arrival, Today};
 use crate::tray;
 
@@ -73,7 +73,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         for today in app.today() {
             list = list.child(match today {
                 Today::File(arrival) => line(app, &arrival, several, busy, &k),
-                Today::Many { past, count } => many(past, count, busy, &k),
+                Today::Many { past, .. } => many(past, busy, &k),
             });
         }
         col().key("arrivals").w_full().scroll(ScrollSpec { stick_bottom: false }).child(list)
@@ -145,10 +145,10 @@ fn nothing(app: &App, k: &Kit) -> El {
 }
 
 /// A change of many files, which has its files in the history.
-fn many(past: &Past, count: usize, busy: bool, k: &Kit) -> El {
+fn many(past: &Past, busy: bool, k: &Kit) -> El {
     let record = &past.record;
     let time = record.created_at.to_zoned(TimeZone::system()).strftime("%H:%M").to_string();
-    let (name, id) = (files(count), record.id.clone());
+    let (name, id) = (crate::rows::items(record.operations.iter()), record.id.clone());
     let place = file_name(&record.folder()).to_owned();
     let undo = past.can_undo().then(|| {
         let id = record.id.clone();

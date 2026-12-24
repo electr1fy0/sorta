@@ -154,7 +154,7 @@ pub(crate) fn name_files(
         let chosen = chosen.filter_map(|(_, name)| Some(paths::collision_key(name.as_ref()?.as_ref().ok()?)));
         let made = match &recipe.pattern {
             Some(pattern) => maker.by_pattern(pattern, root, folder, &group, chosen.collect(), cache, job)?,
-            None => group.iter().map(|wish| Ok(maker.without_pattern(paths::name(&wish.file.rel)))).collect(),
+            None => group.iter().map(|wish| Ok(maker.without_pattern(wish.file))).collect(),
         };
         for (i, name) in members.into_iter().zip(made) {
             names[i] = Some(name.and_then(|name| match problem(&name) {
@@ -192,6 +192,18 @@ fn when(stem: &str, details: &Details, file: &FoundFile) -> When {
     }
     let changed = Timestamp::from_nanosecond(i128::from(file.fingerprint.mod_time)).unwrap_or_default();
     changed.to_zoned(TimeZone::system()).datetime().into()
+}
+
+/// The date of a time in nanoseconds since the Unix epoch.
+pub(crate) fn date_of_time(nanoseconds: i64) -> Date {
+    let time = Timestamp::from_nanosecond(i128::from(nanoseconds)).unwrap_or_default();
+    time.to_zoned(TimeZone::system()).date()
+}
+
+/// A file's name and its ending. A folder has no ending, so all of it is its name.
+pub(crate) fn stem_and_ending(file: &FoundFile) -> (&str, &str) {
+    let name = paths::name(&file.rel);
+    if file.folder.is_some() { (name, "") } else { split(name) }
 }
 
 /// The date that each file is from.
@@ -244,8 +256,8 @@ impl<'a> Maker<'a> {
         self.recipe.case.map_or_else(|| stem.clone(), |case| case.apply(&stem))
     }
 
-    fn without_pattern(&self, old: &str) -> String {
-        let (stem, ending) = split(old);
+    fn without_pattern(&self, old: &FoundFile) -> String {
+        let (stem, ending) = stem_and_ending(old);
         self.cased(self.tidy(stem)) + ending
     }
 
@@ -282,7 +294,7 @@ impl<'a> Maker<'a> {
             .iter()
             .zip(details.into_iter().zip(texts))
             .map(|(wish, (details, text))| {
-                let (stem, ending) = split(paths::name(&wish.file.rel));
+                let (stem, ending) = stem_and_ending(wish.file);
                 let when = when(stem, &details, wish.file);
                 let (folder, name) = (in_folder.clone(), String::new());
                 Item { stem, ending, when, details, text, folder, name, number: None }

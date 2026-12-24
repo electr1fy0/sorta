@@ -4,6 +4,8 @@
 
 - On a Mac, **Check for Updates…** is in the Sorta menu at the top of the screen.
 - The menu bar window shows **Undo** only on the file that you point at or reach with the keyboard.
+- A rule can be about whole folders: choose **Folders** above its conditions. It goes by a folder's name, its total size, how long since anything inside changed, or what it mostly holds, and the folder is moved, renamed or put in the Trash as one piece, with one **Undo**. Projects, apps, your home folders, folders that rules fill and folders with something unfinished inside stay. Folders move when you sort, not by watching. In the command it is `--folders`, with `--mostly`.
+- On a Mac, a rule can look for a Finder tag, or add one without moving the file. **Undo** takes the tag off again. In the command: `--tag`, `--not-tag` and `--add-tag`.
 - On a Mac, Sorta keeps your permission to open folders such as Downloads and Desktop when it updates. It asks one more time after updating to this version.
 - Drag the folders in the sidebar into the order you want, or move the focused one with Alt (Option on a Mac) and an arrow key.
 - The title of a folder's page is its path, such as `~/Downloads`.
