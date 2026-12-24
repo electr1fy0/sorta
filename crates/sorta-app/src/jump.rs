@@ -25,11 +25,16 @@ pub struct Understood {
     /// Only once every word is understood and they say which files and what happens to them. Anything less could
     /// move files that nobody meant.
     pub rule: Option<Rule>,
+    /// The words say which files and nothing about them yet, so `rule` only finds them.
+    pub finds: bool,
     /// What is still in the way.
     pub why_not: Option<String>,
     /// Only the word at the end isn't understood, which may not be finished yet.
     pub typing: bool,
 }
+
+/// A folder that nobody has, so that no file counts as being there already.
+const NOWHERE: &str = "Sorta \u{2063}found";
 
 /// Reads what was typed. The sentences are the rule builder's, so there is one way to read them.
 fn understand(text: &str, root: &Path, folders: &[String]) -> Understood {
@@ -41,16 +46,21 @@ fn understand(text: &str, root: &Path, folders: &[String]) -> Understood {
     let why_not = lost.map(|range| {
         t!("Sorta doesn't understand \u{201c}{words}\u{201d}", words = text.get(range.clone()).unwrap_or_default())
     });
-    let mut read = Understood { known: reading.lit.clone(), rule: None, why_not, typing };
+    let mut read = Understood { known: reading.lit.clone(), rule: None, finds: false, why_not, typing };
     if !reading.unknown.is_empty() {
         return read;
     }
     let mut editor = RuleEditor::of_said(&reading.said);
     editor.root = root.to_path_buf();
+    read.finds = reading.asks() && !reading.said.acts();
+    if read.finds {
+        // A rule has to say where files go. Nothing goes there: Return and the button stay off.
+        editor.folder = TextEdit::new(NOWHERE);
+    }
     let rule = match editor.refused() {
         Some(why) => Err(why),
         None if !reading.asks() => Err(t!("say which files it is for").to_owned()),
-        None if !reading.said.acts() => Err(t!("add what happens to these files").to_owned()),
+        None if !read.finds && !reading.said.acts() => Err(t!("add what happens to these files").to_owned()),
         None => editor.rule(false).map_err(|e| sentence_of(&e)),
     };
     match rule {
@@ -90,7 +100,14 @@ impl Jump {
 
     /// The changes that Return would make.
     fn changes(&self) -> impl Iterator<Item = &Operation> {
-        self.plan.iter().flat_map(|plan| &plan.operations).filter(|op| !self.is_out(op))
+        let plan = self.plan.iter().filter(|_| !self.read.finds);
+        plan.flat_map(|plan| &plan.operations).filter(|op| !self.is_out(op))
+    }
+
+    /// How many files the words found, while they don't say what to do with them.
+    pub fn found(&self) -> Option<usize> {
+        let plan = self.plan.as_ref().filter(|_| self.read.finds)?;
+        Some(plan.operations.len()).filter(|count| *count > 0)
     }
 
     pub fn ready(&self) -> usize {
@@ -214,7 +231,7 @@ impl App {
 
     /// Opens the typed words as a rule, to be looked at and saved there.
     pub fn jump_keep(&mut self) {
-        let Some(rule) = self.jump.read.rule.clone() else { return };
+        let Some(rule) = self.jump.read.rule.clone().filter(|_| !self.jump.read.finds) else { return };
         let root = std::mem::take(&mut self.jump.root);
         self.close_jump();
         self.open_folder(root);
@@ -227,7 +244,10 @@ impl App {
         if jump.query.text.trim().is_empty() {
             return None;
         }
-        let nothing = jump.plan.as_ref().filter(|plan| plan.operations.is_empty() && plan.skipped.is_empty());
+        let nothing = jump
+            .plan
+            .as_ref()
+            .filter(|plan| plan.operations.is_empty() && (jump.read.finds || plan.skipped.is_empty()));
         jump.stuck.clone().or_else(|| jump.read.why_not.clone().filter(|_| jump.asked || !jump.read.typing)).or_else(
             || {
                 let name = crate::rows::file_name(&jump.root.to_string_lossy()).to_owned();

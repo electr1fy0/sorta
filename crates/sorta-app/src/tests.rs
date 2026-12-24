@@ -2898,7 +2898,7 @@ fn a_file_that_is_left_out_of_a_typed_sort_stays() {
 
 #[test]
 fn return_does_nothing_until_every_word_is_understood() {
-    for words in ["move PDFs gently to Work", "PDFs", "move to Work", "move PDFs to Work and trash"] {
+    for words in ["move PDFs gently to Work", "move to Work", "move PDFs to Work and trash"] {
         let mut ui = typed_in_bar(words);
         ui.press(Key::Enter);
         assert!(ui.app().jump.open && ui.app().jump.plan.is_none(), "{words}");
@@ -2924,4 +2924,20 @@ fn a_typed_sort_can_be_kept_as_a_rule() {
     assert!(!ui.app().jump.open && ui.app().is_building() && !ui.downloads.join("Work").exists());
     let rule = ui.app().rule.rule(false).unwrap();
     assert_eq!(rule.folder, "Work");
+}
+
+#[test]
+fn words_that_only_say_which_files_find_them_and_move_nothing() {
+    for words in ["PDFs", "PDFs under 50 MB"] {
+        let mut ui = typed_in_bar(words);
+        assert!(ui.sees("jump-hit:Invoice April.pdf") && ui.sees("jump-count"), "{words}");
+        assert!(!ui.sees("jump-tick:Invoice April.pdf") && !ui.sees("jump-go") && !ui.sees("jump-keep"), "{words}");
+        ui.press(Key::Enter);
+        ui.shortcut(Key::Enter);
+        assert!(ui.app().jump.open && ui.downloads.join("Invoice April.pdf").exists(), "{words}");
+    }
+    let mut ui = typed_in_bar("PDFs over 50 MB");
+    assert!(ui.sees("jump-note") && !ui.sees("jump-hit:Invoice April.pdf"));
+    ui.press(Key::Enter);
+    assert!(ui.app().jump.open && ui.downloads.join("Invoice April.pdf").exists());
 }

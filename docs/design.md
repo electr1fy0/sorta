@@ -613,6 +613,9 @@ at the menu bar icon. If there is no icon to come back from, ⌘Q quits too.
 turns it into a rule that is never saved, shows what `Sorta::plan_once` would do, and Return applies that plan
 like any other change, so it is in History and can be undone.
 
+Words that only say which files, such as `PDFs over 50 MB`, list them. Nothing can be ticked or moved until
+the words also say what happens.
+
 Nothing is guessed. Return does nothing while a word isn't understood, while the words don't say which files
 and what happens to them, or while the plan is still on its way. A command is never run from the bar.
 **Keep as a rule** opens the rule in the builder, where it is saved or not.

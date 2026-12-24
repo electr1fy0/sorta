@@ -754,6 +754,10 @@ fn jump(app: &mut App) {
     type_in_bar(app, "move PDFs to Work");
 }
 
+fn jump_find(app: &mut App) {
+    type_in_bar(app, "PDFs under 50 MB");
+}
+
 fn jump_trash(app: &mut App) {
     type_in_bar(app, "trash screenshots");
 }
@@ -1222,6 +1226,7 @@ pub const ALL: &[Scene] = &[
     ("rule-search", rule_search),
     ("jump", jump),
     ("jump-trash", jump_trash),
+    ("jump-find", jump_find),
     ("jump-unknown", jump_unknown),
     ("rule-sentence", rule_sentence),
     ("rule-sentence-unsure", rule_sentence_unsure),
