@@ -517,6 +517,7 @@
  "Show {files} more": "さらに{files}を表示",
  "Different, so it stays": "内容が違うので残します",
  "Not picked, as they may be needed where they are. A saved rule leaves them.": "その場所で必要かもしれないため未選択です。保存したルールは触れません。",
+  "{folder} runs or trusts what is in it, so Sorta puts nothing there": "{folder} の中身は実行されたり信頼されたりするため、Sorta は何も入れません",
  "Also identical": "ほかの同一ファイル",
  "{files} in {folder}": "{folder}内の{files}",
  "Nothing here is clearly an extra copy": "明らかに余分なコピーはありません",

@@ -9,7 +9,7 @@ use crate::platform::stat;
 use crate::scan::FoundFile;
 use crate::sorta::Job;
 use crate::together::ending_after;
-use crate::{Error, Kind, Operation, Result, Skipped, elsewhere, paths};
+use crate::{Error, Kind, Operation, Result, Skipped, elsewhere, paths, places};
 
 pub(crate) struct Candidate {
     pub file: FoundFile,
@@ -123,7 +123,13 @@ pub(crate) fn compile(
             }
             let key = paths::collision_key(&item.destination);
             let taken = || !sources.contains(&key) && stat(&paths::on_disk(root, &item.destination)).is_ok();
-            let reason = if destinations.contains(&key) {
+            // A file that only gets a new name stays where it is.
+            let moves = paths::parent(&item.destination) != paths::parent(&item.file.rel);
+            let to = || paths::on_disk(root, &item.destination);
+            let reason = if moves && item.kind != Kind::Dedupe && places::is_trusted(&to()) {
+                let folder = paths::parent(&item.destination).unwrap_or(&item.destination);
+                Some(places::reason(&crate::shown(folder)))
+            } else if destinations.contains(&key) {
                 Some(t!("another file is also going to {path}", path = item.destination))
             } else if let Some(blocked) = blocked_parent(root, &item.destination, &mut parents) {
                 Some(t!("{folder} is not a normal folder", folder = blocked))

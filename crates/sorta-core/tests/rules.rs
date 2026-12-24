@@ -253,6 +253,33 @@ fn identical_files_are_picked_unless_that_is_normal_there() {
 }
 
 #[test]
+fn nothing_goes_where_it_would_run_or_be_trusted() {
+    let bench = Bench::new(&["key.pub", "hook.sh", "sub/a.txt"]);
+    let rules = "rules:\n  - {folder: '~/.ssh', keywords: [.pub]}\n  - {folder: x/.git/hooks, keywords: [.sh]}";
+    let plan = bench.sorta().plan_sort(&bench.request(rules), &Job::default()).unwrap();
+    assert!(plan.operations.is_empty(), "{:?}", plan.operations);
+    assert!(plan.skipped.iter().filter(|skipped| skipped.reason.contains("runs or trusts")).count() == 2);
+    // Also by hand, one file at a time, and as a copy.
+    let moves = [("key.pub".to_owned(), "x/.git/key.pub".to_owned())].into();
+    let plan = bench.sorta().plan_moves(&bench.request(rules), &moves, &Job::default()).unwrap();
+    assert!(plan.operations.is_empty() && !plan.skipped.is_empty());
+    let copies = "rules:\n  - {folder: Out, copy_to: '~/.config/autostart', keywords: [.sh]}";
+    assert_eq!(bench.plan(copies), Vec::<String>::new());
+}
+
+#[cfg(unix)]
+#[test]
+fn a_link_does_not_lead_where_nothing_may_go() {
+    let bench = Bench::new(&["a.txt"]);
+    let elsewhere = tempfile::tempdir().unwrap();
+    std::fs::create_dir_all(elsewhere.path().join("x/.git/hooks")).unwrap();
+    std::os::unix::fs::symlink(elsewhere.path().join("x/.git/hooks"), elsewhere.path().join("plain")).unwrap();
+    let to = elsewhere.path().join("plain");
+    let rules = format!("rules:\n  - {{folder: '{}', keywords: [.txt]}}", to.display());
+    assert_eq!(bench.plan(&rules), Vec::<String>::new());
+}
+
+#[test]
 fn looking_into_subfolders_leaves_projects_and_sorted_folders_alone() {
     let bench = Bench::new(&[
         "a.pdf",

@@ -160,6 +160,7 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, global: &Global, output:
         Command::List => show(&current()?, sorta, output),
         Command::Add { title, flags } => {
             let rule = flags.rule(title)?;
+            refuse(Some(dir), &rule)?;
             allow_typed(&rule, sorta, global, output)?;
             change(&|config| {
                 config.add(rule.clone());
@@ -173,6 +174,7 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, global: &Global, output:
             let mut old = config.rules[index].clone();
             old.name = title.or(old.name);
             let new = flags.change(old, &without)?;
+            refuse(Some(dir), &new)?;
             if new.also.run != config.rules[index].also.run {
                 allow_typed(&new, sorta, global, output)?;
             }
@@ -301,12 +303,15 @@ pub fn templates(command: TemplateCommand, sorta: &Sorta, global: &Global, outpu
             return Ok(());
         }
         TemplateCommand::Add { title, into: None, flags } => {
-            let new = new_template(&list, title, vec![flags.rule(None)?])?;
+            let rule = flags.rule(None)?;
+            refuse(None, &rule)?;
+            let new = new_template(&list, title, vec![rule])?;
             list.push(new);
         }
         TemplateCommand::Add { into: Some(into), flags, .. } => {
             let index = template(&list, &into)?;
             let rule = flags.rule(None)?;
+            refuse(None, &rule)?;
             let into = &mut list[index];
             if into.rules.iter().any(|own| own.same_as(&rule)) {
                 return Err(Error::new("template_exists", "that rule is in the template already"));
@@ -393,6 +398,12 @@ fn switch(config: &mut Config, rule: &str, off: bool) -> Result<()> {
 }
 
 /// Saves changed rules and shows them, so that whoever asked can see what came of it.
+/// A rule that could never do anything isn't saved.
+fn refuse(root: Option<&Path>, rule: &Rule) -> Result<()> {
+    let root = root.and_then(|root| std::path::absolute(root).ok());
+    sorta_core::refused_rule(root.as_deref(), rule).map_or(Ok(()), |why| Err(Error::new("refused_folder", why)))
+}
+
 fn save(sorta: &Sorta, old: &ConfigDocument, config: &Config, global: &Global, output: &Output) -> Result<()> {
     if global.dry_run {
         let value = json!({"saved": false});
@@ -448,6 +459,8 @@ fn list(
         for rule in &rules {
             let off = if rule.off { "  (off)" } else { "" };
             let waits = if rule.run_allowed == Some(false) { "  (command not allowed yet)" } else { "" };
+            let refused = config.rules.get(rule.number - 1).and_then(|rule| sorta_core::refused_rule(None, rule));
+            let waits = refused.map_or_else(|| waits.to_owned(), |why| format!("  (does nothing: {why})"));
             let (number, title) = (rule.number, visible(&rule.title));
             text += &format!("{number:>3}. {title:<width$}  {}{off}{waits}\n", rule.flags());
         }

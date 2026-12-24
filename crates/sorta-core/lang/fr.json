@@ -517,6 +517,7 @@
  "Show {files} more": "Afficher {files} de plus",
  "Different, so it stays": "Différent, donc il reste",
  "Not picked, as they may be needed where they are. A saved rule leaves them.": "Non cochées, car elles peuvent servir là où elles sont. Une règle enregistrée les laisse.",
+  "{folder} runs or trusts what is in it, so Sorta puts nothing there": "{folder} exécute ou tient pour sûr ce qu’il contient, donc Sorta n’y met rien",
  "Also identical": "Également identiques",
  "{files} in {folder}": "{files} dans {folder}",
  "Nothing here is clearly an extra copy": "Rien ici n’est clairement une copie en trop",

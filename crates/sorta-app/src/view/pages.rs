@@ -226,9 +226,11 @@ fn rule_line(
     verdict: Option<&Verdict>,
     handle: Option<El>,
     keep: El,
-    subfolders: bool,
+    (subfolders, refused): (bool, Option<String>),
 ) -> El {
     let words = verdict.map_or_else(|| summary(rule, subfolders), verdict_words);
+    // A rule from before, or from a file, says on its line why it does nothing.
+    let words = refused.unwrap_or(words);
     let takes = verdict == Some(&Verdict::Takes);
     let remove = IconButton::new(&glyphs::CLOSE)
         .variant(IconButtonVariant::GhostMuted)
@@ -308,6 +310,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config, layer: &mut Vec<El>) -> El {
     let each = !all_look_inside(config);
     let ids = rule_ids(&config.rules);
     let trial = app.rules.trial.as_ref();
+    let root = app.rules.root.clone();
     let verdict = |i: usize| trial.and_then(|trial| trial.verdicts.get(i));
     let movable = if config.movable() > 1 { config.movable() } else { 0 };
     let (sorted, fixed) = config.rules.split_at(movable);
@@ -317,6 +320,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config, layer: &mut Vec<El>) -> El {
     let items = sorted.iter().enumerate().map(|(i, rule)| {
         let (kit, own, verdict) = (k.clone(), rule.clone(), verdict(i).cloned());
         let keep = keeps.get_mut(i).and_then(Option::take).unwrap_or_else(row);
+        let refused = sorta_core::refused_rule(root.as_deref(), rule);
         SortableItem::with_handle(ids[i].clone(), title_of(rule), move |handle| {
             let keys = if cfg!(target_os = "macos") {
                 t!("\u{2325}\u{2191} and \u{2325}\u{2193}")
@@ -333,7 +337,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config, layer: &mut Vec<El>) -> El {
                 .label(t!("Move the {rule} rule", rule = title_of(&own)))
                 .help(t!("Drag to move, or use {keys}", keys = keys))
                 .child(icon(&super::GRIP, 16.0).color(kit.c.icon_muted));
-            rule_line(&kit, i, &own, verdict.as_ref(), Some(handle.bind(grip)), keep, each)
+            rule_line(&kit, i, &own, verdict.as_ref(), Some(handle.bind(grip)), keep, (each, refused.clone()))
         })
     });
     let list = SortableList::new(RULES)
@@ -358,7 +362,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config, layer: &mut Vec<El>) -> El {
             verdict(movable + i),
             space,
             keeps.get_mut(movable + i).and_then(Option::take).unwrap_or_else(row),
-            each,
+            (each, sorta_core::refused_rule(app.rules.root.as_deref(), rule)),
         )
     });
     let list = (movable > 0).then_some(list);

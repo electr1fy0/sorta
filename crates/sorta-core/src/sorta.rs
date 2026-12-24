@@ -743,6 +743,8 @@ impl Sorta {
             _ => None,
         };
         let blocked = blocked.or_else(|| kept.filter(|_| takes.is_some()));
+        let refused = takes.and_then(|i| crate::places::refused_rule(Some(root), &config.rules[i]));
+        let blocked = blocked.or(refused);
         let place = place.filter(|_| blocked.is_none());
         Ok(Trial { name: name.to_owned(), verdicts, place, ignored, blocked })
     }
@@ -1299,6 +1301,10 @@ impl Draft {
         let Some(template) = &rule.also.copy_to else { return Ok(None) };
         let folder = rule.copy_folder_on(date).unwrap_or_default();
         let folder = rule_folder(&folder).map_err(|e| e.message)?;
+        let into = paths::on_disk(&self.root.path, &self.into);
+        if let Some(reason) = crate::places::refused_folder(Some(&into), &folder) {
+            return Err(reason);
+        }
         self.folder_for(sorta, template, &folder).map(Some)
     }
 

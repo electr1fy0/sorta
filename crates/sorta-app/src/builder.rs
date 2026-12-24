@@ -934,6 +934,14 @@ impl RuleEditor {
         self.rule_with(&self.asks(), true, off)
     }
 
+    /// Why nothing may go to a folder that the rule names, as soon as it is typed.
+    pub fn refused(&self) -> Option<String> {
+        let root = (!self.template).then_some(self.root.as_path());
+        let moves = self.moves.then_some(&self.folder);
+        let mut typed = moves.into_iter().chain(&self.copy_to);
+        typed.find_map(|folder| sorta_core::refused_folder(root, &folder.text))
+    }
+
     /// Whether nothing says yet which files it is for.
     pub fn is_blank(&self) -> bool {
         self.lines.iter().all(|line| line.ask.takes_text() && line.edit.text.trim().is_empty())
@@ -1077,6 +1085,9 @@ impl App {
     }
 
     pub fn save_rule(&mut self) {
+        if self.rule.refused().is_some() {
+            return;
+        }
         let index = self.rule.index;
         if self.rule.template {
             let into = self.rule.into;

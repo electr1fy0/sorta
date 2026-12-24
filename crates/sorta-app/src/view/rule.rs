@@ -819,7 +819,8 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
                 .build(k)
                 .key("choose-place");
             // Next to the folder there would be no room for a longer path.
-            below = Some(row().child(split_select(app).build_trigger(k)));
+            let refused = app.rule.refused().map(|why| warning(k, why));
+            below = Some(col().w_full().child(row().child(split_select(app).build_trigger(k))).child_if(refused));
             content.child(verb(t!("Move to"))).child(part(k, folder, "rule-folder")).child(choose)
         }
         Act::Rename => {
@@ -872,6 +873,9 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
                 .label(t!("Copy to"))
                 .placeholder(t!("~/Backup"));
             let folder = folder.on_edit(|app: &mut App| app.rule.copy_to.get_or_insert_default());
+            let root = (!app.rule.template).then_some(app.rule.root.as_path());
+            let typed = app.rule.copy_to.as_ref().map(|folder| folder.text.as_str());
+            below = typed.and_then(|typed| sorta_core::refused_folder(root, typed)).map(|why| warning(k, why));
             content.child(verb(t!("Keep a copy in"))).child(part(k, folder, "rule-copy"))
         }
         Act::Run => {
@@ -894,6 +898,11 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
         .child(line(k, act_icon(act), content, Some(remove)))
         .child_if(below)
         .key(format!("act:{}", act.key()))
+}
+
+/// What is wrong with a line, right under it.
+fn warning(k: &Kit, words: String) -> El {
+    text(words).font(k.ty.small).color(k.c.danger.fg).wrap().pl(10.0).role("alert").key("rule-refused")
 }
 
 fn what_happens(app: &App, k: &Kit) -> El {

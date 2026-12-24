@@ -1407,6 +1407,20 @@ fn a_rule_can_send_files_to_a_folder_somewhere_else() {
 }
 
 #[test]
+fn a_rule_cannot_send_files_where_they_would_run() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    let before = rule_folders(&ui);
+    ui.click("add-rule");
+    ui.ask("Name", "key");
+    ui.type_in("rule-folder", "~/.ssh");
+    assert!(ui.sees("rule-refused"), "it says so as soon as it is typed");
+    ui.click("rule-save");
+    assert!(ui.app().rule.open);
+    assert_eq!(rule_folders(&ui), before);
+}
+
+#[test]
 fn templates_are_copied_into_folders() {
     let mut ui = Ui::open();
     let folders: Vec<_> = ui.app().settings.folders.iter().map(|folder| folder.path.clone()).collect();
