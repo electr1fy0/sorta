@@ -1,23 +1,38 @@
 # Changes
 
-## Unreleased
+## 0.15.0
 
-- After a power cut, a move to another disk can't lose the file, and the record that **Undo** goes by stays with the moves it describes (Mac and Linux).
-- A new switch in Settings, **Sort renamed files**, off to begin with: in a watched folder, a file that you rename is sorted again.
-- Rules that arrive inside a downloaded folder start switched off.
-- Folders such as `~/.ssh`, `~/.config` and `AppData` can't be sorted.
-- While watching, a file that was seen to grow is left for 30 seconds, and on Linux one that a program is writing to waits. A file that you rename stays where it is.
-- **Undo** still works after you rename or move the sorted folder.
-- More folders stay whole: notebooks, MATLAB work, pictures with labels, Hyper-V and QEMU machines, programs that run from their folder, Maven repositories, notes with attachments.
-- A file that a saved web page, a playlist, a disc sheet or a link in the folder points at stays with it. A film's `.nfo`, poster and fan art move with the film.
-- Cleaning up names keeps `Catch (22)`, `Hard copy` and `Fair Copy`, keeps `final` when the plain name is taken, and no longer brings in characters that Windows refuses.
+Sorta is more careful about what it touches, and faster.
+
+### Safer
+
 - Sorta puts nothing where files run by themselves or are trusted, such as `~/.ssh`, the folders for programs that start at login, or a `.git` folder. The rule builder says so as you type the folder, such a rule is not saved, and one you already have says so on its line.
-- Identical files next to each other are no longer picked as extra copies when that is normal there: numbered series such as animation frames, and code, settings and data files. They are listed, and you can pick them.
-- Faster: previews and sorting of large folders take about a third less time, and finding extra copies reads several files at once, on Apple Silicon Macs with the processor's own help.
-- More folders stay as they are because their files belong together: Unity games, music, video, 3D and design projects, LaTeX papers, websites, more programming languages, git repositories without a working copy, backups and photo catalogs.
+- Folders such as `~/.ssh`, `~/.config` and `AppData` can't be sorted.
+- Rules that arrive inside a downloaded folder start switched off.
+
+### Leaves more alone
+
+- More folders stay whole because their files belong together: Unity games, music, video, 3D and design projects, LaTeX papers, websites, more programming languages, git repositories without a working copy, notebooks, MATLAB work, pictures with labels, Hyper-V and QEMU machines, programs that run from their folder, Maven repositories, notes with attachments, backups and photo catalogs.
+- A file that a saved web page, a playlist, a disc sheet or a link in the folder points at stays with it. A film's `.nfo`, poster and fan art move with the film.
 - The parts of a map layer (`.shp` and the files next to it) and of an archive in pieces (`.r00`, `.z01`) move together, and are never taken for extra copies.
+- Identical files next to each other are no longer picked as extra copies when that is normal there: numbered series such as animation frames, and code, settings and data files. They are listed, and you can pick them.
+- Cleaning up names keeps `Catch (22)`, `Hard copy` and `Fair Copy`, keeps `final` when the plain name is taken, and no longer brings in characters that Windows refuses.
 - In `.sortaignore` and in **Never touch**, `**/name` and `folder/**` work as in git, and on a Mac and Windows capitals don't matter.
+
+### Watching and Undo
+
+- While watching, a file that was seen to grow is left for 30 seconds, and on Linux one that a program is writing to waits. A file that you rename stays where it is.
+- A new switch in **Settings**, **Sort renamed files**, off to begin with: in a watched folder, a file that you rename is sorted again.
+- **Undo** still works after you rename or move the sorted folder.
+- After a power cut, a move to another disk can't lose the file, and the record that **Undo** goes by stays with the moves it describes (Mac and Linux).
 - One broken file in the history no longer stops sorting and **Undo**.
+
+### Faster
+
+- Previewing and sorting large folders is faster, and so is finding extra copies, which reads several files at once and on Apple Silicon Macs uses the processor's own help.
+
+### Also fixed
+
 - On a Mac, the folder names in the menu bar window stay readable in the light theme when something dark is behind it.
 - `sorta why` says that a file which is only in the cloud, or is a Finder alias, is left alone.
 
