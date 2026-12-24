@@ -2811,6 +2811,33 @@ fn a_change_by_hand_keeps_what_the_sentence_said() {
 }
 
 #[test]
+fn the_number_of_a_condition_can_be_dragged() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_keys("pdfs older than 30 days to Bills");
+    let line = |ui: &Ui| ui.app().rule.lines.iter().position(|line| line.ask == Ask::OlderThan).unwrap();
+    let age = |ui: &Ui| ui.app().rule.lines[line(ui)].edit.text.clone();
+    let handle = format!("scrub-{}", ui.app().rule.lines[line(&ui)].key);
+    let (x, y) = ui.rt.find(&handle).expect("a handle beside the age");
+    ui.rt.pointer_down(x, y);
+    ui.rt.pointer_move(x - 60.0, y);
+    ui.wait();
+    assert_eq!(age(&ui), "20 days");
+    // Back again, before letting go.
+    ui.rt.pointer_move(x + 6.0, y);
+    ui.wait();
+    ui.rt.pointer_up(x + 6.0, y);
+    ui.wait();
+    assert_eq!(age(&ui), "35 days");
+    // It is a change by hand, so the sentence lets go of the rule.
+    assert!(ui.app().rule.query.text.is_empty());
+    ui.click(&handle);
+    ui.press(Key::Left);
+    assert_eq!(age(&ui), "30 days");
+}
+
+#[test]
 fn a_folder_that_is_there_is_finished_with_tab() {
     let mut ui = Ui::open();
     ui.click("rules");

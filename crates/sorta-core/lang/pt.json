@@ -1060,5 +1060,6 @@
   "mais {n} pastas"
  ],
   "Not used: {words}": "Não usado: {words}",
-  "Sorta didn’t understand “{words}”. Change or clear it first.": "O Sorta não entendeu “{words}”. Mude ou apague antes."
+  "Sorta didn’t understand “{words}”. Change or clear it first.": "O Sorta não entendeu “{words}”. Mude ou apague antes.",
+  "Drag to change the number": "Arraste para mudar o número"
 }

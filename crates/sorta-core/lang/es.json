@@ -1060,5 +1060,6 @@
   "{n} carpetas más"
  ],
   "Not used: {words}": "Sin usar: {words}",
-  "Sorta didn’t understand “{words}”. Change or clear it first.": "Sorta no entendió «{words}». Cámbialo o bórralo primero."
+  "Sorta didn’t understand “{words}”. Change or clear it first.": "Sorta no entendió «{words}». Cámbialo o bórralo primero.",
+  "Drag to change the number": "Arrastra para cambiar el número"
 }

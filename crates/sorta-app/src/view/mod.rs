@@ -146,6 +146,12 @@ static TRASH: rune::Icon = rune::Icon {
     body: r#"<path d="M2 4.5H14M6 4.5V2.5H10V4.5M3.5 4.5L4.25 13.5H11.75L12.5 4.5M6.5 7V11M9.5 7V11" stroke="currentColor" stroke-linejoin="round"/>"#,
 };
 
+static SIDEWAYS: Icon = Icon {
+    name: "sorta-sideways",
+    view: 16.0,
+    body: r#"<path d="M5 5L2 8L5 11M11 5L14 8L11 11M2 8H14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 static PENCIL: Icon = Icon {
     name: "sorta-pencil",
     view: 16.0,

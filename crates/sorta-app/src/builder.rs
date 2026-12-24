@@ -1545,6 +1545,15 @@ impl App {
 
     /// Finds the files that the rule takes and what becomes of them. That can mean reading files, so it happens
     /// elsewhere.
+    /// Puts the number that is `steps` from `from` into a line, and shows what fits it now.
+    pub fn scrub(&mut self, key: &str, ask: Ask, from: f32, steps: i32) {
+        let Some(edit) = self.rule.line_mut(key) else { return };
+        if let Some(text) = crate::scrub::stepped(ask, &edit.text, from, steps) {
+            *edit = TextEdit::new(text);
+            self.try_rule();
+        }
+    }
+
     pub fn try_rule(&mut self) {
         if self.rule.all {
             self.rule.folders_searched = self.searched_folders();

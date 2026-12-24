@@ -1060,5 +1060,6 @@
   "ほか{n}個のフォルダ"
  ],
   "Not used: {words}": "使われていません: {words}",
-  "Sorta didn’t understand “{words}”. Change or clear it first.": "「{words}」は理解できませんでした。先に直すか消してください。"
+  "Sorta didn’t understand “{words}”. Change or clear it first.": "「{words}」は理解できませんでした。先に直すか消してください。",
+  "Drag to change the number": "ドラッグで数値を変更"
 }

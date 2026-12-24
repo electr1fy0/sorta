@@ -5,7 +5,10 @@ use sorta_core::{t, tn};
 use std::collections::HashSet;
 use std::ops::Range;
 
-use rune::{El, FileDialogOptions, Icon, Key, KeyEvent, Mods, ScrollSpec, Span, TextEdit, Tx, col, icon, row, text};
+use rune::{
+    Cursor, Drag, El, FileDialogOptions, Icon, Key, KeyEvent, Mods, Phase, ScrollSpec, Span, TextEdit, Tx, col, icon,
+    row, text,
+};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Select,
     SelectOption, Spinner, TextInput, glyphs,
@@ -762,7 +765,8 @@ fn condition(k: &Kit, asked: &Line, folders: bool) -> El {
         .center_y()
         .child(row().w(column).min_w(column).child(field))
         .child_if(how)
-        .child(input.grow(1.0).min_w(0.0));
+        .child(input.grow(1.0).min_w(0.0))
+        .child_if(crate::scrub::number(ask, &asked.edit.text).map(|_| handle(k, ask, &key)));
     let line = line(k, ask_icon(ask), content, Some(remove)).key(format!("line:{key}"));
     let age = folders && ask.field() == "Age";
     if ask != Ask::Unused && !age {
@@ -777,6 +781,37 @@ fn condition(k: &Kit, asked: &Line, folders: bool) -> El {
         t!("Since the last change. Opening may not count.")
     };
     col().w_full().gap(4.0).key(format!("line:{key}:note")).child(line).child(small(k, counts).wrap().px(10.0))
+}
+
+/// Beside a number: drag it sideways, or press the arrow keys on it, and the files follow.
+fn handle(k: &Kit, ask: Ask, key: &str) -> El {
+    let (dragged, stepped) = (key.to_owned(), key.to_owned());
+    IconButton::new(&super::SIDEWAYS)
+        .variant(IconButtonVariant::GhostMuted)
+        .help(t!("Drag to change the number"))
+        .build(k)
+        .key(format!("scrub-{key}"))
+        .cursor(Cursor::ResizeEw)
+        .on_drag(move |app: &mut App, drag: &mut Drag, _| {
+            let Some(line) = app.rule.line_mut(&dragged) else { return };
+            if drag.phase == Phase::Down {
+                drag.data = crate::scrub::number(ask, &line.text).unwrap_or_default();
+            }
+            let steps = if drag.cancelled { 0 } else { (drag.dx / crate::scrub::STEP).round() as i32 };
+            app.scrub(&dragged, ask, drag.data, steps);
+        })
+        .on_key(move |app: &mut App, event: &KeyEvent, _| {
+            let steps = match event.key {
+                Key::Right | Key::Up => 1,
+                Key::Left | Key::Down => -1,
+                _ => return false,
+            };
+            let Some(from) = app.rule.line_mut(&stepped).and_then(|line| crate::scrub::number(ask, &line.text)) else {
+                return false;
+            };
+            app.scrub(&stepped, ask, from, steps);
+            true
+        })
 }
 
 /// What the rule is called. It looks like a title until someone clicks it to type another one.
