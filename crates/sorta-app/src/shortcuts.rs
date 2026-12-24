@@ -205,7 +205,14 @@ pub fn menu() -> Vec<MenuItem<App>> {
     let settings = item(Command::Settings, "Settings…");
     let close = if cfg!(target_os = "macos") { "Close to Menu Bar" } else { "Close to System Tray" };
     let close = item(Command::Close, close);
+    // Only a Mac has the menu with the app's name, where this is looked for. Others leave it out.
+    let updates = MenuItem::with_action("Check for Updates…", |app: &mut App, tx: &mut Tx| {
+        app.open_settings();
+        app.check_for_updates();
+        tx.scroll_into_view("check-for-updates");
+    });
     vec![
+        updates,
         item(Command::Open, "Open Folder…").menu("File"),
         item(Command::NewRule, "New Rule…").menu("File"),
         item(Command::Find, "Find in History…").menu("File"),

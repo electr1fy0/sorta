@@ -53,7 +53,9 @@ pub fn height(app: &App) -> f32 {
     let more = if app.drops.is_busy() { 2 } else { 0 };
     let note = if app.drops.is_busy() || app.drops.note.is_some() { NOTE } else { 0.0 };
     // With one file there is still room for the menu of the bar.
-    BAR + 1.0 + 2.0 * PAD + trouble + note + LINE * (app.today().len() + more).clamp(2, MOST) as f32
+    // A Mac's menu may reach past the window. The one that Sorta draws has to fit in it.
+    let least = if GLASS { 2 } else { 3 };
+    BAR + 1.0 + 2.0 * PAD + trouble + note + LINE * (app.today().len() + more).clamp(least, MOST) as f32
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -69,12 +71,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         let mut list = col().w_full().px(6.0).py(PAD).role("list").focus_group();
         // The folder says little when every file arrived in the same one.
         let several = arrivals.iter().any(|arrival| arrival.record.folder() != arrivals[0].record.folder());
-        for (i, today) in app.today().into_iter().enumerate() {
-            // The newest can be undone without pointing at it, which also shows that the others can.
-            let newest = i == 0;
+        for today in app.today() {
             list = list.child(match today {
-                Today::File(arrival) => line(app, &arrival, several, busy, newest, &k),
-                Today::Many { past, count } => many(past, count, busy, newest, &k),
+                Today::File(arrival) => line(app, &arrival, several, busy, &k),
+                Today::Many { past, count } => many(past, count, busy, &k),
             });
         }
         col().key("arrivals").w_full().scroll(ScrollSpec { stick_bottom: false }).child(list)
@@ -117,6 +117,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 /// The items of the menu behind the three dots, each with its name and what it says.
 const FOLDERS: (&str, &str) = ("choose-watched", "Folders…");
+const UPDATES: (&str, &str) = ("check-updates", "Check for Updates…");
 const QUIT: (&str, &str) = ("quit", "Quit");
 
 /// How far a drop is that takes a while.
@@ -146,7 +147,7 @@ fn nothing(app: &App, k: &Kit) -> El {
 }
 
 /// A change of many files, which has its files in the history.
-fn many(past: &Past, count: usize, busy: bool, newest: bool, k: &Kit) -> El {
+fn many(past: &Past, count: usize, busy: bool, k: &Kit) -> El {
     let record = &past.record;
     let time = record.created_at.to_zoned(TimeZone::system()).strftime("%H:%M").to_string();
     let (name, id) = (files(count), record.id.clone());
@@ -168,7 +169,7 @@ fn many(past: &Past, count: usize, busy: bool, newest: bool, k: &Kit) -> El {
             tx.close_window();
             tray::show();
         });
-    entry(k, show, place, time, END, undo, newest)
+    entry(k, show, place, time, END, undo)
 }
 
 fn picture_box() -> El {
@@ -198,22 +199,16 @@ fn file_line(k: &Kit, picture: El, name: String) -> El {
 
 /// A line of the list. At its end is where the file is. Pointing at the line, or reaching it with the
 /// keyboard, shows when it arrived there instead, and the way back.
-fn entry(k: &Kit, show: El, place: String, time: String, width: f32, button: Option<El>, stays: bool) -> El {
+fn entry(k: &Kit, show: El, place: String, time: String, width: f32, button: Option<El>) -> El {
     let end = || row().w(width).min_w(width).h(LINE).gap(6.0).center_y().justify_end();
     let place = end().group_opacity(1.0, 0.0).child(small(k, place).truncate_middle().shrink().min_w(0.0));
-    let mut over = end().absolute(0.0, 0.0).group_opacity(0.0, 1.0).child(small(k, time));
-    let mut always = None;
-    match button {
-        Some(button) if stays => always = Some(button),
-        Some(button) => over = over.child(button),
-        None => {}
-    }
+    let over = end().absolute(0.0, 0.0).group_opacity(0.0, 1.0).child(small(k, time)).child_if(button);
     let end = row().w(width).min_w(width).h(LINE).child(place).child(over);
     let line = row().w_full().h(LINE).px(8.0).gap(8.0).center_y().radius(k.radius.md);
-    line.hover_fill(k.c.hover).hover_group().child(show).child(end).child_if(always)
+    line.hover_fill(k.c.hover).hover_group().child(show).child(end)
 }
 
-fn line(app: &App, arrival: &Arrival, several: bool, busy: bool, newest: bool, k: &Kit) -> El {
+fn line(app: &App, arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El {
     let (record, op, file) = (arrival.record, arrival.operation, arrival.file);
     let (id, destination) = (record.id.clone(), op.destination.clone());
     let root = record.folder();
@@ -236,8 +231,6 @@ fn line(app: &App, arrival: &Arrival, several: bool, busy: bool, newest: bool, k
         let again = button(k, "Sort again").on_press(move |app: &mut App| app.sort_file_again(&id, &destination));
         file.can_sort.then(|| (again, "sort-again", format!("Sort {name} again")))
     };
-    // A way to sort again isn't offered until the line is pointed at.
-    let stays = newest && file.can_undo();
     let side = side.map(|(button, key, label)| {
         let button = button.disabled(busy).build(k).focus_group_item(false);
         button.key(format!("{key}:{}:{}", record.id, op.destination)).label(label)
@@ -259,7 +252,7 @@ fn line(app: &App, arrival: &Arrival, several: bool, busy: bool, newest: bool, k
     if cut {
         show = show.help(format!("{name}\n{place}{was}"));
     }
-    entry(k, show, place, time, width, side, stays)
+    entry(k, show, place, time, width, side)
 }
 
 /// The switch for everything, the way into Sorta, and what is rarely needed.
@@ -277,7 +270,10 @@ fn bar(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         restart.build(k).key("restart-to-update")
     });
     // The button for an update needs the room of the word.
-    let word = restart.is_none().then(|| small(k, if on { "Watching" } else { "Not watching" }));
+    let word = restart.is_none().then(|| match app.updates.in_brief() {
+        Some(said) => small(k, said).key("update-status").role("status").help(app.updates.describe()),
+        None => small(k, if on { "Watching" } else { "Not watching" }),
+    });
     let open = button(k, "Open Sorta")
         .on_press(|_: &mut App, tx: &mut Tx| {
             tx.close_window();
@@ -295,9 +291,14 @@ fn more(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let dots = IconButton::new(&super::MORE).variant(IconButtonVariant::GhostMuted).help("More");
     if GLASS && rune::popup_menu_supported() {
         let dots = dots.on_press(|_: &mut App, tx: &mut Tx| {
-            let menu = PopupMenu::new().item(PopupItem::new(FOLDERS.0, FOLDERS.1)).item(PopupItem::new(QUIT.0, QUIT.1));
+            let menu = PopupMenu::new()
+                .item(PopupItem::new(FOLDERS.0, FOLDERS.1))
+                .item(PopupItem::new(UPDATES.0, UPDATES.1))
+                .separator()
+                .item(PopupItem::new(QUIT.0, QUIT.1));
             tx.popup_menu(menu, "more", |app: &mut App, picked, tx| match picked {
                 Some(id) if id == FOLDERS.0 => folders(app, tx),
+                Some(id) if id == UPDATES.0 => check(app),
                 Some(id) if id == QUIT.0 => tx.quit(),
                 _ => {}
             });
@@ -310,6 +311,8 @@ fn more(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .open(app.menu_bar.more)
         .on_close(|app: &mut App| app.menu_bar.more = false)
         .item(MenuItem::new(FOLDERS.1).key(FOLDERS.0).on_select_tx(folders))
+        .item(MenuItem::new(UPDATES.1).key(UPDATES.0).on_select(check))
+        .separator()
         .item(MenuItem::new(QUIT.1).key(QUIT.0).on_select_tx(|_: &mut App, tx| tx.quit()))
         .build(k, layer)
 }
@@ -320,4 +323,11 @@ fn folders(app: &mut App, tx: &mut Tx) {
     app.open_settings();
     tx.close_window();
     tray::show();
+}
+
+/// Looks for a new version, and stays open to say what there is.
+fn check(app: &mut App) {
+    app.menu_bar.more = false;
+    app.updates.asked = true;
+    app.check_for_updates();
 }

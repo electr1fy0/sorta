@@ -20,6 +20,7 @@ pub static HANDLE: OnceLock<AppHandle<App>> = OnceLock::new();
 
 const TODAY: &str = "today";
 const OPEN: &str = "open";
+const UPDATES: &str = "updates";
 const QUIT: &str = "quit";
 
 #[derive(Default)]
@@ -64,7 +65,13 @@ fn menu() -> Vec<TrayItem> {
         return Vec::new();
     }
     let action = |id: &str, label: &str| TrayItem::Action { id: id.into(), label: label.into(), enabled: true };
-    vec![action(TODAY, "Today's Files"), action(OPEN, "Open Sorta"), TrayItem::Separator, action(QUIT, "Quit Sorta")]
+    vec![
+        action(TODAY, "Today's Files"),
+        action(OPEN, "Open Sorta"),
+        action(UPDATES, "Check for Updates…"),
+        TrayItem::Separator,
+        action(QUIT, "Quit Sorta"),
+    ]
 }
 
 fn tooltip(app: &App) -> String {
@@ -114,6 +121,12 @@ fn answer(event: TrayEvent) {
         }),
         TrayEvent::Menu(id) if id == TODAY => handle.update(|app, _| toggle_today(app)),
         TrayEvent::Menu(id) if id == OPEN => show(),
+        // The window with today's files says what there is.
+        TrayEvent::Menu(id) if id == UPDATES => handle.update(|app, _| {
+            show_today(app);
+            app.updates.asked = true;
+            app.check_for_updates();
+        }),
         TrayEvent::Menu(id) if id == QUIT => handle.quit(),
         // The other mouse button. On Linux it has just opened the menu.
         TrayEvent::MenuOpened if !cfg!(target_os = "linux") => handle.update(|app, _| toggle_today(app)),
@@ -251,6 +264,7 @@ pub fn today(size: (f32, f32), position: Option<(i32, i32)>) -> SharedWindowSpec
         .on_close(|app, _| {
             app.menu_bar.today = None;
             app.menu_bar.more = false;
+            app.updates.asked = false;
             // It has been read, unless it is about files that are still on their way.
             if !app.drops.is_busy() {
                 app.drops.note = None;
