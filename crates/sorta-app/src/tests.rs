@@ -2143,13 +2143,16 @@ fn a_folder_of_the_sidebar_can_have_another_icon() {
     press(&mut ui);
     assert!(ui.rt.state.icon_picker.is_some(), "the press was heard");
     ui.click("icon:work");
-    assert!(!ui.sees("icon:work"), "picking one closes it");
+    ui.click("color:green");
     let data = ui.rt.state.sorta.data_dir().to_owned();
-    let saved = |data: &Path| crate::settings::Settings::load(data, None).folders[0].icon.clone();
-    assert_eq!(saved(&data), Some("work".into()));
-    press(&mut ui);
+    let saved = |data: &Path| {
+        let folder = crate::settings::Settings::load(data, None).folders[0].clone();
+        (folder.icon, folder.color)
+    };
+    assert_eq!(saved(&data), (Some("work".into()), Some("green".into())));
     ui.click("usual-icon");
-    assert_eq!(saved(&data), None);
+    assert_eq!(saved(&data), (None, None));
+    assert!(!ui.sees("icon:work"), "going back closes it");
 }
 
 #[test]

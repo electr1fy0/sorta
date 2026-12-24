@@ -142,7 +142,8 @@ fn sort(app: &mut App) {
 fn folder_icon(app: &mut App) {
     open(app);
     let [downloads, desktop] = [0, 1].map(|i| app.settings.folders[i].path.clone());
-    app.set_folder_icon(&desktop, Some("work"));
+    app.set_folder_icon(&desktop, "work");
+    app.set_folder_color(&desktop, Some("orange"));
     app.icon_picker = Some((downloads, PointerPress { x: 60.0, y: 70.0 }));
 }
 

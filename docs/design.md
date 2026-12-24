@@ -379,11 +379,11 @@ the old ones, line by line. Then lines that are done fade, and the others glide 
 ## Things to look at
 
 Folders, files and the well-known folders in the sidebar are drawn as objects in the style of the website, in
-`view/drawings.rs` and `view/objects.rs`. They have colors of their own, the same in the light and dark looks. The
+`view/drawings.rs` and `view/objects.rs`. Files and the folders of the list have colors of their own, the same in the light and dark looks. The
 layout stays as calm as it was: buttons, settings and the rule builder are plain.
 
-- A folder of the sidebar starts with the object that its name suggests. A right-click on it offers others, and the
-  choice is saved with the folder.
+- A folder of the sidebar starts with the object that its name suggests, as an outline like the other icons there. A
+  right-click on it offers others and a line color, and both are saved with the folder.
 - A folder in the list has more papers the more files go into it. It opens a little under the pointer, and stays open
   under a dragged file.
 - Under **All sorted** the papers can be flicked out with the pointer, or all at once with a press, and tidy

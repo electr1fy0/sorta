@@ -35,8 +35,13 @@ pub fn view(app: &App, k: &Kit) -> El {
         let (open, remove) = (folder.path.clone(), folder.path.clone());
         let symbol = objects::of(&name, folder.icon.as_deref());
         let pick = folder.path.clone();
-        let mut row = SidebarRow::new(name)
-            .icon(symbol)
+        let row = SidebarRow::new(name);
+        // A row draws its own icon in the color of the others, so one with a color is put there as it is.
+        let row = match objects::color(folder.color.as_deref()) {
+            Some(color) => row.avatar(icon(symbol, k.text_size(16.0)).color(color)),
+            None => row.icon(symbol),
+        };
+        let mut row = row
             .selected(shown)
             .on_select(move |app: &mut App, _| app.open_folder(open.clone()))
             .on_close(move |app: &mut App, _| app.remove_folder(&remove));
@@ -101,6 +106,7 @@ pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let Some(folder) = app.settings.folder(path) else { return };
     let name = file_name(&path.to_string_lossy()).to_owned();
     let shown = objects::of(&name, folder.icon.as_deref());
+    let tint = objects::color(folder.color.as_deref()).unwrap_or(k.c.icon_base);
     let mut grid = col().gap(2.0);
     for line in objects::CHOICES.chunks(7) {
         let mut cells = row().gap(2.0);
@@ -113,20 +119,37 @@ pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
                 .role("button")
                 .label(called)
                 .focusable(true)
-                .on_press(move |app: &mut App| app.set_folder_icon(&path, Some(key)))
-                .child(icon(symbol, 18.0).a11y_hidden());
+                .on_press(move |app: &mut App| app.set_folder_icon(&path, key))
+                .child(icon(symbol, 16.0).color(tint).a11y_hidden());
             cells = cells.child(cell.key(format!("icon:{key}")));
         }
         grid = grid.child(cells);
     }
+    let dots = [(None, "Plain")].into_iter().chain(objects::COLORS.iter().map(|&(key, called, _)| (Some(key), called)));
+    let mut colors = row().gap(2.0).pt(4.0);
+    for (key, called) in dots {
+        let path = path.clone();
+        let fill = objects::color(key).unwrap_or(k.c.icon_base);
+        let dot = row().size(14.0, 14.0).radius(7.0).fill(fill).a11y_hidden();
+        let cell = row().size(32.0, 28.0).center_y().justify_center().radius(k.radius.md);
+        let cell = if folder.color.as_deref() == key { cell.fill(k.c.pressed) } else { cell.hover_fill(k.c.hover) };
+        let cell = cell
+            .cursor(Cursor::Pointer)
+            .role("button")
+            .label(format!("{called} lines"))
+            .focusable(true)
+            .on_press(move |app: &mut App| app.set_folder_color(&path, key))
+            .child(dot);
+        colors = colors.child(cell.key(format!("color:{}", key.unwrap_or("plain"))));
+    }
     let title = text(format!("Icon for {name}")).font(k.ty.ui_medium).color(k.c.text_base).truncate().shrink();
-    let back = folder.icon.is_some().then(|| {
+    let back = (folder.icon.is_some() || folder.color.is_some()).then(|| {
         let path = path.clone();
         let back = Button::new("Use the usual one").variant(ButtonVariant::GhostMuted);
-        back.on_press(move |app: &mut App| app.set_folder_icon(&path, None)).build(k).key("usual-icon")
+        back.on_press(move |app: &mut App| app.usual_folder_icon(&path)).build(k).key("usual-icon")
     });
     let head = row().w_full().min_h(28.0).pl(6.0).gap(8.0).center_y().child(title.grow(1.0).min_w(0.0));
-    let body = col().gap(6.0).child(head.child_if(back)).child(grid);
+    let body = col().gap(6.0).child(head.child_if(back)).child(grid).child(colors);
     Popover::new("folder-icon")
         .label(format!("Icon for {name}"))
         .at(at.x, at.y)

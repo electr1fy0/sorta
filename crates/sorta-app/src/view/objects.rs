@@ -1,7 +1,7 @@
 //! Small drawn things for lists, in the style of the website: files that look like what they are, and an
-//! object for each well-known folder. They have colors of their own, the same in the light and dark looks.
+//! object for each well-known folder. Files have colors of their own, the same in the light and dark looks.
 
-use rune::Icon;
+use rune::{Color, Icon};
 
 /// One object, 28 points in a square.
 macro_rules! object {
@@ -114,144 +114,114 @@ object!(
     r##"<path d="M3 8c0-1.400 1.100-2.500 2.500-2.500h12c.800 0 1.500.300 2 .900l5.700 6.300c.700.700.700 1.900 0 2.600l-5.700 6.300c-.500.600-1.200.900-2 .900h-12C4.100 22.500 3 21.400 3 20z" fill="#f0a030"/>"##,
     r##"<path d="M7 11.500h9M7 16.500h6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="20.500" cy="14" r="1.800" fill="#fff4dd"/>"##
 );
-object!(
-    TRAY,
-    "sorta-place-downloads",
-    16.0,
-    r##"<path d="M1.500 9h3.800l1 1.800h3.400l1-1.800h3.800v4c0 .800-.700 1.500-1.500 1.500H3c-.800 0-1.500-.700-1.500-1.500z" fill="#2f74e8"/>"##,
-    r##"<path d="M8 1v6.500M5.200 5L8 7.800 10.800 5" fill="none" stroke="#5aa9ff" stroke-width="1.700" stroke-linecap="round" stroke-linejoin="round"/>"##
-);
-object!(
-    LAMP,
-    "sorta-place-desktop",
-    16.0,
-    r##"<path d="M3 14.500h7" stroke="#8f96a8" stroke-width="1.600" stroke-linecap="round"/><path d="M6.500 14L4 9l4.500-5" fill="none" stroke="#8f96a8" stroke-width="1.400" stroke-linecap="round" stroke-linejoin="round"/>"##,
-    r##"<path d="M7.500 3.500l3-2.200c2.300.200 3.800 1.700 4.300 4.200l-2.300 3z" fill="#f0a030"/><circle cx="13" cy="8.800" r="1.400" fill="#ffd66b"/>"##
-);
-object!(
-    PAPERS,
-    "sorta-place-documents",
-    16.0,
-    r##"<rect x="5" y="1.500" width="9" height="11.500" rx="1.500" fill="#9fb4d6" transform="rotate(8 9 7)"/><rect x="2.500" y="2.500" width="9.500" height="12" rx="1.500" fill="#fbfaf7" stroke="#8b93a5" stroke-width=".800"/>"##,
-    r##"<path d="M4.500 6h5.500M4.500 8.700h5.500M4.500 11.400h3.500" stroke="#8b93a5" stroke-width="1.100" stroke-linecap="round"/>"##
-);
-object!(
-    PHOTO,
-    "sorta-place-pictures",
-    16.0,
-    r##"<rect x="1.500" y="2.500" width="13" height="11" rx="1.800" fill="#fbfaf7" stroke="#8b93a5" stroke-width=".800"/><rect x="3" y="4" width="10" height="8" rx=".600" fill="#9dc8ff"/><circle cx="10.300" cy="6.300" r="1.300" fill="#ffd66b"/><path d="M3 12v-1.500L6 7.500l3 3 1.500-1.200L13 11.500v.500z" fill="#3f8f6b"/>"##
-);
-object!(
-    DISC,
-    "sorta-place-music",
-    16.0,
-    r##"<circle cx="8" cy="8" r="6.800" fill="#7a5af0"/><path d="M4 6.500a4.500 4.500 0 0 1 2.500-2.500" fill="none" stroke="#fff" stroke-opacity=".6" stroke-linecap="round"/><circle cx="8" cy="8" r="2.200" fill="#fbfaf7"/><circle cx="8" cy="8" r=".800" fill="#7a5af0"/>"##
-);
-object!(
-    CLAPPER,
-    "sorta-place-videos",
-    16.0,
-    r##"<rect x="1.500" y="6.500" width="13" height="8" rx="1.500" fill="#4a4f5e"/><path d="M1.500 5.500l12-3.500.800 2.700-12 3.500z" fill="#4a4f5e"/><path d="M4 4.800l2.500 1.500M7.500 3.800L10 5.300M11 2.800l2.500 1.500" stroke="#fff" stroke-width="1.100"/><path d="M6.500 8.500v4l3.500-2z" fill="#f0a058"/>"##
-);
-object!(
-    SMALL_FOLDER,
-    "sorta-place-folder",
-    16.0,
-    r##"<path d="M1.500 4c0-.900.700-1.600 1.600-1.600h3c.500 0 1 .200 1.300.600l1 1.100h4.500c.900 0 1.600.700 1.600 1.600V12h-13z" fill="#174a99"/><path d="M1.200 7c0-.600.500-1 1-1h11.600c.600 0 1 .400 1 1l-.4 5.500c-.100.800-.700 1.400-1.500 1.400H3.100c-.800 0-1.400-.600-1.500-1.400z" fill="#4292f5"/>"##
-);
+// The objects of folders are outlines in the line of the kit's glyphs, and take the color of their line.
+macro_rules! outline {
+    ($name:ident, $id:literal, $body:literal) => {
+        pub static $name: Icon = Icon {
+            name: concat!("sorta-place-", $id),
+            view: 16.0,
+            body: concat!(
+                r#"<g fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round">"#,
+                $body,
+                "</g>"
+            ),
+        };
+    };
+}
 
-object!(
-    GREEN,
-    "sorta-place-folder-green",
-    16.0,
-    r##"<path d="M1.500 4c0-.900.700-1.600 1.600-1.600h3c.500 0 1 .200 1.300.600l1 1.100h4.500c.900 0 1.600.700 1.600 1.600V12h-13z" fill="#1f6b43"/><path d="M1.200 7c0-.600.500-1 1-1h11.600c.600 0 1 .400 1 1l-.4 5.500c-.100.800-.700 1.400-1.500 1.400H3.100c-.800 0-1.400-.600-1.500-1.400z" fill="#3fae72"/>"##
+outline!(PLAIN_FOLDER, "folder", r#"<path d="M1.5 3.5H6L7.5 5H14.5V13H1.5V3.5Z"/>"#);
+outline!(TRAY, "downloads", r#"<path d="M8 1.5V8.5M5 5.8L8 8.8L11 5.8M1.5 9.5H5L6 11H10L11 9.5H14.5V14H1.5V9.5Z"/>"#);
+outline!(
+    LAMP,
+    "desktop",
+    r#"<path d="M3 14.5H10M6.5 14.5L3.5 9L8 4M7.5 3.5L10.5 1.5C13 1.8 14.3 3.3 14.8 5.8L12.5 8.8L7.5 3.5Z"/>"#
 );
-object!(
-    ORANGE,
-    "sorta-place-folder-orange",
-    16.0,
-    r##"<path d="M1.500 4c0-.900.700-1.600 1.600-1.600h3c.500 0 1 .200 1.300.600l1 1.100h4.500c.900 0 1.600.700 1.600 1.600V12h-13z" fill="#a5601a"/><path d="M1.200 7c0-.600.500-1 1-1h11.600c.600 0 1 .400 1 1l-.4 5.500c-.100.800-.700 1.400-1.500 1.400H3.100c-.800 0-1.400-.600-1.500-1.400z" fill="#f0a030"/>"##
+outline!(
+    PAPERS,
+    "documents",
+    r#"<path d="M2.5 4.5H10.5V14.5H2.5V4.5ZM5.5 4.5V1.5H13.5V11.5H10.5M4.5 8H8.5M4.5 11H7"/>"#
 );
-object!(
-    RED,
-    "sorta-place-folder-red",
-    16.0,
-    r##"<path d="M1.500 4c0-.900.700-1.600 1.600-1.600h3c.500 0 1 .200 1.300.600l1 1.100h4.500c.900 0 1.600.700 1.600 1.600V12h-13z" fill="#9c2f33"/><path d="M1.200 7c0-.600.500-1 1-1h11.600c.600 0 1 .400 1 1l-.4 5.500c-.100.800-.700 1.400-1.500 1.400H3.100c-.800 0-1.400-.600-1.500-1.400z" fill="#ec6064"/>"##
+outline!(
+    PHOTO,
+    "pictures",
+    r#"<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><circle cx="10.5" cy="6" r="1.3"/><path d="M2 12L6 8L9.5 11.5L11 10L13.5 12.5"/>"#
 );
-object!(
-    PURPLE,
-    "sorta-place-folder-purple",
-    16.0,
-    r##"<path d="M1.500 4c0-.900.700-1.600 1.600-1.600h3c.500 0 1 .200 1.300.600l1 1.100h4.500c.900 0 1.600.700 1.600 1.600V12h-13z" fill="#4c35a8"/><path d="M1.200 7c0-.600.500-1 1-1h11.600c.600 0 1 .400 1 1l-.4 5.500c-.100.800-.700 1.400-1.500 1.400H3.100c-.800 0-1.400-.600-1.500-1.400z" fill="#8a6cf5"/>"##
+outline!(
+    DISC,
+    "music",
+    r#"<circle cx="8" cy="8" r="6.5"/><circle cx="8" cy="8" r="2"/><path d="M4 7A4.2 4.2 0 0 1 7 4"/>"#
 );
-object!(
-    BRIEFCASE,
-    "sorta-place-work",
-    16.0,
-    r##"<path d="M5.500 4.500V3c0-.600.400-1 1-1h3c.600 0 1 .400 1 1v1.500" fill="none" stroke="#8f6232" stroke-width="1.400"/><rect x="1.500" y="4.500" width="13" height="9.500" rx="1.800" fill="#c98b4b"/><path d="M1.500 8.500h13" stroke="#8f6232" stroke-width="1"/><rect x="6.800" y="7.300" width="2.400" height="2.600" rx=".600" fill="#fff4dd"/>"##
+outline!(
+    CLAPPER,
+    "videos",
+    r#"<path d="M1.5 6.5H14.5V14H1.5V6.5ZM1.5 6.5L1 3.8L13 1.2L13.6 3.9L1.5 6.5M4.5 3.1L6.5 5.4M9 2.1L11 4.4"/>"#
 );
-object!(
-    BOOK,
-    "sorta-place-book",
-    16.0,
-    r##"<path d="M3 2.800c0-.700.600-1.300 1.300-1.300H13v11.200H4.300c-.7 0-1.3.6-1.3 1.300z" fill="#2f74e8"/><path d="M3 14c0-.700.600-1.300 1.300-1.300H13v1.800H4.300c-.7 0-1.3-.200-1.3-.5z" fill="#fbfaf7" stroke="#8b93a5" stroke-width=".600"/><path d="M5.800 4.800h4.500" stroke="#fff" stroke-width="1.200" stroke-linecap="round"/>"##
-);
-object!(
-    CAP,
-    "sorta-place-study",
-    16.0,
-    r##"<path d="M8 2.500L15.500 6 8 9.500.500 6z" fill="#8b93a5"/><path d="M4 8.300V11c0 1.200 1.800 2.200 4 2.200s4-1 4-2.200V8.300L8 10.2z" fill="#6b7385"/><path d="M13.5 7v4" stroke="#f0a030" stroke-width="1.100" stroke-linecap="round"/>"##
-);
-object!(
-    CONSOLE,
-    "sorta-place-code",
-    16.0,
-    r##"<rect x="1" y="2.500" width="14" height="11" rx="2.500" fill="#2a2f3d" stroke="#8b93a5" stroke-opacity=".6" stroke-width=".800"/><path d="M4 6l2.500 2L4 10M8.500 10.500H12" fill="none" stroke="#8dc0ff" stroke-width="1.400" stroke-linecap="round" stroke-linejoin="round"/>"##
-);
-object!(
-    FLASK,
-    "sorta-place-lab",
-    16.0,
-    r##"<path d="M5.500 1.800h5M6.500 2v4L2.800 12.500c-.6 1 .100 2 1.200 2h8c1.100 0 1.800-1 1.200-2L9.500 6V2" fill="none" stroke="#9fb4d6" stroke-width="1.200" stroke-linecap="round" stroke-linejoin="round"/><path d="M5 9.500h6l1.900 3.300c.300.600-.100 1.100-.7 1.100H3.800c-.6 0-1-.500-.7-1.100z" fill="#3fae72"/>"##
-);
-object!(
-    HEART,
-    "sorta-place-heart",
-    16.0,
-    r##"<path d="M8 14S1.500 10.200 1.500 5.800C1.500 3.700 3 2.300 4.900 2.300c1.300 0 2.500.7 3.100 1.800.600-1.100 1.800-1.800 3.100-1.800 1.900 0 3.400 1.400 3.4 3.5C14.500 10.200 8 14 8 14z" fill="#ec6064"/>"##
-);
-object!(
-    STAR,
-    "sorta-place-star",
-    16.0,
-    r##"<path d="M8 1.300l2 4.300 4.700.6-3.4 3.200.9 4.700L8 11.800l-4.2 2.3.9-4.7L1.300 6.2 6 5.6z" fill="#f5b93d" stroke="#f5b93d" stroke-linejoin="round"/>"##
-);
-object!(
-    NOTE,
-    "sorta-place-money",
-    16.0,
-    r##"<rect x="1" y="4" width="14" height="8.500" rx="1.500" fill="#3fae72"/><circle cx="8" cy="8.250" r="2.300" fill="#d9f2e3"/><path d="M3.200 6.200h1M11.8 10.3h1" stroke="#d9f2e3" stroke-width="1.300" stroke-linecap="round"/>"##
-);
-object!(
-    GAMES,
-    "sorta-place-games",
-    16.0,
-    r##"<path d="M4.500 4h7c2.200 0 3.3 2.200 3.6 5 .3 2.4-.4 3.7-1.700 3.7-1.200 0-1.8-1.700-3-1.7H5.6c-1.200 0-1.8 1.7-3 1.7C1.300 12.700.600 11.4.9 9c.3-2.800 1.4-5 3.6-5z" fill="#8a6cf5"/><path d="M4.800 6v3M3.300 7.500h3" stroke="#fff" stroke-width="1.100" stroke-linecap="round"/><circle cx="11" cy="6.700" r=".900" fill="#fff"/><circle cx="12.200" cy="8.500" r=".900" fill="#fff"/>"##
-);
-object!(
+outline!(
     CAMERA,
-    "sorta-place-camera",
-    16.0,
-    r##"<path d="M5 3.500l1-1.500h4l1 1.5z" fill="#6b7385"/><rect x="1" y="3.500" width="14" height="10" rx="2" fill="#8b93a5"/><circle cx="8" cy="8.500" r="3.200" fill="#2a2f3d" stroke="#fbfaf7" stroke-width="1"/><circle cx="12.600" cy="5.600" r=".800" fill="#f0a030"/>"##
+    "camera",
+    r#"<path d="M1.5 4.5H4.5L5.8 2.5H10.2L11.5 4.5H14.5V13.5H1.5V4.5Z"/><circle cx="8" cy="8.8" r="2.7"/>"#
+);
+outline!(
+    BRIEFCASE,
+    "work",
+    r#"<rect x="1.5" y="4.5" width="13" height="9.5" rx="1.5"/><path d="M5.5 4.5V2.5H10.5V4.5M1.5 8.5H14.5M8 7.5V9.5"/>"#
+);
+outline!(CAP, "study", r#"<path d="M8 2.5L15 6L8 9.5L1 6L8 2.5ZM4 7.8V11.5C5 13 11 13 12 11.5V7.8M14.5 6.5V10.5"/>"#);
+outline!(
+    BOOK,
+    "book",
+    r#"<path d="M3 13V3C3 2.2 3.7 1.5 4.5 1.5H13V11.5H4.5C3.7 11.5 3 12.2 3 13C3 13.8 3.7 14.5 4.5 14.5H13V11.5"/>"#
+);
+outline!(
+    CONSOLE,
+    "code",
+    r#"<rect x="1.5" y="2.5" width="13" height="11" rx="1.5"/><path d="M4 6L6.5 8L4 10M8.5 10.5H12"/>"#
+);
+outline!(
+    FLASK,
+    "lab",
+    r#"<path d="M5.5 1.5H10.5M6.5 1.5V6L2.5 13C2.2 13.8 2.7 14.5 3.5 14.5H12.5C13.3 14.5 13.8 13.8 13.5 13L9.5 6V1.5M4.5 10H11.5"/>"#
+);
+outline!(
+    NOTE,
+    "money",
+    r#"<rect x="1.5" y="4" width="13" height="8.5" rx="1"/><circle cx="8" cy="8.25" r="2"/><path d="M3.5 6.5H4.5M11.5 10H12.5"/>"#
+);
+outline!(
+    GAMES,
+    "games",
+    r#"<path d="M4.5 4H11.5C13.5 4 14.6 6.2 14.9 9C15.2 11.4 14.5 12.7 13.3 12.7C12.1 12.7 11.5 11 10.3 11H5.7C4.5 11 3.9 12.7 2.7 12.7C1.5 12.7 0.8 11.4 1.1 9C1.4 6.2 2.5 4 4.5 4ZM5 6V9M3.5 7.5H6.5"/><circle cx="10.8" cy="6.8" r="1" fill="currentColor" stroke="none"/><circle cx="12" cy="8.5" r="1" fill="currentColor" stroke="none"/>"#
+);
+outline!(HOUSE, "home", r#"<path d="M1.5 7.5L8 1.5L14.5 7.5M3 6.5V14.5H13V6.5M6.5 14.5V10H9.5V14.5"/>"#);
+outline!(
+    BOX,
+    "archive",
+    r#"<rect x="1.5" y="2.5" width="13" height="3.5" rx="0.5"/><path d="M2.5 6V13.5H13.5V6M6 9H10"/>"#
+);
+outline!(
+    GLOBE,
+    "web",
+    r#"<circle cx="8" cy="8" r="6.5"/><path d="M1.5 8H14.5M8 1.5C10 3.5 10.8 5.6 10.8 8C10.8 10.4 10 12.5 8 14.5C6 12.5 5.2 10.4 5.2 8C5.2 5.6 6 3.5 8 1.5Z"/>"#
+);
+outline!(
+    WRENCH,
+    "tools",
+    r#"<path d="M10 1.8A3.8 3.8 0 0 0 6.5 7L1.8 11.7A1.7 1.7 0 0 0 4.3 14.2L9 9.5A3.8 3.8 0 0 0 14.2 6L11.8 8.2L9 7L7.8 4.2L10 1.8Z"/>"#
+);
+outline!(
+    HEART,
+    "heart",
+    r#"<path d="M8 14C8 14 1.5 10.2 1.5 5.8C1.5 3.7 3 2.5 4.8 2.5C6.2 2.5 7.4 3.2 8 4.3C8.6 3.2 9.8 2.5 11.2 2.5C13 2.5 14.5 3.7 14.5 5.8C14.5 10.2 8 14 8 14Z"/>"#
+);
+outline!(
+    STAR,
+    "star",
+    r#"<path d="M8 1.5L10 5.7L14.7 6.3L11.3 9.5L12.2 14.2L8 11.9L3.8 14.2L4.7 9.5L1.3 6.3L6 5.7L8 1.5Z"/>"#
 );
 
 /// What can be picked for a folder: the key that is saved, what it is called, and how it looks.
 pub const CHOICES: &[(&str, &str, &Icon)] = &[
-    ("folder", "Blue folder", &SMALL_FOLDER),
-    ("green", "Green folder", &GREEN),
-    ("orange", "Orange folder", &ORANGE),
-    ("red", "Red folder", &RED),
-    ("purple", "Purple folder", &PURPLE),
+    ("folder", "Folder", &PLAIN_FOLDER),
     ("downloads", "Downloads tray", &TRAY),
     ("desktop", "Lamp", &LAMP),
     ("documents", "Papers", &PAPERS),
@@ -266,9 +236,28 @@ pub const CHOICES: &[(&str, &str, &Icon)] = &[
     ("lab", "Flask", &FLASK),
     ("money", "Bank note", &NOTE),
     ("games", "Game controller", &GAMES),
+    ("home", "House", &HOUSE),
+    ("archive", "Box", &BOX),
+    ("web", "Globe", &GLOBE),
+    ("tools", "Wrench", &WRENCH),
     ("heart", "Heart", &HEART),
     ("star", "Star", &STAR),
 ];
+
+/// The line colors that can be picked for it. Without one, it is drawn like the other icons of the sidebar.
+pub const COLORS: &[(&str, &str, u32)] = &[
+    ("blue", "Blue", 0x3b8bf0),
+    ("green", "Green", 0x2f9e63),
+    ("orange", "Orange", 0xe08a1e),
+    ("red", "Red", 0xe5484d),
+    ("purple", "Purple", 0x8a6cf5),
+];
+
+/// The picked color, if it is one that there is.
+pub fn color(picked: Option<&str>) -> Option<Color> {
+    let picked = picked?;
+    COLORS.iter().find(|(key, ..)| *key == picked).map(|&(.., color)| Color::srgb(color))
+}
 
 /// The object of a folder: the one that was picked for it, or else the one that its name suggests.
 pub fn of(name: &str, picked: Option<&str>) -> &'static Icon {
@@ -285,7 +274,7 @@ pub fn place(name: &str) -> &'static Icon {
         "pictures" | "photos" | "screenshots" => &PHOTO,
         "music" => &DISC,
         "movies" | "videos" => &CLAPPER,
-        _ => &SMALL_FOLDER,
+        _ => &PLAIN_FOLDER,
     }
 }
 

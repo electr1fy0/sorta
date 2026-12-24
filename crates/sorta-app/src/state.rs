@@ -556,10 +556,26 @@ impl App {
         }
     }
 
-    /// Gives a folder of the sidebar another icon, or the usual one again.
-    pub fn set_folder_icon(&mut self, path: &Path, icon: Option<&str>) {
+    /// Gives a folder of the sidebar another icon.
+    pub fn set_folder_icon(&mut self, path: &Path, icon: &str) {
         if let Some(folder) = self.settings.folder_mut(path) {
-            folder.icon = icon.map(str::to_owned);
+            folder.icon = Some(icon.to_owned());
+            self.save_settings();
+        }
+    }
+
+    /// Gives the icon of a folder another line color, or none.
+    pub fn set_folder_color(&mut self, path: &Path, color: Option<&str>) {
+        if let Some(folder) = self.settings.folder_mut(path) {
+            folder.color = color.map(str::to_owned);
+            self.save_settings();
+        }
+    }
+
+    /// Takes back what was picked for a folder's icon.
+    pub fn usual_folder_icon(&mut self, path: &Path) {
+        if let Some(folder) = self.settings.folder_mut(path) {
+            (folder.icon, folder.color) = (None, None);
             self.save_settings();
         }
         self.icon_picker = None;

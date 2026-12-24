@@ -40,6 +40,9 @@ pub struct SavedFolder {
     /// The icon that was picked for it in the sidebar. Without one, its name decides.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub icon: Option<String>,
+    /// The line color that was picked for that icon.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub color: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
