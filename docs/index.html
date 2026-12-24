@@ -1552,10 +1552,11 @@ Put back 10 files.</span></pre>
       thing.at = [x, y];
       thing.body.style.transform = x || y ? `translate(${x}px, ${y}px) rotate(${x * .12}deg)` : "";
     };
-    // The further it is pulled, the harder it gets.
+    // It comes along with the hand at first. The further it is pulled, the harder it gets, but it never stops dead.
+    const reach = 260;
     const pull = (thing, x, y) => {
-      const far = Math.hypot(x, y), near = far ? 84 * (1 - Math.exp(-far / 110)) / far : 0;
-      if (!still) lay(thing, x * near, y * near);
+      const give = reach / (reach + Math.hypot(x, y));
+      if (!still) lay(thing, x * give, y * give);
     };
     const hold = (thing) => { thing.run++; thing.el.classList.add("held"); };
     const release = (thing) => {
@@ -1578,30 +1579,43 @@ Put back 10 files.</span></pre>
       hand.classList.remove("on", "down");
       for (const thing of things) if (thing.el.classList.contains("held")) release(thing);
     };
+    // One drag at a time. It ends with the button, wherever the pointer is by then, and also when the browser never says that the button is up.
+    let drop = null;
     for (const thing of things) {
       const { el } = thing;
       let moved = false;
       el.addEventListener("dragstart", (event) => event.preventDefault());
       el.addEventListener("pointerdown", (event) => {
-        if (event.button) return;
+        // On a Mac, a click with Control opens the menu.
+        if (event.button || event.ctrlKey || !event.isPrimary) return;
+        drop?.();
         take();
         moved = false;
-        el.setPointerCapture(event.pointerId);
         hold(thing);
-        const stop = new AbortController();
-        el.addEventListener("pointermove", (e) => {
-          const [x, y] = [e.clientX - event.clientX, e.clientY - event.clientY];
-          moved ||= Math.hypot(x, y) > 4;
-          pull(thing, x, y);
-        }, { signal: stop.signal });
-        const end = () => { stop.abort(); if (moved) release(thing); else el.classList.remove("held"); };
-        el.addEventListener("pointerup", end, { signal: stop.signal });
-        el.addEventListener("pointercancel", end, { signal: stop.signal });
+        // It may still be swinging, so the hand takes it from where it is.
+        const [x, y] = thing.at, far = reach / (reach - Math.min(reach * .9, Math.hypot(x, y)));
+        const from = [event.clientX - x * far, event.clientY - y * far];
+        const stop = new AbortController(), { signal } = stop;
+        drop = () => {
+          stop.abort();
+          drop = null;
+          release(thing);
+        };
+        const mine = (does) => (e) => { if (e.pointerId === event.pointerId) does(e); };
+        addEventListener("pointermove", mine((e) => {
+          if (!(e.buttons & 1)) return drop();
+          moved ||= Math.hypot(e.clientX - event.clientX, e.clientY - event.clientY) > 4;
+          if (moved) pull(thing, e.clientX - from[0], e.clientY - from[1]);
+        }), { signal });
+        for (const end of ["pointerup", "pointercancel"]) addEventListener(end, mine(() => drop()), { signal });
+        for (const end of ["blur", "contextmenu"]) addEventListener(end, () => drop(), { signal });
+        el.addEventListener("lostpointercapture", mine(() => drop()), { signal });
+        el.setPointerCapture(event.pointerId);
       });
       // A press or the keyboard gives it a nudge.
-      el.addEventListener("click", () => {
+      el.addEventListener("click", (event) => {
+        if (moved && event.detail) return;
         take();
-        if (moved) { moved = false; return; }
         thing.run++;
         if (!still) lay(thing, 20, -5);
         release(thing);
