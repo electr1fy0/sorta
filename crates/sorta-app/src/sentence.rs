@@ -53,7 +53,7 @@ pub(crate) enum Tag {
     Trash,
     To,
     CopyTo,
-    AddTag,
+    Label,
     RenameTo,
     /// `rename`, which needs a `to` after the files.
     Rename,
@@ -338,7 +338,7 @@ enum Side {
 }
 
 /// The longest phrase at this place.
-fn phrase_at(text: &str, at: usize, langs: &[words::Lexicon]) -> Option<Found> {
+fn phrase_at(text: &str, at: usize, langs: &[words::Lexicon], inside: bool) -> Option<Found> {
     let mut best: Option<Found> = None;
     let mut offer = |found: Found| {
         let len = |found: &Found| found.at.end - found.at.start;
@@ -350,6 +350,14 @@ fn phrase_at(text: &str, at: usize, langs: &[words::Lexicon]) -> Option<Found> {
         for (tag, patterns) in lang.phrases {
             let tag = *tag;
             for pattern in patterns.split('|') {
+                // `last week` says its age itself: `last week{=1 week}`.
+                if let Some((words, value)) = pattern.split_once("{=") {
+                    let read = value.trim_end_matches('}').parse::<Age>().ok();
+                    if let Some((end, read)) = literal(text, at, words).zip(read) {
+                        offer(Found { tag, at: at..end, value: None, read: Some(read.words()), takes: None });
+                    }
+                    continue;
+                }
                 let Some((before, after)) = pattern.split_once("{}") else {
                     if let Some(end) = literal(text, at, pattern) {
                         offer(Found { tag, at: at..end, value: None, read: None, takes: None });
@@ -371,13 +379,19 @@ fn phrase_at(text: &str, at: usize, langs: &[words::Lexicon]) -> Option<Found> {
                             }
                         }
                         // Both sides are known, so the text is between them.
+                        // A search for a phrase inside one doesn't look for more of these.
+                        _ if inside => {}
                         _ => {
                             let closes = text[start..].char_indices().map(|(i, _)| start + i).skip(1);
                             let mut closes = closes.filter(|i| edge(text, *i));
                             let found = closes.find_map(|i| Some((i, literal(text, i, after)?)));
                             if let Some((close, end)) = found {
                                 let value = start..start + text[start..close].trim_end().len();
-                                if value.len() <= 60 {
+                                let held = text[value.clone()].char_indices().map(|(i, _)| value.start + i);
+                                let mut held = held.filter(|i| edge(text, *i));
+                                let breaks =
+                                    |i| phrase_at(text, i, langs, true).is_some_and(|found| found.tag.breaks());
+                                if value.len() <= 80 && !held.any(breaks) {
                                     offer(Found { tag, at: at..end, value: Some(value), read: None, takes: None });
                                 }
                             }
@@ -486,7 +500,7 @@ fn pieces(text: &str, langs: &[words::Lexicon]) -> Vec<Piece> {
                 takes: None,
             }))
         } else {
-            let phrase = phrase_at(text, at, langs);
+            let phrase = phrase_at(text, at, langs, false);
             let ending = ending_at(text, at);
             match (phrase, ending) {
                 (Some(found), Some((end, ending))) if end > found.at.end => Some(Piece::Ending(at..end, ending)),
@@ -552,9 +566,26 @@ fn words_after(pieces: &[Piece], i: usize) -> Range<usize> {
 }
 
 /// The pieces that a `{}` takes before the phrase at `i`, without what was used already.
-fn taken_before(pieces: &[Piece], used: &[bool], i: usize) -> Range<usize> {
+fn taken_before(text: &str, pieces: &[Piece], used: &[bool], i: usize) -> Range<usize> {
     let mut start = i;
-    while start > 0 && !used[start - 1] && matches!(pieces[start - 1], Piece::Other(_) | Piece::Quoted(..)) {
+    let other = |j: usize| matches!(pieces[j], Piece::Other(_) | Piece::Quoted(..));
+    // A name in Japanese or Chinese can have a particle such as `の` in the middle.
+    let particle = |j: usize| pieces[j].is(&[Tag::Filler, Tag::And]) && text[pieces[j].at()].starts_with(unspaced);
+    // `書類箱` is one name, though it starts with a word for documents.
+    let joined = |j: usize| {
+        let (at, next) = (pieces[j].at(), pieces[j + 1].at());
+        let weak = matches!(&pieces[j], Piece::Phrase(found) if !found.tag.breaks() && found.tag != Tag::Filler);
+        weak && at.end == next.start && text[at].ends_with(unspaced) && text[next].starts_with(unspaced)
+    };
+    while start > 0
+        && !used[start - 1]
+        && (other(start - 1)
+            || (start < i && joined(start - 1))
+            || (start > 1
+                && (start < i || &text[pieces[start - 1].at()] == "の")
+                && particle(start - 1)
+                && other(start - 2)))
+    {
         start -= 1;
         // `"a" or "b"`.
         if start > 1 && pieces[start - 1].is(&[Tag::Or]) && !used[start - 2] {
@@ -655,11 +686,20 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
     let mut last_field: Option<&str> = None;
     // `rename … to …`.
     let mut renaming: Option<usize> = None;
+    // The words of a `{}` that comes before its phrase belong to it, whatever else they could mean.
+    let mut claimed = vec![false; pieces.len()];
+    let mut held: Vec<Range<usize>> = vec![0..0; pieces.len()];
+    for (i, piece) in pieces.iter().enumerate() {
+        if matches!(piece, Piece::Phrase(found) if found.takes == Some(Side::Before)) {
+            held[i] = taken_before(text, &pieces, &claimed, i);
+            claimed[held[i].clone()].fill(true);
+        }
+    }
     let mut i = 0;
     while i < pieces.len() {
         let here = i;
         i += 1;
-        if used[here] {
+        if used[here] || claimed[here] {
             continue;
         }
         let mut add = |said: &mut Said, ask: Ask, value: String| {
@@ -677,19 +717,12 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                 reading.pieces += 1;
             }
             Piece::Quoted(_, inside) => {
-                // It may belong to a phrase that comes after it.
-                if pieces.get(i).is_some_and(|next| matches!(next, Piece::Phrase(f) if f.takes == Some(Side::Before))) {
-                    continue;
-                }
                 let ask = if not.take().is_some() { Ask::NotName } else { Ask::Name };
                 add(said, ask, text[inside.clone()].to_owned());
                 used[here] = true;
                 reading.pieces += 1;
             }
             Piece::Other(_) => {
-                if pieces.get(i).is_some_and(|next| matches!(next, Piece::Phrase(f) if f.takes == Some(Side::Before))) {
-                    continue;
-                }
                 // `not draft`.
                 if let Some(start) = not.take() {
                     let range = words_after(&pieces, start);
@@ -707,7 +740,7 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                 let (free, took) = match found.takes {
                     Some(side) => {
                         let range = match side {
-                            Side::Before => taken_before(&pieces, &used, here),
+                            Side::Before => held[here].clone(),
                             Side::After => match found.tag {
                                 Tag::Name
                                 | Tag::NotName
@@ -715,7 +748,7 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                                 | Tag::Ends
                                 | Tag::Tagged
                                 | Tag::NotTagged
-                                | Tag::AddTag
+                                | Tag::Label
                                 | Tag::Mostly => words_after(&pieces, here),
                                 _ => taken_after(&pieces, here),
                             },
@@ -732,7 +765,7 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                 let mut understood = true;
                 let ruled = not.is_some() && !matches!(found.tag, Tag::Filler | Tag::And | Tag::Or | Tag::Not);
                 match found.tag {
-                    Tag::AddTag | Tag::Tagged | Tag::NotTagged if !tags => understood = false,
+                    Tag::Label | Tag::Tagged | Tag::NotTagged if !tags => understood = false,
                     Tag::Filler => {
                         reading.talks = true;
                         used[here] = true;
@@ -804,9 +837,16 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                             Ask::Text | Ask::NotText => free.clone().map(|text| text.replace(" or ", ", ")),
                             _ => words,
                         };
-                        match words {
-                            Some(words) => add(said, ask, words),
-                            None => understood = false,
+                        // `except gif`, said after the word, can mean a type.
+                        let kind = (ask == Ask::NotName && took.len() == 1).then(|| match &pieces[took.start] {
+                            Piece::Ending(_, ending) => Some(ending.clone()),
+                            Piece::Phrase(Found { tag: Tag::Kind(kind), .. }) => Some(kind_word(kind)),
+                            _ => None,
+                        });
+                        match (kind.flatten(), words) {
+                            (Some(kind), _) => add(said, Ask::NotType, kind),
+                            (None, Some(words)) => add(said, ask, words),
+                            (None, None) => understood = false,
                         }
                     }
                     Tag::Tagged | Tag::NotTagged => match words {
@@ -822,14 +862,14 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                         continue;
                     }
                     // `tag pdfs` doesn't name a tag.
-                    Tag::AddTag
+                    Tag::Label
                         if pieces.get(took.start).is_some_and(|piece| {
                             matches!(piece, Piece::Ending(..)) || matches!(piece, Piece::Phrase(f) if !f.tag.breaks())
                         }) =>
                     {
                         understood = false;
                     }
-                    Tag::To | Tag::CopyTo | Tag::AddTag | Tag::RenameTo => {
+                    Tag::To | Tag::CopyTo | Tag::Label | Tag::RenameTo => {
                         let tag = match renaming.take() {
                             Some(verb) if found.tag == Tag::To => {
                                 used[verb] = true;
@@ -845,7 +885,7 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                         let trash = said.trash;
                         let target = match tag {
                             Tag::CopyTo => &mut said.copy_to,
-                            Tag::AddTag => &mut said.tags,
+                            Tag::Label => &mut said.tags,
                             Tag::RenameTo => &mut said.rename,
                             _ => &mut said.folder,
                         };
@@ -954,7 +994,7 @@ pub fn unfinished(text: &str) -> Option<(Slot, usize)> {
     let slot = |tag: Tag| match tag {
         Tag::To | Tag::CopyTo => Some(Slot::Folder),
         Tag::From | Tag::NotFrom => Some(Slot::Site),
-        Tag::AddTag | Tag::Tagged | Tag::NotTagged => Some(Slot::Tag),
+        Tag::Label | Tag::Tagged | Tag::NotTagged => Some(Slot::Tag),
         _ => None,
     };
     let mut found = None;

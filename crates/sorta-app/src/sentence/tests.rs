@@ -202,3 +202,158 @@ fn every_prefix_of_a_sentence_reads() {
         }
     }
 }
+
+#[test]
+fn german() {
+    check(
+        Lang::German,
+        &[
+            ("PDFs der letzten Woche nach Arbeit verschieben", "Type=.pdf; NewerThan=1 week; to=Arbeit"),
+            (
+                "Bildschirmfotos älter als 30 Tage in den Papierkorb",
+                "Name=screenshot, screen shot, bildschirmfoto; OlderThan=30 days; trash",
+            ),
+            ("PDFs von amazon.de nach Rechnungen", "Type=.pdf; From=amazon.de; to=Rechnungen"),
+            ("Bilder und Videos nach Medien nach Monat", "Type=images, videos; to=Medien; split=Month"),
+            ("Videos größer als 1 GB löschen", "Type=videos; LargerThan=1 GB; trash"),
+            ("Dateien mit Rechnung im Namen nach Rechnungen", "Name=Rechnung; to=Rechnungen"),
+            (
+                "Dokumente, die ich seit einem Jahr nicht geöffnet habe, nach Alt",
+                "Type=documents; Unused=1 year; to=Alt",
+            ),
+            ("alle PDFs in den Ordner Papiere", "Type=.pdf; to=Papiere"),
+            ("Bilder außer gif nach Fotos", "Type=images; NotType=.gif; to=Fotos"),
+            ("PDFs, die älter als zwei Wochen sind, nach Archiv", "Type=.pdf; OlderThan=2 weeks; to=Archiv"),
+            ("leere Ordner löschen", "Empty=; folders; trash"),
+            ("Duplikate in den Papierkorb", "ExtraCopy=; trash"),
+        ],
+    );
+}
+
+#[test]
+fn spanish() {
+    check(
+        Lang::Spanish,
+        &[
+            ("Mover los PDF de la semana pasada a Trabajo", "Type=.pdf; NewerThan=1 week; to=Trabajo"),
+            (
+                "capturas de pantalla de más de 30 días de antigüedad a la papelera",
+                "Name=screenshot, screen shot, captura de pantalla; OlderThan=30 days; trash",
+            ),
+            ("pdf desde amazon.es a Facturas", "Type=.pdf; From=amazon.es; to=Facturas"),
+            ("imágenes y vídeos a Medios por mes", "Type=images, videos; to=Medios; split=Month"),
+            ("eliminar vídeos de más de 1 GB", "Type=videos; LargerThan=1 GB; trash"),
+            ("archivos con factura en el nombre a Facturas", "Name=factura; to=Facturas"),
+            ("documentos sin abrir desde hace un año a Viejo", "Type=documents; Unused=1 year; to=Viejo"),
+            ("imágenes excepto gif a Fotos", "Type=images; NotType=.gif; to=Fotos"),
+            ("pdf más antiguos que dos semanas a Archivo", "Type=.pdf; OlderThan=2 weeks; to=Archivo"),
+            ("borrar duplicados", "ExtraCopy=; trash"),
+            ("carpetas vacías a la papelera", "Empty=; folders; trash"),
+        ],
+    );
+}
+
+#[test]
+fn french() {
+    check(
+        Lang::French,
+        &[
+            ("Déplacer les PDF de la semaine dernière vers Travail", "Type=.pdf; NewerThan=1 week; to=Travail"),
+            (
+                "captures d’écran plus anciennes que 30 jours à la corbeille",
+                "Name=screenshot, screen shot, capture d’écran; OlderThan=30 days; trash",
+            ),
+            ("pdf depuis amazon.fr vers Factures", "Type=.pdf; From=amazon.fr; to=Factures"),
+            ("images et vidéos vers Médias par mois", "Type=images, videos; to=Médias; split=Month"),
+            ("supprimer les vidéos de plus de 1 GB", "Type=videos; LargerThan=1 GB; trash"),
+            ("fichiers avec facture dans le nom vers Factures", "Name=facture; to=Factures"),
+            ("documents inutilisés depuis un an dans Vieux", "Type=documents; Unused=1 year; to=Vieux"),
+            ("images sauf gif vers Photos", "Type=images; NotType=.gif; to=Photos"),
+            ("supprimer les doublons", "ExtraCopy=; trash"),
+            ("dossiers vides à la corbeille", "Empty=; folders; trash"),
+        ],
+    );
+}
+
+#[test]
+fn portuguese() {
+    check(
+        Lang::Portuguese,
+        &[
+            ("Mover os PDFs da semana passada para Trabalho", "Type=.pdf; NewerThan=1 week; to=Trabalho"),
+            (
+                "capturas de tela mais antigas que 30 dias para a lixeira",
+                "Name=screenshot, screen shot, captura de tela, captura de ecrã; OlderThan=30 days; trash",
+            ),
+            ("pdf baixados de amazon.com para Contas", "Type=.pdf; From=amazon.com; to=Contas"),
+            ("imagens e vídeos para Mídia por mês", "Type=images, videos; to=Mídia; split=Month"),
+            ("apagar vídeos maiores que 1 GB", "Type=videos; LargerThan=1 GB; trash"),
+            ("arquivos com fatura no nome para Faturas", "Name=fatura; to=Faturas"),
+            ("documentos não abertos há um ano para Antigos", "Type=documents; Unused=1 year; to=Antigos"),
+            ("imagens exceto gif para Fotos", "Type=images; NotType=.gif; to=Fotos"),
+            ("excluir duplicados", "ExtraCopy=; trash"),
+            ("pastas vazias para a lixeira", "Empty=; folders; trash"),
+        ],
+    );
+}
+
+#[test]
+fn hindi() {
+    check(
+        Lang::Hindi,
+        &[
+            ("पिछले हफ़्ते की PDF Work में ले जाएँ", "NewerThan=1 week; Type=.pdf; to=Work"),
+            ("30 दिन से पुराने स्क्रीनशॉट ट्रैश में डालें", "OlderThan=30 days; Name=screenshot, screen shot, स्क्रीनशॉट; trash"),
+            ("amazon.in से PDF Bills में डालें", "From=amazon.in; Type=.pdf; to=Bills"),
+            ("तस्वीरें और वीडियो Media में ले जाएँ महीने के हिसाब से", "Type=images, videos; to=Media; split=Month"),
+            ("1 GB से बड़े वीडियो हटाएँ", "LargerThan=1 GB; Type=videos; trash"),
+            ("नाम में invoice वाली फ़ाइलें Bills में ले जाएँ", "Name=invoice; to=Bills"),
+            ("एक साल से नहीं खोले दस्तावेज़ पुराना में रखें", "Unused=1 year; Type=documents; to=पुराना"),
+            ("gif के अलावा तस्वीरें Photos में", "NotType=.gif; Type=images; to=Photos"),
+            ("डुप्लिकेट हटाएँ", "ExtraCopy=; trash"),
+            ("खाली फ़ोल्डर ट्रैश में डालें", "Empty=; folders; trash"),
+        ],
+    );
+}
+
+#[test]
+fn japanese() {
+    check(
+        Lang::Japanese,
+        &[
+            ("先週のPDFをWorkに移動", "NewerThan=1 week; Type=.pdf; to=Work"),
+            (
+                "30日より古いスクリーンショットをゴミ箱へ",
+                "OlderThan=30 days; Name=screenshot, screen shot, スクリーンショット; trash",
+            ),
+            ("amazon.co.jpからのPDFを請求書に移動", "From=amazon.co.jp; Type=.pdf; to=請求書"),
+            ("画像と動画をメディアに月ごとに移動", "Type=images, videos; to=メディア; split=Month"),
+            ("1 GBより大きい動画を削除", "LargerThan=1 GB; Type=videos; trash"),
+            ("名前に請求書を含むファイルを書類箱へ移動", "Name=請求書; to=書類箱"),
+            ("1年開いていない書類を古いものに移動", "Unused=1 year; Type=documents; to=古いもの"),
+            ("gif以外の画像を写真箱に移動", "NotType=.gif; Type=images; to=写真箱"),
+            ("重複を削除", "ExtraCopy=; trash"),
+            ("空のフォルダをゴミ箱に入れる", "Empty=; folders; trash"),
+            ("PDFを私の資料に移動", "Type=.pdf; to=私の資料"),
+        ],
+    );
+}
+
+#[test]
+fn chinese() {
+    check(
+        Lang::Chinese,
+        &[
+            ("把上周的 PDF 移到 Work", "NewerThan=1 week; Type=.pdf; to=Work"),
+            ("把超过30天的截图移到废纸篓", "OlderThan=30 days; Name=screenshot, screen shot, 截屏, 屏幕截图; trash"),
+            ("来自amazon.cn的PDF移到账单", "From=amazon.cn; Type=.pdf; to=账单"),
+            ("把图片和视频按月移到媒体", "Type=images, videos; to=媒体; split=Month"),
+            ("删除大于1 GB的视频", "LargerThan=1 GB; Type=videos; trash"),
+            ("名称包含发票的文件移到账单", "Name=发票; to=账单"),
+            ("一年没打开的文档移到旧资料", "Unused=1 year; Type=documents; to=旧资料"),
+            ("除了gif的图片移到照片库", "NotType=.gif; Type=images; to=照片库"),
+            ("删除重复文件", "ExtraCopy=; trash"),
+            ("空文件夹移到废纸篓", "Empty=; folders; trash"),
+        ],
+    );
+}

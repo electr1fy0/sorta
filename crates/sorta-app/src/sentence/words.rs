@@ -7,6 +7,14 @@ use sorta_core::i18n::Lang;
 use super::Tag;
 use crate::builder::Split;
 
+mod chinese;
+mod french;
+mod german;
+mod hindi;
+mod japanese;
+mod portuguese;
+mod spanish;
+
 pub(super) struct Lexicon {
     pub phrases: &'static [(Tag, &'static str)],
     /// Numbers written as words.
@@ -17,7 +25,14 @@ pub(super) struct Lexicon {
 
 pub(super) fn of(lang: Lang) -> Lexicon {
     match lang {
-        _ => ENGLISH,
+        Lang::English => ENGLISH,
+        Lang::Spanish => spanish::LEXICON,
+        Lang::German => german::LEXICON,
+        Lang::French => french::LEXICON,
+        Lang::Portuguese => portuguese::LEXICON,
+        Lang::Hindi => hindi::LEXICON,
+        Lang::Japanese => japanese::LEXICON,
+        Lang::Chinese => chinese::LEXICON,
     }
 }
 
@@ -59,7 +74,7 @@ const ENGLISH: Lexicon = Lexicon {
         ),
         (
             Tag::Newer,
-            "newer than {}|younger than {}|less than {} old|under {} old|from the last {}|from the past {}|\
+            "newer than {}|younger than {}|from last week{=1 week}|last week's{=1 week}|from yesterday{=1 day}|less than {} old|under {} old|from the last {}|from the past {}|\
              in the last {}|in the past {}|from last {}|from this past {}|last {}'s|the last {}|less than {} ago|\
              from the last {} or so",
         ),
@@ -126,7 +141,7 @@ const ENGLISH: Lexicon = Lexicon {
              copy them to {}|and keep a copy in {}",
         ),
         (
-            Tag::AddTag,
+            Tag::Label,
             "tag {}|tag as {}|tag them {}|tag them as {}|tag it {}|add tag {}|add the tag {}|add a tag {}|\
              mark as {}|label {}|label them {}",
         ),

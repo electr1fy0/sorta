@@ -143,14 +143,11 @@ impl RuleEditor {
                 _ => {
                     let key = self.add(ask, text);
                     // The same key while the sentence grows, so that the line doesn't come and go.
-                    if let Some(line) = self.lines.iter_mut().find(|line| line.key == key) {
-                        line.key = format!("said:{}", ask_number(ask));
-                        if self.lines.iter().filter(|line| line.key == format!("said:{}", ask_number(ask))).count() > 1
-                        {
-                            if let Some(line) = self.lines.last_mut() {
-                                line.key = key;
-                            }
-                        }
+                    let said = format!("said:{}", ask_number(ask));
+                    if self.lines.iter().all(|line| line.key != said)
+                        && let Some(line) = self.lines.iter_mut().find(|line| line.key == key)
+                    {
+                        line.key = said;
                     }
                 }
             }
