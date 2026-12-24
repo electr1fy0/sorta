@@ -97,7 +97,8 @@ starts with rules by type. These change the user's rules, so ask first.
   rules move RULE NUMBER        The top rule wins when several fit a file.
   rules off RULE / on RULE      A rule that is off keeps its place and takes no files.
   rules remove RULE
-  rules ignore PATTERN          Leave files such as "*.iso" alone. Also unignore.
+  rules ignore PATTERN          Leave files such as "*.iso" alone. Also unignore. Unfinished downloads,
+                                lock files and hidden files are always left alone.
   rules export FILE             Also import FILE, which adds its rules on top.
 
 RULE is its number in the list, its title, or the folder it moves to. In --json a rule has a key for

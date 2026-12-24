@@ -181,6 +181,10 @@ impl<'a> Scanner<'a> {
             self.skip("app, package or cloud placeholder", Some(&rel));
             return Ok(());
         }
+        if siblings.unfinished(&lossy) {
+            self.skip("still downloading", Some(&rel));
+            return Ok(());
+        }
         if stat.is_dir() && self.max_depth > 0 {
             if is_system(path, self.home.as_deref()) {
                 self.skip("belongs to the system", Some(&rel));

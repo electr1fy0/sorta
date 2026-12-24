@@ -720,7 +720,7 @@ impl Sorta {
                 if !draft.skipped.iter().any(|skipped| skipped.path == *from) {
                     let reason = match guard::closed_above(&draft.root.path, from, false) {
                         Some((folder, kind)) => format!("inside {folder}, {kind}"),
-                        None => "not a file here, or your rules say to leave it alone".into(),
+                        None => "not a file here, or one that is left alone".into(),
                     };
                     draft.skipped.push(Skipped { path: from.clone(), reason });
                 }

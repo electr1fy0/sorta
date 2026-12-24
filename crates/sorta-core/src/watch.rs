@@ -8,6 +8,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant, SystemTime};
 
 use crate::hash::{sha256, write_atomic};
+use crate::ignore::{UNFINISHED, never_touch};
 use crate::notices::{News, Notices};
 use crate::platform::{Stat, is_in_use, stat};
 use crate::scan::FoundFile;
@@ -139,32 +140,15 @@ impl Arrival {
     }
 }
 
-const PARTIAL: [&str; 13] = [
-    ".part",
-    ".partial",
-    ".crdownload",
-    ".opdownload",
-    ".download",
-    ".filepart",
-    ".crswap",
-    ".aria2",
-    ".ytdl",
-    ".!qb",
-    ".!ut",
-    ".tmp",
-    ".icloud",
-];
-
-/// Whether this is what programs call a file that isn't complete.
+/// Whether this is what programs call a file that isn't complete, or one that is hidden or left alone anyway.
 pub(crate) fn is_partial(name: &str) -> bool {
-    let lower = name.to_lowercase();
-    lower.starts_with('.') || lower.ends_with('~') || PARTIAL.iter().any(|end| lower.ends_with(end))
+    name.starts_with('.') || never_touch(name).is_some()
 }
 
 /// A file that a browser or another program is still writing.
 fn is_unfinished(path: &Path, name: &str, size: u64) -> bool {
     let beside = |end: &&str| path.with_file_name(format!("{name}{end}")).symlink_metadata().is_ok();
-    size == 0 || is_partial(name) || PARTIAL.iter().any(beside)
+    size == 0 || is_partial(name) || UNFINISHED.iter().any(beside)
 }
 
 impl Sorta {

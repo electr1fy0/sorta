@@ -61,7 +61,7 @@ impl Sorta {
             match (folder, name.to_str()) {
                 (Err(reason), _) => stays(file, reason),
                 (_, None) => stays(file, "Sorta can't handle its name"),
-                (_, Some(name)) if is_partial(name) => stays(file, "it is hidden or not complete yet"),
+                (_, Some(name)) if is_partial(name) => stays(file, "Sorta leaves hidden and unfinished files alone"),
                 (Ok(folder), Some(name)) => origins.entry(folder.clone()).or_default().push(name.to_owned()),
             }
         }
@@ -319,7 +319,7 @@ mod tests {
         assert_eq!(moves, ["Documents/a 2.pdf"]);
         assert_eq!(why(&plan, "icon.png"), "it is part of a project or an app");
         assert_eq!(why(&plan, "logo.png"), "“site” is a project");
-        assert_eq!(why(&plan, "half.pdf.part"), "it is hidden or not complete yet");
+        assert_eq!(why(&plan, "half.pdf.part"), "Sorta leaves hidden and unfinished files alone");
         assert_eq!(why(&plan, "gone.pdf"), "it is no longer there");
         assert_eq!(why(&plan, "x.pdf"), "it is no longer there");
     }

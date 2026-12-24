@@ -335,3 +335,29 @@ fn one_file_can_get_a_name_by_hand() {
     assert_eq!(new, ["Bills.pdf", "report.pdf"]);
     assert_eq!(plan.skipped[0].path, "c copy.pdf");
 }
+
+#[test]
+fn a_rule_for_everything_leaves_unfinished_downloads_and_locks_alone() {
+    let kept = [
+        "film.mp4.crdownload",
+        "app.dmg.opdownload",
+        "game.iso.!qB",
+        "linux.iso",
+        "linux.iso.aria2",
+        "season/one.mkv",
+        "season.aria2",
+        "~$report.docx",
+        "report.docx~",
+        "plan.dwl",
+        "inside/song.mp3.ytdl",
+    ];
+    let bench = Bench::new(&[&kept[..], &["report.docx"]].concat());
+    // Rules of its own, without a list of files to leave alone.
+    let everything = "rules:\n  - folder: All\n    keywords: ['*']\n    subfolders: true\n";
+
+    assert_eq!(bench.sort(everything), 1);
+    assert!(bench.has("All/report.docx"));
+    for name in kept {
+        assert!(bench.has(name), "{name}");
+    }
+}

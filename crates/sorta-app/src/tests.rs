@@ -1717,7 +1717,7 @@ fn the_keyboard_does_what_the_buttons_do() {
     assert_eq!(ui.app().page, Page::Folder);
     assert_eq!(
         ui.app().rules.document.as_ref().unwrap().config.ignore.last().unwrap(),
-        "*.crdownload*.sketch",
+        "*.sketch",
         "typing isn't lost"
     );
 

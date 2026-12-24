@@ -4,6 +4,7 @@
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
+use crate::ignore::UNFINISHED;
 use crate::platform::stat;
 use crate::{Error, Result};
 
@@ -137,7 +138,7 @@ const PACKAGES: [&str; 44] = [
 ];
 
 /// What the system and other programs keep in people's folders. A disk from another system shows these.
-const HOUSEKEEPING: [&str; 13] = [
+const HOUSEKEEPING: [&str; 19] = [
     "$recycle.bin",
     "recycler",
     "system volume information",
@@ -146,6 +147,12 @@ const HOUSEKEEPING: [&str; 13] = [
     "backups.backupdb",
     "#recycle",
     "#snapshot",
+    "@recycle",
+    "@recently-snapshot",
+    "pagefile.sys",
+    "hiberfil.sys",
+    "swapfile.sys",
+    "dumpstack.log",
     "@eadir",
     "desktop.ini",
     "thumbs.db",
@@ -187,6 +194,12 @@ impl Names {
 
     fn count(&self, endings: &[&str]) -> usize {
         self.0.iter().filter(|name| endings.iter().any(|end| name.len() > end.len() && name.ends_with(end))).count()
+    }
+
+    /// Whether a download app keeps a file next to this one that says it isn't complete.
+    pub fn unfinished(&self, name: &str) -> bool {
+        let name = name.to_lowercase();
+        UNFINISHED.iter().any(|end| self.0.contains(&format!("{name}{end}")))
     }
 
     /// Whether a browser saved a folder with this web page.

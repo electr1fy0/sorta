@@ -397,7 +397,7 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
         .child(row().gap(8.0).center_y().child(more_button(app, k, layer)).child(add));
     let ignore = TextInput::new(&page.ignore)
         .label("Never touch")
-        .placeholder("*.tmp, Work in progress")
+        .placeholder("Work in progress, *.psd")
         .on_edit(|app: &mut App| &mut app.rules.ignore)
         .on_submit(|app: &mut App, _| app.save_ignore())
         .on_blur(|app: &mut App, _| app.save_ignore())
@@ -427,8 +427,12 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
                 .child(text("Never touch").font(k.ty.ui_medium).color(k.c.text_base))
                 .child(ignore)
                 .child(
-                    small(k, "Files and folders to leave alone, with commas between them. * stands for anything.")
-                        .wrap(),
+                    small(
+                        k,
+                        "Files and folders to leave alone, with commas between them. * stands for anything. Unfinished \
+                         downloads and lock files are always left alone.",
+                    )
+                    .wrap(),
                 ),
         );
     let beside = width >= BESIDE;

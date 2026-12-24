@@ -242,6 +242,19 @@ compared.
 - A watched folder that becomes a project is no longer sorted.
 - System folders are always refused. Undo works everywhere.
 
+## Files that are always left alone
+
+Some files are left where they are by every way of moving or renaming, and no rule can ask for them:
+
+- Hidden files, and on Windows and macOS those the system hides.
+- Unfinished downloads and temporary files, by ending (`UNFINISHED` in `ignore.rs`), and a file or folder that has
+  one of these next to it, such as `film.iso` next to `film.iso.aria2`.
+- Backups, autosaves and locks of open documents (`IN_USE` in `ignore.rs`, and `~$` names).
+- What the system, network drives and other programs keep in folders (`HOUSEKEEPING` in `guard.rs`).
+- Files that are only in the cloud, links and aliases.
+
+They aren't written into the rules file, so every folder gets them, and **Never touch** holds only the user's own.
+
 ## Files that belong together
 
 `sorta-core/src/together.rs` finds the file that others follow, by name: the photo of a Live Photo, the JPEG of a RAW

@@ -18,8 +18,3 @@ rules:
 
   - folder: Installers
     keywords: [.dmg, .exe, .msi, .deb, .rpm, .appimage, .iso]
-
-ignore:
-  - "*.tmp"
-  - "*.part"
-  - "*.crdownload"

@@ -1,8 +1,9 @@
 //! Which files to leave alone, from `.gitignore`, `.sortaignore`, the rules file and built-in
-//! names such as `node_modules`.
+//! names, such as `node_modules` and those of unfinished downloads.
 
 use std::io;
 use std::path::Path;
+use std::sync::LazyLock;
 
 use crate::{Error, Result};
 
@@ -10,6 +11,34 @@ const BUILT_IN: [&str; 3] = ["node_modules", "__pycache__", "bower_components"];
 
 /// Outside a project, these can be anyone's folders.
 const IN_PROJECTS: [&str; 2] = ["vendor", "target"];
+
+/// What browsers, download apps and sync clients call a file that isn't complete. A file next to one of
+/// these, such as `film.iso` next to `film.iso.aria2`, isn't complete either.
+pub(crate) const UNFINISHED: [&str; 19] = [
+    ".part",
+    ".partial",
+    ".crdownload",
+    ".opdownload",
+    ".download",
+    ".filepart",
+    ".crswap",
+    ".aria2",
+    ".ytdl",
+    ".!qb",
+    ".!ut",
+    ".bc!",
+    ".fdmdownload",
+    ".dctmp",
+    ".xltd",
+    ".bt.td",
+    ".dtapart",
+    ".icloud",
+    ".tmp",
+];
+
+/// Other files that nobody means to move: the pieces of a video still downloading, backups and autosaves of
+/// editors, and the locks of open documents.
+const IN_USE: [&str; 8] = ["*.part-frag*", "*~", "#*#", "*.dwl", "*.dwl2", "*.idlk", "*.laccdb", "*.ldb"];
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IgnoreRule {
@@ -22,6 +51,17 @@ pub struct IgnoreRule {
 #[derive(Debug, Clone)]
 pub struct Ignore {
     rules: Vec<IgnoreRule>,
+}
+
+static NEVER: LazyLock<Vec<IgnoreRule>> = LazyLock::new(|| {
+    let patterns = UNFINISHED.iter().map(|end| format!("*{end}")).chain(IN_USE.map(str::to_owned));
+    patterns.map(|pattern| IgnoreRule { pattern, source: "builtin".to_owned() }).collect()
+});
+
+/// The built-in pattern that keeps a file where it is, whatever the rules say. Case doesn't matter.
+pub(crate) fn never_touch(name: &str) -> Option<&'static IgnoreRule> {
+    let name = name.to_lowercase();
+    NEVER.iter().find(|rule| glob(&rule.pattern, &name))
 }
 
 impl Ignore {
@@ -56,7 +96,8 @@ impl Ignore {
 
     /// The first rule that ignores `rel`, a path inside the folder.
     pub fn explain(&self, rel: &str, is_dir: bool) -> Option<&IgnoreRule> {
-        self.rules.iter().find(|rule| matches(&rule.pattern, rel, is_dir))
+        let never = (!is_dir).then(|| never_touch(crate::paths::name(rel))).flatten();
+        never.or_else(|| self.rules.iter().find(|rule| matches(&rule.pattern, rel, is_dir)))
     }
 }
 
@@ -164,6 +205,29 @@ mod tests {
         ] {
             assert!(!glob(pattern, text), "{pattern} should not match {text}");
         }
+    }
+
+    #[test]
+    fn some_files_are_always_left_alone() {
+        let data = tempfile::tempdir().unwrap();
+        let ignore = Ignore::load(data.path(), &[], data.path(), false).unwrap();
+        for name in [
+            "film.mp4.crdownload",
+            "Unconfirmed 4812.CRDOWNLOAD",
+            "game.iso.!qB",
+            "film.mp4.part-Frag12",
+            "a/setup.exe.opdownload",
+            "notes.txt~",
+            "#notes.txt#",
+            "plan.dwl2",
+            "shop.laccdb",
+        ] {
+            assert_eq!(ignore.explain(name, false).map(|rule| &*rule.source), Some("builtin"), "{name}");
+        }
+        for name in ["film.part1.rar", "parts.pdf", "C# notes.md", "#1.jpg", "template.dwt"] {
+            assert_eq!(ignore.explain(name, false), None, "{name}");
+        }
+        assert_eq!(ignore.explain("Old.tmp", true), None, "only files");
     }
 
     #[test]
