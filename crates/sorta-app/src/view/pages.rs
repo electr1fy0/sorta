@@ -3,7 +3,7 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{
-    Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Placement, Select, SelectOption, SortableItem,
+    Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Placement, Progress, Select, SelectOption, SortableItem,
     SortableList, Switch, TextInput, glyphs, watch_scroll_viewport,
 };
 use sorta_core::Verdict;
@@ -494,17 +494,16 @@ fn about(app: &App, k: &Kit) -> El {
     } else {
         Button::new("Check now").disabled(app.updates.is_busy()).on_press(|app: &mut App| app.check_for_updates())
     };
-    group(
+    let version = setting(
         k,
-        "Updates",
-        [
-            setting(k, "Update automatically", "", updates.key("update-automatically")),
-            setting(
-                k,
-                &format!("Sorta {}", env!("CARGO_PKG_VERSION")),
-                &app.updates.describe(),
-                check.build(k).key("check-for-updates"),
-            ),
-        ],
-    )
+        &format!("Sorta {}", env!("CARGO_PKG_VERSION")),
+        &app.updates.describe(),
+        check.build(k).key("check-for-updates"),
+    );
+    let bar = app.updates.progress().map(|part| {
+        let bar = Progress::new(part).build(k).label(app.updates.describe()).w_full();
+        col().key("update-progress").w_full().px(16.0).pb(14.0).child(bar)
+    });
+    let version = col().w_full().child(version).child_if(bar);
+    group(k, "Updates", [setting(k, "Update automatically", "", updates.key("update-automatically")), version])
 }

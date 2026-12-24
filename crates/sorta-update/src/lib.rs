@@ -17,7 +17,7 @@ use serde::{Deserialize, Serialize};
 use sorta_core::{Error, Result, write_atomic};
 
 pub use place::App;
-pub use release::{Release, latest};
+pub use release::{Release, Step, latest};
 
 /// What people can always do instead.
 pub const INSTALL: &str = if cfg!(windows) {
@@ -100,7 +100,7 @@ impl Updater {
     }
 
     /// Downloads a version, so that the next start of the app switches to it.
-    pub fn prepare(&self, release: &Release) -> Result<()> {
+    pub fn prepare(&self, release: &Release, progress: &mut dyn FnMut(Step)) -> Result<()> {
         if self.load().ready.is_some_and(|ready| ready.version == release.version && ready.new.exists()) {
             return Ok(());
         }
@@ -110,7 +110,7 @@ impl Updater {
         if self.app.version().is_some_and(|version| version >= release.version) {
             return Ok(());
         }
-        let new = self.app.stage(release, &self.app.workspace("app"))?;
+        let new = self.app.stage(release, &self.app.workspace("app"), progress)?;
         let ready = Ready { version: release.version.clone(), app: self.app.path().into(), new };
         self.save(&Saved { ready: Some(ready), failed: None })
     }
@@ -167,9 +167,9 @@ pub fn finish(data_dir: &Path, root: &Path, setup: &Path, version: &Version, arg
 }
 
 /// Updates an app for the `sorta` command, whether the app is open or not.
-pub fn update_app(app: &App, release: &Release) -> Result<()> {
+pub fn update_app(app: &App, release: &Release, progress: &mut dyn FnMut(Step)) -> Result<()> {
     let workspace = app.workspace("command");
-    let result = app.stage(release, &workspace).and_then(|new| app.replace(&new, &release.version));
+    let result = app.stage(release, &workspace, progress).and_then(|new| app.replace(&new, &release.version));
     std::fs::remove_dir_all(&workspace).ok();
     result
 }

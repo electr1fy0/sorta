@@ -8,6 +8,7 @@
 - **Rename files** and **Find extra copies** are gone from above a folder's files. The search there does both: type `copies`, or add **Rename** under **Action**. So **Rules** is Cmd/Ctrl+2 now, and **History** Cmd/Ctrl+3.
 - Files that only get a new name stay where they are when you leave the folder empty.
 - The title inside a file can be part of the new name for any files. A file without one keeps its name.
+- An update shows how far it is: in the sidebar and under **Settings** while the app downloads it, and in the terminal with `sorta update`.
 
 ## 0.12.0
 

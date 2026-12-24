@@ -1,14 +1,14 @@
 //! Installs the latest release: the app if this command came with it, or else only this program.
 
-use std::io::Read;
+use std::io::{IsTerminal, Read, Write};
 use std::path::Path;
 use std::process::Command;
 
 use serde_json::json;
 use sorta_core::{Error, Result};
-use sorta_update::{App, Release};
+use sorta_update::{App, Release, Step};
 
-use crate::output::Output;
+use crate::output::{Output, size};
 
 const MAX_PROGRAM: u64 = 200 << 20;
 
@@ -34,26 +34,69 @@ pub fn run(output: &Output) -> Result<()> {
         output.result(value, || format!("sorta {current} is the latest version."));
         return Ok(());
     }
-    let mut note = "";
-    if let Some(app) = &app {
-        note = update_with_app(&program, app, &release)?;
-    } else {
-        update_alone(&release)?;
-    }
+    let mut bar = Bar::new(output, latest.to_string());
+    let note = match &app {
+        Some(app) => update_with_app(&program, app, &release, &mut bar),
+        None => update_alone(&release, &mut bar).map(|()| ""),
+    };
+    bar.clear();
+    let note = note?;
     output.result(json!({"updated": true, "version": latest.to_string()}), || {
         format!("Updated to sorta {latest}.{note}")
     });
     Ok(())
 }
 
-fn update_with_app(program: &Path, app: &App, release: &Release) -> Result<&'static str> {
+/// The line that says how far the update is. Only for a person at a terminal.
+struct Bar {
+    version: String,
+    on: bool,
+    shown: String,
+}
+
+impl Bar {
+    fn new(output: &Output, version: String) -> Self {
+        Bar { version, on: !output.json && std::io::stderr().is_terminal(), shown: String::new() }
+    }
+
+    fn show(&mut self, step: Step) {
+        let line = describe(&self.version, step);
+        if self.on && line != self.shown {
+            // Spaces cover the end of a longer line before it.
+            let width = self.shown.chars().count();
+            eprint!("\r{line:<width$}");
+            std::io::stderr().flush().ok();
+            self.shown = line;
+        }
+    }
+
+    fn clear(&mut self) {
+        if !self.shown.is_empty() {
+            eprint!("\r{:width$}\r", "", width = self.shown.chars().count());
+            self.shown.clear();
+        }
+    }
+}
+
+fn describe(version: &str, step: Step) -> String {
+    match step {
+        Step::Downloading { done, total: Some(total) } if total > 0 => {
+            let percent = (done.saturating_mul(100) / total).min(100);
+            format!("Downloading sorta {version}… {percent}% of {}", size(total))
+        }
+        Step::Downloading { done, .. } => format!("Downloading sorta {version}… {}", size(done)),
+        Step::Installing => format!("Installing sorta {version}…"),
+    }
+}
+
+fn update_with_app(program: &Path, app: &App, release: &Release, bar: &mut Bar) -> Result<&'static str> {
     let is_copy = !program.starts_with(app.path().canonicalize().map_err(failed)?);
     if cfg!(windows) && !is_copy {
         let why = format!("Windows can't replace a program that runs. In PowerShell, run: {}", sorta_update::INSTALL);
         return Err(Error::new("managed_install", why));
     }
     let was_open = cfg!(windows) && windows_app_is_open();
-    sorta_update::update_app(app, release)?;
+    sorta_update::update_app(app, release, &mut |step| bar.show(step))?;
     if is_copy && let Some(command) = app.command() {
         self_replace::self_replace(command).map_err(failed)?;
     }
@@ -72,11 +115,12 @@ fn windows_app_is_open() -> bool {
     list.is_ok_and(|list| String::from_utf8_lossy(&list.stdout).contains("sorta-app.exe"))
 }
 
-fn update_alone(release: &Release) -> Result<()> {
+fn update_alone(release: &Release, bar: &mut Bar) -> Result<()> {
     let name = archive_name(std::env::consts::OS, std::env::consts::ARCH);
     let dir = tempfile::tempdir().map_err(failed)?;
     let archive = dir.path().join(&name);
-    release.download(&name, &archive)?;
+    release.download(&name, &archive, &mut |step| bar.show(step))?;
+    bar.show(Step::Installing);
     let fresh = dir.path().join("sorta-new");
     std::fs::write(&fresh, unpack(&archive)?).map_err(failed)?;
     #[cfg(unix)]
@@ -135,6 +179,14 @@ fn unpack(path: &Path) -> Result<Vec<u8>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn progress_says_how_far_it_is() {
+        let half = Step::Downloading { done: 6_000_000, total: Some(12_000_000) };
+        assert_eq!(describe("1.2.3", half), "Downloading sorta 1.2.3… 50% of 12 MB");
+        let unknown = Step::Downloading { done: 6_000_000, total: None };
+        assert_eq!(describe("1.2.3", unknown), "Downloading sorta 1.2.3… 6.0 MB");
+    }
 
     #[test]
     fn archives_keep_their_old_names() {

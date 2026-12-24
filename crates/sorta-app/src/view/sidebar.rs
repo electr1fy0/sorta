@@ -58,6 +58,13 @@ pub fn view(app: &App, k: &Kit) -> El {
         let restart =
             SidebarRow::new("Restart to update").icon(&UPDATE).on_select(|app: &mut App, _| app.restart_to_update());
         sidebar = sidebar.footer(restart.build(k).key("restart-to-update"));
+    } else if let Some(part) = app.updates.progress() {
+        let words = match part {
+            Some(part) => format!("Updating… {:.0}%", part * 100.0),
+            None => "Updating…".to_owned(),
+        };
+        let row = SidebarRow::new(words).icon(&UPDATE).on_select(|app: &mut App, _| app.open_settings());
+        sidebar = sidebar.footer(row.build(k).key("updating"));
     }
     sidebar
         .footer(

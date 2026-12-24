@@ -5,7 +5,7 @@ use std::sync::OnceLock;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::Duration;
 
-use sorta_update::{Release, Updater};
+use sorta_update::{Release, Step, Updater};
 
 use crate::state::App;
 use crate::tray::HANDLE;
@@ -27,7 +27,10 @@ pub enum Status {
     #[default]
     Unknown,
     Checking,
-    Downloading(String),
+    /// With how much of it is here, in percent, if that is known.
+    Downloading(String, Option<u8>),
+    /// Downloaded, and being unpacked and checked.
+    Preparing(String),
     Latest,
     /// It is out, but this copy can't replace itself.
     Out(String),
@@ -48,14 +51,25 @@ impl Updates {
     }
 
     pub fn is_busy(&self) -> bool {
-        matches!(self.status, Status::Checking | Status::Downloading(_))
+        matches!(self.status, Status::Checking | Status::Downloading(..) | Status::Preparing(_))
+    }
+
+    /// How far an update on its way is: `Some(None)` if there is one, but nobody knows how far.
+    pub fn progress(&self) -> Option<Option<f32>> {
+        match self.status {
+            Status::Downloading(_, percent) => Some(percent.map(|percent| f32::from(percent) / 100.0)),
+            Status::Preparing(_) => Some(None),
+            _ => None,
+        }
     }
 
     pub fn describe(&self) -> String {
         match &self.status {
             Status::Unknown => "See if there is a new version.".into(),
             Status::Checking => "Checking…".into(),
-            Status::Downloading(version) => format!("Downloading Sorta {version}…"),
+            Status::Downloading(version, Some(percent)) => format!("Downloading Sorta {version}… {percent}%"),
+            Status::Downloading(version, None) => format!("Downloading Sorta {version}…"),
+            Status::Preparing(version) => format!("Getting Sorta {version} ready…"),
             Status::Latest => "This is the latest version.".into(),
             Status::Out(version) => {
                 format!("Sorta {version} is out. This copy can't update itself, so update it the way you installed it.")
@@ -156,6 +170,23 @@ fn get(release: &Release, by_hand: bool, show: &impl Fn(Status)) -> Status {
     if !by_hand && updater.has_failed(&release.version) {
         return failed();
     }
-    show(Status::Downloading(version.clone()));
-    if updater.prepare(release).is_ok() { Status::Ready(version.clone()) } else { failed() }
+    show(Status::Downloading(version.clone(), None));
+    let mut shown = Status::Unknown;
+    let mut progress = |step| {
+        let status = match step {
+            Step::Downloading { done, total } => Status::Downloading(version.clone(), percent(done, total)),
+            Step::Installing => Status::Preparing(version.clone()),
+        };
+        // The window only has to hear about it when what it says changes.
+        if status != shown {
+            shown = status.clone();
+            show(status);
+        }
+    };
+    let prepared = updater.prepare(release, &mut progress);
+    if prepared.is_ok() { Status::Ready(version.clone()) } else { failed() }
+}
+
+fn percent(done: u64, total: Option<u64>) -> Option<u8> {
+    total.filter(|total| *total > 0).map(|total| (done.saturating_mul(100) / total).min(100) as u8)
 }

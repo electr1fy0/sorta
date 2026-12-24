@@ -1617,6 +1617,21 @@ fn a_new_version_offers_a_restart() {
 }
 
 #[test]
+fn an_update_on_its_way_shows_how_far_it_is() {
+    let mut ui = Ui::new();
+    assert!(!ui.sees("updating"));
+    ui.rt.update(|app, _| app.updates.status = Status::Downloading("99.0.0".into(), Some(40)));
+    ui.wait();
+    ui.click("updating");
+    assert!(ui.app().page == Page::Settings && ui.sees("update-progress"));
+    assert_eq!(ui.app().updates.describe(), "Downloading Sorta 99.0.0… 40%");
+
+    ui.rt.update(|app, _| app.updates.status = Status::Ready("99.0.0".into()));
+    ui.wait();
+    assert!(!ui.sees("updating") && !ui.sees("update-progress") && ui.sees("restart-to-update"));
+}
+
+#[test]
 fn the_keyboard_does_what_the_buttons_do() {
     let mut ui = Ui::open();
     ui.shortcut(Key::Command('3'));

@@ -740,6 +740,11 @@ fn update_ready(app: &mut App) {
     app.updates.status = Status::Ready("0.9.1".into());
 }
 
+fn updating(app: &mut App) {
+    settings(app);
+    app.updates.status = Status::Downloading("0.9.1".into(), Some(40));
+}
+
 type Scene = (&'static str, fn(&mut App));
 
 pub const ALL: &[Scene] = &[
@@ -748,6 +753,7 @@ pub const ALL: &[Scene] = &[
     ("setup-copied", setup_copied),
     ("setup-folder", setup_folder),
     ("setup-again", setup_again),
+    ("updating", updating),
     ("welcome", welcome),
     ("sort", sort),
     ("dragging", dragging),

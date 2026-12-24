@@ -25,6 +25,15 @@ pub struct Release {
     pub version: Version,
 }
 
+/// How far an update is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Step {
+    /// In bytes. `total` is `None` if the server didn't say.
+    Downloading { done: u64, total: Option<u64> },
+    /// Everything after the download, which can't tell how far it is.
+    Installing,
+}
+
 fn agent() -> ureq::Agent {
     let config = ureq::Agent::config_builder()
         // Also after a redirect, so nobody on the way can change the download or its checksum.
@@ -50,12 +59,15 @@ impl Release {
     }
 
     /// Downloads a file of this release and compares it with the checksum in the release.
-    pub fn download(&self, file: &str, to: &Path) -> Result<()> {
+    pub fn download(&self, file: &str, to: &Path, progress: &mut dyn FnMut(Step)) -> Result<()> {
         let sums = self.get(&format!("sorta_{}_checksums.txt", self.version))?;
         let sums = sums.into_body().read_to_string().map_err(failed)?;
         let expected = checksum(&sums, file).ok_or_else(|| failed(format!("no checksum for {file}")))?;
-        let body = self.get(file)?.into_body().into_with_config().limit(MAX_DOWNLOAD).reader();
-        let result = write(body, to)
+        let body = self.get(file)?.into_body();
+        let total = body.content_length();
+        progress(Step::Downloading { done: 0, total });
+        let body = body.into_with_config().limit(MAX_DOWNLOAD).reader();
+        let result = write(body, to, |done| progress(Step::Downloading { done, total }))
             .and_then(|actual| if actual == expected { Ok(()) } else { Err(failed("the download is damaged")) });
         if result.is_err() {
             std::fs::remove_file(to).ok();
@@ -70,10 +82,11 @@ fn checksum<'a>(sums: &'a str, file: &str) -> Option<&'a str> {
 }
 
 /// Writes the file and returns its checksum.
-fn write(mut from: impl Read, to: &Path) -> Result<String> {
+fn write(mut from: impl Read, to: &Path, mut written: impl FnMut(u64)) -> Result<String> {
     let mut file = File::create(to).map_err(failed)?;
     let mut hash = Sha256::new();
     let mut buffer = vec![0; 1 << 16];
+    let mut done = 0;
     loop {
         let count = from.read(&mut buffer).map_err(failed)?;
         if count == 0 {
@@ -81,6 +94,8 @@ fn write(mut from: impl Read, to: &Path) -> Result<String> {
         }
         hash.update(&buffer[..count]);
         file.write_all(&buffer[..count]).map_err(failed)?;
+        done += count as u64;
+        written(done);
     }
     file.sync_all().map_err(failed)?;
     Ok(hash.finalize().iter().map(|byte| format!("{byte:02x}")).collect())
@@ -93,7 +108,9 @@ mod tests {
     #[test]
     fn a_checksum_belongs_to_one_file() {
         let dir = tempfile::tempdir().unwrap();
-        let sum = write(&b"program"[..], &dir.path().join("file")).unwrap();
+        let mut done = 0;
+        let sum = write(&b"program"[..], &dir.path().join("file"), |bytes| done = bytes).unwrap();
+        assert_eq!(done, 7);
         let sums = format!("{}  not-app.dmg\n{sum}  app.dmg\n", "0".repeat(64));
         assert_eq!(checksum(&sums, "app.dmg"), Some(sum.as_str()));
         assert_ne!(checksum(&sums, "not-app.dmg"), Some(sum.as_str()));

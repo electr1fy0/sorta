@@ -7,7 +7,7 @@ use std::process::{Command, Stdio};
 use semver::Version;
 use sorta_core::Result;
 
-use crate::{Release, failed, run};
+use crate::{Release, Step, failed, run};
 
 /// An installed app that can be replaced.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -118,21 +118,24 @@ impl App {
     }
 
     /// Downloads a version into `workspace` and gets it ready to replace the app.
-    pub fn stage(&self, release: &Release, workspace: &Path) -> Result<PathBuf> {
+    pub fn stage(&self, release: &Release, workspace: &Path, progress: &mut dyn FnMut(Step)) -> Result<PathBuf> {
         std::fs::remove_dir_all(workspace).ok();
         std::fs::create_dir(workspace).map_err(|e| failed(format!("{}: {e}", workspace.display())))?;
-        let result = self.unpack(release, workspace);
+        let result = self.unpack(release, workspace, progress);
         if result.is_err() {
             std::fs::remove_dir_all(workspace).ok();
         }
         result
     }
 
-    fn unpack(&self, release: &Release, workspace: &Path) -> Result<PathBuf> {
+    fn unpack(&self, release: &Release, workspace: &Path, progress: &mut dyn FnMut(Step)) -> Result<PathBuf> {
         let arch = std::env::consts::ARCH;
-        let download = |name: String| {
+        let mut download = |name: String| {
             let file = workspace.join(&name);
-            release.download(&name, &file).map(|()| file)
+            let done = release.download(&name, &file, progress).map(|()| file);
+            // What is left is unpacking and checking, and on Windows the setup.
+            progress(Step::Installing);
+            done
         };
         let new = match self {
             App::Mac(_) => {
