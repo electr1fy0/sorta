@@ -3,6 +3,8 @@
 
 use rune::{Color, El, Icon, Shadow, col, icon, row};
 
+use super::objects;
+
 /// The two halves of a folder, 160 by 120 in a square. Files go between them.
 static BACK: Icon = Icon {
     name: "sorta-folder-back",
@@ -123,4 +125,60 @@ pub fn full_folder(width: f32) -> El {
         .child(sheet(29.0, 3.0, 0.0, 0x9dbbe8))
         .child(icon(&FRONT, width).absolute(0.0, 0.0))
         .a11y_hidden()
+}
+
+/// The same folder for a line of a list, `width` by six sevenths of it. The more `files` it has, the fuller it
+/// looks. It opens a little while the pointer is over an ancestor with `hover_group`, and `open` holds it so.
+pub fn folder(width: f32, files: usize, open: bool) -> El {
+    // Drawn for 28 points.
+    let at = |points: f32| points * width / 28.0;
+    let sheets: &[(f32, f32, u32)] = match files {
+        0 => &[],
+        1 => &[(9.0, -0.07, 0xffffff)],
+        2..=4 => &[(5.0, -0.16, 0xffffff), (12.0, 0.13, 0xd8e8ff)],
+        _ => &[(3.5, -0.2, 0xf6c7b6), (14.0, 0.18, 0xbfe0cd), (9.0, -0.02, 0xffffff)],
+    };
+    // The papers and the front, as they lie when it is shut or open.
+    let inside = |open: bool| {
+        let mut layer = row().absolute(0.0, 0.0).w(width).h(at(24.0));
+        for &(x, turn, color) in sheets {
+            let (y, turn) = if open { (at(-0.5), turn * 1.5) } else { (at(2.5), turn) };
+            let edge = Shadow { spread: 0.6, color: Color::srgb(0x1b2f55).alpha(0.3), ..Shadow::default() };
+            let sheet = col().absolute(at(x), y).w(at(10.0)).h(at(13.0)).radius(at(1.5));
+            layer = layer.child(sheet.fill(Color::srgb(color)).box_shadow(edge).rotate(turn));
+        }
+        layer.child(icon(if open { &LID_OPEN } else { &LID }, width).absolute(0.0, 0.0))
+    };
+    let folder = row().w(width).h(at(24.0)).child(icon(&SMALL_BACK, width).absolute(0.0, 0.0));
+    let folder = if open {
+        folder.child(inside(true))
+    } else {
+        folder.child(inside(false).group_opacity(1.0, 0.0)).child(inside(true).group_opacity(0.0, 1.0))
+    };
+    folder.a11y_hidden()
+}
+
+static SMALL_BACK: Icon = Icon {
+    name: "sorta-small-folder-back",
+    view: 28.0,
+    body: r##"<path d="M2 5c0-1.700 1.300-3 3-3h6c1 0 1.800.400 2.400 1.100L15 5h8c1.700 0 3 1.300 3 3v13H2z" fill="#174a99"/>"##,
+};
+static LID: Icon = Icon {
+    name: "sorta-small-folder-front",
+    view: 28.0,
+    body: r##"<defs><linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa9ff"/><stop offset="1" stop-color="#1f6fe5"/></linearGradient></defs><path d="M1 11c-.1-1.200.900-2 2-2h22c1.100 0 2.100.8 2 2l-.8 9.800c-.1 1.300-1.200 2.200-2.500 2.200H4.300c-1.300 0-2.4-.9-2.500-2.200z" fill="url(#blue)"/><path d="M1.500 10.500c.3-.6.900-.9 1.700-.9h21.600c.8 0 1.400.3 1.700.9" fill="none" stroke="#fff" stroke-opacity=".5" stroke-width=".8"/>"##,
+};
+static LID_OPEN: Icon = Icon {
+    name: "sorta-small-folder-front-open",
+    view: 28.0,
+    body: r##"<defs><linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6db5ff"/><stop offset="1" stop-color="#1f6fe5"/></linearGradient></defs><path d="M0 14.500c-.2-1.200.8-2 1.9-2h24.200c1.100 0 2.1.8 1.9 2l-1.700 6.700c-.3 1.1-1.3 1.8-2.4 1.8H4.100c-1.1 0-2.1-.7-2.4-1.8z" fill="url(#blue)"/><path d="M.6 13.900c.3-.5.8-.8 1.5-.8h23.800c.7 0 1.2.3 1.5.8" fill="none" stroke="#fff" stroke-opacity=".55" stroke-width=".8"/>"##,
+};
+
+/// What a file with this ending looks like, such as `pdf` or `jpg`, in a square `size` points wide. A file
+/// without a known ending is a plain page.
+// For the page with the rules, which is on its way.
+#[allow(dead_code)]
+pub fn file_kind(ending: &str, size: f32) -> El {
+    let symbol = icon(objects::file(&ending.to_lowercase()), size);
+    row().w(size).min_w(size).h(size).child(symbol).a11y_hidden()
 }

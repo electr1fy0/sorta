@@ -50,7 +50,7 @@ fn on_its_way(app: &App, line: &Line, k: &Kit) -> El {
         if ticked == Some(Ticked::No) { name.color(k.c.text_faint) } else { name }
     };
     match &line.content {
-        Content::Folder { title, detail, hint, ticked, icon: symbol, expanded, open } => {
+        Content::Folder { title, detail, hint, ticked, icon: symbol, files: count, expanded, open } => {
             // Its files come from there.
             let hint = (!expanded && !hint.is_empty() && !line.catches)
                 .then(|| text(hint.clone()).font(k.ty.small).color(k.c.text_faint).truncate().shrink().min_w(0.0));
@@ -59,7 +59,7 @@ fn on_its_way(app: &App, line: &Line, k: &Kit) -> El {
                     icon(if *expanded { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT }, 16.0)
                         .color(k.c.icon_muted),
                 )
-                .child(icon(folder::symbol(*symbol, *open), 16.0).color(k.c.icon_base).live_scale(&line.scale))
+                .child(folder::symbol(k, *symbol, *count, *open).live_scale(&line.scale))
                 .child(folder::group_name(title, k))
                 .child(small(k, detail.clone()))
                 .child_if(hint)

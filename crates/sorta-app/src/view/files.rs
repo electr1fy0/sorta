@@ -3,7 +3,7 @@
 use rune::{El, Icon, Key, KeyEvent, Mods, Pixels, PointerPress, SurfaceFit, Tx, col, icon, row};
 use rune_kit::{Button, Dialog, Kit, Menu, MenuItem, Spinner, glyphs};
 
-use super::{ChildIf, label, muted};
+use super::{ChildIf, label, muted, objects};
 use crate::rows::{file_name, size};
 use crate::shortcuts::Command;
 use crate::state::App;
@@ -15,50 +15,13 @@ const LOOK: (f32, f32) = (640.0, 440.0);
 /// The file that is dragged.
 struct Dragged(String);
 
-macro_rules! symbol {
-    ($name:ident, $id:literal, $path:literal) => {
-        static $name: Icon = Icon {
-            name: $id,
-            view: 16.0,
-            body: concat!(
-                r#"<path d=""#,
-                $path,
-                r#"" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"#
-            ),
-        };
-    };
-}
-
-// The kit has none for these.
-symbol!(
-    MUSIC,
-    "sorta-music",
-    "M6 11.5V3.5L13 2V10M6 11.5A2 1.75 0 1 1 2 11.5A2 1.75 0 1 1 6 11.5M13 10A2 1.75 0 1 1 9 10A2 1.75 0 1 1 13 10"
-);
-symbol!(FILM, "sorta-film", "M2 3H14V13H2V3ZM5 3V13M11 3V13M2 6.33H5M2 9.67H5M11 6.33H14M11 9.67H14");
-symbol!(ARCHIVE, "sorta-archive", "M2 3H14V6H2V3ZM3 6V13H13V6M6.5 8.75H9.5");
-symbol!(PROGRAM, "sorta-program", "M8 2L13.5 5V11L8 14L2.5 11V5L8 2ZM2.5 5L8 8L13.5 5M8 8V14");
-symbol!(TABLE, "sorta-table", "M2.5 3H13.5V13H2.5V3ZM2.5 6.33H13.5M2.5 9.67H13.5M6.5 3V13");
-
 /// What a file seems to be, by its ending.
 pub fn kind(app: &App, file: &str) -> &'static Icon {
     let ending = file_name(file).rsplit_once('.').map_or(String::new(), |(_, ending)| ending.to_lowercase());
     match ending.as_str() {
-        "app" | "dmg" | "pkg" | "exe" | "msi" | "deb" | "rpm" | "appimage" | "iso" | "apk" => &PROGRAM,
         // Only a folder needs a look at the disk, and most names have an ending.
-        "" if app.place_of(file).is_dir() => &glyphs::FOLDER,
-        "jpg" | "jpeg" | "png" | "gif" | "webp" | "heic" | "heif" | "bmp" | "tif" | "tiff" | "svg" | "ico" | "avif"
-        | "raw" | "dng" | "cr2" | "nef" | "arw" | "psd" | "ai" | "sketch" | "fig" => &glyphs::FILE_IMAGE,
-        "mp3" | "wav" | "flac" | "m4a" | "aac" | "ogg" | "opus" | "aiff" | "wma" => &MUSIC,
-        "mp4" | "mov" | "mkv" | "avi" | "webm" | "m4v" | "wmv" => &FILM,
-        "zip" | "rar" | "7z" | "tar" | "gz" | "bz2" | "xz" | "zst" | "tgz" => &ARCHIVE,
-        "xls" | "xlsx" | "csv" | "tsv" | "numbers" | "ods" => &TABLE,
-        "pdf" | "doc" | "docx" | "txt" | "md" | "rtf" | "pages" | "odt" | "epub" | "ppt" | "pptx" | "key" => {
-            &glyphs::FILE_TEXT
-        }
-        "rs" | "js" | "ts" | "py" | "go" | "c" | "cpp" | "h" | "java" | "swift" | "sh" | "html" | "css" | "json"
-        | "yaml" | "yml" | "toml" | "xml" | "sql" => &glyphs::FILE_CODE,
-        _ => &glyphs::FILE,
+        "" if app.place_of(file).is_dir() => &objects::FOLDER,
+        _ => objects::file(&ending),
     }
 }
 
@@ -89,7 +52,7 @@ pub fn picture(app: &App, k: &Kit, file: &str, pixels: Option<&Pixels>) -> El {
             // The line around it keeps a white page apart from a white window.
             row().w(width).h(height).radius(3.0).pixels_fit(picture, SurfaceFit::Fill).border(1.0, k.c.border_muted)
         }
-        None => icon(kind(app, file), 18.0).color(k.c.icon_muted),
+        None => icon(kind(app, file), THUMBNAIL),
     };
     row().w(THUMBNAIL).min_w(THUMBNAIL).h(THUMBNAIL).center_y().justify_center().child(picture)
 }
@@ -227,7 +190,7 @@ pub fn look(app: &App, k: &Kit, layer: &mut Vec<El>) {
         None => col()
             .items_center()
             .gap(8.0)
-            .child(icon(kind(app, &look.file), 56.0).color(k.c.icon_muted))
+            .child(icon(kind(app, &look.file), 96.0))
             .child(muted(k, "There is no preview of this file."))
             .key("look-kind"),
     };

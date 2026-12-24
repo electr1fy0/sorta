@@ -13,6 +13,8 @@ use crate::system::Trouble;
 
 /// As tall as with its buttons, which come and go.
 const BAR: f32 = 52.0;
+/// How wide the folder of a group is, as wide as the picture of a file.
+const FOLDER: f32 = 28.0;
 pub fn reveal_button(app: &App, k: &Kit) -> El {
     let path = app.folder.path.clone();
     IconButton::new(&glyphs::FOLDER_OPEN)
@@ -160,9 +162,16 @@ fn unreadable(app: &App, k: &Kit, error: &str) -> El {
         .key("error")
 }
 
-pub fn symbol(icon: GroupIcon, open: bool) -> &'static Icon {
+/// What stands before the name of a group: a folder with its files in it, or a symbol.
+pub fn symbol(k: &Kit, symbol: GroupIcon, files: usize, open: bool) -> El {
+    if symbol == GroupIcon::Folder {
+        return drawings::folder(FOLDER, files, open);
+    }
+    row().w(FOLDER).min_w(FOLDER).justify_center().child(icon(glyph(symbol), 16.0).color(k.c.icon_base))
+}
+
+fn glyph(icon: GroupIcon) -> &'static Icon {
     match icon {
-        GroupIcon::Folder if open => &glyphs::FOLDER_OPEN,
         GroupIcon::Folder => &glyphs::FOLDER,
         GroupIcon::Copies => &glyphs::COPY,
         GroupIcon::Rename => &glyphs::CURSOR_TEXT,
@@ -209,7 +218,7 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                     .focus_group_item(false)
             };
             let to = group_target(plan, operations).filter(|_| *symbol == GroupIcon::Folder);
-            let symbol = self::symbol(*symbol, to.is_some_and(|to| files::is_over(app, to)));
+            let symbol = self::symbol(k, *symbol, operations.len(), to.is_some_and(|to| files::is_over(app, to)));
             let name = group_name(title, k);
             let toggle = key.clone();
             let open_line = row()
@@ -226,7 +235,7 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                 .child(
                     icon(if open { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT }, 16.0).color(k.c.icon_muted),
                 )
-                .child(icon(symbol, 16.0).color(k.c.icon_base))
+                .child(symbol)
                 .child(name)
                 .child(small(k, detail.clone()))
                 .child_if(
@@ -234,7 +243,7 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                         text(hint.clone()).font(k.ty.small).color(k.c.text_faint).truncate().shrink().min_w(0.0)
                     }),
                 );
-            let line = base().hover_fill(k.c.hover).child(check).child(open_line);
+            let line = base().hover_group().hover_fill(k.c.hover).child(check).child(open_line);
             match to {
                 Some(to) => files::takes(app, k, line, key, to),
                 None => line,

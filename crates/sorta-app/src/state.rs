@@ -1138,6 +1138,7 @@ impl App {
                         detail: detail.clone(),
                         hint: hint.clone(),
                         icon: *icon,
+                        files: operations.len(),
                         ticked,
                         expanded: self.folder.toggled.contains(key) != (*icon == GroupIcon::Copies),
                         open: false,

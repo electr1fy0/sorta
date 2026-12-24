@@ -238,7 +238,7 @@ fn line(app: &App, at: At, words: &str, note: String, undone: bool, indent: f32,
     let picture = match &now.path {
         Some(path) => small_picture(app, k, &path.to_string_lossy()),
         None => {
-            let symbol = icon(kind(app, &op.destination), 18.0).color(k.c.icon_muted);
+            let symbol = icon(kind(app, &op.destination), 24.0);
             row().w(MARK).min_w(MARK).h(MARK).center_y().justify_center().child(symbol)
         }
     };

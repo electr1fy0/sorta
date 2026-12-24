@@ -2,6 +2,7 @@ use rune::{El, FileDialogOptions, Icon, Tx};
 use rune_kit::shell::{RowStatus, Sidebar, SidebarRow};
 use rune_kit::{Kit, glyphs};
 
+use super::objects;
 use crate::rows::file_name;
 use crate::state::{App, Page};
 
@@ -32,8 +33,9 @@ pub fn view(app: &App, k: &Kit) -> El {
         let shown = app.page == Page::Folder && app.folder.path == folder.path;
         let name = file_name(&folder.path.to_string_lossy()).to_owned();
         let (open, remove) = (folder.path.clone(), folder.path.clone());
+        let symbol = objects::place(&name);
         let mut row = SidebarRow::new(name)
-            .icon(if shown { &glyphs::FOLDER_OPEN } else { &glyphs::FOLDER })
+            .icon(symbol)
             .selected(shown)
             .on_select(move |app: &mut App, _| app.open_folder(open.clone()))
             .on_close(move |app: &mut App, _| app.remove_folder(&remove));

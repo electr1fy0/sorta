@@ -185,7 +185,7 @@ fn picture(app: &App, k: &Kit, name: &str, path: Option<&Path>) -> El {
             let (width, height) = ((width as f32 * scale).max(2.0), (height as f32 * scale).max(2.0));
             row().w(width).h(height).radius(3.0).pixels_fit(&pixels, SurfaceFit::Fill).border(1.0, k.c.border_muted)
         }
-        None => icon(kind(app, name), 16.0).color(k.c.icon_base),
+        None => icon(kind(app, name), PICTURE),
     };
     picture_box().child(picture)
 }

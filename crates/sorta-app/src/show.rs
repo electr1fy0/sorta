@@ -15,7 +15,7 @@ use crate::rows::GroupIcon;
 /// The height of a line in the list of files.
 pub const ROW_HEIGHT: f32 = 36.0;
 /// Where the middle of the icon is, on the line of a folder.
-const ICON: f32 = 80.0;
+const ICON: f32 = 86.0;
 /// The same for the picture of a file, on a line with a checkbox and on one without.
 const PICTURE: f32 = 94.0;
 const PICTURE_ALONE: f32 = 70.0;
@@ -73,6 +73,8 @@ pub enum Content {
         detail: String,
         hint: String,
         icon: GroupIcon,
+        /// How many files it has to take.
+        files: usize,
         ticked: Option<Ticked>,
         /// Its files are on the lines below.
         expanded: bool,
@@ -195,7 +197,7 @@ impl Line {
     fn words_end(&self) -> f32 {
         let Content::Folder { title, detail, .. } = &self.content else { return self.middle() };
         let title = (title.chars().count() as f32 * 7.5).min(260.0);
-        ICON + 16.0 + title + 8.0 + detail.chars().count() as f32 * 6.5
+        ICON + 22.0 + title + 8.0 + detail.chars().count() as f32 * 6.5
     }
 }
 
@@ -400,6 +402,7 @@ mod tests {
             hint: String::new(),
             ticked: Some(Ticked::Yes),
             icon: GroupIcon::Folder,
+            files: 1,
             expanded: false,
             open: false,
         };
