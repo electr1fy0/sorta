@@ -357,9 +357,8 @@ normal window, and the icon also has a short menu.
   system folders stay too. Whatever stays is named with the reason.
 - A folder isn't sorted. It opens, with the preview that shows what would move. A project isn't opened.
 - One drop is one change with one undo, however many files it has. Drops wait for each other.
-- Only a Mac tells an app about files that are dropped on its icon. On Linux and Windows the window with today's
-  files takes them. On Windows that window closes when another one is clicked, so it has a pin that keeps it
-  open until it is closed, and it gets taller as files are listed.
+- Only a Mac tells an app about files that are dropped on its icon. On Linux the window with today's files takes
+  them. On Windows that window closes before anyone gets there, so files go on Sorta's own window.
 - Sorta's own window takes files too, and says what happened with an **Undo** of its own on whatever page it is.
   It opens a folder instead of sorting it, and on **Rules** a file is only tried against them. During the setup,
   and before any folder is open, a file opens its folder.

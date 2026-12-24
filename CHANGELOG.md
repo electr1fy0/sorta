@@ -3,7 +3,6 @@
 ## Unreleased
 
 - On Windows, the window at the tray icon no longer has black corners.
-- On Windows, files can be dropped on Sorta to sort them: press the pin in the window at the tray icon, and it stays open while you drag files onto it.
 - Files that you drop on Sorta's window are sorted by your rules, with **Undo**, instead of opening their folder. A dropped folder still opens, and on **Rules** a file is still only tried.
 - On a Mac, **Check for Updates…** is in the Sorta menu at the top of the screen.
 - The menu bar window shows **Undo** only on the file that you point at or reach with the keyboard.
