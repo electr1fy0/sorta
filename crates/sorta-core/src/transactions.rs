@@ -3,6 +3,7 @@
 //! A record of every intended move is saved before the first one. Files are recognised by identity,
 //! so after a crash the disk itself shows how far the work got and nothing else has to be logged.
 
+use crate::rewind::Disk;
 use crate::t;
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
@@ -108,6 +109,11 @@ impl Record {
         self.undone_by.is_some() || self.put_back.iter().any(|rel| rel == destination)
     }
 
+    /// Whether this is an undo whose files can go where they were sent before. See [`Sorta::redo_plan`].
+    pub fn can_redo(&self) -> bool {
+        self.status == Status::Done && self.undo_of.is_some() && self.undone_by.is_none() && !self.operations.is_empty()
+    }
+
     pub fn is_pending(&self) -> bool {
         matches!(self.status, Status::Applying | Status::NeedsAttention)
     }
@@ -198,19 +204,19 @@ impl Sorta {
     ///
     /// A file that can't be moved is skipped and reported. Cancelling puts everything back.
     pub fn apply(&self, plan: &Plan, selected: Option<&HashSet<String>>, job: &Job) -> Result<Record> {
-        let record = self.apply_with(plan, selected, false, None, job, &|_| Ok(()))?;
+        let record = self.apply_with(plan, selected, false, None, job, &|_| Ok(()), None)?;
         self.run_commands(record, job)
     }
 
     /// The same as one of several folders that are changed together.
     pub fn apply_in_batch(&self, plan: &Plan, selected: &HashSet<String>, batch: &str, job: &Job) -> Result<Record> {
-        let record = self.apply_with(plan, Some(selected), false, Some(batch), job, &|_| Ok(()))?;
+        let record = self.apply_with(plan, Some(selected), false, Some(batch), job, &|_| Ok(()), None)?;
         self.run_commands(record, job)
     }
 
     /// The same for files that arrived in a watched folder.
     pub fn apply_arrivals(&self, plan: &Plan, job: &Job) -> Result<Record> {
-        let record = self.apply_with(plan, None, true, None, job, &|_| Ok(()))?;
+        let record = self.apply_with(plan, None, true, None, job, &|_| Ok(()), None)?;
         self.run_commands(record, job)
     }
 
@@ -250,7 +256,10 @@ impl Sorta {
     }
 
     /// `step` runs around every change to the disk. Tests use it to stop at each one.
-    fn apply_with(
+    ///
+    /// `known` are all records, for a caller that makes many changes in a row and keeps them up to date. Without
+    /// it they are read from disk.
+    pub(crate) fn apply_with(
         &self,
         plan: &Plan,
         selected: Option<&HashSet<String>>,
@@ -258,6 +267,7 @@ impl Sorta {
         batch: Option<&str>,
         job: &Job,
         step: &dyn Fn(&str) -> Result<()>,
+        known: Option<&[Record]>,
     ) -> Result<Record> {
         let _lock = self.lock(job)?;
         let root = Root::open(Path::new(&plan.root))?;
@@ -267,17 +277,24 @@ impl Sorta {
             );
         }
         let folder = folder_in(&plan.root, &plan.into);
-        if let Some(record) = self.records(None)?.into_iter().find(|r| r.is_pending() && r.folder() == folder) {
+        let read;
+        let records = match known {
+            Some(records) => records,
+            None => {
+                read = self.records(None)?;
+                &read
+            }
+        };
+        if let Some(record) = records.iter().find(|r| r.is_pending() && r.folder() == folder) {
             let message = t!("an earlier change to this folder was interrupted ({id})", id = record.id);
             return Err(Error::new("recovery_required", message).recovery("recover"));
         }
-        if let Some(id) = &plan.undo_of
-            && !self.find(id)?.can_undo()
-        {
+        let undone = plan.undo_of.as_ref().map(|id| find_in(records, id)).transpose()?;
+        if undone.is_some_and(|target| !target.can_undo() && !target.can_redo()) {
             return Err(Error::new("already_undone", t!("this change was already undone")));
         }
-        let known: HashSet<&String> = plan.operations.iter().map(|op| &op.id).collect();
-        if let Some(id) = selected.into_iter().flatten().find(|id| !known.contains(id)) {
+        let listed: HashSet<&String> = plan.operations.iter().map(|op| &op.id).collect();
+        if let Some(id) = selected.into_iter().flatten().find(|id| !listed.contains(id)) {
             return Err(Error::new("invalid_selection", t!("{id} is not in this preview", id = id)));
         }
         let picked = |op: &&Operation| selected.map_or(!op.optional, |ids| ids.contains(&op.id));
@@ -337,8 +354,8 @@ impl Sorta {
                 record.skipped.append(&mut missed);
                 record.status = Status::Done;
                 remove_staging(&root.path, &record.id);
-                if let Some(id) = &record.undo_of {
-                    remove_empty(&root.path, &self.find(id)?.created_folders);
+                if let Some(target) = undone {
+                    remove_empty(&root.path, &target.created_folders);
                 }
                 remove_empty(&root.path, &record.created_folders);
                 remove_emptied_copies(&root.path, &plan.folder_copies, &record.operations);
@@ -511,24 +528,7 @@ impl Sorta {
             records.push(record);
         }
         records.sort_by_key(|record| std::cmp::Reverse(record.created_at));
-        // The last undo of each change, and every file that any of them put back.
-        let mut undone: HashMap<String, (String, Vec<String>)> = HashMap::new();
-        for undo in records.iter().filter(|record| record.status == Status::Done && !record.operations.is_empty()) {
-            if let Some(id) = undo.undo_of.clone() {
-                let (_, put_back) = undone.entry(id).or_insert_with(|| (undo.id.clone(), Vec::new()));
-                put_back.extend(undo.operations.iter().map(|op| op.source.clone()));
-            }
-        }
-        for record in &mut records {
-            let Some((by, put_back)) = undone.remove(&record.id) else { continue };
-            // Files that weren't where Sorta left them may come back, so they don't count as undone.
-            let known: HashSet<&String> = put_back.iter().collect();
-            let is_back = |op: &Operation| known.contains(&op.destination);
-            if record.operations.iter().all(is_back) {
-                record.undone_by = Some(by);
-            }
-            record.put_back = put_back;
-        }
+        mark_undone(&mut records);
         if let Some(root) = root {
             // The folder can have been renamed or moved since. It is the same one if it is the same object, made at the
             // same time, and nothing is where it was.
@@ -580,13 +580,40 @@ impl Sorta {
         self.undo_plan_from(&self.records(None)?, id)
     }
 
-    fn undo_plan_from(&self, records: &[Record], id: &str) -> Result<Plan> {
+    /// Proposes sending the files of an undo back to where they were before it, with the same checks.
+    pub fn redo_plan(&self, id: &str) -> Result<Plan> {
+        self.redo_plan_from(&self.records(None)?, id)
+    }
+
+    pub(crate) fn redo_plan_from(&self, records: &[Record], id: &str) -> Result<Plan> {
+        let record = find_in(records, id)?;
+        if !record.can_redo() {
+            return Err(Error::new("not_undoable", t!("cannot undo {id}: {reason}", id = id, reason = t!("it was already undone"))));
+        }
+        // What an undo took out of the Trash stays out, and copies it removed aren't made again.
+        let mut record = record.clone();
+        record.operations.retain(|op| op.kind != Kind::Trash);
+        for op in &mut record.operations {
+            (op.copied, op.untag, op.tags) = (None, std::mem::take(&mut op.tags), std::mem::take(&mut op.untag));
+        }
+        record.undo_of = None;
+        let mut plan = self.plan_back(records, &record, &Disk::default())?;
+        plan.undo_of = Some(record.id);
+        Ok(plan)
+    }
+
+    pub(crate) fn undo_plan_from(&self, records: &[Record], id: &str) -> Result<Plan> {
         let record = find_in(records, id)?;
         if !record.can_undo() {
             let reason =
                 if record.undone_by.is_some() { t!("it was already undone") } else { t!("it changed nothing") };
             return Err(Error::new("not_undoable", t!("cannot undo {id}: {reason}", id = id, reason = reason)));
         }
+        self.plan_back(records, record, &Disk::default())
+    }
+
+    /// The way back for the files of `record`, on the disk as `disk` has it.
+    pub(crate) fn plan_back(&self, records: &[Record], record: &Record, disk: &Disk) -> Result<Plan> {
         let root = Root::open(Path::new(&record.root))?;
         let plan_id = Uuid::new_v4().to_string();
         let mut operations = Vec::new();
@@ -605,16 +632,23 @@ impl Sorta {
             let at = carried.as_deref().unwrap_or(&op.destination);
             let now_at = if trashed { PathBuf::from(&op.trashed) } else { paths::on_disk(&root.path, at) };
             let unplugged = !trashed && is_elsewhere(&op.destination) && !now_at.parent().is_some_and(Path::is_dir);
-            let found = stat(&now_at);
+            let real = disk.real(&now_at);
+            let found = match &real {
+                Some(path) => stat(path),
+                None => Err(io::ErrorKind::NotFound.into()),
+            };
             // A Mac can keep apps from looking into the Trash.
             let hidden = trashed
                 && (op.trashed.is_empty()
                     || found.as_ref().is_err_and(|e| e.kind() == io::ErrorKind::PermissionDenied));
             let found = found.ok().filter(|stat| stat.is_file() || op.folder && stat.is_dir());
-            let other = found.as_ref().is_some_and(|found| !past::is_still(records, record, op, &now_at, found));
+            let other = found
+                .as_ref()
+                .zip(real.as_ref())
+                .is_some_and(|(found, path)| !past::is_still(records, record, op, path, found));
             let taken = op.kind != Kind::Tag
                 && !leaving.contains(&paths::collision_key(&op.source))
-                && stat(&paths::on_disk(&root.path, &op.source)).is_ok();
+                && disk.real(&paths::on_disk(&root.path, &op.source)).is_some_and(|path| stat(&path).is_ok());
             let mut skip =
                 |reason: &str| skipped.push(Skipped { path: op.destination.clone(), reason: reason.to_owned() });
             match found {
@@ -661,10 +695,56 @@ impl Sorta {
             warnings: Vec::new(),
             duplicate_groups: Vec::new(),
             folder_copies: Vec::new(),
-            undo_of: Some(id.to_owned()),
+            undo_of: Some(record.id.clone()),
             into: record.into.clone(),
             dropped: false,
         })
+    }
+}
+
+/// The same for one undo that was just made, on records that were read before it.
+pub(crate) fn note_undo(records: &mut [Record], undo: &Record) {
+    let Some(id) = &undo.undo_of else { return };
+    let Some(target) = records.iter().position(|record| record.id == *id) else { return };
+    if let Some(first) = records[target].undo_of.clone()
+        && let Some(first) = records.iter_mut().find(|record| record.id == first)
+    {
+        let again: HashSet<&String> = undo.operations.iter().map(|op| &op.destination).collect();
+        first.put_back.retain(|rel| !again.contains(rel));
+        first.undone_by = None;
+    }
+    let target = &mut records[target];
+    target.put_back.extend(undo.operations.iter().map(|op| op.source.clone()));
+    let back: HashSet<&String> = target.put_back.iter().collect();
+    let all = target.operations.iter().all(|op| back.contains(&op.destination));
+    target.undone_by = all.then(|| undo.id.clone());
+}
+
+/// Notes on each record what later undos put back. An undo that was itself undone takes that back.
+fn mark_undone(records: &mut [Record]) {
+    // For each change, the last undo of it, and every file that is back.
+    let mut undone: HashMap<String, (String, Vec<String>)> = HashMap::new();
+    let of: HashMap<&str, &Record> = records.iter().map(|record| (record.id.as_str(), record)).collect();
+    let done = records.iter().rev().filter(|record| record.status == Status::Done && !record.operations.is_empty());
+    for undo in done {
+        let Some(id) = &undo.undo_of else { continue };
+        let (_, put_back) = undone.entry(id.clone()).or_insert_with(|| (undo.id.clone(), Vec::new()));
+        put_back.extend(undo.operations.iter().map(|op| op.source.clone()));
+        // It undid an undo, so those files are where the first change put them.
+        if let Some(first) = of.get(id.as_str()).and_then(|undone| undone.undo_of.as_ref()) {
+            let again: HashSet<&String> = undo.operations.iter().map(|op| &op.destination).collect();
+            if let Some((_, put_back)) = undone.get_mut(first) {
+                put_back.retain(|rel| !again.contains(rel));
+            }
+        }
+    }
+    for record in records {
+        let Some((by, put_back)) = undone.remove(&record.id) else { continue };
+        // Files that weren't where Sorta left them may come back, so they don't count as undone.
+        let known: HashSet<&String> = put_back.iter().collect();
+        let is_back = |op: &Operation| known.contains(&op.destination);
+        record.undone_by = record.operations.iter().all(is_back).then_some(by);
+        record.put_back = put_back;
     }
 }
 
@@ -1496,7 +1576,7 @@ mod tests {
                 count.set(count.get() + 1);
                 if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
             };
-            if bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &step).is_ok() {
+            if bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &step, None).is_ok() {
                 assert!(crash_at > 6);
                 break;
             }
@@ -1773,7 +1853,7 @@ mod tests {
     fn starting_another_program_does_not_hide_an_interrupted_change() {
         let bench = Bench::new(&[("a.txt", "1")]);
         let crash = |text: &str| if text == "before move" { Err(Error::new("crash", "")) } else { Ok(()) };
-        bench.sorta.apply_with(&bench.sort(), None, false, None, &Job::default(), &crash).unwrap_err();
+        bench.sorta.apply_with(&bench.sort(), None, false, None, &Job::default(), &crash, None).unwrap_err();
         let done = AtomicBool::new(false);
         std::thread::scope(|scope| {
             for _ in 0..4 {
@@ -1811,7 +1891,7 @@ mod tests {
                     count.set(count.get() + 1);
                     if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
                 };
-                if bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &step).is_ok() {
+                if bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &step, None).is_ok() {
                     assert!(crash_at > 6, "{crash_at}");
                     break;
                 }
@@ -1834,7 +1914,7 @@ mod tests {
             count.set(count.get() + 1);
             if count.get() > 3 { Err(Error::new("crash", "")) } else { Ok(()) }
         };
-        bench.sorta.apply_with(&bench.sort(), None, false, None, &Job::default(), &step).unwrap_err();
+        bench.sorta.apply_with(&bench.sort(), None, false, None, &Job::default(), &step, None).unwrap_err();
         std::fs::write(bench.root.join("a.txt"), "newer").unwrap();
         let id = bench.sorta.interrupted().unwrap()[0].id.clone();
         let record = bench.sorta.recover(&id, &Job::default()).unwrap();
@@ -2292,7 +2372,7 @@ mod tests {
                 count.set(count.get() + 1);
                 if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
             };
-            if let Ok(record) = bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &step) {
+            if let Ok(record) = bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &step, None) {
                 bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
                 assert!(crash_at > 3);
                 break;
@@ -2350,7 +2430,7 @@ mod tests {
                 count.set(count.get() + 1);
                 if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
             };
-            if bench.sorta.apply_with(&plan(), None, false, None, &Job::default(), &step).is_ok() {
+            if bench.sorta.apply_with(&plan(), None, false, None, &Job::default(), &step, None).is_ok() {
                 assert!(crash_at > 3);
                 break;
             }

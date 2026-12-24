@@ -727,6 +727,25 @@ mod tests {
     }
 
     #[test]
+    fn a_watched_folder_leaves_what_went_back_in_time() {
+        let mut t = setup();
+        fs::write(t.root.join("new.pdf"), "new").unwrap();
+        assert_eq!(t.look() + t.look(), 1);
+        let mut undos = Vec::new();
+        for id in t.sorta.rewind(&t.root).unwrap().changes_since(0) {
+            let plan = t.sorta.undo_plan(&id).unwrap();
+            undos.push(t.sorta.apply(&plan, None, &Job::default()).unwrap().id);
+        }
+        assert_eq!(t.look() + t.look() + t.look(), 0, "it was put back");
+        assert!(t.root.join("new.pdf").exists());
+
+        let plan = t.sorta.redo_plan(&undos[0]).unwrap();
+        t.sorta.apply(&plan, None, &Job::default()).unwrap();
+        assert_eq!(t.look() + t.look() + t.look(), 0);
+        assert!(!t.root.join("new.pdf").exists());
+    }
+
+    #[test]
     fn many_files_that_arrive_together_are_one_change() {
         let mut t = setup();
         t.watch.pace.settle = Duration::from_millis(400);
