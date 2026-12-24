@@ -342,6 +342,22 @@ article.fold + article:not(.fold) { margin-top: 34px; }
     <h3>What a folder’s page does</h3>
     <p>It lists what your <a href="#rules">rules</a> would move. The search above the list, <b class="ui">Find files to move, rename or clear out</b>, is for everything else. Type what you look for, press <kbd>Return</kbd>, and say <a href="#rules">what happens to the files</a>. Give them <a href="#rename">better names</a>, for example, or clear away <a href="#duplicates">identical files</a>.</p>
   </article>
+  <article class="fold" id="settings" data-words="settings preferences options configure dark mode light theme autostart startup login updates version">
+    <h3>Everything in Settings</h3>
+    <p>Open <b class="ui">Settings</b> in the sidebar, or press <kbd>⌘ ,</kbd> or <kbd>Ctrl ,</kbd>.</p>
+    <dl class="tiles">
+      <div><dt><b class="ui">Watch for new files</b></dt><dd>A switch for each folder. <a href="#watch">More</a></dd></div>
+      <div><dt><b class="ui">Open at login</b></dt><dd>Starts Sorta with your computer.</dd></div>
+      <div><dt><b class="ui">Right-click menu</b></dt><dd>On Windows and Linux, <a href="#right-click">Sort with Sorta</a> on folders.</dd></div>
+      <div><dt><b class="ui">Dropped files</b></dt><dd>Where <a href="#drop">dropped files</a> from elsewhere go. Mac and Linux.</dd></div>
+      <div><dt><b class="ui">Setup</b></dt><dd><b class="ui">Run again</b> shows the first launch once more.</dd></div>
+      <div><dt><b class="ui">Theme</b></dt><dd><b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</dd></div>
+      <div><dt><b class="ui">Keyboard shortcuts</b></dt><dd><b class="ui">Show</b> lists them.</dd></div>
+      <div><dt><b class="ui">Skill for AI agents</b></dt><dd><a href="#agents">A prompt for your agent.</a></dd></div>
+      <div><dt><b class="ui">The sorta command</b></dt><dd><b class="ui">Install</b> puts it in your terminal.</dd></div>
+      <div><dt><b class="ui">Update automatically</b></dt><dd>Below it are your version and <b class="ui">Check now</b>.</dd></div>
+    </dl>
+  </article>
 </section>
 
 <section id="sort" data-name="Sort files">
@@ -459,6 +475,37 @@ article.fold + article:not(.fold) { margin-top: 34px; }
       <s>Invoice 22 Dec 2026.pdf</s><i>→</i><b>Invoice 2026-12-22.pdf</b>
     </div>
   </article>
+  <article class="fold" id="replace" data-words="find and replace remove word regex">
+    <h3>Replace text</h3>
+    <p>Add <b class="ui">Replace text</b> and write what to find. Leave the second field empty to remove it. Capitals don’t matter, unless <b class="ui">Regular expression</b> is ticked. For patterns such as “any number”, see <a href="#regex">regular expressions</a>.</p>
+    <div class="names">
+      <s>holiday 004.jpg</s><i>→</i><b>trip 004.jpg</b>
+    </div>
+  </article>
+  <article class="fold" id="clean" data-words="clean up tidy copy final version dates duplicate suffix">
+    <h3>What Clean up the name does</h3>
+    <p>It takes “(1)”, “copy”, “Copy of” and “final” off a name, and a version such as “v3” next to them. It writes dates as 2026-12-22, and removes double spaces and <code>%20</code>. A plain “Contract v2” keeps its version.</p>
+    <div class="names">
+      <s>Copy of notes.txt</s><i>→</i><b>notes.txt</b>
+      <s>report (1).pdf</s><i>→</i><b>report.pdf</b>
+      <s>essay_final_v3.docx</s><i>→</i><b>essay.docx</b>
+      <s>22-12-2026 bill.pdf</s><i>→</i><b>2026-12-22 bill.pdf</b>
+      <s>Screenshot 2026-12-02 at 5.40.12 PM.png</s><i>→</i><b>Screenshot 2026-12-02 17.40.12.png</b>
+    </div>
+  </article>
+  <article class="fold" id="case" data-words="capitals uppercase lowercase title case snake kebab camel pascal underscores dashes spaces">
+    <h3>Letter case</h3>
+    <p>Add <b class="ui">Letter case</b> and pick one. This is “My File” in each:</p>
+    <dl class="tiles">
+      <div><dt>my file</dt><dd>Lower case, with spaces.</dd></div>
+      <div><dt>My File</dt><dd>Title case.</dd></div>
+      <div><dt>my-file</dt><dd>Kebab case, with dashes.</dd></div>
+      <div><dt>my_file</dt><dd>Snake case, with underscores.</dd></div>
+      <div><dt>myFile</dt><dd>Camel case.</dd></div>
+      <div><dt>MyFile</dt><dd>Pascal case.</dd></div>
+      <div><dt>MY_FILE</dt><dd>Upper case, with underscores.</dd></div>
+    </dl>
+  </article>
   <article class="fold">
     <h3>Type a name yourself</h3>
     <p>Press the pencil next to a file, type, and press Return. Press Escape to leave it as it was. This counts for this one time only.</p>
@@ -467,6 +514,23 @@ article.fold + article:not(.fold) { margin-top: 34px; }
     <h3>Build a name</h3>
     <p>In <b class="ui">Rename to</b>, press + and pick parts such as the date or the place. Type anything else between them. <b class="ui">Date in the text</b> is the first date written inside the file.</p>
     <p>If a file has nothing for a part, such as a photo without a place, it keeps its old name.</p>
+  </article>
+  <article class="fold" id="name-examples" data-words="pattern template rename by date photo music song place camera number invoice">
+    <h3>Parts to pick, with examples</h3>
+    <p>The + button offers the parts that suit the files you search for:</p>
+    <dl class="tiles">
+      <div><dt>Any files</dt><dd>Date, Time, Year, Month, Day, Date in the text, Title inside the file, Folder, Number, Current name</dd></div>
+      <div><dt>Photos</dt><dd>Also Place, Region, Country and Camera</dd></div>
+      <div><dt>Music</dt><dd>Artist, Song title, Album, Track, Year, Folder, Number, Current name</dd></div>
+      <div><dt>Documents</dt><dd>Date, Date in the text, Year, Month, Document title, Author, Folder, Number, Current name</dd></div>
+    </dl>
+    <p>As they look when typed, with what comes out:</p>
+    <dl class="tiles">
+      <div><dt><code>{date} {place|name}</code></dt><dd>2026-08-14 Lisbon.jpg</dd></div>
+      <div><dt><code>{artist} - {title}</code></dt><dd>Nina Simone - Sinnerman.mp3</dd></div>
+      <div><dt><code>Scan {number:2}</code></dt><dd>Scan 01.pdf, Scan 02.pdf. Counting goes on from numbers already there.</dd></div>
+      <div><dt><code>{found date} Invoice {after:Invoice No}</code></dt><dd>2026-03-14 Invoice INV-204.pdf</dd></div>
+    </dl>
   </article>
   <article class="fold" id="blocks">
     <h3>Parts as codes</h3>
@@ -515,10 +579,49 @@ article.fold + article:not(.fold) { margin-top: 34px; }
     <p>After a search above a folder’s files, the main button does it just this time, such as <b class="ui">Move 3 files once</b>. No rule is kept, and you can undo it. <b class="ui">Save as rule</b> is next to it.</p>
     <p>When you add a rule instead, with <b class="ui">New rule</b> on the <b class="ui">Rules</b> page, <b class="ui">Add a rule…</b> next to a file, or with <kbd>⌘ N</kbd> or <kbd>Ctrl N</kbd>, <b class="ui">Save as rule</b> is the main button. To change a rule, click it on <b class="ui">Rules</b>.</p>
   </article>
+  <article class="fold" id="search-words" data-words="search box type examples syntax filter not without exclude">
+    <h3>What you can type in the search</h3>
+    <p>Type one of these and pick what you meant from the list below the search. The arrow keys choose, Return adds it and Escape closes the list.</p>
+    <dl class="tiles">
+      <div><dt><code>invoice</code></dt><dd>A word in the name, or in the text.</dd></div>
+      <div><dt><code>pdf</code> or <code>.psd</code></dt><dd>A type of file.</dd></div>
+      <div><dt><code>images</code></dt><dd>A whole kind of file.</dd></div>
+      <div><dt><code>not draft</code></dt><dd>Leaves names with that word out. <code>-pdf</code> leaves out a type.</dd></div>
+      <div><dt><code>30 days</code></dt><dd>Older than, newer than or not used for.</dd></div>
+      <div><dt><code>under 2 weeks</code></dt><dd>Newer than. <code>over 6 months</code> is older than.</dd></div>
+      <div><dt><code>100mb</code></dt><dd>Larger or smaller than. <code>&lt; 1 MB</code> is smaller than.</dd></div>
+      <div><dt><code>example.com</code></dt><dd>The website it was downloaded from.</dd></div>
+      <div><dt><code>copies</code></dt><dd>Identical files.</dd></div>
+      <div><dt><code>everything</code></dt><dd>Every file.</dd></div>
+    </dl>
+  </article>
   <article id="which">
     <h3>Which files</h3>
     <p>A file has to fit every condition, and a comma means “or”. So <code>pdf</code> with a name that contains <code>invoice, receipt</code> takes PDFs that have either word. Capitals don’t matter. <code>images</code> stands for every image type, and the same works for documents, videos, music, archives and installers.</p>
     <p>To take files that fit any one condition instead, choose <b class="ui">Any fits</b> above the conditions. It shows once there are two.</p>
+  </article>
+  <article class="fold" id="name-conditions" data-words="contains starts with ends with exact extension file type kind minutes hours days weeks months years kb mb gb tb domain website">
+    <h3>Names, types, ages and sizes in detail</h3>
+    <p>Next to <b class="ui">Name</b>, choose how to compare:</p>
+    <dl class="tiles">
+      <div><dt><b class="ui">contains</b></dt><dd><code>invoice</code> fits “Acme invoice 4.pdf”.</dd></div>
+      <div><dt><b class="ui">doesn’t contain</b></dt><dd><code>draft</code> skips “draft 2.docx”.</dd></div>
+      <div><dt><b class="ui">starts with</b></dt><dd><code>IMG_</code> fits “IMG_2041.jpg”.</dd></div>
+      <div><dt><b class="ui">ends with</b></dt><dd><code>signed</code> fits “lease signed.pdf”.</dd></div>
+      <div><dt><b class="ui">is</b></dt><dd><code>readme</code> fits “README.md”, not “readme old.md”.</dd></div>
+      <div><dt><b class="ui">matches pattern</b></dt><dd>A <a href="#regex">regular expression</a>.</dd></div>
+    </dl>
+    <p><b class="ui">Type</b> and <b class="ui">Website</b> can be <b class="ui">is</b> or <b class="ui">is not</b>, and <b class="ui">Text inside</b> can be <b class="ui">contains</b> or <b class="ui">doesn’t contain</b>. These words stand for many types at once:</p>
+    <dl class="tiles">
+      <div><dt>documents</dt><dd>pdf, doc, docx, odt, rtf, txt, md, epub, xls, xlsx, ods, csv, ppt, pptx, odp</dd></div>
+      <div><dt>images</dt><dd>jpg, jpeg, png, gif, webp, heic, svg, tif, tiff, bmp</dd></div>
+      <div><dt>videos</dt><dd>mp4, mov, mkv, avi, webm, m4v</dd></div>
+      <div><dt>music</dt><dd>mp3, m4a, wav, flac, aac, ogg</dd></div>
+      <div><dt>archives</dt><dd>zip, rar, 7z, tar, gz, tgz, bz2, xz</dd></div>
+      <div><dt>installers</dt><dd>dmg, exe, msi, deb, rpm, appimage, iso</dd></div>
+    </dl>
+    <p>An age is in minutes, hours, days, weeks, months or years, such as <code>45 minutes</code> or <code>2 years</code>. A size is in KB, MB, GB or TB, such as <code>1.5 GB</code>; 1 MB is a million bytes.</p>
+    <p>A website such as <code>example.com</code> also fits <code>files.example.com</code>. <code>example.com/bills</code> only fits addresses that start that way.</p>
   </article>
   <article>
     <h3>When two rules fit</h3>
@@ -529,7 +632,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   <article id="conditions">
     <h3>Conditions</h3>
     <dl class="tiles">
-      <div><dt><b class="ui">Name</b></dt><dd>Contains, starts with, ends with or is some words, or doesn’t contain them. It can also match a pattern.</dd></div>
+      <div><dt><b class="ui">Name</b></dt><dd>Contains, starts with, ends with or is some words, or doesn’t contain them. It can also match a <a href="#regex">regular expression</a>.</dd></div>
       <div><dt><b class="ui">Type</b></dt><dd>Such as <code>.pdf</code> or <code>images</code>.</dd></div>
       <div><dt><b class="ui">Age</b></dt><dd>Older or newer than, say, <code>30 minutes</code>, <code>30 days</code> or <code>6 months</code>, since the file arrived or last changed.</dd></div>
       <div><dt><b class="ui">Not used for</b></dt><dd>Such as <code>2 days</code>. Opening a file starts the time again, so what you are still working with stays put. A Mac notes every time you open a file. Windows and Linux don’t always, and there it counts from the last change too.</dd></div>
@@ -538,6 +641,44 @@ article.fold + article:not(.fold) { margin-top: 34px; }
       <div><dt><b class="ui">Text inside</b></dt><dd>Words written inside the file, such as <code>account statement</code>. <a href="#reading">What Sorta can read</a></dd></div>
       <div><dt><b class="ui">Is an extra copy</b></dt><dd>An identical file that isn’t the one <a href="#duplicates">kept</a>.</dd></div>
     </dl>
+  </article>
+  <article class="fold" id="regex" data-words="regex regexp regular expression expressions pattern matches wildcard advanced capture group">
+    <h3>Regular expressions (regex)</h3>
+    <p>A regular expression, or regex, describes the shape of a text instead of the exact words, such as “IMG_ and then some numbers”. You never need one for ordinary words or types.</p>
+    <p>There are two places for it. To <b>find files</b>, add the condition <b class="ui">Name</b> and choose <b class="ui">matches pattern</b>. To <b>rename</b> them, add <b class="ui">Replace text</b> and tick <b class="ui">Regular expression</b>.</p>
+    <p>Letters and numbers mean themselves. These signs mean something more:</p>
+    <dl class="tiles">
+      <div><dt><code>\d</code></dt><dd>Any one digit, 0 to 9.</dd></div>
+      <div><dt><code>.</code></dt><dd>Any one character. <code>\.</code> is a real dot.</dd></div>
+      <div><dt><code>+</code></dt><dd>One or more of what is before it. <code>\d+</code> is a whole number.</dd></div>
+      <div><dt><code>*</code></dt><dd>None, one or many. <code>.*</code> is any text.</dd></div>
+      <div><dt><code>?</code></dt><dd>May be there or not. <code>colou?r</code> fits both spellings.</dd></div>
+      <div><dt><code>{4}</code></dt><dd>That many. <code>\d{4}</code> is four digits, such as a year.</dd></div>
+      <div><dt><code>^</code> and <code>$</code></dt><dd>The start and the end of the name.</dd></div>
+      <div><dt><code>a|b</code></dt><dd>One or the other.</dd></div>
+      <div><dt><code>[abc]</code></dt><dd>One of these characters.</dd></div>
+      <div><dt><code>\s</code></dt><dd>A space.</dd></div>
+      <div><dt><code>( )</code></dt><dd>Groups signs, and keeps that part for the new name.</dd></div>
+      <div><dt><code>(?i)</code></dt><dd>Put it first to ignore capitals.</dd></div>
+    </dl>
+    <p><b>Finding files.</b> The pattern is compared with the whole name, ending included, and capitals count.</p>
+    <dl class="tiles">
+      <div><dt><code>^IMG_\d+</code></dt><dd>Starts with IMG_ and a number: “IMG_2041.jpg”.</dd></div>
+      <div><dt><code>\d{4}-\d{2}-\d{2}</code></dt><dd>Has a date: “Screenshot 2026-12-02.png”.</dd></div>
+      <div><dt><code>\(\d+\)\.[^.]+$</code></dt><dd>A numbered copy: “report (1).pdf”.</dd></div>
+      <div><dt><code>(?i)invoice|receipt</code></dt><dd>Either word, in any capitals.</dd></div>
+      <div><dt><code>^scan\d*\.pdf$</code></dt><dd>Only “scan.pdf”, “scan3.pdf” and so on.</dd></div>
+    </dl>
+    <p><b>Renaming.</b> Each pair of brackets keeps what it found. In the new text, <code>${1}</code> is the first, <code>${2}</code> the second. Only the name is searched, never the ending, and you see every new name before anything changes.</p>
+    <dl class="tiles">
+      <div><dt><code>IMG_(\d+)</code> with <code>Photo ${1}</code></dt><dd>IMG_2041.jpg → Photo 2041.jpg</dd></div>
+      <div><dt><code>\s*\(\d+\)$</code> with nothing</dt><dd>report (1).pdf → report.pdf</dd></div>
+      <div><dt><code>(\d\d)-(\d\d)-(\d{4})</code> with <code>${3}-${2}-${1}</code></dt><dd>22-12-2026 bill.pdf → 2026-12-22 bill.pdf</dd></div>
+    </dl>
+    <p>Look-ahead, look-behind and back-references aren’t supported. Sorta says so when it can’t read a pattern.</p>
+    <p class="label">In a terminal on macOS or Linux, <code>--dry-run</code> only shows what would change:</p>
+    <pre>sorta do ~/Downloads --name-regex "^IMG_\d+" --move Camera --dry-run
+sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex --dry-run</pre>
   </article>
   <article class="fold" id="reading">
     <h3>Words inside files</h3>
@@ -588,6 +729,18 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   <article class="fold">
     <h3>Files to never touch</h3>
     <p>List them under <b class="ui">Never touch</b>, at the bottom of <b class="ui">Rules</b>. It is for your own files, and starts empty. <code>*</code> stands for anything, so <code>*.tmp</code> covers every file that ends in <code>.tmp</code>.</p>
+  </article>
+  <article class="fold" id="patterns" data-words="ignore exclude skip wildcard glob sortaignore gitignore node_modules">
+    <h3>Patterns for Never touch</h3>
+    <p>These are simple wildcards, not <a href="#regex">regular expressions</a>. Put commas between them.</p>
+    <dl class="tiles">
+      <div><dt><code>*.psd</code></dt><dd>Every file that ends in .psd.</dd></div>
+      <div><dt><code>draft?.docx</code></dt><dd><code>?</code> is any one character.</dd></div>
+      <div><dt><code>IMG_[0-9]*</code></dt><dd><code>[0-9]</code> is one digit.</dd></div>
+      <div><dt><code>Work in progress</code></dt><dd>A file or folder with exactly this name.</dd></div>
+      <div><dt><code>School/notes/*</code></dt><dd>With a <code>/</code>, it is a path inside the folder.</dd></div>
+    </dl>
+    <p>Sorta also goes by a <code>.gitignore</code> or <code>.sortaignore</code> file in the folder, and always leaves <code>node_modules</code> alone.</p>
   </article>
 </section>
 
@@ -712,6 +865,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
         <tr><td>Add a rule</td><td><kbd>⌘ N</kbd></td><td><kbd>Ctrl N</kbd></td></tr>
         <tr><td><b class="ui">Settings</b></td><td><kbd>⌘ ,</kbd></td><td><kbd>Ctrl ,</kbd></td></tr>
         <tr><td>Show or hide the sidebar</td><td><kbd>⌘ Shift B</kbd></td><td><kbd>Ctrl Shift B</kbd></td></tr>
+        <tr><td>Close the search list, then the rule you are making</td><td><kbd>Esc</kbd></td><td><kbd>Esc</kbd></td></tr>
         <tr><td>Close the window and keep running</td><td><kbd>⌘ Q</kbd></td><td><kbd>Ctrl Q</kbd></td></tr>
       </tbody>
     </table>
@@ -770,6 +924,36 @@ sorta do ~/Photos --type images --rename "{date} {place|name}"</pre>
     <pre>sorta do ~/Downloads --name holiday --find holiday --replace trip
 sorta do ~/Downloads --every --case kebab</pre>
   </article>
+  <article class="fold" id="flags" data-words="flags options arguments regex name-regex older-than larger-than move trash">
+    <h3>Every flag for files and actions</h3>
+    <p><code>do</code>, <code>rules add</code>, <code>rules edit</code> and <code>templates add</code> take the same flags. <b>Which files</b>, where all have to fit:</p>
+    <dl class="tiles">
+      <div><dt><code>--type pdf,images</code></dt><dd>Endings or kinds. <code>--not-type</code> leaves some out.</dd></div>
+      <div><dt><code>--name invoice,receipt</code></dt><dd>One of these words. Use it again to ask for another too.</dd></div>
+      <div><dt><code>--not-name draft</code></dt><dd>None of these words.</dd></div>
+      <div><dt><code>--starts-with IMG_</code></dt><dd>Also <code>--ends-with</code> and <code>--named</code> for the whole name.</dd></div>
+      <div><dt><code>--name-regex "^IMG_\d+"</code></dt><dd>A <a href="#regex">regular expression</a>.</dd></div>
+      <div><dt><code>--older-than "30 days"</code></dt><dd>Also <code>--newer-than</code> and <code>--not-used-for</code>.</dd></div>
+      <div><dt><code>--larger-than "100 MB"</code></dt><dd>Also <code>--smaller-than</code>.</dd></div>
+      <div><dt><code>--from example.com</code></dt><dd>Downloaded there. Also <code>--not-from</code>.</dd></div>
+      <div><dt><code>--text "account statement"</code></dt><dd>In the file’s text. Also <code>--not-text</code>.</dd></div>
+      <div><dt><code>--extra-copy</code></dt><dd>Identical to another file, which stays.</dd></div>
+      <div><dt><code>--every</code></dt><dd>Every file.</dd></div>
+      <div><dt><code>--any</code></dt><dd>One condition is enough.</dd></div>
+      <div><dt><code>--subfolders</code></dt><dd>Also in the folders inside.</dd></div>
+    </dl>
+    <p><b>What happens</b> to them:</p>
+    <dl class="tiles">
+      <div><dt><code>--move Bills/{year}</code></dt><dd>To a folder. A full path works too.</dd></div>
+      <div><dt><code>--trash</code></dt><dd>To the system’s Trash.</dd></div>
+      <div><dt><code>--clean</code></dt><dd>Clean up the names.</dd></div>
+      <div><dt><code>--find old --replace new</code></dt><dd>Replace text. Add <code>--regex</code> for a regular expression.</dd></div>
+      <div><dt><code>--rename "{date} {name}"</code></dt><dd>Build names from <a href="#blocks">parts</a>.</dd></div>
+      <div><dt><code>--case kebab</code></dt><dd><code>snake, kebab, camel, pascal, upper, lower</code> or <code>title</code>.</dd></div>
+      <div><dt><code>--copy-to ~/Backup</code></dt><dd>Also keep a copy there.</dd></div>
+      <div><dt><code>--run 'COMMAND'</code></dt><dd>Then run it on each file.</dd></div>
+    </dl>
+  </article>
   <article class="fold">
     <h3>Rules from a terminal</h3>
     <p>Each folder has its own. <code>--in</code> says which one, or else it is the folder you are in.</p>
@@ -792,6 +976,33 @@ sorta rules open</pre>
     <p class="label">Leave files alone:</p>
     <pre>sorta rules ignore "*.iso"</pre>
     <p>The list shows the rule that wins first, and a new one goes to the top. In a YAML rules file that you wrote yourself, the lower rule wins unless you add <code>top_rule_wins: true</code>.</p>
+  </article>
+  <article class="fold" id="more-commands" data-words="templates history id apply token move json why large recover allow skill version SORTA_DIR exit code">
+    <h3>Less common commands</h3>
+    <p class="label">Take parts out of a rule, stop ignoring, allow commands, find the rules file:</p>
+    <pre>sorta rules edit Invoices --without older-than,copy-to
+sorta rules unignore "*.iso"
+sorta rules allow
+sorta rules path</pre>
+    <p class="label">Templates:</p>
+    <pre>sorta templates
+sorta templates use "By type" --in ~/Downloads
+sorta templates save --in ~/Downloads --title School
+sorta templates add --type pdf --move Papers
+sorta templates remove School</pre>
+    <p class="label">Look back, and look around:</p>
+    <pre>sorta history ~/Downloads
+sorta undo --id ID
+sorta why ~/Downloads/draft.tmp
+sorta large ~/Downloads -n 20
+sorta sort ~/Downloads --rules rules.yaml
+sorta recover</pre>
+    <p class="label">Preview first, then apply all or part of it. A preview lasts a day:</p>
+    <pre>sorta sort ~/Downloads --json
+sorta apply TOKEN --only ID,ID</pre>
+    <p class="label">Move and rename by your own list, such as <code>{"IMG_2041.jpg": "Lisbon/Tram.jpg", "scan3.pdf": "Taxes/"}</code>:</p>
+    <pre>sorta move ~/Downloads list.json</pre>
+    <p><code>sorta do --extra-copy</code> can take <code>--keep GROUP=PATH</code> to choose which copy stays. <code>sorta version</code> says which version you have. The exit code is 0 for success, 1 for an error and 2 for a command that isn’t valid. Set <code>SORTA_DIR</code> to keep settings and history somewhere else than <code>~/.sorta</code>.</p>
   </article>
 </section>
 
@@ -1080,7 +1291,7 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
   const plain = (text) => text.toLowerCase().replaceAll("’", "'");
   const parts = [...document.querySelectorAll("article")].map((article) => {
     const section = article.closest("section");
-    return { article, text: plain(`${section.dataset.name} ${section.querySelector("h2").textContent} ${article.textContent}`) };
+    return { article, text: plain(`${section.dataset.name} ${section.querySelector("h2").textContent} ${article.textContent} ${article.dataset.words ?? ""}`) };
   });
   const search = () => {
     const words = plain(field.value).split(/\s+/).filter(Boolean);
