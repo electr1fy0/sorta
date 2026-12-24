@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Describes Sorta 0.13.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<!-- Describes Sorta 0.14.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -337,6 +337,12 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   <article class="fold" id="looks">
     <h3>Make it yours</h3>
     <p>Right-click a folder in the sidebar to pick its icon and a color for its lines. In <b class="ui">Settings</b>, under <b class="ui">Appearance</b>, <b class="ui">Theme</b> is <b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</p>
+    <p>Drag the folders in the sidebar into the order you want, or move the one in focus with <kbd>⌥ ↑</kbd> and <kbd>⌥ ↓</kbd>, or Alt with the arrows on Windows and Linux. A folder’s page has its path as the title, such as <code>~/Downloads</code>.</p>
+  </article>
+  <article class="fold" id="language" data-words="language languages translation spanish español german deutsch french français portuguese português hindi हिन्दी japanese 日本語 chinese 中文">
+    <h3>Use Sorta in your language</h3>
+    <p>Sorta speaks English, Spanish, German, French, Portuguese, Hindi, Japanese and Simplified Chinese. It takes your computer’s language. To pick another, choose <b class="ui">Language</b> under <b class="ui">Appearance</b> in <b class="ui">Settings</b>. Menus outside the window change the next time Sorta starts.</p>
+    <p>The search and ages such as “30 days” also understand the language you picked. The <code>sorta</code> command, rules files and the names of the folders that rules make stay in English.</p>
   </article>
   <article class="fold">
     <h3>What a folder’s page does</h3>
@@ -349,9 +355,10 @@ article.fold + article:not(.fold) { margin-top: 34px; }
       <div><dt><b class="ui">Watch for new files</b></dt><dd>A switch for each folder. <a href="#watch">More</a></dd></div>
       <div><dt><b class="ui">Open at login</b></dt><dd>Starts Sorta with your computer.</dd></div>
       <div><dt><b class="ui">Right-click menu</b></dt><dd>On Windows and Linux, <a href="#right-click">Sort with Sorta</a> on folders.</dd></div>
-      <div><dt><b class="ui">Dropped files</b></dt><dd>Where <a href="#drop">dropped files</a> from elsewhere go. Mac and Linux.</dd></div>
+      <div><dt><b class="ui">Dropped files</b></dt><dd>Where <a href="#drop">dropped files</a> from elsewhere go.</dd></div>
       <div><dt><b class="ui">Setup</b></dt><dd><b class="ui">Run again</b> shows the first launch once more.</dd></div>
       <div><dt><b class="ui">Theme</b></dt><dd><b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</dd></div>
+      <div><dt><b class="ui">Language</b></dt><dd>The computer’s, or <a href="#language">one you pick</a>.</dd></div>
       <div><dt><b class="ui">Keyboard shortcuts</b></dt><dd><b class="ui">Show</b> lists them.</dd></div>
       <div><dt><b class="ui">Skill for AI agents</b></dt><dd><a href="#agents">A prompt for your agent.</a></dd></div>
       <div><dt><b class="ui">The sorta command</b></dt><dd><b class="ui">Install</b> puts it in your terminal.</dd></div>
@@ -402,13 +409,13 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   </article>
   <article class="fold" id="drop">
     <h3>Drop files to sort them</h3>
-    <p>On a Mac, drag files from anywhere onto Sorta’s icon in the menu bar. Your rules sort them right away, without a preview. On Linux, drop them on <b class="ui">Today’s Files</b> instead. Windows doesn’t let apps take files on their icon.</p>
+    <p>Drag files from anywhere onto Sorta’s window. Your rules sort them right away, without a preview, and a note with <b class="ui">Undo</b> says what happened. On a Mac you can drop them on Sorta’s icon in the menu bar too, and on Linux on <b class="ui">Today’s Files</b>.</p>
     <p>Files that are in one of your folders stay in that folder. Files from anywhere else go into Downloads, or the folder you choose under <b class="ui">Dropped files</b> in <b class="ui">Settings</b>.</p>
-    <p>A file stays where it is if no rule fits it, or if it is in a project or on another disk, and Sorta says so. A folder that you drop opens, so you see what would move first. One drop has one <b class="ui">Undo</b>, however many files it has.</p>
+    <p>A file stays where it is if no rule fits it, or if it is in a project or on another disk, and Sorta says so. A folder that you drop opens, so you see what would move first. On <b class="ui">Rules</b>, a file that you drop is only tried. One drop has one <b class="ui">Undo</b>, however many files it has.</p>
   </article>
   <article class="fold" id="subfolders">
     <h3>Folders inside the folder</h3>
-    <p>A rule looks at the files lying loose in your folder, and leaves the folders in it as they are.</p>
+    <p>A rule about files looks at the files lying loose in your folder, and leaves the folders in it as they are. To move those folders themselves, make a <a href="#folder-rules">rule about folders</a>.</p>
     <p>To take their files too, turn on <b class="ui">Include subfolders</b> next to <b class="ui">Condition</b> in the rule. It is on for new rules, and off for ready-made ones and templates. Projects and the folders that your rules fill are left alone. Look through the list before you move, because those files leave their subfolder.</p>
   </article>
   <article class="fold">
@@ -623,9 +630,28 @@ article.fold + article:not(.fold) { margin-top: 34px; }
     <p>An age is in minutes, hours, days, weeks, months or years, such as <code>45 minutes</code> or <code>2 years</code>. A size is in KB, MB, GB or TB, such as <code>1.5 GB</code>; 1 MB is a million bytes.</p>
     <p>A website such as <code>example.com</code> also fits <code>files.example.com</code>. <code>example.com/bills</code> only fits addresses that start that way.</p>
   </article>
+  <article class="fold" id="folder-rules" data-words="folder folders directory directories empty old project files inside mostly all some none named">
+    <h3>Rules about whole folders</h3>
+    <p>A rule can move the folders in your folder instead of files. In the rule, next to <b class="ui">Which</b>, choose <b class="ui">Folders</b>. Then add conditions with <b class="ui">Condition</b>:</p>
+    <dl class="tiles">
+      <div><dt><b class="ui">Name</b></dt><dd>The folder’s name.</dd></div>
+      <div><dt><b class="ui">Size</b></dt><dd>Everything inside, added up.</dd></div>
+      <div><dt><b class="ui">Age</b></dt><dd>How long since anything inside was added or changed.</dd></div>
+      <div><dt><b class="ui">Files inside</b></dt><dd><b class="ui">mostly</b>, <b class="ui">all</b>, <b class="ui">some</b> or <b class="ui">none</b> of a type, or one <b class="ui">named</b> so.</dd></div>
+      <div><dt><b class="ui">Is empty</b></dt><dd>No file in it, only empty folders at most. Hidden files count.</dd></div>
+    </dl>
+    <p>A folder that fits is moved, renamed or put in the Trash in one piece, and one <b class="ui">Undo</b> brings it back.</p>
+    <p>A mistake here would cost a whole folder, so Sorta reads all of it first. These stay: projects, apps, system and home folders, cloud storage folders, watched folders, folders with rules of their own and folders that your rules fill. So does a folder with an unfinished download, an open document, a file that is only in the cloud or a file on <b class="ui">Never touch</b>, and one that Sorta can’t read all of. A folder can’t move to another disk.</p>
+    <p>Folders move when you sort, not by watching.</p>
+  </article>
+  <article class="fold" id="tags" data-words="finder tag tags label color mac">
+    <h3>Finder tags on a Mac</h3>
+    <p>The condition <b class="ui">Tag</b> takes files that have a Finder tag, or that don’t. The action <b class="ui">Add a Finder tag</b> puts one on, with or without moving the file. The tags that are already there stay, and <b class="ui">Undo</b> takes off only what was added. Windows and Linux don’t have these.</p>
+  </article>
   <article>
     <h3>When two rules fit</h3>
-    <p>The top one wins. To change the order, drag a rule by its dots. From the keyboard, go to the dots and press <kbd>⌥ ↑</kbd> or <kbd>⌥ ↓</kbd>, or Alt with the arrows on Windows and Linux.</p>
+    <p>The top one wins, also between a rule about files and a rule about folders. A file rule with <b class="ui">Include subfolders</b> that is above takes its files out first, and then the folder moves. A folder rule above keeps the whole folder together, and when the folder has to stay, the rules below leave its files alone.</p>
+    <p>To change the order, drag a rule by its dots. From the keyboard, go to the dots and press <kbd>⌥ ↑</kbd> or <kbd>⌥ ↓</kbd>, or Alt with the arrows on Windows and Linux.</p>
     <p>A new rule goes to the top. Each rule has a switch: a rule that is off keeps its place and takes no files.</p>
     <p>Not sure why a file goes where it does? Choose <b class="ui">Try a file…</b> under <b>⋯</b>, or drop a file on <b class="ui">Rules</b>. You see which rule takes it and why the others don’t. The file stays where it is.</p>
   </article>
@@ -768,7 +794,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
   </article>
   <article class="fold" id="menu-bar">
     <h3>See what arrived today</h3>
-    <p>Click Sorta’s icon in the menu bar or tray. On Linux, choose <b class="ui">Today’s Files</b> in its menu. You see each new file on one line, with where it went. Point at a line for the time and <b class="ui">Undo</b>. The newest file shows its <b class="ui">Undo</b> right away. Click a file to show it in its folder. Ten or more files that were sorted together are one line, with one <b class="ui">Undo</b>.</p>
+    <p>Click Sorta’s icon in the menu bar or tray. On Linux, choose <b class="ui">Today’s Files</b> in its menu. You see each new file on one line, with where it went. Point at a line, or reach it with the keyboard, for the time and <b class="ui">Undo</b>. Click a file to show it in its folder. Ten or more files that were sorted together are one line, with one <b class="ui">Undo</b>.</p>
     <p>If you moved a file yourself, it says so, and <b class="ui">Sort again</b> hands the file back to your rules.</p>
     <p>The switch below turns watching on or off for all your folders. <b class="ui">Folders…</b>, in the <b>⋯</b> menu next to <b class="ui">Open Sorta</b>, opens <b class="ui">Settings</b>, where each folder has its own. <b class="ui">Quit</b> is there too.</p>
   </article>
@@ -864,6 +890,8 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
         <tr><td>Find a file in History</td><td><kbd>⌘ F</kbd></td><td><kbd>Ctrl F</kbd></td></tr>
         <tr><td>Add a rule</td><td><kbd>⌘ N</kbd></td><td><kbd>Ctrl N</kbd></td></tr>
         <tr><td><b class="ui">Settings</b></td><td><kbd>⌘ ,</kbd></td><td><kbd>Ctrl ,</kbd></td></tr>
+        <tr><td>Take the focused folder off the sidebar. Its files stay</td><td><kbd>⌘ Delete</kbd></td><td><kbd>Ctrl Delete</kbd></td></tr>
+        <tr><td>Move the focused folder or rule up or down</td><td><kbd>⌥ ↑</kbd> <kbd>⌥ ↓</kbd></td><td><kbd>Alt ↑</kbd> <kbd>Alt ↓</kbd></td></tr>
         <tr><td>Show or hide the sidebar</td><td><kbd>⌘ Shift B</kbd></td><td><kbd>Ctrl Shift B</kbd></td></tr>
         <tr><td>Close the search list, then the rule you are making</td><td><kbd>Esc</kbd></td><td><kbd>Esc</kbd></td></tr>
         <tr><td>Close the window and keep running</td><td><kbd>⌘ Q</kbd></td><td><kbd>Ctrl Q</kbd></td></tr>
@@ -941,6 +969,15 @@ sorta do ~/Downloads --every --case kebab</pre>
       <div><dt><code>--every</code></dt><dd>Every file.</dd></div>
       <div><dt><code>--any</code></dt><dd>One condition is enough.</dd></div>
       <div><dt><code>--subfolders</code></dt><dd>Also in the folders inside.</dd></div>
+      <div><dt><code>--tag Red</code></dt><dd>Has a Finder tag, on a Mac. Also <code>--not-tag</code>.</dd></div>
+    </dl>
+    <p>With <code>--folders</code>, a rule is about <a href="#folder-rules">whole folders</a>:</p>
+    <dl class="tiles">
+      <div><dt><code>--mostly images</code></dt><dd>Most files inside are of this kind.</dd></div>
+      <div><dt><code>--only-has pdf</code></dt><dd>All of them are.</dd></div>
+      <div><dt><code>--has-type pdf</code></dt><dd>Some are. <code>--has-no-type</code> means none.</dd></div>
+      <div><dt><code>--has-name invoice</code></dt><dd>A file inside has this word in its name.</dd></div>
+      <div><dt><code>--empty</code></dt><dd>Nothing inside.</dd></div>
     </dl>
     <p><b>What happens</b> to them:</p>
     <dl class="tiles">
@@ -950,6 +987,7 @@ sorta do ~/Downloads --every --case kebab</pre>
       <div><dt><code>--find old --replace new</code></dt><dd>Replace text. Add <code>--regex</code> for a regular expression.</dd></div>
       <div><dt><code>--rename "{date} {name}"</code></dt><dd>Build names from <a href="#blocks">parts</a>.</dd></div>
       <div><dt><code>--case kebab</code></dt><dd><code>snake, kebab, camel, pascal, upper, lower</code> or <code>title</code>.</dd></div>
+      <div><dt><code>--add-tag Red</code></dt><dd>Add a Finder tag, on a Mac.</dd></div>
       <div><dt><code>--copy-to ~/Backup</code></dt><dd>Also keep a copy there.</dd></div>
       <div><dt><code>--run 'COMMAND'</code></dt><dd>Then run it on each file.</dd></div>
     </dl>
@@ -1026,7 +1064,7 @@ sorta apply TOKEN --only ID,ID</pre>
   <article>
     <h3>Sorta updates itself</h3>
     <p>New versions download in the background, and Sorta shows how far one is. It switches to them the next time it starts, or when you choose <b class="ui">Restart to update</b>. The <code>sorta</code> command is updated with it.</p>
-    <p>To look for one now, choose <b class="ui">Check now</b> in <b class="ui">Settings</b>. You can turn updates off there too.</p>
+    <p>To look for one now, choose <b class="ui">Check now</b> in <b class="ui">Settings</b>, or on a Mac <b class="ui">Check for Updates…</b> in the Sorta menu at the top of the screen. You can turn updates off there too.</p>
   </article>
   <article>
     <h3>Update by hand</h3>
@@ -1102,7 +1140,7 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
   <article class="fold" id="folder-access">
     <h3>My Mac keeps Sorta out of a folder</h3>
     <p>macOS asks before an app may open Downloads, Desktop or Documents. If you said no, go to System Settings, Privacy &amp; Security, Files &amp; Folders, and turn the folder on for Sorta.</p>
-    <p>If it is already on, turn it off and on again. macOS may ask once more after an update.</p>
+    <p>If it is already on, turn it off and on again. Sorta keeps your permission when it updates. It asks one more time after the update to 0.14.0.</p>
   </article>
   <article class="fold">
     <h3>New files aren’t sorted</h3>
