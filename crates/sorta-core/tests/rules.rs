@@ -215,6 +215,18 @@ fn a_word_can_have_its_place_in_a_name() {
 }
 
 #[test]
+fn the_parts_of_a_map_or_an_archive_stay_together() {
+    let bench = Bench::new(&["roads.shp", "roads.prj", "rivers.shp", "rivers.prj", "film.rar", "film.r00"]);
+    for name in ["rivers.prj", "roads.prj"] {
+        std::fs::write(bench.files.path().join(name), "the same map projection").unwrap();
+    }
+    let rules = "rules:\n  - {trash: true, extra_copy: true}";
+    assert_eq!(bench.plan(rules), Vec::<String>::new());
+    let rules = "rules:\n  - {folder: Archives, keywords: [.rar]}";
+    assert_eq!(bench.plan(rules), ["film.r00 > Archives/film.r00", "film.rar > Archives/film.rar"]);
+}
+
+#[test]
 fn looking_into_subfolders_leaves_projects_and_sorted_folders_alone() {
     let bench = Bench::new(&[
         "a.pdf",

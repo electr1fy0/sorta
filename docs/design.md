@@ -244,12 +244,17 @@ past changes are, whenever the app shows them.
 ## Folders that are one thing
 
 `sorta-core/src/guard.rs` knows folders whose files belong together: code projects, apps and libraries, virtual
-machines, games and saved web pages. The scan doesn't go into them, so nothing in them is moved, renamed or
+machines, games and saved web pages, and other work that finds its files by where they are: Unity games, music, video,
+3D and design projects, LaTeX papers, websites, git repositories without a working copy, backups and catalogs. A
+single file that could have been downloaded, such as a `.blend`, only keeps a folder further in closed, or the opened
+folder if it also has a folder in it. The scan doesn't go into them, so nothing in them is moved, renamed or
 compared.
 
 - In a subfolder, one `package.json` is enough, because leaving it alone does no harm. The folder that someone
   opened needs clearer signs, such as `.git`, or a `package.json` with code next to it.
-- Downloads, Desktop and the like are only a project with `.git`, whatever else is in them. A home folder never is.
+- Downloads, Desktop and the like are only a project with `.git`, whatever else is in them, or one of the layouts that
+  can't happen by accident. A folder with such a name further down, as in `code/music`, is also a project with a
+  manifest and `src`. A home folder never is.
 - Folders inside a project count too. The app offers **Sort it anyway** and remembers it in `allowed.json` until
   the folder is removed from the list. `--anyway` holds for one command. Projects further inside stay closed.
 - A watched folder that becomes a project is no longer sorted.
@@ -311,6 +316,8 @@ photo, the film of its subtitles. The rules decide for that file only, and the o
 gets a new name. A plan has all of them or none.
 
 - A `.mov` follows a `.jpg` only if a camera named them, because any film can have a poster of that name.
+- The files of a map layer follow its `.shp`, and `.r00` or `.z01` follow the `.rar` or `.zip`. None of them is ever
+  taken for an extra copy while that file is there.
 - A rule that trashes JPEGs takes only the JPEG, and leaves the RAW photo and its notes. Other pairs go together.
 - While watching, none of them moves until all that are there are complete.
 - `sorta move` does exactly what the list says.

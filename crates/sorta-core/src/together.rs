@@ -18,6 +18,32 @@ const VIDEOS: [&str; 7] = [".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mt
 const SUBTITLES: [&str; 6] = [".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt"];
 /// Edits of a photo, and what a camera or program notes about it.
 const SIDECARS: [&str; 3] = [".aae", ".xmp", ".thm"];
+/// The other files of a map layer. Its `.shp` is nothing without them.
+const SHAPES: [&str; 8] = [".shx", ".dbf", ".prj", ".cpg", ".sbn", ".sbx", ".qix", ".qmd"];
+
+/// Whether this is a further part of an archive in pieces, such as `.r00` or `.z01`, and the ending of the first.
+fn first_part(ending: &str) -> Option<&'static str> {
+    let (letter, number) = ending.strip_prefix('.')?.split_at_checked(1)?;
+    let numbered = (2..=3).contains(&number.len()) && number.bytes().all(|b| b.is_ascii_digit());
+    match letter {
+        "r" if numbered => Some(".rar"),
+        "z" if numbered => Some(".zip"),
+        _ => None,
+    }
+}
+
+/// The files that another file can't do without, such as the parts of a map layer. Even if one is the same as
+/// another file, it isn't an extra copy.
+pub(crate) fn needed<'a>(files: impl Iterator<Item = &'a FoundFile> + Clone) -> HashSet<String> {
+    let there: HashSet<String> = files.clone().map(|file| file.rel.to_lowercase()).collect();
+    let is_needed = |file: &&FoundFile| {
+        let name = file.rel.to_lowercase();
+        let (stem, ending) = paths::split_extension(&name);
+        let first = if SHAPES.contains(&ending) { Some(".shp") } else { first_part(ending) };
+        first.is_some_and(|first| there.contains(&format!("{stem}{first}")))
+    };
+    files.filter(is_needed).map(|file| file.rel.clone()).collect()
+}
 
 fn is(name: &str, endings: &[&str]) -> bool {
     endings.contains(&paths::split_extension(name).1)
@@ -75,6 +101,12 @@ fn leader_of<'a>(name: &str, names: &'a HashMap<String, &str>) -> Option<&'a str
     };
     if RAW.contains(&ending) {
         return find(stem, &PHOTOS);
+    }
+    if SHAPES.contains(&ending) {
+        return find(stem, &[".shp"]);
+    }
+    if let Some(first) = first_part(ending) {
+        return find(stem, &[first]);
     }
     if ending == ".mov" {
         return find(stem, &PHOTOS[..2]).or_else(|| is_camera_name(stem).then(|| find(stem, &PHOTOS[2..]))?);
@@ -195,6 +227,9 @@ mod tests {
             ("DSC1.NEF.xmp", "DSC1.NEF"),
             ("DSC1.xmp", "DSC1.arw"),
             ("Film.srt", "Film.mkv"),
+            ("roads.prj", "roads.shp"),
+            ("film.r00", "film.rar"),
+            ("data.z01", "data.zip"),
             ("The.Film.2024.en.forced.srt", "The.Film.2024.mkv"),
         ] {
             assert_eq!(leader(&[file, main], file).as_deref(), Some(main), "{file}");

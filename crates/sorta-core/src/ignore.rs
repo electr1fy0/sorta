@@ -102,10 +102,15 @@ impl Ignore {
 }
 
 fn matches(pattern: &str, rel: &str, is_dir: bool) -> bool {
+    // As in git: `**/x` is `x` at any depth, and `x/**` is all that is in `x`.
+    let pattern = pattern.strip_prefix("**/").unwrap_or(pattern);
+    if let Some(folder) = pattern.strip_suffix("/**") {
+        let folder = folder.strip_prefix('/').unwrap_or(folder);
+        return crate::paths::ancestors(rel).any(|above| above != rel && glob(folder, above));
+    }
     let path = pattern.strip_prefix('/').unwrap_or(pattern);
     if path.contains('/') || pattern.starts_with('/') {
-        return glob(path, rel)
-            || is_dir && rel.strip_prefix(path).is_some_and(|rest| rest.is_empty() || rest.starts_with('/'));
+        return glob(path, rel) || is_dir && crate::paths::ancestors(rel).any(|above| glob(path, above));
     }
     glob(path, crate::paths::name(rel))
 }
@@ -157,7 +162,7 @@ fn step(pattern: &str, p: usize, c: char) -> Option<usize> {
         '?' => (c != '/').then_some(p + 1),
         '\\' => {
             let literal = at(pattern, p + 1)?;
-            (literal == c).then_some(p + 1 + literal.len_utf8())
+            same(literal, c).then_some(p + 1 + literal.len_utf8())
         }
         '[' => {
             let mut p = p + 1;
@@ -176,8 +181,13 @@ fn step(pattern: &str, p: usize, c: char) -> Option<usize> {
             }
             (hit != negate && c != '/').then_some(p + 1)
         }
-        literal => (literal == c).then_some(p + literal.len_utf8()),
+        literal => same(literal, c).then_some(p + literal.len_utf8()),
     }
+}
+
+/// Most disks on a Mac and on Windows take `Taxes.pdf` and `taxes.pdf` for one name.
+fn same(a: char, b: char) -> bool {
+    a == b || cfg!(any(windows, target_os = "macos")) && a.to_lowercase().eq(b.to_lowercase())
 }
 
 fn class_char(pattern: &str, p: usize) -> Option<(char, usize)> {
@@ -257,6 +267,15 @@ mod tests {
         assert!(matches("build", "a/build", true));
         assert!(!matches("build", "a/build.txt", false));
         assert!(!matches("build", "build plans", true));
+    }
+
+    #[test]
+    fn two_stars_work_as_in_git() {
+        assert!(matches("**/priv.pdf", "priv.pdf", false));
+        assert!(matches("**/priv.pdf", "a/b/priv.pdf", false));
+        assert!(matches("logs/**", "logs/a/b.txt", false));
+        assert!(!matches("logs/**", "logs", true));
+        assert_eq!(matches("Taxes.PDF", "taxes.pdf", false), cfg!(any(windows, target_os = "macos")));
     }
 
     #[test]

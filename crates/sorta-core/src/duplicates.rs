@@ -9,7 +9,7 @@ use crate::hash::{HashCache, hash_unchanged};
 use crate::platform::{Stat, stat};
 use crate::scan::FoundFile;
 use crate::sorta::Job;
-use crate::{DuplicateGroup, Error, FolderCopy, Kind, Result, Skipped, names, paths};
+use crate::{DuplicateGroup, Error, FolderCopy, Kind, Result, Skipped, names, paths, together};
 
 /// Files whose first bytes differ can't be identical, so most are never read in full.
 const PROBE_BYTES: u64 = 8 * 1024;
@@ -39,6 +39,7 @@ pub(crate) fn find(
         return Err(Error::new("invalid_keeper", format!("keeper group {id:?} is not present in this duplicate plan")));
     }
     let originals = Originals::new(files);
+    let needed = together::needed(files.iter());
     let mut leaving = HashSet::new();
     let mut groups_of = HashMap::new();
     for (id, members) in groups {
@@ -60,7 +61,7 @@ pub(crate) fn find(
         found.groups.push(group_of(id.clone(), keeper.clone(), &members));
         let extras = extras(&members, &keeper, &originals);
         for file in members.into_iter().filter(|file| file.rel != keeper) {
-            if extras.get(&file.rel) == Some(&true) {
+            if extras.get(&file.rel) == Some(&true) || needed.contains(&file.rel) {
                 found.optional.insert(file.rel.clone());
             } else {
                 leaving.insert(file.rel.clone());
@@ -197,6 +198,7 @@ impl Copies {
         let sizes: HashSet<u64> = asked.iter().map(|file| file.fingerprint.size).collect();
         let folders: HashSet<_> = asked.iter().map(|file| paths::parent(&file.rel)).collect();
         let originals = Originals::new(files);
+        let needed = together::needed(files.iter());
         let all = files;
         let files = files.iter().filter(|file| sizes.contains(&file.fingerprint.size));
         let mut groups_of = HashMap::new();
@@ -209,6 +211,7 @@ impl Copies {
                 let keeper = chosen.cloned().or_else(|| original(&members).map(|file| file.rel.clone()));
                 let group = group_of(id, keeper.unwrap_or_default(), &members);
                 for (rel, optional) in self::extras(&members, &group.keeper, &originals) {
+                    let optional = optional || needed.contains(&rel);
                     // Only the look into subfolders can tell whether a folder is a copy.
                     if mark.is_empty() {
                         groups_of.insert(rel.clone(), group.id.clone());

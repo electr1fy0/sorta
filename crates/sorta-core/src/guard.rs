@@ -86,6 +86,59 @@ const CODE: [&str; 25] = [
     ".kt", ".swift", ".m", ".rb", ".php", ".cs", ".ex", ".dart", ".zig", ".lua",
 ];
 
+/// Files of one kind of work that needs the files around it, by ending: music, video, 3D, design, maps and
+/// research. In the folder that someone opened, one only counts with a folder next to it, as one can be downloaded.
+const WORK_ENDINGS: [&str; 17] = [
+    ".als",
+    ".rpp",
+    ".flp",
+    ".ptx",
+    ".prproj",
+    ".aep",
+    ".drp",
+    ".blend",
+    ".yyp",
+    ".rproj",
+    ".nimble",
+    ".ino",
+    ".kicad_pro",
+    ".sldasm",
+    ".qgz",
+    ".lrcat",
+    ".cosessiondb",
+];
+
+/// The same, by name.
+const WORK_FILES: [&str; 17] = [
+    "project.clj",
+    "deps.edn",
+    "rebar.config",
+    "shard.yml",
+    "dub.json",
+    "dub.sdl",
+    "makefile.pl",
+    "cpanfile",
+    "package.yaml",
+    "chart.yaml",
+    "hugo.toml",
+    "foundry.toml",
+    "zotero.sqlite",
+    "metadata.db",
+    "main.tf",
+    "main.tex",
+    "ableton project info",
+];
+
+/// What makes a folder one thing only all together, whatever it is called: a Unity game, a git repository without a
+/// working copy, a backup by restic or of a phone, a Minecraft world.
+const LAYOUTS: [&[&str]; 5] = [
+    &["assets", "projectsettings"],
+    &["head", "objects", "refs"],
+    &["config", "data", "index", "keys", "snapshots"],
+    &["manifest.db", "info.plist", "status.plist"],
+    &["level.dat", "region"],
+];
+
 /// Folders for everything. A package.json in Downloads doesn't make Downloads a project.
 const PERSONAL: [&str; 10] =
     ["downloads", "desktop", "documents", "pictures", "music", "movies", "videos", "public", "onedrive", "dropbox"];
@@ -193,6 +246,10 @@ impl Names {
         wanted.iter().any(|name| self.0.contains(*name))
     }
 
+    fn all(&self, wanted: &[&str]) -> bool {
+        wanted.iter().all(|name| self.0.contains(*name))
+    }
+
     fn count(&self, endings: &[&str]) -> usize {
         self.0.iter().filter(|name| endings.iter().any(|end| name.len() > end.len() && name.ends_with(end))).count()
     }
@@ -232,15 +289,21 @@ pub(crate) fn whole(path: &Path, names: &Names, certain: bool) -> Option<&'stati
         return Some(t!("a project"));
     }
     let name = path.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default();
+    if LAYOUTS.iter().any(|layout| names.all(layout)) {
+        return Some(t!("a project"));
+    }
     if PERSONAL.contains(&name.as_str()) {
-        return None;
+        // A project can be called `music` too. One in the home folder is the folder that the name says.
+        let inside_home = std::env::home_dir().is_some_and(|home| path.parent() == Some(home.as_path()));
+        return (!inside_home && names.any(&MANIFESTS) && names.any(&["src"])).then_some(t!("a project"));
     }
     let manifests = MANIFESTS.iter().filter(|name| names.0.contains(**name)).count();
     let confirmed = names.any(&SIGNS) || names.count(&CODE) > 0;
     let project = manifests > 1
         || manifests == 1 && (confirmed || !certain)
         || names.count(&PROJECT_ENDINGS) > 0
-        || names.any(&["requirements.txt", "makefile", ".gitignore"]) && names.count(&CODE) > 0;
+        || names.any(&["requirements.txt", "makefile", ".gitignore"]) && names.count(&CODE) > 0
+        || is_work(path, names, certain);
     if project {
         return Some(t!("a project"));
     }
@@ -251,6 +314,21 @@ pub(crate) fn whole(path: &Path, names: &Names, certain: bool) -> Option<&'stati
         || names.count(&[".exe"]) > 0 && names.count(&[".dll"]) >= if certain { 3 } else { 1 }
         || names.any(&["contents"]) && path.join("Contents").join("Info.plist").exists();
     program.then_some(t!("a program's own folder"))
+}
+
+/// Whether this looks like someone's work in a program that finds its files by where they are.
+fn is_work(path: &Path, names: &Names, certain: bool) -> bool {
+    let site = names.any(&["index.html"]) && names.any(&["css", "js", "style.css", "styles.css", "script.js"]);
+    let paper = names.count(&[".tex"]) > 0 && names.count(&[".bib"]) > 0;
+    let pairs = [["project.toml", "manifest.toml"], ["description", "namespace"]];
+    if site || paper || pairs.iter().any(|pair| names.all(pair)) {
+        return true;
+    }
+    let has_folder = || {
+        let mut entries = std::fs::read_dir(path).into_iter().flatten().flatten();
+        entries.any(|entry| entry.file_type().is_ok_and(|kind| kind.is_dir()))
+    };
+    (names.any(&WORK_FILES) || names.count(&WORK_ENDINGS) > 0) && (!certain || has_folder())
 }
 
 /// Fails for a folder that nobody means to tidy, or that needs a deliberate yes.
@@ -420,5 +498,42 @@ mod tests {
         names.add("My Trip.html");
         assert_eq!(names.page_of("My Trip_files").as_deref(), Some("my trip.html"));
         assert_eq!(names.page_of("Other_files"), None);
+    }
+
+    #[test]
+    fn other_work_that_needs_its_files_stays_together() {
+        let dir = tempfile::tempdir().unwrap();
+        let make = |folder: &str, entries: &[&str]| {
+            let path = dir.path().join(folder);
+            for entry in entries {
+                let at = path.join(entry.trim_end_matches('/'));
+                std::fs::create_dir_all(if entry.ends_with('/') { &at } else { at.parent().unwrap() }).unwrap();
+                if !entry.ends_with('/') {
+                    std::fs::write(at, "x").unwrap();
+                }
+            }
+            (path.clone(), Names::read(&path))
+        };
+        let is_whole = |folder: &str, entries: &[&str], certain| {
+            let (path, names) = make(folder, entries);
+            whole(&path, &names, certain).is_some()
+        };
+        for (folder, entries) in [
+            ("game", &["Assets/", "ProjectSettings/"][..]),
+            ("proj.git", &["HEAD", "objects/", "refs/"]),
+            ("song", &["song.als", "Samples/"]),
+            ("film", &["edit.prproj", "footage/"]),
+            ("thesis", &["main.tex", "figures/"]),
+            ("paper", &["a.tex", "refs.bib"]),
+            ("site", &["index.html", "css/"]),
+            ("jl", &["Project.toml", "Manifest.toml"]),
+            ("music", &["package.json", "src/"]),
+        ] {
+            assert!(is_whole(folder, entries, true), "{folder}");
+        }
+        // One file that could have been downloaded is only a hint, so only a folder further in stays for it.
+        assert!(!is_whole("inbox", &["model.blend", "notes.pdf"], true));
+        assert!(is_whole("scene", &["model.blend"], false));
+        assert!(!is_whole("Downloads", &["package.json", "model.blend", "a/"], true));
     }
 }

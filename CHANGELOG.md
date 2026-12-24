@@ -3,6 +3,10 @@
 ## Unreleased
 
 - Faster: previews and sorting of large folders take about a third less time, and finding extra copies reads several files at once, on Apple Silicon Macs with the processor's own help.
+- More folders stay as they are because their files belong together: Unity games, music, video, 3D and design projects, LaTeX papers, websites, more programming languages, git repositories without a working copy, backups and photo catalogs.
+- The parts of a map layer (`.shp` and the files next to it) and of an archive in pieces (`.r00`, `.z01`) move together, and are never taken for extra copies.
+- In `.sortaignore` and in **Never touch**, `**/name` and `folder/**` work as in git, and on a Mac and Windows capitals don't matter.
+- One broken file in the history no longer stops sorting and **Undo**.
 - On a Mac, the folder names in the menu bar window stay readable in the light theme when something dark is behind it.
 - `sorta why` says that a file which is only in the cloud, or is a Finder alias, is left alone.
 

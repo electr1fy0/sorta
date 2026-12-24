@@ -489,8 +489,9 @@ impl Sorta {
                 continue;
             }
             let data = std::fs::read(&path).map_err(|e| Error::io(&path, &e))?;
-            let record: Record = serde_json::from_slice(&data)
-                .map_err(|e| Error::new("damaged_history", format!("{}: {e}", path.display())))?;
+            // One file that a full disk or a sync tool broke must not keep Sorta from sorting and from undoing
+            // everything else. It stays where it is.
+            let Ok(record) = serde_json::from_slice::<Record>(&data) else { continue };
             records.push(record);
         }
         records.sort_by_key(|record| std::cmp::Reverse(record.created_at));
@@ -1270,6 +1271,18 @@ mod tests {
         fn files(&self) -> Vec<String> {
             self.tree().into_iter().filter(|(_, text)| text.is_some()).map(|(rel, _)| rel).collect()
         }
+    }
+
+    #[test]
+    fn a_broken_history_file_does_not_stop_the_rest() {
+        let t = Bench::new(&[("a.txt", "a")]);
+        let records = t.sorta.records_dir();
+        std::fs::create_dir_all(&records).unwrap();
+        std::fs::write(records.join("broken.json"), "{").unwrap();
+        let record = t.apply(&t.sort()).unwrap();
+        t.sorta.apply(&t.sorta.undo_plan(&record.id).unwrap(), None, &Job::default()).unwrap();
+        assert_eq!(t.files(), ["a.txt"]);
+        assert!(records.join("broken.json").exists());
     }
 
     const TRASH_RULES: &str = "rules:
