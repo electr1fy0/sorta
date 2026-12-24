@@ -36,8 +36,12 @@ impl Ui {
     }
 
     fn showing(app: App, view: fn(&App, &mut rune::Cx<App>) -> rune::El) -> Self {
+        Ui::sized(app, view, (940.0, 1000.0))
+    }
+
+    fn sized(app: App, view: fn(&App, &mut rune::Cx<App>) -> rune::El, size: (f32, f32)) -> Self {
         let downloads = app.settings.folders[0].path.clone();
-        let mut rt = Runtime::new(app, view, (940.0, 1000.0), Env { system_dark: false, scale: 1.0 });
+        let mut rt = Runtime::new(app, view, size, Env { system_dark: false, scale: 1.0 });
         rt.hooks.on_key_capture = Some(shortcuts::on_key);
         rt.frame(0.0);
         Ui { rt, downloads }
@@ -906,6 +910,35 @@ fn names_are_cleaned_up_or_get_a_letter_case() {
     assert!(ui.has("invoice-march.pdf") && ui.has("beach-(1).jpg"), "only the letter case changes");
     ui.click("undo");
     assert!(ui.has("Invoice March.pdf"));
+}
+
+#[test]
+fn the_files_of_a_rule_scroll_in_wide_and_narrow_windows() {
+    for (width, height) in [(1100.0, 760.0), (700.0, 500.0)] {
+        let mut ui = Ui::sized(scenes::demo(), view, (width, height));
+        for i in 0..60 {
+            std::fs::write(ui.downloads.join(format!("Scan {i:02}.pdf")), "").unwrap();
+        }
+        ui.click(&format!("folder:{}", ui.downloads.display()));
+        ui.click("find-files");
+        ui.type_keys("scan");
+        ui.press(Key::Enter);
+        ui.look();
+        let last = |ui: &Ui| ui.rt.find("hit:Scan 59.pdf").unwrap().1;
+        assert!(last(&ui) > height, "it is far below");
+        for _ in 0..12 {
+            ui.rt.wheel(width * 0.45, height * 0.6, -400.0);
+            ui.wait();
+        }
+        assert!(last(&ui) < height, "at {width}, the last file is at {}", last(&ui));
+        for _ in 0..12 {
+            ui.rt.wheel(width * 0.45, height * 0.6, 400.0);
+            ui.wait();
+        }
+        ui.click("rule-matches");
+        ui.press(Key::End);
+        assert!(last(&ui) < height, "the keyboard gets there too");
+    }
 }
 
 #[test]

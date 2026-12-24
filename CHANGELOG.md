@@ -22,6 +22,7 @@
 - Files that only get a new name stay where they are when you leave the folder empty.
 - The title inside a file can be part of the new name for any files. A file without one keeps its name.
 - An update shows how far it is: in the sidebar and under **Settings** while the app downloads it, and in the terminal with `sorta update`.
+- The files next to a rule scroll in wide windows. Only the first ones could be seen there.
 
 ## 0.12.0
 

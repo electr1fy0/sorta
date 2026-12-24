@@ -925,7 +925,8 @@ pub fn page(app: &App, k: &Kit, width: f32) -> El {
         .label(app.rule.rule(false).map_or_else(|_| "The rule".to_owned(), |rule| rule_sentence(&rule)));
     let tint = k.c.text_base.alpha(0.03);
     let body = if width >= WIDE {
-        let found = col().w_full().grow(1.0).min_h(0.0).mx(-8.0).pb(16.0).child(results(app, k));
+        // As high as its files, or there would be nothing to scroll.
+        let found = col().w_full().mx(-8.0).pb(16.0).child(results(app, k));
         let files = col().key("rule-files").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false });
         let left = col().grow(1.0).flex_basis(0.0).min_w(0.0).h_full().px(16.0).pt(12.0).gap(12.0);
         // The names of files need the room more than the rule does.
