@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- **Check for Updates…** is under ⋯ in the menu bar window, in the Sorta menu on a Mac, and in the tray menu on Linux.
+- The menu bar window shows **Undo** only on the file that you point at or reach with the keyboard.
 - On a Mac, Sorta keeps your permission to open folders such as Downloads and Desktop when it updates. It asks one more time after updating to this version.
 - Drag the folders in the sidebar into the order you want, or move the focused one with Alt (Option on a Mac) and an arrow key.
 - The title of a folder's page is its path, such as `~/Downloads`.
