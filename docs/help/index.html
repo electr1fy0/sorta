@@ -353,6 +353,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
     <p>Open <b class="ui">Settings</b> in the sidebar, or press <kbd>⌘ ,</kbd> or <kbd>Ctrl ,</kbd>.</p>
     <dl class="tiles">
       <div><dt><b class="ui">Watch for new files</b></dt><dd>A switch for each folder. <a href="#watch">More</a></dd></div>
+      <div><dt><b class="ui">Sort renamed files</b></dt><dd>Sorts a file in a watched folder again when you rename it. Off at first.</dd></div>
       <div><dt><b class="ui">Open at login</b></dt><dd>Starts Sorta with your computer.</dd></div>
       <div><dt><b class="ui">Right-click menu</b></dt><dd>On Windows and Linux, <a href="#right-click">Sort with Sorta</a> on folders.</dd></div>
       <div><dt><b class="ui">Dropped files</b></dt><dd>Where <a href="#drop">dropped files</a> from elsewhere go.</dd></div>
@@ -791,9 +792,9 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
   </div>
   <article>
     <h3>Sort files as they arrive</h3>
-    <p>Open a folder and tick <b class="ui">Watch for new files</b>. A finished download is sorted after about a second. Other new files wait until they haven’t changed for five seconds, and a file that was seen to grow waits 30 seconds. On Linux, a file that a program is still writing to waits too.</p>
+    <p>Open a folder and tick <b class="ui">Watch for new files</b>. A finished download is sorted after about a second. Other new files wait until they haven’t changed for five seconds, and a file that was seen to grow waits 30 seconds. On Windows and Linux, a file that a program is still writing to waits too. On a Mac, a file whose writing pauses for longer than that can still move.</p>
     <p>Want a new file to stay a while, so you can use it first? Give its rule the condition <b class="ui">Not used for</b> or <b class="ui">Age</b>, such as <code>2 hours</code>. It moves once it is old enough. If you used <b class="ui">Wait before sorting</b> in an older version, your rules already have this.</p>
-    <p>Files that were already there stay put. So does a file you put back yourself, or one that you rename.</p>
+    <p>Files that were already there stay put. So does a file you put back yourself, or one that you rename. To have renamed files sorted again, turn on <b class="ui">Sort renamed files</b> in <b class="ui">Settings</b>.</p>
   </article>
   <article class="fold">
     <h3>Keep Sorta running</h3>
@@ -865,7 +866,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
   <article>
     <h3>Always off limits</h3>
     <p>Sorta never moves files in folders that belong to your system, or in the folders where programs keep their settings, such as <code>~/.ssh</code>, <code>~/.config</code> and <code>AppData</code>.</p>
-    <p>It also puts nothing where files run by themselves or are trusted, such as the folder for programs that start at login, or a <code>.git</code> folder. A rule that tries says so as you type the folder, and can’t be saved.</p>
+    <p>It also puts nothing where files run by themselves or are trusted: the folders for keys and sign-ins (<code>~/.ssh</code>, <code>~/.gnupg</code>, <code>~/.aws</code>, <code>~/.kube</code>, <code>~/.docker</code>), the folders for programs that start at login, <code>~/.local/bin</code>, <code>~/bin</code>, the folders of PowerShell profiles and any <code>.git</code> folder. A rule that tries says so as you type the folder, and can’t be saved.</p>
   </article>
   <article class="fold">
     <h3>Also skipped</h3>
