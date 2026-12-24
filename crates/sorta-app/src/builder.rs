@@ -175,22 +175,12 @@ pub enum Split {
 impl Split {
     pub const ALL: [Split; 4] = [Split::None, Split::Year, Split::Month, Split::Day];
 
-    /// Where the question is already there.
-    pub fn short(self) -> &'static str {
-        match self {
-            Split::None => "None",
-            Split::Year => "Year",
-            Split::Month => "Month",
-            Split::Day => "Day",
-        }
-    }
-
     pub fn label(self) -> &'static str {
         match self {
-            Split::None => "One folder",
-            Split::Year => "By year",
-            Split::Month => "By month",
-            Split::Day => "By day",
+            Split::None => "All in one folder",
+            Split::Year => "A folder for each year",
+            Split::Month => "A folder for each month",
+            Split::Day => "A folder for each day",
         }
     }
 
@@ -230,7 +220,7 @@ pub enum Act {
 impl Act {
     pub const ALL: [Act; 9] =
         [Act::CleanUp, Act::Replace, Act::Rename, Act::Case, Act::Move, Act::Trash, Act::Copy, Act::Unzip, Act::Run];
-    /// What most rules do. The others are below "Advanced" until someone adds one.
+    /// What most rules do. The others are at the end of the menu.
     pub const USUAL: [Act; 6] = [Act::Move, Act::Rename, Act::CleanUp, Act::Replace, Act::Case, Act::Trash];
     pub const RARE: [Act; 3] = [Act::Copy, Act::Unzip, Act::Run];
 
@@ -289,14 +279,7 @@ pub enum Menu {
     Conditions,
     Acts,
     Parts,
-}
-
-/// What someone can start with on the page of a folder, without knowing about rules.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Start {
-    Search,
-    Rename,
-    Copies,
+    More,
 }
 
 /// A file that the rule takes.
@@ -374,8 +357,6 @@ pub struct RuleEditor {
     pub run: Option<TextEdit>,
     /// How many rules come before it.
     pub at: usize,
-    /// The rule that the builder opened with, if someone started with more than an empty one.
-    pub start: Option<Rule>,
     /// Opened to do something now. Keeping it as a rule comes second then.
     pub for_now: bool,
     /// Files that are left out when it is done once.
@@ -391,7 +372,6 @@ pub struct RuleEditor {
     pub shown: usize,
     /// The files that are left as they are are on screen too.
     pub settled_open: bool,
-    pub advanced: bool,
     pub menu: Option<Menu>,
     spare: SelectState,
     pub preview: Option<Preview>,
@@ -443,7 +423,6 @@ impl Default for RuleEditor {
             unzip: false,
             run: None,
             at: 0,
-            start: None,
             for_now: false,
             unticked: HashSet::new(),
             names: BTreeMap::new(),
@@ -452,7 +431,6 @@ impl Default for RuleEditor {
             finder: None,
             shown: PAGE,
             settled_open: false,
-            advanced: false,
             menu: None,
             spare: SelectState::default(),
             preview: None,
@@ -658,7 +636,6 @@ impl RuleEditor {
         editor.copy_to = rule.also.copy_to.as_deref().map(TextEdit::new);
         editor.unzip = rule.also.unzip;
         editor.run = rule.also.run.as_deref().map(TextEdit::new);
-        editor.advanced = editor.any;
         editor
     }
 
@@ -688,6 +665,11 @@ impl RuleEditor {
         let types = self.lines.iter().find(|line| line.ask == Ask::Type).map(|line| Matcher::types(&line.edit.text));
         let types = types.and_then(|types| types.ok()).unwrap_or_default();
         Kind::of(&types.iter().map(Matcher::text).collect::<Vec<_>>())
+    }
+
+    /// Opens this menu, or closes it if it is the open one.
+    pub fn toggle_menu(&mut self, menu: Menu) {
+        self.menu = if self.menu == Some(menu) { None } else { Some(menu) };
     }
 
     pub fn has(&self, act: Act) -> bool {
@@ -758,12 +740,22 @@ impl RuleEditor {
     /// What the rule is called without a name.
     pub fn usual_title(&self) -> String {
         let folder = self.place().unwrap_or_default();
-        place_of(&Rule { folder, trash: self.trash, stay: !self.moves && !self.trash, ..Rule::default() })
+        place_of(&Rule { folder, trash: self.trash, stay: self.stays(), ..Rule::default() })
+    }
+
+    /// Whether the files stay in their folder. They do too when they get a new name, and nobody says where to.
+    pub fn stays(&self) -> bool {
+        let extras = self.copy_to.is_some() || self.unzip || self.run.is_some();
+        !self.trash && (!self.moves || self.place().is_none() && !extras && self.renames_files())
+    }
+
+    fn renames_files(&self) -> bool {
+        self.names().is_ok_and(|names| !names.changes_nothing())
     }
 
     /// Whether the rule says what happens to its files.
     fn does_something(&self) -> bool {
-        self.trash || self.place().is_some() || !self.moves && self.names().is_ok_and(|names| !names.changes_nothing())
+        self.trash || self.place().is_some() || self.stays() && self.renames_files()
     }
 
     fn rule_with(&self, asks: &[(Ask, String)], finished: bool, off: bool) -> Result<Rule> {
@@ -775,7 +767,7 @@ impl RuleEditor {
             name,
             folder: self.place().unwrap_or_default(),
             trash: self.trash,
-            stay: !self.moves && !self.trash,
+            stay: self.stays(),
             subfolders: self.subfolders,
             off,
             words,
@@ -791,7 +783,7 @@ impl RuleEditor {
             if rule.words.is_empty() && rule.only_if.is_empty() {
                 return Err(Error::new("invalid_config", "say which files it is for"));
             }
-            if self.moves && rule.folder.is_empty() {
+            if !rule.stay && !rule.trash && rule.folder.is_empty() {
                 return Err(Error::new("invalid_config", "choose a folder for these files"));
             }
             if rule.stay && rule.names.changes_nothing() {
@@ -892,29 +884,11 @@ impl App {
         self.open_builder(editor);
     }
 
-    /// Opens the builder on the folder's page with something to do now.
-    pub fn start_with(&mut self, start: Start) {
+    /// Opens the builder on the folder's page for something to do now.
+    pub fn start_search(&mut self) {
         self.open_folder(self.folder.path.clone());
         self.new_rule(None);
-        if !self.rule.open {
-            return;
-        }
-        let editor = &mut self.rule;
-        editor.for_now = true;
-        match start {
-            Start::Search => return,
-            Start::Rename => {
-                editor.add(Ask::Every, "");
-                editor.set(Act::Move, false);
-                editor.set(Act::CleanUp, true);
-            }
-            Start::Copies => {
-                editor.add(Ask::ExtraCopy, "");
-                editor.set(Act::Trash, true);
-            }
-        }
-        editor.start = editor.rule(false).ok();
-        self.try_rule();
+        self.rule.for_now = self.rule.open;
     }
 
     pub fn change_rule(&mut self, index: usize) {
@@ -946,16 +920,8 @@ impl App {
         };
         let is_same = match old {
             Some(old) => editor.rule(old.off).is_ok_and(|rule| rule.same_as(old) && rule.name == old.name),
-            None if editor.start.is_some() => {
-                let same = |start: &Rule| editor.rule(false).is_ok_and(|rule| rule.same_as(start));
-                editor.start.as_ref().is_some_and(same)
-                    && editor.unticked.is_empty()
-                    && editor.names.is_empty()
-                    && editor.keepers.is_empty()
-            }
             None => editor.is_blank() && !editor.does_something() && editor.query.text.is_empty(),
         };
-        let is_same = is_same && (editor.template || editor.at == editor.index.unwrap_or(0));
         if is_same {
             self.close_rule();
         }

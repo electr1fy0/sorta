@@ -1,13 +1,10 @@
 use std::borrow::Cow;
 
 use rune::{Anim, Cursor, Curve, Easing, El, GrowthSpec, Icon, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{
-    Button, ButtonVariant, Checkbox, ControlSize, IconButton, IconButtonVariant, Kit, Progress, Spinner, glyphs,
-};
+use rune_kit::{Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Progress, Spinner, glyphs};
 use sorta_core::Mode;
 
 use super::{ChildIf, SEARCH, centered_under, drawings, files, label, messages, muted, rename, show, small, trouble};
-use crate::builder::Start;
 use crate::rows::{GroupIcon, Row, describe, file_name, group_target, target};
 use crate::shortcuts::Command;
 use crate::show::ROW_HEIGHT;
@@ -61,12 +58,11 @@ pub fn page(app: &App, k: &Kit) -> El {
     col().w_full().child_if(find.then(|| find_bar(k))).child(panel)
 }
 
-/// What else someone can do here, without having to know that it could also be a rule.
+/// The way in to everything else that someone can do here.
 fn find_bar(k: &Kit) -> El {
     let find = row()
         .grow(1.0)
-        .flex_basis(0.0)
-        .min_w(200.0)
+        .min_w(0.0)
         .h(SEARCH)
         .px(8.0)
         .gap(6.0)
@@ -77,36 +73,14 @@ fn find_bar(k: &Kit) -> El {
         .role("button")
         .label("Find files to move, rename or clear out")
         .on_press(|app: &mut App, tx: &mut Tx| {
-            app.start_with(Start::Search);
+            app.start_search();
             tx.focus("rule-search", false);
         })
         .key("find-files")
         .child(icon(&glyphs::SEARCH, 16.0).color(k.c.icon_muted))
         .child(muted(k, "Find files to move, rename or clear out").truncate().shrink());
     let find = k.elevate(find, k.elevation.input());
-    let start = |start: Start, name: &str, symbol: &'static Icon, command: Command, key: &str| {
-        Button::new(name.to_owned())
-            .icon(symbol)
-            .variant(ButtonVariant::Outline)
-            .control_size(ControlSize::Large)
-            .shortcut(command.keys())
-            .on_press(move |app: &mut App, tx: &mut Tx| {
-                app.start_with(start);
-                tx.focus("rule-search", false);
-            })
-            .build(k)
-            .key(key.to_owned())
-    };
-    row()
-        .w_full()
-        .px(24.0)
-        .py(12.0)
-        .gap(8.0)
-        .center_y()
-        .flex_wrap()
-        .child(find)
-        .child(start(Start::Rename, "Rename files", &super::PENCIL, Command::Rename, "start-rename"))
-        .child(start(Start::Copies, "Find extra copies", &glyphs::COPY, Command::Copies, "start-copies"))
+    row().w_full().px(24.0).py(12.0).child(find)
 }
 
 fn content(app: &App, k: &Kit) -> El {

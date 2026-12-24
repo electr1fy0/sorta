@@ -6,7 +6,7 @@ use std::path::PathBuf;
 use rune::{PointerPress, TextEdit};
 use sorta_core::{Job, Request, Sorta};
 
-use crate::builder::{Act, Ask, Split, Start, Swap};
+use crate::builder::{Act, Ask, Menu, Split, Swap};
 use crate::rename::{Kind, NameField};
 use crate::state::{App, Page, Step};
 use crate::system::Trouble;
@@ -252,9 +252,26 @@ fn trouble(app: &mut App) {
     app.rules.error = Some("Keep at least one rule.".into());
 }
 
+/// The search of a folder, about to move its extra copies to the Trash.
+pub fn find_copies(app: &mut App) {
+    app.start_search();
+    app.rule.add(Ask::ExtraCopy, "");
+    app.rule.set(Act::Trash, true);
+    app.try_rule();
+}
+
+/// The search of a folder, about to clean up every name.
+pub fn clean_names(app: &mut App) {
+    app.start_search();
+    app.rule.add(Ask::Every, "");
+    app.rule.set(Act::Move, false);
+    app.rule.set(Act::CleanUp, true);
+    app.try_rule();
+}
+
 fn duplicates(app: &mut App) {
     open(app);
-    app.start_with(Start::Copies);
+    find_copies(app);
     app.settle();
 }
 
@@ -302,13 +319,13 @@ fn delete(app: &mut App) {
 
 fn no_copies(app: &mut App) {
     joining(app);
-    app.start_with(Start::Copies);
+    find_copies(app);
     app.settle();
 }
 
 fn rename(app: &mut App) {
     open(app);
-    app.start_with(Start::Rename);
+    clean_names(app);
     app.settle();
 }
 
@@ -485,8 +502,18 @@ fn rule_names(app: &mut App) {
     app.rule.title = TextEdit::new("Acme bills");
     app.rule.folder = TextEdit::new("Acme");
     app.rule.set(Act::CleanUp, true);
-    app.rule.advanced = true;
     wait_for_rule(app);
+}
+
+/// Text in names is replaced, and the menu says what else could happen.
+fn rule_actions(app: &mut App) {
+    rename_replace(app);
+    app.rule.toggle_menu(Menu::Acts);
+}
+
+fn rule_more(app: &mut App) {
+    new_rule(app);
+    app.rule.toggle_menu(Menu::More);
 }
 
 fn empty_rule(app: &mut App) {
@@ -499,7 +526,7 @@ fn empty_rule(app: &mut App) {
 /// Someone types what they look for.
 fn rule_search(app: &mut App) {
     open(app);
-    app.start_with(Start::Search);
+    app.start_search();
     app.rule.query = TextEdit::new("invoice");
     app.search_changed();
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
@@ -757,6 +784,8 @@ pub const ALL: &[Scene] = &[
     ("new-rule", new_rule),
     ("rule-names", rule_names),
     ("empty-rule", empty_rule),
+    ("rule-actions", rule_actions),
+    ("rule-more", rule_more),
     ("rule-search", rule_search),
     ("trying", trying),
     ("switched-off", switched_off),

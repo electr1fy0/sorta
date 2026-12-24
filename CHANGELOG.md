@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+- **Advanced** is gone from the rule builder, and what was in it is where it belongs. **Include subfolders** is next to **Condition**, and **Regular expression** is below the text to replace. With two or more conditions, choose above them whether all or any have to fit. How to split a folder by date is below **Move to**. Copying, unzipping and commands are at the end of the **Action** menu.
+- Click the title of a rule to name it. **Save as template** is under ⋯, and you drag rules into order on **Rules**.
+- **Rename files** and **Find extra copies** are gone from above a folder's files. The search there does both: type `copies`, or add **Rename** under **Action**. So **Rules** is Cmd/Ctrl+2 now, and **History** Cmd/Ctrl+3.
+- Files that only get a new name stay where they are when you leave the folder empty.
+- The title inside a file can be part of the new name for any files. A file without one keeps its name.
+
 ## 0.12.0
 
 - New condition: **Not used for**, such as `2 days`. Opening a file starts the time again, so what you are still working with stays put. A Mac notes every time you open a file. Windows and Linux don't always, and there it counts from the last change too. In a rules file it is `older_than: unused(2 days)`, and `sorta config add` has `--not-used-for`.

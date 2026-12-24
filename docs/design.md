@@ -136,12 +136,14 @@ The builder (`builder.rs`, `ideas.rs` and `view/rule.rs` in the app) replaces th
 - `extra_copy: true` takes every file of a group of same ones but the one that is kept (`Copies` in `duplicates.rs`). If
   another rule throws that one away, the copies stay, so one is always left. The app offers the Trash or a folder. Only
   `sorta duplicates` sets copies aside in `.sorta/duplicates`.
-- Renaming and extra copies had tabs of their own up to v0.10.0. The search, **Rename files** and
-  **Find extra copies** on the page of a folder open the builder with the first lines in it (`App::start_with`). The button for doing it once is the main one then, and Return
-  in a field doesn't save a rule.
+- Renaming and extra copies had tabs of their own up to v0.10.0, and buttons up to v0.12.0. Now the search on the page
+  of a folder is the one way in (`App::start_search`), as any other mix of conditions and actions is as likely. The
+  button for doing it once is the main one then, and Return in a field doesn't save a rule.
 - Files can be unticked, get a typed name, or be kept instead of another copy. That counts for doing it once, and no rule
   remembers it.
-- Parts that few rules need are under **Advanced**. Copies, commands and the like show in the rule itself once they are on.
+- Every setting is next to what it is about, and none are behind "Advanced". Copying, unzipping and commands are at the
+  end of the menu for actions. The order of rules is changed on the page with rules.
+- Files that get a new name stay in their folder while the folder to move to is empty.
 - A file that is dropped on the page is tried on the rule, or on all of them on the page with rules
   (`Sorta::try_rules`), and nothing moves.
 

@@ -45,8 +45,8 @@ impl Kind {
     pub fn blocks(self) -> &'static [Block] {
         use Block::*;
         match self {
-            Kind::All => &[Date, Time, Year, Month, Day, FoundDate, Folder, Number, Name],
-            Kind::Photos => &[Date, Time, Place, Region, Country, Camera, Folder, Number, Name],
+            Kind::All => &[Date, Time, Year, Month, Day, FoundDate, Title, Folder, Number, Name],
+            Kind::Photos => &[Date, Time, Place, Region, Country, Camera, Title, Folder, Number, Name],
             Kind::Music => &[Artist, Title, Album, Track, Year, Folder, Number, Name],
             Kind::Documents => &[Date, FoundDate, Year, Month, Title, Author, Folder, Number, Name],
         }

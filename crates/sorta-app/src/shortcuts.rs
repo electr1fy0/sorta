@@ -2,7 +2,6 @@
 
 use rune::{KeyEvent, MenuItem, PointerPress, Shortcut, Tx};
 
-use crate::builder::Start;
 use crate::state::{App, Page};
 use crate::tray;
 use crate::view::pick_folder;
@@ -15,8 +14,6 @@ pub enum Command {
     Look,
     MoveTo,
     Files,
-    Copies,
-    Rename,
     Rules,
     History,
     Find,
@@ -28,15 +25,13 @@ pub enum Command {
 
 impl Command {
     /// In the order Settings lists them.
-    pub const ALL: [Command; 15] = [
+    pub const ALL: [Command; 13] = [
         Command::Open,
         Command::Apply,
         Command::Undo,
         Command::Look,
         Command::MoveTo,
         Command::Files,
-        Command::Copies,
-        Command::Rename,
         Command::Rules,
         Command::History,
         Command::Find,
@@ -55,10 +50,8 @@ impl Command {
             Command::Look => "space",
             Command::MoveTo => "mod+shift+m",
             Command::Files => "mod+1",
-            Command::Copies => "mod+2",
-            Command::Rename => "mod+3",
-            Command::Rules => "mod+4",
-            Command::History => "mod+5",
+            Command::Rules => "mod+2",
+            Command::History => "mod+3",
             Command::Find => "mod+f",
             Command::NewRule => "mod+n",
             Command::Settings => "mod+comma",
@@ -77,8 +70,6 @@ impl Command {
             Command::Look => "Preview the selected file",
             Command::MoveTo => "Choose another folder for the selected file",
             Command::Files => "The files of the folder",
-            Command::Copies => "Find extra copies",
-            Command::Rename => "Rename files",
             Command::Rules => "Rules",
             Command::History => "History",
             Command::Find => "Find a file in History",
@@ -116,7 +107,7 @@ impl Command {
             Command::Undo => app.page == Page::Folder && app.can_unchoose() || self.undoes(app).is_some(),
             Command::Look => app.page == Page::Folder && app.current_file().is_some(),
             Command::MoveTo => app.page == Page::Folder && app.can_choose() && app.current_file().is_some(),
-            Command::Files | Command::Copies | Command::Rename => !in_setup && !app.folder.path.as_os_str().is_empty(),
+            Command::Files => !in_setup && !app.folder.path.as_os_str().is_empty(),
             _ => !in_setup,
         }
     }
@@ -165,10 +156,6 @@ impl Command {
                 }
             }
             Command::Files => app.open_folder(app.folder.path.clone()),
-            Command::Copies | Command::Rename => {
-                app.start_with(if self == Command::Copies { Start::Copies } else { Start::Rename });
-                tx.focus("rule-search", false);
-            }
             Command::Rules => app.open_rules(None),
             Command::History => app.open_history(),
             Command::Find => {
@@ -219,8 +206,6 @@ pub fn menu() -> Vec<MenuItem<App>> {
     vec![
         item(Command::Open, "Open Folder…").menu("File"),
         item(Command::NewRule, "New Rule…").menu("File"),
-        item(Command::Copies, "Find Extra Copies…").menu("File"),
-        item(Command::Rename, "Rename Files…").menu("File"),
         item(Command::Find, "Find in History…").menu("File"),
         // A Mac has it in the menu with the app's name.
         if cfg!(target_os = "macos") { settings } else { settings.menu("File") },

@@ -145,9 +145,9 @@ impl Ui {
         }
     }
 
-    /// Opens Rename files or Find extra copies, and waits for what it finds.
-    fn start(&mut self, key: &str) {
-        self.click(key);
+    /// Opens the search of a folder with a rule in it, and waits for what it finds.
+    fn start(&mut self, rule: fn(&mut App)) {
+        self.rt.update(move |app, _| rule(app));
         self.look();
     }
 
@@ -758,7 +758,7 @@ fn copies_that_were_set_aside_are_deleted_for_good() {
 #[test]
 fn copies_can_go_to_the_trash() {
     let mut ui = Ui::open();
-    ui.start("start-copies");
+    ui.start(scenes::find_copies);
     ui.click("keep:beach copy.jpg");
     ui.look();
     ui.click("tick:photos-export (1).zip");
@@ -775,7 +775,7 @@ fn copies_can_go_to_the_trash() {
 #[test]
 fn a_rule_can_collect_extra_copies() {
     let mut ui = Ui::open();
-    ui.start("start-copies");
+    ui.start(scenes::find_copies);
     ui.act("move");
     ui.type_keys("Copies");
     ui.wait_for_files(&["beach (1).jpg", "beach copy.jpg", "photos-export (1).zip"]);
@@ -789,7 +789,7 @@ fn a_rule_can_collect_extra_copies() {
 #[test]
 fn names_are_cleaned_up_or_get_a_letter_case() {
     let mut ui = Ui::open();
-    ui.start("start-rename");
+    ui.start(scenes::clean_names);
     assert!(ui.app().rule.ready() > 0, "cleaning up needs no choices");
     ui.click("remove-act:clean");
     ui.look();
@@ -805,9 +805,54 @@ fn names_are_cleaned_up_or_get_a_letter_case() {
 }
 
 #[test]
+fn files_with_a_new_name_can_stay_without_saying_so() {
+    let mut ui = Ui::open();
+    ui.click("find-files");
+    ui.type_keys("invoice");
+    ui.press(Key::Enter);
+    ui.act("replace");
+    ui.type_keys("Invoice");
+    ui.type_in("rule-with", "Bill");
+    ui.look();
+    assert!(ui.sees("rule-folder") && ui.app().rule.stays());
+    // The pattern is a choice right below, for whoever needs it.
+    ui.click("rule-regex");
+    ui.look();
+    ui.click("rule-once");
+    assert!(ui.has("Bill March.pdf") && ui.has("Bill April.pdf"));
+    ui.click("undo");
+
+    // Something that needs a folder still asks for one.
+    ui.click("find-files");
+    ui.type_keys("invoice");
+    ui.press(Key::Enter);
+    ui.act("clean");
+    ui.act("unzip");
+    assert!(ui.app().rule.rule(false).is_err());
+}
+
+#[test]
+fn a_rule_needs_all_of_its_conditions_or_any() {
+    let mut ui = Ui::open();
+    ui.click("find-files");
+    ui.ask("Name", "april");
+    assert!(!ui.sees("fit-any"), "one has nothing to choose between");
+    ui.ask("Name", "march");
+    ui.type_in("rule-folder", "Bills");
+    ui.wait_for_files(&[]);
+    ui.click("fit-any");
+    ui.wait_for_files(&["Invoice April.pdf", "Invoice March.pdf"]);
+    ui.click("rule-split-trigger");
+    ui.click("rule-split-option-A folder for each year");
+    ui.look();
+    let to = ui.app().rule.preview.as_ref().unwrap().hits[0].to.clone().unwrap();
+    assert!(to.starts_with("Bills/20"), "{to}");
+}
+
+#[test]
 fn a_name_is_built_from_pieces() {
     let mut ui = Ui::open();
-    ui.start("start-rename");
+    ui.start(scenes::clean_names);
     let every = ui.app().rule.lines[0].key.clone();
     ui.click(&format!("remove-{every}"));
     ui.ask("Type", "images");
@@ -838,7 +883,7 @@ fn a_name_is_built_from_pieces() {
 #[test]
 fn a_typed_block_becomes_a_piece() {
     let mut ui = Ui::open();
-    ui.start("start-rename");
+    ui.start(scenes::clean_names);
     ui.act("rename");
     ui.press(Key::End);
     while !ui.app().rule.name.edit.text.is_empty() {
@@ -862,7 +907,7 @@ fn a_typed_block_becomes_a_piece() {
 #[test]
 fn files_that_keep_their_names_are_in_a_closed_group() {
     let mut ui = Ui::open();
-    ui.start("start-rename");
+    ui.start(scenes::clean_names);
     ui.click("remove-act:clean");
     ui.act("replace");
     ui.type_keys("invoice m");
@@ -885,14 +930,13 @@ fn files_that_keep_their_names_are_in_a_closed_group() {
 #[test]
 fn what_was_found_is_marked_in_the_old_names() {
     let mut ui = Ui::open();
-    ui.start("start-rename");
+    ui.start(scenes::clean_names);
     ui.click("remove-act:clean");
     ui.act("replace");
     ui.type_keys("i");
     ui.look();
     let found = |ui: &Ui, name| ui.app().rule.found(name);
     assert_eq!(found(&ui, "Invoice April.pdf"), [0..1, 4..5, 11..12]);
-    ui.click("rule-advanced");
     ui.click("rule-regex");
     let find = |ui: &mut Ui, words: &str| {
         let words = words.to_owned();
@@ -914,7 +958,7 @@ fn what_was_found_is_marked_in_the_old_names() {
 #[test]
 fn one_name_can_be_typed() {
     let mut ui = Ui::open();
-    ui.start("start-rename");
+    ui.start(scenes::clean_names);
     ui.click("remove-act:clean");
     ui.act("replace");
     ui.type_keys("Invoice");
@@ -977,16 +1021,11 @@ fn everything_starts_from_one_list() {
     ui.press(Key::Escape);
     assert!(ui.sees("rule-search"), "first it clears the search");
     ui.press(Key::Escape);
-    for key in ["start-rename", "start-copies"] {
-        ui.start(key);
-        assert!(ui.sees("rule-once"));
-        ui.press(Key::Escape);
-        assert!(!ui.sees("rule-once") && ui.sees("apply"), "nothing would be lost, so it just closes");
-    }
+    assert!(!ui.sees("rule-search") && ui.sees("apply"), "nothing would be lost, so it just closes");
 }
 
 #[test]
-fn every_search_is_as_high_as_what_is_next_to_it() {
+fn every_search_is_as_high() {
     let mut ui = Ui::open();
     let height = |ui: &Ui, key: &str| {
         let tree = ui.rt.accessibility_tree();
@@ -994,7 +1033,6 @@ fn every_search_is_as_high_as_what_is_next_to_it() {
         node.unwrap_or_else(|| panic!("{key} is not on screen")).1.bounds().unwrap().height()
     };
     let search = height(&ui, "find-files");
-    assert_eq!((height(&ui, "start-rename"), height(&ui, "start-copies")), (search, search));
     ui.click("find-files");
     assert_eq!(height(&ui, "rule-search"), search);
     ui.press(Key::Escape);
@@ -1178,7 +1216,7 @@ fn templates_are_copied_into_folders() {
     ui.click("add-rule");
     ui.ask("Name", "invoice");
     ui.type_in("rule-folder", "Invoices");
-    ui.click("rule-advanced");
+    ui.click("rule-more-trigger");
     ui.click("save-as-template");
     assert!(ui.sees("rule-note"));
     ui.click("rule-save");
@@ -1233,8 +1271,8 @@ fn a_rule_can_have_a_name() {
     ui.click("rule-save");
     assert_eq!(name(&ui), None, "it goes by its folder");
     ui.click("rule:0");
-    ui.click("rule-advanced");
     ui.type_in("rule-name", "What I owe");
+    ui.click("rule-more-trigger");
     ui.click("save-as-template");
     ui.click("rule-save");
     assert_eq!(name(&ui).as_deref(), Some("What I owe"));
@@ -1476,8 +1514,8 @@ fn a_folder_from_the_right_click_menu_opens_with_its_list() {
     assert_eq!((ui.app().folder.path.clone(), ui.app().selected()), (elsewhere.clone(), 1));
     assert!(elsewhere.join("Bill.pdf").exists() && ui.app().settings.watched().is_empty());
 
-    // Once more, after a look at the duplicates, with a file that is new since.
-    ui.rt.update(|app, _| app.start_with(crate::builder::Start::Copies));
+    // Once more, from a search with nothing in it yet, with a file that is new since.
+    ui.rt.update(|app, _| app.start_search());
     ui.wait();
     std::fs::write(elsewhere.join("Bill 2.pdf"), "bill 2").unwrap();
     for _ in 0..2 {
@@ -1576,18 +1614,12 @@ fn a_new_version_offers_a_restart() {
 fn the_keyboard_does_what_the_buttons_do() {
     let mut ui = Ui::open();
     ui.shortcut(Key::Command('3'));
-    assert!(ui.sees("act:clean"));
-    ui.press(Key::Escape);
-    ui.shortcut(Key::Command('2'));
-    assert!(ui.sees("act:trash"));
-    ui.press(Key::Escape);
-    ui.shortcut(Key::Command('5'));
     assert_eq!(ui.app().page, Page::History);
     ui.shortcut(Key::Command(','));
     assert!(ui.app().page == Page::Settings && ui.sees("show-shortcuts"));
     ui.click("show-shortcuts");
     assert!(ui.sees("shortcuts"));
-    ui.shortcut(Key::Command('4'));
+    ui.shortcut(Key::Command('2'));
     ui.type_in("ignore", "*.sketch");
     ui.shortcut(Key::Command('1'));
     assert_eq!(ui.app().page, Page::Folder);
@@ -1617,12 +1649,12 @@ fn shortcuts_stay_out_of_dialogs_and_text() {
     ui.shortcut(Key::Command('n'));
     assert!(ui.sees("rule-save") && ui.app().page == Page::Folder);
     ui.shortcut(Key::Enter);
-    ui.shortcut(Key::Command('5'));
+    ui.shortcut(Key::Command('3'));
     assert!(ui.has("beach.jpg") && ui.app().page == Page::Folder, "the rule comes first");
     ui.press(Key::Escape);
     assert!(!ui.sees("rule-save"));
 
-    ui.start("start-rename");
+    ui.start(scenes::clean_names);
     ui.click("remove-act:clean");
     ui.act("replace");
     ui.type_keys("Invoice");
@@ -1630,7 +1662,7 @@ fn shortcuts_stay_out_of_dialogs_and_text() {
     ui.look();
     ui.shortcut(Key::Enter);
     assert!(ui.has("Bill March.pdf"), "right from the field");
-    ui.start("start-rename");
+    ui.start(scenes::clean_names);
     ui.click("remove-act:clean");
     ui.act("replace");
     ui.type_keys("later");
@@ -1758,7 +1790,7 @@ fn there_is_no_show_with_less_motion() {
 #[test]
 fn extra_copies_slide_into_the_file_that_is_kept() {
     let mut ui = Ui::open();
-    ui.start("start-copies");
+    ui.start(scenes::find_copies);
     ui.click("rule-once");
     let show = ui.app().folder.show.as_ref().unwrap();
     let flying = show.lines.iter().filter(|line| line.flies).count();
@@ -1776,7 +1808,7 @@ fn new_names_take_the_place_of_the_old_ones() {
         std::fs::write(ui.downloads.join(name), name).unwrap();
     }
     ui.click(&format!("folder:{}", ui.downloads.display()));
-    ui.start("start-rename");
+    ui.start(scenes::clean_names);
     ui.click("rule-once");
     assert!(ui.has("Report.pdf") && ui.has("Notes.txt"));
     let show = ui.app().folder.show.as_ref().unwrap();
@@ -1952,7 +1984,6 @@ fn each_rule_says_whether_it_includes_subfolders() {
     ui.ask("Name", "lamp");
     ui.type_in("rule-folder", "Lamps");
     ui.wait_for_files(&["lamp.jpg"]);
-    ui.click("rule-advanced");
     ui.click("rule-subfolders");
     ui.wait_for_files(&[]);
     ui.click("rule-subfolders");
