@@ -5,22 +5,16 @@ use rune::{Align, El, Icon, ScrollSpec, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, Spinner, glyphs};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, divider, heading, label, muted, objects, small};
+use super::{ChildIf, divider, heading, intro, label, muted, objects, small};
 use crate::rows::file_name;
 use crate::state::{App, Step};
-
-/// The app's icon, without the space around it.
-static LOGO: Icon = Icon {
-    name: "sorta-logo",
-    view: 824.0,
-    body: r##"<defs><linearGradient id="back" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#5aa9ff"/><stop offset="1" stop-color="#1550e0"/></linearGradient></defs><rect width="824" height="824" rx="186" fill="url(#back)"/><g fill="#fff"><rect x="212" y="176" width="400" height="72" rx="36"/><rect x="212" y="276" width="168" height="72" rx="36"/><rect x="212" y="376" width="400" height="72" rx="36"/><rect x="444" y="476" width="168" height="72" rx="36"/><rect x="212" y="576" width="400" height="72" rx="36"/></g>"##,
-};
 
 const WIDTH: f32 = 420.0;
 
 pub fn page(app: &App, step: Step, k: &Kit) -> El {
     let content = match step {
         Step::Hello => hello(app, k),
+        Step::More => more(app, k),
         Step::Agents => agents(app, k),
         Step::Folder => folder(app, k),
     };
@@ -70,35 +64,57 @@ fn hello(app: &App, k: &Kit) -> El {
     } else {
         later(k, "Skip", |app| app.set_step(Step::Agents))
     };
-    let detail = "It sorts messy folders. Try it on made-up files first.";
+    let detail = "Sorta files them, renames them and clears out copies. You can undo any of it.";
     col()
         .w_full()
         .items_center()
-        .gap(24.0)
-        .child(icon(&LOGO, 64.0))
-        .child(title(k, "Welcome to Sorta", detail))
-        .child(buttons().child(skip).child(next(k, "Try it", App::start_lesson)))
+        .gap(20.0)
+        .child(intro::flying(if app.still.get() { intro::RESTING } else { app.elapsed }, k))
+        .child(title(k, "Files that put themselves away", detail))
+        .child(buttons().child(skip).child(next(k, "Show me", App::start_lesson)))
+}
+
+/// What the practice didn't show, each as a file before and after.
+fn more(app: &App, k: &Kit) -> El {
+    let t = if app.still.get() { 10.0 } else { app.elapsed };
+    let shows = [
+        ("Reads inside files, even scans", "scan0042.pdf", "Receipts/2026-03-12.pdf"),
+        ("Renames a whole pile at once", "IMG_2041.jpg", "Goa trip 2026-10-20.jpg"),
+        ("Clears out extra copies", "beach (1).jpg", "Trash"),
+    ];
+    let mut list = col().w_full().gap(10.0);
+    for (i, (name, from, to)) in shows.into_iter().enumerate() {
+        list = list.child(intro::before_after(k, name, from, to, t - 0.2 - i as f64 * 0.6));
+    }
+    let hint = "To try one, use the search box above any folder.";
+    col()
+        .w_full()
+        .items_center()
+        .gap(20.0)
+        .child(title(k, "That's not all", "It can do these too."))
+        .child(list)
+        .child(small(k, hint).wrap().align(Align::Center))
+        .child(buttons().child(next(k, "Continue", |app| app.set_step(Step::Agents))))
 }
 
 fn agents(app: &App, k: &Kit) -> El {
     let on = |app: &mut App| app.set_step(Step::Folder);
-    let detail =
-        "Paste the prompt into any agent, and it adds the Sorta skill. You can also copy it later in Settings.";
-    let page = col().w_full().items_center().gap(24.0).child(title(k, "Set up your AI agent", detail));
+    let detail = "Use an AI agent on this computer? Paste this prompt into it once, then just ask. \
+                  You can also copy it later in Settings.";
+    let page =
+        col().w_full().items_center().gap(20.0).child(intro::chat(k)).child(title(k, "Set up your AI agent", detail));
     if app.changing_skill {
         return page.child(Spinner::new().build(k));
     }
     let copy = Button::new("Copy setup prompt").on_press(App::copy_skill_prompt);
-    let hint = "Once it's set up, just ask it to sort a folder or change a rule.";
-    let hint = small(k, hint).wrap().align(Align::Center);
     // Once copied, going on is the next thing to do.
     let Some(note) = app.settings_note.as_ref() else {
         let copy = copy.variant(ButtonVariant::Contrast).build(k).key("copy-prompt");
-        return page.child(buttons().child(later(k, "Not now", on)).child(copy)).child(hint);
+        return page.child(buttons().child(later(k, "Not now", on)).child(copy));
     };
     let note = small(k, note.clone()).wrap().align(Align::Center).key("skill-note").role("status");
     let copy = copy.variant(ButtonVariant::Ghost).build(k).key("copy-prompt");
-    page.child(note).child(buttons().child(copy).child(next(k, "Continue", on))).child(hint)
+    page.child(note).child(buttons().child(copy).child(next(k, "Continue", on)))
 }
 
 fn folder(app: &App, k: &Kit) -> El {
@@ -139,7 +155,7 @@ fn folder(app: &App, k: &Kit) -> El {
         .w_full()
         .items_center()
         .gap(24.0)
-        .child(title(k, "Which folder needs sorting?", "You see what would change first. Nothing moves yet."))
+        .child(title(k, "Which folder needs sorting?", "Click one to see what would change. Nothing moves yet."))
         .child(list)
         .child(buttons().child(later(k, done, |app| app.end_setup())))
 }

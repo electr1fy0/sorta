@@ -271,6 +271,7 @@ fn the_setup_can_be_run_again_and_changes_nothing() {
     ui.click("setup-again");
     ui.click("setup-next");
     ui.click("lesson-end");
+    ui.click("setup-next");
     ui.click("setup-skip");
     ui.click("setup-skip");
     assert_eq!((ui.app().page, saved(&ui)), (Page::Settings, before));
@@ -280,6 +281,7 @@ fn the_setup_can_be_run_again_and_changes_nothing() {
     assert_eq!(App::new(ui.app().sorta.clone(), None).page, Page::Welcome);
     ui.click("setup-next");
     ui.click("lesson-end");
+    ui.click("setup-next");
     ui.click("setup-skip");
     ui.click("setup-folder:0");
     assert_eq!((ui.app().page, &ui.app().folder.path), (Page::Folder, &ui.downloads));
@@ -299,6 +301,12 @@ fn someone_practices_on_made_up_files_and_their_own_are_left_alone() {
     assert!(practice.join("Documents/Invoice March.pdf").exists());
     ui.click("lesson-undo");
     assert!(practice.join("Invoice March.pdf").exists() && !practice.join("Documents").exists());
+    ui.click("lesson-keep");
+    ui.app_mut().deliver();
+    ui.wait();
+    assert!(practice.join("Documents/Invoice May.pdf").exists(), "the new file is sorted by itself");
+    assert!(practice.join("Invoice March.pdf").exists(), "those that were there stay");
+    ui.click("lesson-next");
     ui.click("lesson-rule");
     ui.app_mut().rule.add(Ask::Name, "invoice");
     ui.app_mut().rule.folder = TextEdit::new("Invoices");
@@ -307,6 +315,8 @@ fn someone_practices_on_made_up_files_and_their_own_are_left_alone() {
     assert_eq!(ui.app().lesson.as_ref().map(|lesson| lesson.task), Some(Task::Done));
 
     ui.click("lesson-end");
+    assert_eq!(ui.app().page, Page::Setup(Step::More));
+    ui.click("setup-next");
     assert_eq!(ui.app().page, Page::Setup(Step::Agents));
     assert_eq!((ui.app().sorta.data_dir(), &ui.app().settings.folders), (data.as_path(), &folders));
     assert!(ui.has("beach.jpg") && !ui.has(".sorta"), "the real folder is as it was");
@@ -324,7 +334,7 @@ fn practicing_can_be_left_at_any_time() {
     ui.click("setup-next");
     ui.click("lesson-end");
     assert!(ui.app().lesson.is_none() && ui.app().settings.setup_due);
-    assert_eq!(ui.app().page, Page::Setup(Step::Agents));
+    assert_eq!(ui.app().page, Page::Setup(Step::More));
 
     // Opening a real folder ends it too.
     ui.app_mut().start_lesson();

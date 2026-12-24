@@ -78,12 +78,14 @@ pub enum Page {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Step {
     Hello,
+    /// What else Sorta does, after the practice.
+    More,
     Agents,
     Folder,
 }
 
 impl Step {
-    pub const ALL: [Step; 3] = [Step::Hello, Step::Agents, Step::Folder];
+    pub const ALL: [Step; 4] = [Step::Hello, Step::More, Step::Agents, Step::Folder];
 }
 
 /// Something that takes a while.
@@ -250,6 +252,9 @@ pub struct App {
     pub list_at: Live<[f32; 4]>,
     /// The system asks for less motion.
     pub still: Cell<bool>,
+    /// When the page of the setup that moves was first drawn, and for how long it has been.
+    pub(crate) shown_since: Option<f64>,
+    pub elapsed: f64,
     /// The folder of the sidebar whose icon is being picked, and where its row was pressed.
     pub icon_picker: Option<(PathBuf, PointerPress)>,
     /// The papers of "All sorted".
@@ -348,6 +353,8 @@ impl App {
             stage: [0.0; 4],
             list_at: Live::new([0.0; 4]),
             still: Cell::new(false),
+            shown_since: None,
+            elapsed: 0.0,
             icon_picker: None,
             toy: Toy::default(),
             has_fonts: false,
@@ -485,6 +492,7 @@ impl App {
 
     pub fn set_step(&mut self, step: Step) {
         self.settings_note = None;
+        (self.shown_since, self.elapsed) = (None, 0.0);
         self.skills = skill::find(&self.home);
         self.page = Page::Setup(step);
     }
@@ -662,6 +670,9 @@ impl App {
             folder.automatic = on;
         }
         self.save_settings();
+        if self.is_practice(path) {
+            self.lesson_watches(on);
+        }
     }
 
     /// Stops watching every folder until it is turned on again. Files that arrive in between stay.
@@ -696,7 +707,7 @@ impl App {
         }
     }
 
-    fn start(&mut self, label: String) -> Arc<AtomicBool> {
+    pub(crate) fn start(&mut self, label: String) -> Arc<AtomicBool> {
         self.stop();
         let (work, cancel) = Work::new(label);
         self.folder.work = Some(work);
@@ -1135,6 +1146,9 @@ impl App {
 
     /// Lets the toast go when it had its time, and moves the show on. Nobody sees them on another page.
     pub fn tick(&mut self, tx: &mut Tx) -> bool {
+        if let Page::Setup(step) = self.page {
+            return self.tick_setup(step, tx);
+        }
         if self.page != Page::Folder {
             self.folder.show = None;
             self.folder.putting_back = None;
@@ -1146,7 +1160,23 @@ impl App {
             self.toy.tick(tx.clock());
             tx.wake_at(tx.clock());
         }
-        self.tick_show(tx) | self.tick_putting_back(tx) | toast | toy
+        self.tick_show(tx) | self.tick_putting_back(tx) | self.tick_lesson(tx) | toast | toy
+    }
+
+    /// The pictures of the setup that move. The first goes round, and the others come to rest.
+    fn tick_setup(&mut self, step: Step, tx: &mut Tx) -> bool {
+        let moves = match step {
+            Step::Hello => true,
+            Step::More => self.elapsed < 3.0,
+            Step::Agents | Step::Folder => false,
+        };
+        if !moves || self.still.get() {
+            return false;
+        }
+        let clock = tx.clock();
+        self.elapsed = clock - *self.shown_since.get_or_insert(clock);
+        tx.wake_at(clock);
+        true
     }
 
     fn tick_show(&mut self, tx: &mut Tx) -> bool {

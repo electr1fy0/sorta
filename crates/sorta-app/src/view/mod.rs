@@ -6,6 +6,9 @@ mod drawings;
 mod files;
 mod folder;
 mod history;
+mod intro;
+#[cfg(any(test, debug_assertions))]
+pub use intro::RESTING;
 mod lesson;
 mod messages;
 pub mod objects;

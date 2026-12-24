@@ -7,11 +7,13 @@ use rune::{PointerPress, TextEdit};
 use sorta_core::{Job, Request, Rules, Sorta};
 
 use crate::builder::{Act, Ask, Menu, Split, Swap};
+use crate::lesson::Task;
 use crate::rename::{Kind, NameField};
 use crate::state::{App, Page, Step};
 use crate::system::Trouble;
 use crate::tray;
 use crate::update::Status;
+use crate::view::RESTING;
 use crate::view::arrivals;
 
 const FILES: [(&str, usize); 20] = [
@@ -119,6 +121,8 @@ fn draw_pictures(app: &mut App) {
 
 fn setup(app: &mut App) {
     *app = first_launch();
+    // A snapshot is the first frame, when no file has come in yet.
+    app.shown_since = Some(-RESTING);
 }
 
 fn setup_agents(app: &mut App) {
@@ -172,11 +176,31 @@ fn lesson_undo(app: &mut App) {
     app.settle();
 }
 
-fn lesson_rule(app: &mut App) {
+fn lesson_keep(app: &mut App) {
     lesson_undo(app);
     let moved = app.lesson.as_ref().and_then(|lesson| lesson.moved.clone()).expect("a move");
     app.undo(&moved);
     app.settle();
+}
+
+fn lesson_arrived(app: &mut App) {
+    lesson_keep(app);
+    let path = app.folder.path.clone();
+    app.set_automatic(&path, true);
+    app.deliver();
+    app.settle();
+    draw_pictures(app);
+}
+
+fn lesson_rule(app: &mut App) {
+    lesson_arrived(app);
+    app.did(Task::Keep);
+}
+
+fn setup_more(app: &mut App) {
+    setup(app);
+    app.set_step(Step::More);
+    app.shown_since = Some(-10.0);
 }
 
 fn lesson_done(app: &mut App) {
@@ -881,6 +905,7 @@ type Scene = (&'static str, fn(&mut App));
 
 pub const ALL: &[Scene] = &[
     ("setup", setup),
+    ("setup-more", setup_more),
     ("setup-agents", setup_agents),
     ("setup-copied", setup_copied),
     ("setup-folder", setup_folder),
@@ -890,6 +915,8 @@ pub const ALL: &[Scene] = &[
     ("lesson-pick", lesson_pick),
     ("lesson-move", lesson_move),
     ("lesson-undo", lesson_undo),
+    ("lesson-keep", lesson_keep),
+    ("lesson-arrived", lesson_arrived),
     ("lesson-rule", lesson_rule),
     ("lesson-done", lesson_done),
     ("updating", updating),

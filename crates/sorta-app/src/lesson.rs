@@ -5,7 +5,8 @@ use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
 
-use sorta_core::{Mode, Record, Sorta};
+use rune::Tx;
+use sorta_core::{Job, Mode, Record, Request, Sorta};
 
 use crate::settings::{SavedFolder, Settings};
 use crate::state::{App, Folder, Page, Step};
@@ -17,6 +18,7 @@ pub enum Task {
     Pick,
     Move,
     Undo,
+    Keep,
     Rule,
     Done,
 }
@@ -25,10 +27,29 @@ pub struct Lesson {
     pub task: Task,
     /// The move that there is to take back.
     pub moved: Option<String>,
+    /// The file that shows up once the folder is watched.
+    pub arrival: Arrival,
     /// The user's own, which wait here.
     sorta: Sorta,
     settings: Settings,
 }
+
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub enum Arrival {
+    /// The folder isn't watched yet.
+    Not,
+    /// It drops in from when this is first drawn.
+    Coming {
+        since: Option<f64>,
+        elapsed: f64,
+    },
+    Here,
+}
+
+/// The file that arrives, and where the rules of both ways put it.
+pub const NEW_FILE: &str = "Invoice May.pdf";
+/// How long it takes to drop in.
+pub const DROP: f64 = 1.6;
 
 /// The made-up files, and how many days old each one is, so that they fall into a few months.
 const FILES: [(&str, u64); 11] = [
@@ -93,6 +114,7 @@ impl App {
         self.lesson = Some(Lesson {
             task: Task::Pick,
             moved: None,
+            arrival: Arrival::Not,
             sorta: std::mem::replace(&mut self.sorta, Sorta::new(data)),
             settings: std::mem::replace(&mut self.settings, settings),
         });
@@ -110,7 +132,7 @@ impl App {
         self.sorta = lesson.sorta;
         self.settings = lesson.settings;
         self.clear_pages();
-        self.set_step(Step::Agents);
+        self.set_step(Step::More);
         self.load_history();
         self.sort_dropped();
     }
@@ -147,9 +169,65 @@ impl App {
         lesson.task = match task {
             Task::Pick => Task::Move,
             Task::Move => Task::Undo,
-            Task::Undo => Task::Rule,
+            Task::Undo => Task::Keep,
+            Task::Keep => Task::Rule,
             Task::Rule | Task::Done => Task::Done,
         };
+    }
+
+    /// The practice folder is now watched, or not any more.
+    pub fn lesson_watches(&mut self, on: bool) {
+        let Some(lesson) = self.lesson.as_mut() else { return };
+        if on && lesson.arrival == Arrival::Not {
+            lesson.arrival = Arrival::Coming { since: None, elapsed: 0.0 };
+        }
+    }
+
+    /// Lets the new file drop in, and then sorts it.
+    pub fn tick_lesson(&mut self, tx: &mut Tx) -> bool {
+        let still = self.still.get();
+        let Some(lesson) = self.lesson.as_mut() else { return false };
+        let Arrival::Coming { since, elapsed } = &mut lesson.arrival else { return false };
+        let clock = tx.clock();
+        *elapsed = clock - *since.get_or_insert(clock);
+        if still || *elapsed >= DROP {
+            self.deliver();
+        }
+        tx.wake_at(clock);
+        true
+    }
+
+    /// Writes the new file and sorts it, as watching would.
+    pub fn deliver(&mut self) {
+        let waits = self.lesson.as_ref().is_some_and(|lesson| matches!(lesson.arrival, Arrival::Coming { .. }));
+        if !waits || self.is_applying() {
+            return;
+        }
+        let root = self.folder.path.clone();
+        if !self.is_practice(&root) {
+            return;
+        }
+        if let Some(lesson) = self.lesson.as_mut() {
+            lesson.arrival = Arrival::Here;
+        }
+        // Counts as work on the folder, so that it is waited for. The next look at the folder takes its place.
+        self.start("Sorting the new file…".into());
+        let link = self.link.clone();
+        self.run(move |sorta, _| {
+            let sorted = fs::write(root.join(NEW_FILE), NEW_FILE).map_err(|e| e.to_string()).and_then(|()| {
+                let request = Request { root: root.clone(), ..Request::default() };
+                let mut plan = sorta.plan_sort(&request, &Job::default()).map_err(|e| e.to_string())?;
+                plan.operations.retain(|op| op.source == NEW_FILE);
+                sorta.apply_arrivals(&plan, &Job::default()).map_err(|e| e.to_string())
+            });
+            link.send(move |app: &mut App| {
+                if let Err(e) = sorted {
+                    app.notice = Some(format!("Couldn't sort the new file: {e}"));
+                }
+                app.load_history();
+                app.preview();
+            });
+        });
     }
 
     /// A change of files went well.
