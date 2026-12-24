@@ -73,6 +73,8 @@ fn understand(text: &str, root: &Path, folders: &[String]) -> Understood {
 #[derive(Default)]
 pub struct Jump {
     pub open: bool,
+    /// It has a window of its own, and Sorta's may be closed.
+    pub window: bool,
     pub query: TextEdit,
     pub read: Understood,
     /// The folder that it works on.
@@ -149,11 +151,27 @@ impl App {
     pub fn open_jump(&mut self) {
         self.folder.menu = None;
         self.icon_picker = None;
-        let root = self.folder.path.clone();
+        self.close_bar_window();
+        self.open_jump_in(self.folder.path.clone());
+    }
+
+    fn open_jump_in(&mut self, root: PathBuf) {
         let document = self.sorta.config(Some(&root), &Rules::Automatic).ok();
         let rules = document.iter().flat_map(|document| &document.config.rules);
         let folders = folders_of(&root, rules.map(|rule| rule.folder.clone()));
         self.jump = Jump { open: true, root, folders, ..Jump::default() };
+    }
+
+    /// Gets the bar ready for a window of its own, unless there is no folder to work in yet.
+    pub fn open_jump_window(&mut self) -> bool {
+        let setting_up = matches!(self.page, Page::Setup(_)) || self.lesson.is_some();
+        let saved = self.settings.folders.iter().map(|folder| &folder.path);
+        let open = std::iter::once(&self.folder.path).chain(saved).find(|path| path.is_dir()).cloned();
+        let Some(folder) = open.filter(|_| !setting_up) else { return false };
+        self.close_jump();
+        self.open_jump_in(folder);
+        self.jump.window = true;
+        true
     }
 
     pub fn close_jump(&mut self) {
@@ -177,7 +195,7 @@ impl App {
         jump.read = read;
         jump.asked = false;
         // A command only runs for a rule that someone saved with it.
-        let Some(rule) = jump.read.rule.clone().filter(|rule| rule.also.run.is_none()) else { return };
+        let Some(rule) = jump.read.rule.clone().filter(|rule| rule.also.run.is_none()) else { return self.fit_bar() };
         jump.working = true;
         let (root, search) = (jump.root.clone(), jump.search.clone());
         self.run(move |sorta, link| {
@@ -198,6 +216,7 @@ impl App {
                         Ok(plan) => app.jump.plan = Some(plan),
                         Err(why) => app.jump.stuck = Some(why),
                     }
+                    app.fit_bar();
                 }
             });
         });
@@ -223,18 +242,27 @@ impl App {
         let Some(plan) = self.jump.plan.take() else { return };
         let left_out = plan.operations.iter().filter(|op| self.jump.is_out(op)).map(|op| op.source.clone()).collect();
         let root = std::mem::take(&mut self.jump.root);
+        let outside = self.close_bar_window();
         self.close_jump();
         self.open_folder(root);
         self.did(Task::Rule);
         self.apply_plan(plan, left_out);
+        if outside {
+            // From another app, this is where it shows what happened, with Undo.
+            crate::tray::show_today(self);
+        }
     }
 
     /// Opens the typed words as a rule, to be looked at and saved there.
     pub fn jump_keep(&mut self) {
         let Some(rule) = self.jump.read.rule.clone().filter(|_| !self.jump.read.finds) else { return };
         let root = std::mem::take(&mut self.jump.root);
+        let outside = self.close_bar_window();
         self.close_jump();
         self.open_folder(root);
+        if outside {
+            crate::tray::show();
+        }
         self.build_rule(RuleEditor::of(&rule));
     }
 

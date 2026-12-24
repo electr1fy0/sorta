@@ -1068,5 +1068,12 @@
   "Nothing in {folder} fits.": "{folder} में कुछ भी मेल नहीं खाता।",
   "Sort by Typing…": "लिखकर सॉर्ट करें…",
   "Sorta doesn't understand “{words}”": "Sorta को “{words}” समझ नहीं आया",
-  "Type what to sort": "लिखें कि क्या सॉर्ट करना है"
+  "Type what to sort": "लिखें कि क्या सॉर्ट करना है",
+  "Another app has these keys. Pick others.": "ये कुंजियाँ किसी और ऐप के पास हैं। दूसरी चुनें।",
+  "This desktop doesn’t let apps have keys that work everywhere.": "यह डेस्कटॉप ऐप्स को हर जगह चलने वाली कुंजियाँ नहीं देता।",
+  "Your desktop didn’t allow these keys.": "आपके डेस्कटॉप ने इन कुंजियों की अनुमति नहीं दी।",
+  "These keys can’t be used. Pick others.": "ये कुंजियाँ इस्तेमाल नहीं हो सकतीं। दूसरी चुनें।",
+  "Sort from any app": "किसी भी ऐप से सॉर्ट करें",
+  "Type what to sort, from any app.": "किसी भी ऐप से लिखें कि क्या सॉर्ट करना है।",
+  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "किसी भी ऐप से लिखें कि क्या सॉर्ट करना है। आपका डेस्कटॉप पहले पूछ सकता है, या दूसरी कुंजियाँ ले सकता है।"
 }

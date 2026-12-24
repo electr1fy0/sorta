@@ -29,6 +29,7 @@ use crate::back::Back;
 use crate::builder::RuleEditor;
 use crate::dropped::Drops;
 use crate::finished::Finished;
+use crate::global::Hotkey;
 use crate::history::{self, Entry, Line};
 use crate::jump::Jump;
 use crate::lesson::Lesson;
@@ -257,6 +258,8 @@ pub struct App {
     pub rule: RuleEditor,
     /// The ⌘K bar.
     pub jump: Jump,
+    /// The keys that open it from any app.
+    pub hotkey: Hotkey,
     pub templates: Templates,
     /// The folder as it was, while someone looks.
     pub back: Option<Back>,
@@ -375,6 +378,7 @@ impl App {
             },
             rule: RuleEditor::default(),
             jump: Jump::default(),
+            hotkey: Hotkey::new(&settings),
             templates: Templates::default(),
             back: None,
             timeline_width: 0.0,

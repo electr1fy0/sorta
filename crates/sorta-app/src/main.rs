@@ -11,6 +11,7 @@ mod back;
 mod builder;
 mod dropped;
 mod finished;
+mod global;
 mod history;
 mod ideas;
 mod jump;
@@ -82,6 +83,8 @@ fn setup(app: &mut App, waker: rune::Waker) {
     system::refresh_command(app.settings.command.clone(), app.link.clone());
     update::look_for_updates(app);
     app.watched.start(app.sorta.clone(), app.link.clone());
+    // Keys can only be taken once the app is running, which it isn't yet here.
+    app.link.send(App::start_hotkey);
     if !app.settings.no_right_click {
         // Again on each start, because the app may have moved. It still opens folders without this.
         right_click::add().ok();

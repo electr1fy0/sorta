@@ -32,6 +32,8 @@ pub struct Settings {
     pub theme: Theme,
     /// The code of the app's language, such as `de`, if not the system's.
     pub language: Option<String>,
+    /// The keys that open the bar from any app. None are the usual ones, and empty is off.
+    pub hotkey: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]

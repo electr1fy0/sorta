@@ -1068,5 +1068,12 @@
   "Nothing in {folder} fits.": "{folder} 中没有符合的项目。",
   "Sort by Typing…": "输入以整理…",
   "Sorta doesn't understand “{words}”": "Sorta 无法理解“{words}”",
-  "Type what to sort": "输入要整理的内容"
+  "Type what to sort": "输入要整理的内容",
+  "Another app has these keys. Pick others.": "另一个应用正在使用这组按键。请换一组。",
+  "This desktop doesn’t let apps have keys that work everywhere.": "此桌面环境不允许应用设置全局按键。",
+  "Your desktop didn’t allow these keys.": "你的桌面环境未允许这组按键。",
+  "These keys can’t be used. Pick others.": "这组按键无法使用。请换一组。",
+  "Sort from any app": "从任何应用整理",
+  "Type what to sort, from any app.": "在任何应用中输入要整理的内容。",
+  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "在任何应用中输入要整理的内容。桌面环境可能会先询问，或改用其他按键。"
 }

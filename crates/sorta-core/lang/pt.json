@@ -1068,5 +1068,12 @@
   "Nothing in {folder} fits.": "Nada em {folder} corresponde.",
   "Sort by Typing…": "Organizar digitando…",
   "Sorta doesn't understand “{words}”": "O Sorta não entende “{words}”",
-  "Type what to sort": "Digite o que organizar"
+  "Type what to sort": "Digite o que organizar",
+  "Another app has these keys. Pick others.": "Outro app usa essas teclas. Escolha outras.",
+  "This desktop doesn’t let apps have keys that work everywhere.": "Este ambiente não deixa que apps tenham teclas que funcionem em todo lugar.",
+  "Your desktop didn’t allow these keys.": "Seu ambiente não permitiu essas teclas.",
+  "These keys can’t be used. Pick others.": "Essas teclas não podem ser usadas. Escolha outras.",
+  "Sort from any app": "Organizar de qualquer app",
+  "Type what to sort, from any app.": "Digite o que organizar, de qualquer app.",
+  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "Digite o que organizar, de qualquer app. O ambiente pode perguntar antes ou usar outras teclas."
 }

@@ -1068,5 +1068,12 @@
   "Nothing in {folder} fits.": "Rien ne correspond dans {folder}.",
   "Sort by Typing…": "Trier en écrivant…",
   "Sorta doesn't understand “{words}”": "Sorta ne comprend pas « {words} »",
-  "Type what to sort": "Écrivez quoi trier"
+  "Type what to sort": "Écrivez quoi trier",
+  "Another app has these keys. Pick others.": "Une autre app utilise ces touches. Choisissez-en d’autres.",
+  "This desktop doesn’t let apps have keys that work everywhere.": "Ce bureau ne permet pas aux apps d’avoir des touches qui marchent partout.",
+  "Your desktop didn’t allow these keys.": "Votre bureau n’a pas autorisé ces touches.",
+  "These keys can’t be used. Pick others.": "Ces touches ne peuvent pas servir. Choisissez-en d’autres.",
+  "Sort from any app": "Trier depuis n’importe quelle app",
+  "Type what to sort, from any app.": "Écrivez quoi trier, depuis n’importe quelle app.",
+  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "Écrivez quoi trier, depuis n’importe quelle app. Votre bureau peut d’abord demander, ou prendre d’autres touches."
 }

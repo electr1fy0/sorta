@@ -7,6 +7,7 @@ use rune::{PointerPress, TextEdit};
 use sorta_core::{Job, Request, Rules, Sorta};
 
 use crate::builder::{Act, Ask, Menu, Split, Swap};
+use crate::global;
 use crate::lesson::Task;
 use crate::rename::{Kind, NameField};
 use crate::state::{App, Page, Step};
@@ -766,6 +767,25 @@ fn jump_unknown(app: &mut App) {
     type_in_bar(app, "move PDFs gently to Work");
 }
 
+/// The bar by itself, as the keys open it. Draw these with `--window jump`.
+fn jump_panel(app: &mut App, words: &str) {
+    *app = demo();
+    app.open_jump_window();
+    app.jump.query = TextEdit::new(words);
+    app.jump_typed();
+    app.settle();
+    draw_pictures(app);
+    rune::scene_window(global::panel(global::height(app), None));
+}
+
+fn panel_empty(app: &mut App) {
+    jump_panel(app, "");
+}
+
+fn panel(app: &mut App) {
+    jump_panel(app, "move PDFs to Work");
+}
+
 /// Two rules are off.
 fn switched_off(app: &mut App) {
     rules(app);
@@ -1228,6 +1248,8 @@ pub const ALL: &[Scene] = &[
     ("jump-trash", jump_trash),
     ("jump-find", jump_find),
     ("jump-unknown", jump_unknown),
+    ("jump-panel-empty", panel_empty),
+    ("jump-panel", panel),
     ("rule-sentence", rule_sentence),
     ("rule-sentence-unsure", rule_sentence_unsure),
     ("switched-off", switched_off),

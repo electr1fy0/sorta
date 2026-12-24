@@ -2,11 +2,12 @@
 
 use std::ops::Range;
 
-use rune::{Color, El, Key, KeyEvent, Mods, ScrollSpec, Span, Tx, col, el, icon, row, text};
+use rune::{Color, Cx, El, Key, KeyEvent, Mods, ScrollSpec, Span, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, TextInput, glyphs, headless};
 use sorta_core::{Operation, Plan, shown, t};
 
-use super::{ChildIf, divider, files, label, muted, small};
+use super::{ChildIf, divider, files, label, muted, small, theme};
+use crate::global;
 use crate::rows::{self, file_name};
 use crate::state::App;
 
@@ -35,9 +36,12 @@ fn field(app: &App, k: &Kit) -> El {
         .on_edit(|app: &mut App| &mut app.jump.query)
         .on_change(|app: &mut App, _| app.jump_typed())
         .on_submit(|app: &mut App, _: &mut Tx| app.jump_go())
-        .on_key_preview(|app: &mut App, event: &KeyEvent, _| {
+        .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let closes = event.key == Key::Escape && event.mods == Mods::NONE;
             if closes {
+                if app.jump.window {
+                    tx.close_window();
+                }
                 app.close_jump();
             }
             closes
@@ -144,8 +148,29 @@ fn footer(app: &App, k: &Kit) -> El {
         .child_if(go)
 }
 
+/// The bar by itself, in the window that the keys open from any app.
+pub fn window(app: &App, cx: &mut Cx<App>) -> El {
+    crate::tray::set_still(cx.system_reduced_motion());
+    let k = theme(app.settings.theme.dark(cx.system_dark()));
+    let found = app.jump.plan.as_ref().and_then(|plan| found(app, &k, plan, global::SIZE.1));
+    let note = app.jump_note().map(|why| muted(&k, why).wrap().px(16.0).pb(12.0).key("jump-note"));
+    let found = found.map(|found| col().w_full().grow(1.0).min_h(0.0).child(divider(&k)).child(found.grow(1.0)));
+    let body = col()
+        .w_full()
+        .h_full()
+        .fill(k.c.layer_01)
+        .border(1.0, k.c.border_muted)
+        .radius(global::RADIUS)
+        .child(col().w_full().padding(12.0).child(field(app, &k)))
+        .child_if(note)
+        .child(found.unwrap_or_else(|| col().w_full().grow(1.0).min_h(0.0)))
+        .child(divider(&k))
+        .child(footer(app, &k));
+    rune_kit::root(body, Vec::new())
+}
+
 pub fn overlay(app: &App, k: &Kit, window: f32, layer: &mut Vec<El>) {
-    if !app.jump.open {
+    if !app.jump.open || app.jump.window {
         return;
     }
     let height = (window - TOP - AROUND).max(80.0);

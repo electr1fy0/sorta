@@ -2941,3 +2941,38 @@ fn words_that_only_say_which_files_find_them_and_move_nothing() {
     ui.press(Key::Enter);
     assert!(ui.app().jump.open && ui.downloads.join("Invoice April.pdf").exists());
 }
+
+/// The bar in the window of its own, as the keys open it from any app.
+fn bar_of_its_own() -> Ui {
+    let mut app = scenes::demo();
+    assert!(app.open_jump_window());
+    let mut ui = Ui::sized(app, crate::view::jump::window, crate::global::SIZE);
+    // The window gets the keyboard, and the field with it.
+    ui.click("jump-field");
+    ui
+}
+
+#[test]
+fn the_bar_opens_on_a_saved_folder_without_the_window_and_return_sorts() {
+    let mut ui = bar_of_its_own();
+    ui.type_keys("move PDFs to Work");
+    assert!(ui.sees("jump-hit:Invoice April.pdf"));
+    ui.press(Key::Enter);
+    assert!(ui.downloads.join("Work/Invoice April.pdf").exists());
+    assert!(!ui.downloads.join("Invoice April.pdf").exists());
+}
+
+#[test]
+fn the_keys_can_be_changed_or_turned_off_and_are_remembered() {
+    let mut ui = Ui::new();
+    let saved = |ui: &mut Ui| {
+        let app = ui.app();
+        crate::settings::Settings::load(app.sorta.data_dir(), None).hotkey
+    };
+    ui.rt.update(|app, _| app.change_hotkey("alt+shift+space".parse().ok()).unwrap());
+    assert_eq!(saved(&mut ui).as_deref(), Some("alt+shift+space"));
+    ui.rt.update(|app, _| app.change_hotkey(None).unwrap());
+    assert_eq!(saved(&mut ui).as_deref(), Some(""));
+    ui.rt.update(|app, _| app.change_hotkey(crate::global::DEFAULT.parse().ok()).unwrap());
+    assert_eq!(saved(&mut ui), None);
+}

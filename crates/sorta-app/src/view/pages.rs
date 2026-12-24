@@ -3,15 +3,17 @@ use sorta_core::t;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use rune::{Cursor, El, Icon, ScrollSpec, Tx, col, icon, row, text};
+use rune::{Cursor, El, Icon, ScrollSpec, ShortcutError, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Progress, SegmentedControl,
-    Select, SelectOption, SortableItem, SortableList, Switch, TextInput, glyphs, watch_scroll_viewport,
+    Select, SelectOption, ShortcutRecorder, SortableItem, SortableList, Switch, TextInput, glyphs,
+    watch_scroll_viewport,
 };
 use sorta_core::config::{Config, Rule};
 
 use super::sidebar::pick_folder;
 use super::{ChildIf, divider, drawings, heading, label, muted, objects, small, templates};
+use crate::global;
 use crate::right_click;
 use crate::rows::file_name;
 use crate::rule::{also_words, exact_words, files_in_list, names_like, place_of, title_of};
@@ -561,6 +563,26 @@ fn stays() -> &'static str {
     }
 }
 
+/// The keys that open the bar from any app.
+fn hotkey(app: &App, k: &Kit) -> El {
+    let problem = app.hotkey.problem.as_ref();
+    let detail = match problem {
+        Some(problem) => global::problem_text(problem),
+        None if cfg!(target_os = "linux") => {
+            t!("Type what to sort, from any app. Your desktop may ask first, or use other keys.")
+        }
+        None => t!("Type what to sort, from any app."),
+    };
+    let recorder = ShortcutRecorder::new("hotkey", &app.hotkey.recorder, |app: &mut App| &mut app.hotkey.recorder)
+        .label(t!("Sort from any app"))
+        .width(150.0)
+        .disabled(matches!(problem, Some(ShortcutError::Unsupported)))
+        .error_message(|problem, _| global::problem_text(problem).to_owned())
+        .on_change(|app: &mut App, keys, _| app.change_hotkey(keys.cloned()))
+        .build(k);
+    setting(k, t!("Sort from any app"), detail, recorder.key("hotkey"))
+}
+
 fn shortcuts(app: &App, k: &Kit) -> El {
     let open = app.shortcuts_shown;
     let show = Button::new(if open { t!("Hide") } else { t!("Show") })
@@ -689,6 +711,7 @@ fn general(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let detail = t!("In watched folders, a file that you rename is sorted again.");
     lines.push(setting(k, t!("Sort renamed files"), detail, control.key("sort-renamed")));
     lines.extend(dropping(app, k, layer));
+    lines.push(hotkey(app, k));
     lines.push(shortcuts(app, k));
     let again = Button::new(t!("Run again")).on_press(|app: &mut App| app.set_step(Step::Hello));
     let detail = t!("Your folders, rules and history stay as they are.");

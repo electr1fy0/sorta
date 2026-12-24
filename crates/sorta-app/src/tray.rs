@@ -225,7 +225,7 @@ fn toggle_today(app: &mut App) {
 }
 
 /// Opens the list of today's files, if it isn't open.
-fn show_today(app: &mut App) {
+pub fn show_today(app: &mut App) {
     let Some(handle) = HANDLE.get() else { return };
     if app.menu_bar.today.as_ref().is_some_and(|window| !window.is_closed()) {
         return;
