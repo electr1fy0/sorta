@@ -1075,5 +1075,6 @@
   "These keys can’t be used. Pick others.": "Essas teclas não podem ser usadas. Escolha outras.",
   "Sort from any app": "Organizar de qualquer app",
   "Type what to sort, from any app.": "Digite o que organizar, de qualquer app.",
-  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "Digite o que organizar, de qualquer app. O ambiente pode perguntar antes ou usar outras teclas."
+  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "Digite o que organizar, de qualquer app. O ambiente pode perguntar antes ou usar outras teclas.",
+  "Stays: {reason}": "Fica: {reason}"
 }

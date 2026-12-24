@@ -2901,7 +2901,7 @@ fn return_does_nothing_until_every_word_is_understood() {
     for words in ["move PDFs gently to Work", "move to Work", "move PDFs to Work and trash"] {
         let mut ui = typed_in_bar(words);
         ui.press(Key::Enter);
-        assert!(ui.app().jump.open && ui.app().jump.plan.is_none(), "{words}");
+        assert!(ui.app().jump.open && ui.app().jump.plans.is_empty(), "{words}");
         assert!(ui.sees("jump-note") && !ui.sees("jump-go") && !ui.downloads.join("Work").exists(), "{words}");
     }
 }
@@ -2953,10 +2953,10 @@ fn bar_of_its_own() -> Ui {
 }
 
 #[test]
-fn the_bar_opens_on_a_saved_folder_without_the_window_and_return_sorts() {
+fn the_bar_opens_on_the_saved_folders_without_the_window_and_return_sorts() {
     let mut ui = bar_of_its_own();
     ui.type_keys("move PDFs to Work");
-    assert!(ui.sees("jump-hit:Invoice April.pdf"));
+    assert!(ui.sees("jump-hit:0:Invoice April.pdf"));
     ui.press(Key::Enter);
     assert!(ui.downloads.join("Work/Invoice April.pdf").exists());
     assert!(!ui.downloads.join("Invoice April.pdf").exists());
@@ -2975,4 +2975,45 @@ fn the_keys_can_be_changed_or_turned_off_and_are_remembered() {
     assert_eq!(saved(&mut ui).as_deref(), Some(""));
     ui.rt.update(|app, _| app.change_hotkey(crate::global::DEFAULT.parse().ok()).unwrap());
     assert_eq!(saved(&mut ui), None);
+}
+
+#[test]
+fn the_bar_of_its_own_says_what_it_did_and_can_undo_it() {
+    let mut ui = bar_of_its_own();
+    ui.type_keys("move PDFs to Work");
+    ui.press(Key::Enter);
+    assert!(ui.sees("jump-done") && !ui.sees("jump-field"));
+    ui.click("jump-undo");
+    assert!(ui.downloads.join("Invoice April.pdf").exists() && !ui.downloads.join("Work/Invoice April.pdf").exists());
+}
+
+#[test]
+fn the_bar_of_its_own_sorts_every_folder_at_once() {
+    let mut app = scenes::demo();
+    let desktop = app.settings.folders[1].path.clone();
+    std::fs::write(desktop.join("Plan.pdf"), "plan").unwrap();
+    assert!(app.open_jump_window());
+    let mut ui = Ui::sized(app, crate::view::jump::window, crate::global::SIZE);
+    ui.click("jump-field");
+    ui.type_keys("move PDFs to Work");
+    assert!(ui.sees("jump-hit:1:Plan.pdf") && ui.sees("jump-hit:0:Invoice April.pdf"));
+    ui.press(Key::Enter);
+    assert!(desktop.join("Work/Plan.pdf").exists() && ui.downloads.join("Work/Invoice April.pdf").exists());
+    ui.click("jump-undo");
+    assert!(desktop.join("Plan.pdf").exists() && ui.downloads.join("Invoice April.pdf").exists());
+}
+
+#[test]
+fn the_bar_on_the_all_page_works_on_every_folder() {
+    let mut app = scenes::demo();
+    std::fs::write(app.settings.folders[1].path.join("Plan.pdf"), "plan").unwrap();
+    app.open_all();
+    app.settle();
+    let desktop = app.settings.folders[1].path.clone();
+    let mut ui = Ui::with(app);
+    ui.shortcut(Key::Text("k".into()));
+    ui.type_keys("move PDFs to Work");
+    ui.press(Key::Enter);
+    assert!(!ui.app().jump.open && ui.app().page == Page::All);
+    assert!(desktop.join("Work/Plan.pdf").exists() && ui.downloads.join("Work/Invoice April.pdf").exists());
 }

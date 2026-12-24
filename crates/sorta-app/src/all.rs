@@ -351,7 +351,7 @@ impl App {
             done.stayed = stayed.or(done.stayed);
             Some(done)
         };
-        self.history_note = match (&done, outcome.stayed.first()) {
+        let note = match (&done, outcome.stayed.first()) {
             (Some(done), Some(_)) => done.stayed.as_ref().map(Stayed::sentence),
             (None, Some((folder, why))) => {
                 Some(t!("{names} stayed: {reason}.", names = folder, reason = why.trim_end_matches('.')))
@@ -359,7 +359,10 @@ impl App {
             (None, None) if outcome.cancelled => Some(t!("Stopped. Every file is back where it was.").to_owned()),
             _ => None,
         };
+        self.history_note = note;
         let failed = done.is_none().then(|| self.history_note.clone()).flatten();
+        let note = self.history_note.clone();
+        self.jump_finished(done.as_ref(), note.as_deref());
         let here = self.page == Page::All || self.page == Page::Folder && outcome.records.iter().any(|r| self.shows(r));
         self.folder.finished = done.filter(|_| here);
         self.refresh();

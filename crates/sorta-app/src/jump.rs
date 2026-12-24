@@ -8,9 +8,11 @@ use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{TextEdit, Tx};
 use sorta_core::config::Rule;
-use sorta_core::{Job, Kind as Change, Operation, Plan, Request, Rules, t};
+use sorta_core::{Job, Kind as Change, Operation, Plan, Request, Rules, own, t};
 
+use crate::all;
 use crate::builder::RuleEditor;
+use crate::finished::{Finished, Stayed};
 use crate::lesson::Task;
 use crate::rows::count_items;
 use crate::sentence;
@@ -77,16 +79,21 @@ pub struct Jump {
     pub window: bool,
     pub query: TextEdit,
     pub read: Understood,
-    /// The folder that it works on.
-    pub root: PathBuf,
+    /// The folders that it works on: the open one, or every folder of the sidebar.
+    pub roots: Vec<PathBuf>,
     /// The folders that a name in the words can mean.
     folders: Vec<String>,
-    pub plan: Option<Plan>,
+    /// What would happen, one for each folder that could be looked at.
+    pub plans: Vec<Plan>,
+    /// The bar's own window waits for the files to arrive.
+    sent: bool,
+    /// What they did, and the changes that Undo takes back. It is all the window shows then.
+    pub done: Option<(String, Vec<String>)>,
     /// Why there is nothing to show.
     pub stuck: Option<String>,
     /// Files that were left out, and extra copies that were taken in, which are left out until then.
-    unticked: HashSet<String>,
-    ticked: HashSet<String>,
+    unticked: HashSet<(usize, String)>,
+    ticked: HashSet<(usize, String)>,
     /// The plan for what was last typed is still on its way.
     pub working: bool,
     /// Return was pressed, so what is in the way is said even while a word may not be finished.
@@ -96,20 +103,25 @@ pub struct Jump {
 }
 
 impl Jump {
-    pub fn is_out(&self, op: &Operation) -> bool {
-        if op.optional { !self.ticked.contains(op.set(false)) } else { self.unticked.contains(op.set(false)) }
+    /// Whether a file of the `at`th plan stays.
+    pub fn is_out(&self, at: usize, op: &Operation) -> bool {
+        let file = (at, op.set(false).to_owned());
+        if op.optional { !self.ticked.contains(&file) } else { self.unticked.contains(&file) }
+    }
+
+    fn operations(&self) -> impl Iterator<Item = (usize, &Operation)> {
+        self.plans.iter().enumerate().flat_map(|(at, plan)| plan.operations.iter().map(move |op| (at, op)))
     }
 
     /// The changes that Return would make.
     fn changes(&self) -> impl Iterator<Item = &Operation> {
-        let plan = self.plan.iter().filter(|_| !self.read.finds);
-        plan.flat_map(|plan| &plan.operations).filter(|op| !self.is_out(op))
+        let all = self.operations().filter(|_| !self.read.finds);
+        all.filter(|(at, op)| !self.is_out(*at, op)).map(|(_, op)| op)
     }
 
     /// How many files the words found, while they don't say what to do with them.
     pub fn found(&self) -> Option<usize> {
-        let plan = self.plan.as_ref().filter(|_| self.read.finds)?;
-        Some(plan.operations.len()).filter(|count| *count > 0)
+        Some(self.operations().count()).filter(|count| *count > 0 && self.read.finds)
     }
 
     pub fn ready(&self) -> usize {
@@ -128,14 +140,25 @@ impl Jump {
             _ => t!("Move {files}", files = count),
         })
     }
+
+    /// The only folder with files in the list, which is where a rule for them would go.
+    pub fn one_folder(&self) -> Option<&Path> {
+        if let [root] = self.roots.as_slice() {
+            return Some(root);
+        }
+        let mut with = self.plans.iter().filter(|plan| !plan.operations.is_empty());
+        let (only, None) = (with.next()?, with.next()) else { return None };
+        Some(Path::new(&only.root))
+    }
 }
 
 impl App {
     /// Whether the bar has somewhere to work: a folder that was opened, and nothing in the way.
     pub fn can_jump(&self) -> bool {
-        let busy = self.is_applying() || self.is_building() || self.deleting.is_some() || self.look.is_some();
+        let busy = self.is_applying() || self.is_building() || self.look.is_some();
         let setting_up = matches!(self.page, Page::Setup(_) | Page::Welcome) || self.lesson.is_some();
-        !busy && !setting_up && self.folder.path.is_dir()
+        let somewhere = self.folder.path.is_dir() || self.page == Page::All;
+        !busy && !setting_up && somewhere
     }
 
     /// Opens the bar, or closes it.
@@ -152,24 +175,42 @@ impl App {
         self.folder.menu = None;
         self.icon_picker = None;
         self.close_bar_window();
-        self.open_jump_in(self.folder.path.clone());
+        let roots = match self.page {
+            Page::All => self.saved_roots(),
+            _ => vec![self.folder.path.clone()],
+        };
+        self.open_jump_in(roots);
     }
 
-    fn open_jump_in(&mut self, root: PathBuf) {
-        let document = self.sorta.config(Some(&root), &Rules::Automatic).ok();
-        let rules = document.iter().flat_map(|document| &document.config.rules);
-        let folders = folders_of(&root, rules.map(|rule| rule.folder.clone()));
-        self.jump = Jump { open: true, root, folders, ..Jump::default() };
+    /// The folders of the sidebar that are there now.
+    fn saved_roots(&self) -> Vec<PathBuf> {
+        let there = self.settings.folders.iter().map(|folder| folder.path.clone()).filter(|path| path.is_dir());
+        all::roots(there).into_iter().map(|(path, _)| path).collect()
+    }
+
+    fn open_jump_in(&mut self, roots: Vec<PathBuf>) {
+        let mut used = Vec::new();
+        for root in &roots {
+            let document = self.sorta.config(Some(root), &Rules::Automatic).ok();
+            let rules = document.iter().flat_map(|document| &document.config.rules);
+            used.push((root, rules.map(|rule| rule.folder.clone()).collect::<Vec<_>>()));
+        }
+        let mut folders: Vec<String> =
+            used.into_iter().flat_map(|(root, rules)| folders_of(root, rules.into_iter())).collect();
+        folders.sort();
+        folders.dedup();
+        self.jump = Jump { open: true, roots, folders, ..Jump::default() };
     }
 
     /// Gets the bar ready for a window of its own, unless there is no folder to work in yet.
     pub fn open_jump_window(&mut self) -> bool {
         let setting_up = matches!(self.page, Page::Setup(_)) || self.lesson.is_some();
-        let saved = self.settings.folders.iter().map(|folder| &folder.path);
-        let open = std::iter::once(&self.folder.path).chain(saved).find(|path| path.is_dir()).cloned();
-        let Some(folder) = open.filter(|_| !setting_up) else { return false };
+        let roots = self.saved_roots();
+        if setting_up || roots.is_empty() {
+            return false;
+        }
         self.close_jump();
-        self.open_jump_in(folder);
+        self.open_jump_in(roots);
         self.jump.window = true;
         true
     }
@@ -181,7 +222,10 @@ impl App {
 
     /// Something was typed in the bar.
     pub fn jump_typed(&mut self) {
-        let read = understand(&self.jump.query.text, &self.jump.root, &self.jump.folders);
+        let read = {
+            let root = self.jump.roots.first().cloned().unwrap_or_default();
+            understand(&self.jump.query.text, &root, &self.jump.folders)
+        };
         self.jump_understood(read);
     }
 
@@ -190,32 +234,42 @@ impl App {
         let jump = &mut self.jump;
         jump.search.store(true, Ordering::Relaxed);
         jump.search = Arc::default();
-        (jump.plan, jump.stuck, jump.working) = (None, None, false);
+        (jump.stuck, jump.working, jump.sent, jump.done) = (None, false, false, None);
+        jump.plans.clear();
         (jump.unticked, jump.ticked) = Default::default();
         jump.read = read;
         jump.asked = false;
         // A command only runs for a rule that someone saved with it.
         let Some(rule) = jump.read.rule.clone().filter(|rule| rule.also.run.is_none()) else { return self.fit_bar() };
         jump.working = true;
-        let (root, search) = (jump.root.clone(), jump.search.clone());
+        let (roots, search) = (jump.roots.clone(), jump.search.clone());
         self.run(move |sorta, link| {
             let job = Job { cancelled: Some(&search), progress: None };
-            let request = Request { root: root.clone(), ..Request::default() };
-            let result = sorta
-                .config(Some(&root), &Rules::Automatic)
-                .and_then(|document| sorta.plan_once(&request, &rule, &document.config, &job));
-            if result.as_ref().is_err_and(|e| e.code == "cancelled") {
-                return;
+            let real = all::roots(roots.into_iter());
+            let names: Vec<String> = real.iter().map(|(_, root)| root.clone()).collect();
+            let (mut plans, mut stuck) = (Vec::new(), None);
+            for (at, (root, _)) in real.iter().enumerate() {
+                let request = Request { root: root.clone(), ..Request::default() };
+                let result = sorta
+                    .config(Some(root), &Rules::Automatic)
+                    .and_then(|document| sorta.plan_once(&request, &rule, &document.config, &job));
+                match result {
+                    Ok(mut plan) => {
+                        // A folder inside another one keeps its files to itself.
+                        own(&names, at, &mut plan);
+                        plans.push(plan);
+                    }
+                    Err(e) if e.code == "cancelled" => return,
+                    Err(e) => stuck = Some(sentence_of(&e)),
+                }
             }
-            let result = result.map_err(|e| sentence_of(&e));
             link.send(move |app| {
                 // Something else may have been typed since.
                 if app.jump.open && Arc::ptr_eq(&app.jump.search, &search) {
                     app.jump.working = false;
-                    match result {
-                        Ok(plan) => app.jump.plan = Some(plan),
-                        Err(why) => app.jump.stuck = Some(why),
-                    }
+                    // One folder that can't be read doesn't keep the others from being sorted.
+                    app.jump.stuck = stuck.filter(|_| plans.is_empty());
+                    app.jump.plans = plans;
                     app.fit_bar();
                 }
             });
@@ -223,10 +277,11 @@ impl App {
     }
 
     /// Leaves a file out, or takes it in again, with what belongs to it.
-    pub fn jump_tick(&mut self, file: &str) {
+    pub fn jump_tick(&mut self, at: usize, file: &str) {
         let jump = &mut self.jump;
-        let Some(op) = jump.plan.iter().flat_map(|plan| &plan.operations).find(|op| op.source == file) else { return };
-        let (set, optional) = (op.set(false).to_owned(), op.optional);
+        let mut operations = jump.plans.get(at).into_iter().flat_map(|plan| &plan.operations);
+        let Some(op) = operations.find(|op| op.source == file) else { return };
+        let (set, optional) = ((at, op.set(false).to_owned()), op.optional);
         let notes = if optional { &mut jump.ticked } else { &mut jump.unticked };
         if !notes.remove(&set) {
             notes.insert(set);
@@ -235,28 +290,69 @@ impl App {
 
     /// Return: does what the list shows. Until the list is there, it does nothing.
     pub fn jump_go(&mut self) {
-        if self.is_applying() || self.jump.ready() == 0 {
+        if self.jump.done.is_some() {
+            self.close_bar_window();
+            return;
+        }
+        if self.is_applying() || self.jump.sent || self.jump.ready() == 0 {
             self.jump.asked = true;
             return;
         }
-        let Some(plan) = self.jump.plan.take() else { return };
-        let left_out = plan.operations.iter().filter(|op| self.jump.is_out(op)).map(|op| op.source.clone()).collect();
-        let root = std::mem::take(&mut self.jump.root);
-        let outside = self.close_bar_window();
-        self.close_jump();
-        self.open_folder(root);
+        let jump = &self.jump;
+        let changes = jump.plans.iter().enumerate().filter_map(|(at, plan)| {
+            let kept = plan.operations.iter().filter(|op| !jump.is_out(at, op));
+            let ids: HashSet<String> = kept.map(|op| op.id.clone()).collect();
+            (!ids.is_empty()).then(|| (plan.clone(), ids))
+        });
+        let changes: Vec<_> = changes.collect();
         self.did(Task::Rule);
-        self.apply_plan(plan, left_out);
-        if outside {
-            // From another app, this is where it shows what happened, with Undo.
-            crate::tray::show_today(self);
+        if self.jump.window {
+            // The window stays, to say what happened and offer Undo.
+            self.jump.sent = true;
+            self.apply_many(changes);
+        } else if self.page == Page::All {
+            self.close_jump();
+            self.apply_many(changes);
+        } else if let Some((plan, ids)) = changes.into_iter().next() {
+            let left_out = plan.operations.iter().filter(|op| !ids.contains(&op.id)).map(|op| op.source.clone());
+            let left_out = left_out.collect();
+            let root = std::mem::take(&mut self.jump.roots).swap_remove(0);
+            self.close_jump();
+            self.open_folder(root);
+            self.apply_plan(plan, left_out);
         }
+    }
+
+    /// The files that the bar's own window sent off have arrived, or stayed.
+    pub fn jump_finished(&mut self, done: Option<&Finished>, note: Option<&str>) {
+        if !self.jump.sent {
+            return;
+        }
+        self.jump.sent = false;
+        match done {
+            Some(done) => {
+                let stayed = done.stayed.as_ref().map(Stayed::sentence);
+                let words = [Some(done.title.clone()), stayed].into_iter().flatten().collect::<Vec<_>>().join(". ");
+                self.jump.done = Some((words, done.undo.clone()));
+            }
+            None => self.jump.stuck = note.map(str::to_owned),
+        }
+        self.fit_bar();
+    }
+
+    /// Takes back what the bar's own window did.
+    pub fn jump_undo(&mut self) {
+        let Some((_, changes)) = self.jump.done.clone() else { return };
+        self.close_bar_window();
+        self.undo_changes(changes);
+        // Where the files were can be seen there.
+        crate::tray::show();
     }
 
     /// Opens the typed words as a rule, to be looked at and saved there.
     pub fn jump_keep(&mut self) {
         let Some(rule) = self.jump.read.rule.clone().filter(|_| !self.jump.read.finds) else { return };
-        let root = std::mem::take(&mut self.jump.root);
+        let Some(root) = self.jump.one_folder().map(Path::to_path_buf) else { return };
         let outside = self.close_bar_window();
         self.close_jump();
         self.open_folder(root);
@@ -272,14 +368,16 @@ impl App {
         if jump.query.text.trim().is_empty() {
             return None;
         }
-        let nothing = jump
-            .plan
-            .as_ref()
-            .filter(|plan| plan.operations.is_empty() && (jump.read.finds || plan.skipped.is_empty()));
+        let nothing = !jump.plans.is_empty()
+            && jump.operations().next().is_none()
+            && (jump.read.finds || jump.plans.iter().all(|plan| plan.skipped.is_empty()));
         jump.stuck.clone().or_else(|| jump.read.why_not.clone().filter(|_| jump.asked || !jump.read.typing)).or_else(
             || {
-                let name = crate::rows::file_name(&jump.root.to_string_lossy()).to_owned();
-                nothing.map(|_| t!("Nothing in {folder} fits.", folder = name))
+                let name = match jump.roots.as_slice() {
+                    [root] => crate::rows::file_name(&root.to_string_lossy()).to_owned(),
+                    _ => t!("All folders").to_owned(),
+                };
+                nothing.then(|| t!("Nothing in {folder} fits.", folder = name))
             },
         )
     }

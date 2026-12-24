@@ -1075,5 +1075,6 @@
   "These keys can’t be used. Pick others.": "Diese Tasten gehen nicht. Wähle andere.",
   "Sort from any app": "Aus jeder App sortieren",
   "Type what to sort, from any app.": "Aus jeder App tippen, was sortiert werden soll.",
-  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "Aus jeder App tippen, was sortiert werden soll. Dein Desktop fragt vielleicht zuerst oder nimmt andere Tasten."
+  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "Aus jeder App tippen, was sortiert werden soll. Dein Desktop fragt vielleicht zuerst oder nimmt andere Tasten.",
+  "Stays: {reason}": "Bleibt: {reason}"
 }

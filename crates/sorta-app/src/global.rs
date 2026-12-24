@@ -21,6 +21,8 @@ pub const SIZE: (f32, f32) = (620.0, 440.0);
 pub const RADIUS: f32 = 12.0;
 /// The window with nothing but the field and the last line.
 const BARE: f32 = 110.0;
+/// With only what happened.
+const DONE: f32 = 58.0;
 
 #[derive(Default)]
 pub struct Hotkey {
@@ -191,12 +193,18 @@ fn position(displays: &[Display]) -> Option<(i32, i32)> {
 /// How tall the field, what is said below it, the list and the last line are together.
 pub fn height(app: &App) -> f32 {
     const NOTE: f32 = 32.0;
-    let found = app.jump.plan.as_ref().map_or(0, |plan| {
+    const HEADING: f32 = 24.0;
+    if app.jump.done.is_some() {
+        return DONE;
+    }
+    let counts = app.jump.plans.iter().map(|plan| {
         let stay = if app.jump.read.finds { 0 } else { plan.skipped.len() };
         plan.operations.len() + stay
     });
+    let found: usize = counts.clone().sum();
+    let headings = if app.jump.roots.len() > 1 { counts.filter(|count| *count > 0).count() } else { 0 };
     let line = if app.jump.read.finds { 40.0 } else { 46.0 };
-    let list = if found > 0 { 17.0 + found.min(20) as f32 * line } else { 0.0 };
+    let list = if found > 0 { 17.0 + found.min(20) as f32 * line + headings as f32 * HEADING } else { 0.0 };
     let note = if app.jump_note().is_some() { NOTE } else { 0.0 };
     (BARE + note + list).min(SIZE.1)
 }
@@ -207,7 +215,7 @@ pub fn panel(height: f32, at: Option<(i32, i32)>) -> SharedWindowSpec<App> {
     let options = if cfg!(target_os = "macos") { WindowOptions::launcher_panel() } else { WindowOptions::default() };
     // On Linux, a window that can't be resized doesn't let Sorta resize it either.
     let linux = cfg!(target_os = "linux");
-    let smallest = if linux { (SIZE.0, BARE) } else { (0.0, 0.0) };
+    let smallest = if linux { (SIZE.0, DONE) } else { (0.0, 0.0) };
     let options = options
         .borderless(true)
         .resizable(linux)

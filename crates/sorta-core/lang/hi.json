@@ -1075,5 +1075,6 @@
   "These keys can’t be used. Pick others.": "ये कुंजियाँ इस्तेमाल नहीं हो सकतीं। दूसरी चुनें।",
   "Sort from any app": "किसी भी ऐप से सॉर्ट करें",
   "Type what to sort, from any app.": "किसी भी ऐप से लिखें कि क्या सॉर्ट करना है।",
-  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "किसी भी ऐप से लिखें कि क्या सॉर्ट करना है। आपका डेस्कटॉप पहले पूछ सकता है, या दूसरी कुंजियाँ ले सकता है।"
+  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "किसी भी ऐप से लिखें कि क्या सॉर्ट करना है। आपका डेस्कटॉप पहले पूछ सकता है, या दूसरी कुंजियाँ ले सकता है।",
+  "Stays: {reason}": "वहीं रहेगी: {reason}"
 }

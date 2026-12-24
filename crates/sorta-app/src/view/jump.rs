@@ -50,18 +50,23 @@ fn field(app: &App, k: &Kit) -> El {
         .key("jump-field")
 }
 
-fn line(app: &App, k: &Kit, plan: &Plan, op: &Operation) -> El {
+fn line(app: &App, k: &Kit, at: usize, plan: &Plan, op: &Operation) -> El {
     // Files that were only found have nothing to tick, and nowhere to go.
     let finds = app.jump.read.finds;
-    let ticked = finds || !app.jump.is_out(op);
+    let ticked = finds || !app.jump.is_out(at, op);
+    // The same name can be in two folders.
+    let which = match app.jump.roots.len() {
+        1 => op.source.clone(),
+        _ => format!("{at}:{}", op.source),
+    };
     let file = op.source.clone();
     let check = (!finds).then(|| {
         Checkbox::new(ticked)
             .label(t!("Do it to {name}", name = op.source))
             .hide_label()
-            .on_toggle(move |app: &mut App| app.jump_tick(&file))
+            .on_toggle(move |app: &mut App| app.jump_tick(at, &file))
             .build(k)
-            .key(format!("jump-tick:{}", op.source))
+            .key(format!("jump-tick:{which}"))
     });
     let to = match op.kind {
         sorta_core::Kind::Trash => t!("Trash").to_owned(),
@@ -86,34 +91,76 @@ fn line(app: &App, k: &Kit, plan: &Plan, op: &Operation) -> El {
         .radius(k.radius.md)
         .hover_fill(k.c.hover)
         .role("listitem")
-        .key(format!("jump-hit:{}", op.source))
+        .key(format!("jump-hit:{which}"))
         .child_if(check)
         .child(files::thumbnail(app, k, &path))
         .child(words)
 }
 
-/// The files, and those that stay where they are with the reason.
-fn found(app: &App, k: &Kit, plan: &Plan, height: f32) -> Option<El> {
-    let skipped: &[_] = if app.jump.read.finds { &[] } else { &plan.skipped };
-    if plan.operations.is_empty() && skipped.is_empty() {
+/// The files, and those that stay where they are with the reason. Several folders each have their own heading.
+fn found(app: &App, k: &Kit, height: f32) -> Option<El> {
+    let several = app.jump.roots.len() > 1;
+    let (mut lines, mut shown_files, mut all) = (Vec::new(), 0, 0);
+    for (at, plan) in app.jump.plans.iter().enumerate() {
+        let skipped: &[_] = if app.jump.read.finds { &[] } else { &plan.skipped };
+        let count = plan.operations.len() + skipped.len();
+        if count == 0 {
+            continue;
+        }
+        all += count;
+        if several && shown_files < MOST {
+            let name = small(k, file_name(&plan.root).to_owned()).color(k.c.text_faint);
+            lines.push(name.px(8.0).pt(6.0).pb(2.0).role("heading"));
+        }
+        for op in plan.operations.iter().take(MOST - shown_files) {
+            lines.push(line(app, k, at, plan, op));
+            shown_files += 1;
+        }
+        for skipped in skipped.iter().take(MOST - shown_files) {
+            let why = small(k, t!("Stays: {reason}", reason = skipped.reason)).color(k.c.text_faint).truncate();
+            let name = muted(k, skipped.path.clone()).truncate_middle();
+            lines.push(col().w_full().px(8.0).py(5.0).gap(1.0).role("listitem").child(name).child(why));
+            shown_files += 1;
+        }
+    }
+    if all == 0 {
         return None;
     }
-    let lines = plan.operations.iter().take(MOST).map(|op| line(app, k, plan, op));
-    let stays = skipped.iter().take(MOST.saturating_sub(plan.operations.len())).map(|skipped| {
-        let why = small(k, t!("Stays: {reason}", reason = skipped.reason)).color(k.c.text_faint).truncate();
-        let name = muted(k, skipped.path.clone()).truncate_middle();
-        col().w_full().px(8.0).py(5.0).gap(1.0).role("listitem").child(name).child(why)
-    });
-    let left = (plan.operations.len() + skipped.len()).saturating_sub(MOST);
-    let left = (left > 0).then(|| small(k, t!("And {n} more", n = left)).px(8.0).py(5.0));
-    let list = col().w_full().padding(8.0).role("list").children(lines).children(stays).child_if(left);
+    let left = (all > shown_files).then(|| small(k, t!("And {n} more", n = all - shown_files)).px(8.0).py(5.0));
+    let list = col().w_full().padding(8.0).role("list").children(lines).child_if(left);
     let scroll = col().key("jump-files").w_full().max_h(height).scroll(ScrollSpec { stick_bottom: false });
     Some(scroll.child(list))
 }
 
+/// What the files that were sent off did, and the way back.
+fn done(k: &Kit, words: &str, can_undo: bool) -> El {
+    let undo = can_undo.then(|| {
+        Button::new(t!("Undo"))
+            .variant(ButtonVariant::Ghost)
+            .on_press(|app: &mut App| app.jump_undo())
+            .build(k)
+            .key("jump-undo")
+    });
+    let words = label(k, words.to_owned()).wrap().grow(1.0).min_w(0.0);
+    row()
+        .w_full()
+        .h_full()
+        .px(16.0)
+        .gap(10.0)
+        .center_y()
+        .role("status")
+        .key("jump-done")
+        .child(icon(&glyphs::CHECK, 16.0).color(k.c.icon_accent))
+        .child(words)
+        .child_if(undo)
+}
+
 fn footer(app: &App, k: &Kit) -> El {
     let jump = &app.jump;
-    let folder = file_name(&jump.root.to_string_lossy()).to_owned();
+    let folder = match jump.roots.as_slice() {
+        [root] => file_name(&root.to_string_lossy()).to_owned(),
+        _ => t!("All folders").to_owned(),
+    };
     let place = row()
         .gap(6.0)
         .center_y()
@@ -121,7 +168,8 @@ fn footer(app: &App, k: &Kit) -> El {
         .child(icon(&glyphs::FOLDER, 14.0).color(k.c.icon_muted))
         .child(small(k, folder).truncate())
         .child_if(jump.found().map(|count| small(k, rows::files(count)).key("jump-count")));
-    let keep = jump.read.rule.as_ref().filter(|_| !jump.read.finds).map(|_| {
+    let keepable = !jump.read.finds && jump.one_folder().is_some();
+    let keep = jump.read.rule.as_ref().filter(|_| keepable).map(|_| {
         Button::new(t!("Keep as a rule"))
             .variant(ButtonVariant::GhostMuted)
             .on_press(|app: &mut App| app.jump_keep())
@@ -152,15 +200,14 @@ fn footer(app: &App, k: &Kit) -> El {
 pub fn window(app: &App, cx: &mut Cx<App>) -> El {
     crate::tray::set_still(cx.system_reduced_motion());
     let k = theme(app.settings.theme.dark(cx.system_dark()));
-    let found = app.jump.plan.as_ref().and_then(|plan| found(app, &k, plan, global::SIZE.1));
+    if let Some((words, changes)) = &app.jump.done {
+        let body = frame(&k).child(done(&k, words, !changes.is_empty()));
+        return rune_kit::root(body, Vec::new());
+    }
+    let found = found(app, &k, global::SIZE.1);
     let note = app.jump_note().map(|why| muted(&k, why).wrap().px(16.0).pb(12.0).key("jump-note"));
     let found = found.map(|found| col().w_full().grow(1.0).min_h(0.0).child(divider(&k)).child(found.grow(1.0)));
-    let body = col()
-        .w_full()
-        .h_full()
-        .fill(k.c.layer_01)
-        .border(1.0, k.c.border_muted)
-        .radius(global::RADIUS)
+    let body = frame(&k)
         .child(col().w_full().padding(12.0).child(field(app, &k)))
         .child_if(note)
         .child(found.unwrap_or_else(|| col().w_full().grow(1.0).min_h(0.0)))
@@ -169,12 +216,16 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
     rune_kit::root(body, Vec::new())
 }
 
+fn frame(k: &Kit) -> El {
+    col().w_full().h_full().fill(k.c.layer_01).border(1.0, k.c.border_muted).radius(global::RADIUS)
+}
+
 pub fn overlay(app: &App, k: &Kit, window: f32, layer: &mut Vec<El>) {
     if !app.jump.open || app.jump.window {
         return;
     }
     let height = (window - TOP - AROUND).max(80.0);
-    let found = app.jump.plan.as_ref().and_then(|plan| found(app, k, plan, height));
+    let found = found(app, k, height);
     let note = app.jump_note().map(|why| muted(k, why).wrap().px(16.0).pb(12.0).key("jump-note"));
     let mut panel = col()
         .w_full()

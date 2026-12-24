@@ -1075,5 +1075,6 @@
   "These keys can’t be used. Pick others.": "このキーは使えません。ほかのキーを選んでください。",
   "Sort from any app": "どのアプリからでも整理",
   "Type what to sort, from any app.": "どのアプリからでも、整理する内容を入力できます。",
-  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "どのアプリからでも、整理する内容を入力できます。デスクトップが先に確認したり、別のキーを使ったりすることがあります。"
+  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "どのアプリからでも、整理する内容を入力できます。デスクトップが先に確認したり、別のキーを使ったりすることがあります。",
+  "Stays: {reason}": "残ります：{reason}"
 }

@@ -1075,5 +1075,6 @@
   "These keys can’t be used. Pick others.": "这组按键无法使用。请换一组。",
   "Sort from any app": "从任何应用整理",
   "Type what to sort, from any app.": "在任何应用中输入要整理的内容。",
-  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "在任何应用中输入要整理的内容。桌面环境可能会先询问，或改用其他按键。"
+  "Type what to sort, from any app. Your desktop may ask first, or use other keys.": "在任何应用中输入要整理的内容。桌面环境可能会先询问，或改用其他按键。",
+  "Stays: {reason}": "保留原处：{reason}"
 }

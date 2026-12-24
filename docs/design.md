@@ -608,7 +608,7 @@ at the menu bar icon. If there is no icon to come back from, ⌘Q quits too.
 
 ## Sorting by typing
 
-⌘K (Ctrl+K) opens a bar over the window, on the folder that is open. What is typed there is read by the same
+⌘K (Ctrl+K) opens a bar over the window, on the folder that is open, or on every folder from All. What is typed there is read by the same
 `sentence.rs` as the search of the rule builder, so there is no second way to read words and no model. The bar
 turns it into a rule that is never saved, shows what `Sorta::plan_once` would do, and Return applies that plan
 like any other change, so it is in History and can be undone.
@@ -618,7 +618,22 @@ the words also say what happens.
 
 Nothing is guessed. Return does nothing while a word isn't understood, while the words don't say which files
 and what happens to them, or while the plan is still on its way. A command is never run from the bar.
-**Keep as a rule** opens the rule in the builder, where it is saved or not.
+**Keep as a rule** opens the rule in the builder, where it is saved or not. It is offered while the files are all
+in one folder.
+
+On several folders, each is planned by itself and keeps its files to itself, also when one is inside another. One
+press moves them all and one Undo takes them back.
+
+### From any app
+
+A shortcut (Ctrl+Option+K, or Ctrl+Alt+K) opens the bar in a window of its own, over every folder of the sidebar
+(`global.rs`). Sorta's window stays closed. The window is as tall as what is in it, closes on Escape or a click
+elsewhere, and after Return it says what it did, with Undo. Settings changes the shortcut or turns it off
+(Backspace). If another app has the keys, Settings says so there. Before there is a folder to sort, the keys open
+Sorta's window.
+
+A Mac needs no permission for this. On Wayland it goes through the desktop's portal: the desktop may ask first or
+pick other keys, and some desktops can't do it, which Settings says.
 
 ## The command
 
