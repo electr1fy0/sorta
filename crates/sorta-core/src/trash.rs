@@ -3,7 +3,6 @@
 //! A file is only ever moved there. Where the system can't do that, such as on most network drives,
 //! the file stays and the error says why.
 
-use crate::t;
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -122,6 +121,7 @@ mod imp {
 
     use super::*;
     use crate::platform::{rename_new, stat};
+    use crate::t;
 
     /// The Trash in the home folder, or one at the top of the disk that the file is on.
     fn trash_for(path: &Path) -> io::Result<PathBuf> {
