@@ -29,8 +29,9 @@ const PICTURE: f32 = 20.0;
 const END: f32 = 92.0;
 /// The same for a line that says what became of the file.
 const LONG_END: f32 = 148.0;
-/// The corners of the window, which the glass follows.
-pub const RADIUS: f32 = 12.0;
+/// The corners of the window, which the glass follows. Only a Mac's window is see-through there. Elsewhere
+/// what is outside a rounded fill shows as black, so the fill is square and the system shapes the window.
+pub const RADIUS: f32 = if GLASS { 12.0 } else { 0.0 };
 
 /// A Mac draws the window as glass, and a solid button sits on that like a hole. There a button is a light
 /// tint that lets the glass through, and the menu is the system's own.
