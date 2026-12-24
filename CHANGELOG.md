@@ -16,6 +16,7 @@
 - In a small window, the setup pages scroll instead of being cut off, the preview of a file no longer covers **Open**, and long text and folder names fit.
 - On Windows, the window at the tray icon no longer has black corners.
 - On a Mac, Sorta keeps your permission to open folders such as Downloads and Desktop when it updates. It asks one more time after updating to this version.
+- The setup's folder page says **Choose a folder…**, not **Choose another folder…**.
 
 ## 0.13.0
 

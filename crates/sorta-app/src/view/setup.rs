@@ -172,7 +172,7 @@ fn folder(app: &App, k: &Kit, low: bool) -> El {
         .max_h(if low { 159.0 } else { 247.0 })
         .scroll(ScrollSpec { stick_bottom: false })
         .child(list);
-    let pick = line(t!("Choose another folder…").into(), &glyphs::PLUS).key("setup-pick").on_press(pick_folder);
+    let pick = line(t!("Choose a folder…").into(), &glyphs::PLUS).key("setup-pick").on_press(pick_folder);
     let list = card(k).clip_rounded(k.radius.lg).child(list).child_if(any.then(|| divider(k))).child(pick);
     let done = if app.repeats_setup() { t!("Back to Settings") } else { t!("Not now") };
     col()

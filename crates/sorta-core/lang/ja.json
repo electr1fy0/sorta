@@ -601,7 +601,6 @@
  "Use an AI agent on this computer? Paste this prompt into it once, then just ask. You can also copy it later in Settings.": "このコンピュータでAIエージェントを使っていますか？このプロンプトを一度貼り付ければ、あとは頼むだけです。後で設定からもコピーできます。",
  "Set up your AI agent": "AIエージェントを設定",
  "Not now": "あとで",
- "Choose another folder…": "別のフォルダを選ぶ…",
  "Click one to see what would change. Nothing moves yet.": "クリックすると何が変わるか確認できます。まだ何も動きません。",
  "Choose a folder to sort": "整理するフォルダを選ぶ",
  "Paused": "一時停止中",
