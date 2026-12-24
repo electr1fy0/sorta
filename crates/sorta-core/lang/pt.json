@@ -1058,5 +1058,7 @@
  "{n} more folders": [
   "mais 1 pasta",
   "mais {n} pastas"
- ]
+ ],
+  "Not used: {words}": "Não usado: {words}",
+  "Sorta didn’t understand “{words}”. Change or clear it first.": "O Sorta não entendeu “{words}”. Mude ou apague antes."
 }

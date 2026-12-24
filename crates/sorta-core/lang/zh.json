@@ -1058,5 +1058,7 @@
  "{n} more folders": [
   "另外 {n} 个文件夹",
   "另外 {n} 个文件夹"
- ]
+ ],
+  "Not used: {words}": "未使用：{words}",
+  "Sorta didn’t understand “{words}”. Change or clear it first.": "Sorta 看不懂“{words}”。请先修改或清除。"
 }

@@ -1058,5 +1058,7 @@
  "{n} more folders": [
   "1 weiterer Ordner",
   "{n} weitere Ordner"
- ]
+ ],
+  "Not used: {words}": "Nicht verwendet: {words}",
+  "Sorta didn’t understand “{words}”. Change or clear it first.": "Sorta hat „{words}“ nicht verstanden. Ändere oder lösche es zuerst."
 }
