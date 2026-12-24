@@ -193,6 +193,8 @@ pub struct RulesPage {
     /// What just happened to the rules of a folder.
     pub note: Option<String>,
     pub picker: SelectState,
+    /// The menu with what is rarely done to the rules is open.
+    pub more: bool,
     /// The rule that is being dragged.
     pub sorting: SortableState,
     /// A file that someone tries on the rules, and what they say about it.
@@ -297,6 +299,7 @@ impl App {
             folder: Folder::default(),
             next_folder: None,
             rules: RulesPage {
+                more: false,
                 root: None,
                 document: None,
                 ignore: TextEdit::new(""),
@@ -1396,6 +1399,8 @@ impl App {
         self.rules.note = None;
         self.stop_trying();
         self.load_rules(root.or_else(|| self.folder_for_rules()));
+        self.templates.error = None;
+        self.load_templates();
     }
 
     /// The folder that someone looked at last, or the first one.
@@ -1448,6 +1453,10 @@ impl App {
         change(&mut config);
         self.sorta.save_rules(document, &config)?;
         self.load_rules(self.rules.root.clone());
+        // Which folders have which template may be another story now.
+        if self.page == Page::Rules {
+            self.load_templates();
+        }
         self.preview_rules();
         Ok(())
     }

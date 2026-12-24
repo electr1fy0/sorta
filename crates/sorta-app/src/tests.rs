@@ -1230,16 +1230,15 @@ fn templates_are_copied_into_folders() {
     ui.click("rules-for-trigger");
     ui.click(&format!("rules-for-option-{}", folders[1].display()));
     let before = rule_folders(&ui);
-    ui.click("open-templates");
-    ui.click("template:0");
-    ui.click("template:1");
-    ui.click("use-templates");
+    // The one that the folder has can't be added again.
+    assert!(!ui.sees("use-template:1"));
+    ui.click("use-template:0");
+    assert!(ui.rt.find("use-template:0").is_none());
     assert_eq!(rule_folders(&ui)[0], "Invoices", "the one that was there is not added again");
     assert_eq!(rule_folders(&ui).len(), before.len() + 1);
 
     // Desktop goes its own way, so a change to the template is only for Downloads.
     let change = |ui: &mut Ui, folder: &str| {
-        ui.click("open-templates");
         let start = Instant::now();
         while ui.app().templates.used.is_empty() {
             assert!(start.elapsed().as_secs() < 10, "nobody looked who has them");
@@ -1255,12 +1254,27 @@ fn templates_are_copied_into_folders() {
     ui.click("update-folder:0");
     ui.click("update-folders");
     assert_eq!(rule_folders(&ui)[0], "Bills");
-    ui.click("templates-cancel");
     change(&mut ui, "Money");
     let asked: Vec<_> = ui.app().templates.changed.as_ref().unwrap().folders.iter().map(|(path, _)| path).collect();
     assert_eq!(asked, [&folders[1]], "Downloads didn't want the last change");
     ui.click("only-template");
     assert_eq!((rule_folders(&ui)[0].as_str(), ui.app().templates.rules()[0].folder.as_str()), ("Bills", "Money"));
+}
+
+#[test]
+fn a_template_can_be_made_next_to_the_rules() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    let (templates, rules) = (ui.app().templates.rules().len(), rule_folders(&ui));
+    ui.click("new-template");
+    ui.ask("Name", "invoice");
+    ui.type_in("rule-folder", "Invoices");
+    ui.click("rule-save");
+    assert_eq!(ui.app().templates.rules().len(), templates + 1);
+    assert_eq!(rule_folders(&ui), rules, "no folder got it");
+    ui.click("use-template:0");
+    assert_eq!(rule_folders(&ui)[0], "Invoices");
+    assert!(!ui.sees("use-template:0"), "it has it now");
 }
 
 #[test]
@@ -1284,11 +1298,9 @@ fn a_rule_can_have_a_name() {
     assert_eq!(name(&ui).as_deref(), Some("What I owe"));
 
     // Another name doesn't make it another rule.
-    ui.click("open-templates");
     let template = ui.app().templates.rules()[0].clone();
     assert_eq!(template.name.as_deref(), Some("What I owe"));
     assert!(ui.app().has_rule(&sorta_core::config::Rule { name: Some("Debts".into()), ..template }));
-    ui.click("templates-cancel");
     ui.click("rule:0");
     ui.rt.update(|app, _| app.rule.title = rune::TextEdit::new("Bills"));
     ui.click("rule-save");
@@ -1462,6 +1474,7 @@ fn every_folder_has_its_own_rules() {
 
     let downloads = ui.downloads.clone();
     choose(&mut ui, &downloads);
+    ui.click("rules-more-trigger");
     ui.click("start-over");
     assert!(ui.sees("rules-note") && downloads.join(".sorta/config.backup").exists());
     assert_eq!(rule_folders(&ui), usual);

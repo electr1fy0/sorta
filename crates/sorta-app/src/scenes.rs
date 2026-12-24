@@ -391,9 +391,6 @@ fn templates(app: &mut App) {
     for _ in 0..3 {
         app.delete_rule(1);
     }
-    app.open_templates();
-    app.tick_template(0);
-    app.tick_template(2);
     let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
     while app.templates.used.is_empty() && std::time::Instant::now() < deadline {
         app.receive();

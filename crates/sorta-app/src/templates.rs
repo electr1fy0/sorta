@@ -1,20 +1,16 @@
 //! Rules to pick from. A template does nothing by itself: a folder gets a copy of it, which is then its own.
 
-use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 use sorta_core::config::{Config, Rule};
 use sorta_core::{ConfigDocument, Error, Result, Rules, Sorta};
 
 use crate::rows::file_name;
-use crate::state::{App, Page, sentence};
+use crate::state::{App, sentence};
 
 #[derive(Default)]
 pub struct Templates {
-    /// The templates are on screen, to pick some for the folder on the page.
-    pub open: bool,
     pub document: Option<ConfigDocument>,
-    pub ticked: BTreeSet<usize>,
     /// The folders that have a rule like each template.
     pub used: Vec<Vec<PathBuf>>,
     pub error: Option<String>,
@@ -50,20 +46,13 @@ impl Templates {
 }
 
 impl App {
-    /// Shows the templates for the folder on the page with rules.
-    pub fn open_templates(&mut self) {
-        if self.page != Page::Rules || self.rules.document.is_none() {
-            self.open_rules((self.page == Page::Folder).then(|| self.folder.path.clone()));
-        }
-        self.templates = Templates { open: true, ..Templates::default() };
-        self.load_templates();
-    }
-
-    fn load_templates(&mut self) {
+    /// Reads the templates, which stand next to the rules, and looks which folders have them.
+    pub fn load_templates(&mut self) {
         match self.sorta.templates() {
             Ok(document) => self.templates.document = Some(document),
             Err(e) => self.templates.error = Some(sentence(&e)),
         }
+        self.templates.used.clear();
         let rules = self.templates.rules().to_vec();
         let folders: Vec<PathBuf> = self.settings.folders.iter().map(|folder| folder.path.clone()).collect();
         // A folder on a drive that is gone can take long to answer.
@@ -77,30 +66,26 @@ impl App {
         });
     }
 
-    pub fn close_templates(&mut self) {
-        self.templates = Templates::default();
-    }
-
-    /// Whether the folder on the page has a rule like this one already.
+    /// Whether the folder on the page has a rule like this one already. It can look into folders inside or not.
     pub fn has_rule(&self, rule: &Rule) -> bool {
-        self.rules.document.as_ref().is_some_and(|document| document.config.rules.iter().any(|own| own.same_as(rule)))
+        let plain = |rule: &Rule| Rule { subfolders: false, ..rule.clone() };
+        let rule = plain(rule);
+        let document = self.rules.document.as_ref();
+        document.is_some_and(|document| document.config.rules.iter().any(|own| plain(own).same_as(&rule)))
     }
 
-    pub fn tick_template(&mut self, index: usize) {
-        if !self.templates.ticked.remove(&index) {
-            self.templates.ticked.insert(index);
+    /// Gives the folder on the page a copy of a template, on top of its rules.
+    pub fn use_template(&mut self, index: usize) {
+        let Some(rule) = self.templates.rules().get(index).cloned() else { return };
+        if self.has_rule(&rule) {
+            return;
         }
+        self.templates.error = self.save_rules(|config| config.add(rule)).err().map(|e| sentence(&e));
     }
 
-    /// Gives the folder on the page a copy of each template that is ticked.
-    pub fn use_templates(&mut self) {
-        let ticked = self.templates.ticked.iter().filter_map(|i| self.templates.rules().get(*i));
-        let rules: Vec<Rule> = ticked.cloned().collect();
-        // Each goes on top, and the first one should end up highest.
-        match self.save_rules(|config| rules.into_iter().rev().for_each(|rule| config.add(rule))) {
-            Ok(()) => self.close_templates(),
-            Err(e) => self.templates.error = Some(sentence(&e)),
-        }
+    /// Opens the builder for a template that no folder has yet.
+    pub fn new_template(&mut self) {
+        self.build_template(None);
     }
 
     fn save_templates(&mut self, change: impl FnOnce(&mut Config)) -> Result<()> {
@@ -118,6 +103,7 @@ impl App {
             self.save_templates(|config| config.add(rule))?;
             Ok("Saved as a template.")
         });
+        self.load_templates();
         match saved {
             Ok(note) => (self.rule.note, self.rule.error) = (Some(note), None),
             Err(e) => self.rule.error = Some(sentence(&e)),
@@ -126,8 +112,17 @@ impl App {
 
     pub fn change_template(&mut self, index: usize) {
         let Some(rule) = self.templates.rules().get(index).cloned() else { return };
-        self.templates.open = false;
-        self.build_template(index, &rule);
+        self.build_template(Some((index, &rule)));
+    }
+
+    /// Keeps the rule in the editor as a new template.
+    pub fn add_template(&mut self, new: Rule) -> Result<()> {
+        if self.sorta.templates()?.config.rules.iter().any(|other| other.same_as(&new)) {
+            return Err(Error::new("template_exists", "It already is a template"));
+        }
+        self.save_templates(|config| config.add(new))?;
+        self.load_templates();
+        Ok(())
     }
 
     /// Saves the template in the editor. If folders have a rule like it was, someone decides about them next.
@@ -177,7 +172,6 @@ impl App {
         }
         let deleted = self.save_templates(|config| _ = config.rules.remove(index));
         self.templates.error = deleted.err().map(|e| sentence(&e));
-        self.templates.ticked.clear();
         self.load_templates();
     }
 }

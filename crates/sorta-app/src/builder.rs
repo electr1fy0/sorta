@@ -897,16 +897,14 @@ impl App {
         self.open_builder(editor);
     }
 
-    /// Opens a template in the builder.
-    pub fn build_template(&mut self, index: usize, rule: &Rule) {
-        let editor = RuleEditor { index: Some(index), template: true, ..RuleEditor::of(rule) };
-        self.open_builder(editor);
+    /// Opens a template in the builder, or a new one.
+    pub fn build_template(&mut self, old: Option<(usize, &Rule)>) {
+        let editor = old.map(|(index, rule)| RuleEditor { index: Some(index), ..RuleEditor::of(rule) });
+        self.open_builder(RuleEditor { template: true, ..editor.unwrap_or_default() });
     }
 
     pub fn close_rule(&mut self) {
         self.rule.search.store(true, Ordering::Relaxed);
-        // Back to where it was opened from.
-        self.templates.open |= self.rule.template;
         self.rule = RuleEditor::default();
     }
 
@@ -938,8 +936,11 @@ impl App {
 
     pub fn save_rule(&mut self) {
         let index = self.rule.index;
-        if let (true, Some(index)) = (self.rule.template, index) {
-            let saved = self.rule.rule(false).and_then(|rule| self.save_template(index, rule));
+        if self.rule.template {
+            let saved = self.rule.rule(false).and_then(|rule| match index {
+                Some(index) => self.save_template(index, rule),
+                None => self.add_template(rule),
+            });
             match saved {
                 Ok(()) => self.close_rule(),
                 Err(e) => self.rule.error = Some(sentence(&e)),

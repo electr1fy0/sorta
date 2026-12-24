@@ -176,8 +176,6 @@ static LID_OPEN: Icon = Icon {
 
 /// What a file with this ending looks like, such as `pdf` or `jpg`, in a square `size` points wide. A file
 /// without a known ending is a plain page.
-// For the page with the rules, which is on its way.
-#[allow(dead_code)]
 pub fn file_kind(ending: &str, size: f32) -> El {
     let symbol = icon(objects::file(&ending.to_lowercase()), size);
     row().w(size).min_w(size).h(size).child(symbol).a11y_hidden()

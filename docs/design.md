@@ -93,9 +93,11 @@ Every folder has its own rules, so a change to one can't surprise anyone in anot
 
 Templates are rules to pick from (`templates` in the data folder, the same format). They do nothing by themselves, and
 a folder gets its own copy.
+They stand beside the rules of a folder, or below them in a window narrower than 900 points.
 
 - No rule remembers which template it came from. A folder has a template if one of its rules does the same
-  (`Rule::same_as`), so a rule that was changed there is that folder's own business.
+  (`Rule::same_as`), so a rule that was changed there is that folder's own business. Whether a folder can still take
+  a copy (`App::has_rule`) doesn't count looking into folders inside.
 - When a template changes, the app asks which of the folders that have it should change too.
 - Until someone changes them, the templates are the rules that Sorta comes with.
 

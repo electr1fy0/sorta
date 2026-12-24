@@ -1,16 +1,16 @@
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use rune::{Cursor, El, FileDialogOptions, ScrollSpec, Tx, col, icon, row, text};
+use rune::{Cursor, El, FileDialogOptions, Icon, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{
-    Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Placement, Progress, Select, SelectOption, SortableItem,
-    SortableList, Switch, TextInput, glyphs, watch_scroll_viewport,
+    Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Progress, Select,
+    SelectOption, SortableItem, SortableList, Switch, TextInput, glyphs, watch_scroll_viewport,
 };
 use sorta_core::Verdict;
 use sorta_core::config::{Config, Rule};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, divider, drawings, heading, label, muted, rule as editor, small};
+use super::{ChildIf, divider, drawings, heading, label, muted, objects, rule as editor, small, templates};
 use crate::right_click;
 use crate::rows::file_name;
 use crate::rule::{also_words, exact_words, files_in_list, names_like, place_of, title_of, verdict_words};
@@ -66,19 +66,94 @@ fn rules_picker(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     row().gap(4.0).center_y().child(muted(k, "Rules for")).child(picker)
 }
 
-fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: Option<El>) -> El {
+/// The ending that stands for the kind of files a rule is about. Without one it is a plain page.
+fn takes(rule: &Rule) -> String {
+    let types = rule.words.iter().flatten().filter(|word| word.is_type());
+    let endings = types.map(|word| word.text().trim_start_matches('.').to_lowercase());
+    // Tables are documents here.
+    let endings = endings.map(|ending| match ending.as_str() {
+        "xls" | "xlsx" | "csv" | "tsv" | "numbers" | "ods" => "pdf".to_owned(),
+        _ => ending,
+    });
+    // An ending that Sorta knows nothing about doesn't change what the others are.
+    let plain = objects::file("");
+    let mut known = endings.filter(|ending| !std::ptr::eq(objects::file(ending), plain));
+    let Some(first) = known.next() else { return String::new() };
+    let kind = objects::file(&first);
+    if known.all(|other| std::ptr::eq(objects::file(&other), kind)) { first } else { String::new() }
+}
+
+/// What happens to them: the bin, a new name or a command. None is a folder.
+fn does(rule: &Rule) -> Option<&'static Icon> {
+    let renames = !rule.names.changes_nothing();
+    match rule {
+        Rule { trash: true, .. } => Some(&super::TRASH),
+        Rule { stay: true, .. } if !renames && rule.also.run.is_some() => Some(&COMMAND),
+        Rule { stay: true, .. } => Some(&NAME_TAG),
+        _ => None,
+    }
+}
+
+/// A rule drawn as what it does: the kind of files, an arrow and the result.
+pub fn mark(k: &Kit, rule: &Rule) -> El {
+    let place = |content: El, width: f32| row().w(width).min_w(width).center_y().justify_center().child(content);
+    let result = match does(rule) {
+        Some(symbol) => icon(symbol, 20.0).color(k.c.text_accent),
+        None => drawings::folder(28.0, 3, false),
+    };
+    let drawing = row().w(68.0).min_w(68.0).h(28.0).center_y().a11y_hidden();
+    drawing
+        .child(place(drawings::file_kind(&takes(rule), 24.0), 26.0))
+        .child(place(icon(&ARROW, 10.0).color(k.c.icon_muted.alpha(0.6)), 12.0))
+        .child(place(result, 30.0))
+}
+
+static ARROW: Icon = Icon {
+    name: "sorta-arrow",
+    view: 16.0,
+    body: r#"<path d="M1.5 8H14M9 3L14 8L9 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+static NAME_TAG: Icon = Icon {
+    name: "sorta-name-tag",
+    view: 16.0,
+    body: r#"<path d="M2 3H8.5L14 8L8.5 13H2V3Z" stroke="currentColor" stroke-linejoin="round"/><circle cx="5" cy="8" r="1.2" fill="currentColor"/>"#,
+};
+
+static COMMAND: Icon = Icon {
+    name: "sorta-command",
+    view: 16.0,
+    body: r#"<path d="M3 4L7 8L3 12M8.5 12H13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// A name, and below it what it is about. Rules and templates both read like this.
+pub fn two_lines(k: &Kit, title: String, detail: El) -> El {
+    let title = text(title).font(k.ty.ui_medium).color(k.c.text_base).truncate().shrink();
+    col().grow(1.0).min_w(0.0).gap(1.0).child(row().child(title)).child(row().child(detail))
+}
+
+/// What a rule takes, and what else it does, in one line.
+pub fn summary(rule: &Rule, subfolders: bool) -> String {
     // The name doesn't say where the files go.
     let to = rule.name.as_ref().map(|_| format!(", to {}", place_of(rule))).unwrap_or_default();
-    let words = verdict.map_or_else(|| files_in_list(rule) + &to, verdict_words);
-    let takes = verdict == Some(&Verdict::Takes);
     let names = match names_like(rule) {
-        _ if verdict.is_some() => None,
         Some(name) => Some(format!("Named like {name}")),
         None => rule.names.clean.then(|| "Names cleaned up".to_owned()),
     };
-    let also = if verdict.is_none() { also_words(rule) } else { Vec::new() };
-    let names: Vec<String> = names.into_iter().chain(also).collect();
-    let names = (!names.is_empty()).then(|| names.join(" · "));
+    let also = also_words(&Rule { subfolders: rule.subfolders && subfolders, ..rule.clone() });
+    let more: Vec<String> = [files_in_list(rule) + &to].into_iter().chain(names).chain(also).collect();
+    more.join(" · ")
+}
+
+/// A button that only shows while its line is pointed at or has the keyboard.
+pub fn when_near(button: El) -> El {
+    row().group_opacity(0.0, 1.0).child(button)
+}
+
+/// `subfolders` says whether a rule that looks into folders inside says so. It doesn't when they all do.
+fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: Option<El>, subfolders: bool) -> El {
+    let words = verdict.map_or_else(|| summary(rule, subfolders), verdict_words);
+    let takes = verdict == Some(&Verdict::Takes);
     let remove = IconButton::new(&glyphs::CLOSE)
         .variant(IconButtonVariant::GhostMuted)
         .help(format!("Delete the {} rule", title_of(rule)))
@@ -95,12 +170,19 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
         .on_toggle(move |app: &mut App| app.switch_rule(i, !on))
         .build(&switches)
         .key(format!("switch-rule:{i}"));
+    let detail = small(k, words.clone())
+        .color(if takes { k.c.text_base } else { k.c.text_muted })
+        .truncate()
+        .shrink()
+        .min_w(0.0)
+        .key("words")
+        .help(exact_words(rule));
     let open = row()
         .grow(1.0)
         .min_w(0.0)
         .gap(10.0)
         .center_y()
-        .py(10.0)
+        .py(9.0)
         .role("button")
         .label(format!("Change the {} rule{}: {words}", title_of(rule), if rule.off { ", which is off" } else { "" }))
         .key(format!("rule:{i}"))
@@ -108,29 +190,14 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
             app.change_rule(i);
             tx.focus("rule-search", false);
         })
-        .child(icon(if rule.trash { &super::TRASH } else { &glyphs::FOLDER }, 16.0).color(k.c.icon_base))
-        .child(
-            row()
-                .w(140.0)
-                .min_w(140.0)
-                .child(text(title_of(rule)).font(k.ty.ui_medium).color(k.c.text_base).shrink().truncate()),
-        )
-        .child(
-            muted(k, words)
-                .color(if takes { k.c.text_base } else { k.c.text_muted })
-                .truncate()
-                .shrink()
-                .min_w(0.0)
-                .key("words")
-                .help(exact_words(rule)),
-        )
-        .child_if(names.map(|names| row().grow(1.0).justify_end().pr(8.0).child(small(k, names))));
+        .child(mark(k, rule))
+        .child(two_lines(k, title_of(rule), detail));
     // What stands out is the rule that takes the file.
     let quiet = rule.off || verdict.is_some_and(|verdict| *verdict != Verdict::Takes);
     let open = if quiet { open.opacity(0.55) } else { open };
-    let line = row().w_full().pl(if handle.is_some() { 4.0 } else { 12.0 }).pr(12.0).gap(4.0).center_y();
+    let line = row().w_full().pl(if handle.is_some() { 4.0 } else { 12.0 }).pr(12.0).gap(6.0).center_y();
     let line = if takes { line.fill(k.c.text_accent.alpha(0.14)) } else { line.hover_fill(k.c.hover) };
-    let line = line.child_if(handle).child(open).child(switch).child(remove);
+    let line = line.hover_group().child_if(handle).child(open).child(when_near(remove)).child(switch);
     col().w_full().child_if((i > 0).then(|| divider(k).key("divider"))).child(line.key("line"))
 }
 
@@ -152,7 +219,13 @@ pub fn rule_ids(rules: &[Rule]) -> Vec<String> {
     ids.collect()
 }
 
+/// Whether every rule looks into folders inside, which is then said once and not on each line.
+fn all_look_inside(config: &Config) -> bool {
+    config.rules.len() > 1 && config.rules.iter().all(|rule| rule.subfolders)
+}
+
 fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
+    let each = !all_look_inside(config);
     let ids = rule_ids(&config.rules);
     let trial = app.rules.trial.as_ref();
     let verdict = |i: usize| trial.and_then(|trial| trial.verdicts.get(i));
@@ -173,7 +246,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
                 .label(format!("Move the {} rule", title_of(&own)))
                 .help(format!("Drag to move, or use {keys}"))
                 .child(icon(&super::GRIP, 16.0).color(kit.c.icon_muted));
-            rule_line(&kit, i, &own, verdict.as_ref(), Some(handle.bind(grip)))
+            rule_line(&kit, i, &own, verdict.as_ref(), Some(handle.bind(grip)), each)
         })
     });
     let list = SortableList::new(RULES)
@@ -191,7 +264,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
     let fixed = fixed.iter().enumerate().map(|(i, rule)| {
         // In line with the ones that have a handle.
         let space = (movable > 0).then(|| row().w(24.0));
-        rule_line(k, movable + i, rule, verdict(movable + i), space)
+        rule_line(k, movable + i, rule, verdict(movable + i), space, each)
     });
     let list = (movable > 0).then_some(list);
     col().w_full().radius(k.radius.lg).border(1.0, k.c.border_base).child_if(list).children(fixed)
@@ -200,18 +273,48 @@ fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
 /// The key of what scrolls on the page with rules.
 const PAGE: &str = "rules-scroll";
 
-pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+/// Import, export and the other things that are rarely done.
+fn more_button(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+    let button = IconButton::new(&super::MORE)
+        .variant(IconButtonVariant::GhostMuted)
+        .help("Try a file, import, export or start over")
+        .on_press(|app: &mut App| app.rules.more = !app.rules.more)
+        .build(k)
+        .key("rules-more-trigger");
+    if app.rules.more {
+        let item = |name: &str, key: &str, act: fn(&mut App, &mut Tx)| {
+            MenuItem::new(name.to_owned()).key(key.to_owned()).on_select_tx(move |app: &mut App, tx| {
+                app.rules.more = false;
+                act(app, tx);
+            })
+        };
+        Menu::new("rules-more")
+            .label("More")
+            .placement(Placement::BottomEnd)
+            .open(true)
+            .on_close(|app: &mut App| app.rules.more = false)
+            .item(item("Try a file\u{2026}", "try-file", editor::pick_try))
+            .separator()
+            .item(item("Import\u{2026}", "import-rules", pick_import))
+            .item(item("Export\u{2026}", "export-rules", pick_export))
+            .separator()
+            .item(item("Start over", "start-over", |app, _| app.start_over()))
+            .build_overlay(k, layer);
+    }
+    button
+}
+
+/// The rules of a folder, with the templates next to them, or below them in a narrow window.
+pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
     let page = &app.rules;
     if page.root.is_none() {
         let add = Button::new("Add folder…").on_press(pick_folder).build(k).key("add-first-folder");
         let sheet = sheet("rules-page").child(muted(k, "Every folder has its own rules. Add a folder first.").wrap());
         return scrolling(sheet.child(row().child(add)));
     }
-    let sheet = sheet("rules-page").child(rules_picker(app, k, layer));
-    let name = app.rules_owner();
-    let about = format!("Only {name} goes by these rules. When two fit a file, the top one wins.");
-    let add = Button::new("Add a rule…")
+    let add = Button::new("New rule")
         .icon(&glyphs::PLUS)
+        .variant(ButtonVariant::Contrast)
         .shortcut(Command::NewRule.keys())
         .on_press(|app: &mut App, tx: &mut Tx| {
             app.new_rule(None);
@@ -219,18 +322,14 @@ pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         })
         .build(k)
         .key("add-rule");
-    let templates = Button::new("Templates…")
-        .variant(ButtonVariant::Outline)
-        .help("Pick from the rules that you keep for any folder")
-        .on_press(|app: &mut App| app.open_templates())
-        .build(k)
-        .key("open-templates");
-    let again = Button::new("Start over")
-        .variant(ButtonVariant::GhostMuted)
-        .help("Go back to the rules that Sorta comes with")
-        .on_press(|app: &mut App| app.start_over())
-        .build(k)
-        .key("start-over");
+    let head = row()
+        .w_full()
+        .flex_wrap()
+        .gap(8.0)
+        .center_y()
+        .child(rules_picker(app, k, layer))
+        .child(row().grow(1.0))
+        .child(row().gap(8.0).center_y().child(more_button(app, k, layer)).child(add));
     let ignore = TextInput::new(&page.ignore)
         .label("Never touch")
         .placeholder("*.tmp, Work in progress")
@@ -243,33 +342,50 @@ pub fn rules(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let trial = page.trial.as_ref().zip(page.document.as_ref());
     let trial = trial.map(|(trial, document)| editor::trial(app, k, trial, &document.config));
     let list = page.document.as_ref().map(|document| rule_list(app, k, &document.config));
-    let content = sheet
-        .child(muted(k, about).wrap())
+    let inside = page.document.as_ref().is_some_and(|document| all_look_inside(&document.config));
+    let about = format!(
+        "When two rules fit a file, the top one wins.{}",
+        if inside { " All of them look into folders inside too." } else { "" }
+    );
+    let content = sheet("rules-page")
+        .gap(12.0)
+        .child(head)
+        .child(small(k, about).wrap())
         .child_if(trial)
         .child_if(list)
-        .child(
-            row()
-                .w_full()
-                .gap(8.0)
-                .child(add)
-                .child(templates)
-                .child(editor::try_button(k))
-                .children(file_buttons(k))
-                .child(row().grow(1.0))
-                .child(again),
-        )
         .child_if(page.document.as_ref().and_then(|document| not_allowed(app, k, &document.config)))
         .child(
             col()
                 .w_full()
                 .gap(6.0)
-                .mt(8.0)
+                .mt(12.0)
                 .child(text("Never touch").font(k.ty.ui_medium).color(k.c.text_base))
                 .child(ignore)
-                .child(small(k, "Files and folders to leave alone, with commas between them. * stands for anything.")),
+                .child(
+                    small(k, "Files and folders to leave alone, with commas between them. * stands for anything.")
+                        .wrap(),
+                ),
         );
-    watch_scroll_viewport(scrolling(content).key(PAGE), RULES)
+    let beside = width >= BESIDE;
+    let tint = k.c.text_base.alpha(0.03);
+    let templates = templates::panel(app, k);
+    if !beside {
+        let below = templates.fill(tint).border_sides([1.0, 0.0, 0.0, 0.0], k.c.border_muted);
+        let all = col().w_full().child(content).child(below);
+        return watch_scroll_viewport(scrolling(all).key(PAGE), RULES);
+    }
+    // The rules stay in the middle of the room that is theirs.
+    let middle = col().w_full().items_center().child(content);
+    let rules = col().grow(1.0).flex_basis(0.0).min_w(0.0).h_full();
+    let rules = rules.child(watch_scroll_viewport(scrolling(middle).key(PAGE), RULES).grow(1.0).min_h(0.0));
+    let panel = (width * 0.29).clamp(276.0, 330.0);
+    let side = col().w(panel).min_w(panel).h_full().fill(tint).border_sides([0.0, 0.0, 0.0, 1.0], k.c.border_muted);
+    let side = side.scroll(ScrollSpec { stick_bottom: false }).child(templates);
+    row().w_full().h_full().child(rules).child(side)
 }
+
+/// In a narrower window the templates go below the rules.
+const BESIDE: f32 = 900.0;
 
 /// The commands of these rules that haven't been allowed on this computer, each with the button that does.
 fn not_allowed(app: &App, k: &Kit, config: &Config) -> Option<El> {
@@ -301,13 +417,6 @@ fn visible(command: &str) -> String {
             || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
     };
     command.chars().map(|c| if hidden(c) { c.escape_default().to_string() } else { c.to_string() }).collect()
-}
-
-fn file_buttons(k: &Kit) -> [El; 2] {
-    let button = |name: &str, key: &str, act: fn(&mut App, &mut Tx)| {
-        Button::new(name.to_owned()).variant(ButtonVariant::GhostMuted).on_press(act).build(k).key(key.to_owned())
-    };
-    [button("Import…", "import-rules", pick_import), button("Export…", "export-rules", pick_export)]
 }
 
 fn pick_import(_: &mut App, tx: &mut Tx) {

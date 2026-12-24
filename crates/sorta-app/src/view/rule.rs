@@ -794,6 +794,7 @@ fn footer(app: &App, k: &Kit) -> El {
 pub fn heading(app: &App) -> String {
     let owner = file_name(&app.rule.root.to_string_lossy()).to_owned();
     match app.rule.index {
+        None if app.rule.template => "New template".to_owned(),
         _ if app.rule.template => "Change template".to_owned(),
         Some(_) => format!("Change rule for {owner}"),
         None if app.rule.for_now => owner,
@@ -916,20 +917,14 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
     }
 }
 
-pub fn try_button(k: &Kit) -> El {
-    Button::new("Try a file\u{2026}")
-        .variant(ButtonVariant::Outline)
-        .on_press(|_: &mut App, tx: &mut Tx| {
-            let options = FileDialogOptions { title: "Choose a file to try".into(), ..Default::default() };
-            tx.open_file(options, |app: &mut App, answer, _| match answer {
-                Ok(Some(path)) => app.try_file(path),
-                Ok(None) => {}
-                Err(e) => app.notice = Some(format!("Couldn't open the file picker: {e}")),
-            });
-        })
-        .help("See what happens to a file. You can also drop it here. It stays where it is.")
-        .build(k)
-        .key("try-file")
+/// Asks for a file, to see what the rules do with it.
+pub fn pick_try(_: &mut App, tx: &mut Tx) {
+    let options = FileDialogOptions { title: "Choose a file to try".into(), ..Default::default() };
+    tx.open_file(options, |app: &mut App, answer, _| match answer {
+        Ok(Some(path)) => app.try_file(path),
+        Ok(None) => {}
+        Err(e) => app.notice = Some(format!("Couldn't open the file picker: {e}")),
+    });
 }
 
 /// What the rules do with the file that someone tries.

@@ -9,7 +9,6 @@ mod history;
 mod messages;
 mod objects;
 pub mod pages;
-mod picture;
 mod rename;
 mod rule;
 mod setup;
@@ -39,7 +38,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Page::Setup(step) => (String::new(), setup::page(app, step, &k)),
         Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
         Page::Folder => (file_name(&app.folder.path.to_string_lossy()).to_owned(), folder::page(app, &k)),
-        Page::Rules => ("Rules".to_owned(), pages::rules(app, &k, &mut layer)),
+        Page::Rules => ("Rules".to_owned(), pages::rules(app, &k, cx.window_size().0, &mut layer)),
         Page::History => ("History".to_owned(), history::page(app, &k)),
         Page::Settings => ("Settings".to_owned(), pages::settings(app, &k, &mut layer)),
     };
@@ -69,7 +68,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if app.is_building() {
         rule::menus(app, &k, &mut layer);
     }
-    templates::templates(app, &k, &mut layer);
+    templates::question(app, &k, &mut layer);
     dialogs::delete_for_good(app, &k, &mut layer);
     files::menu(app, &k, &mut layer);
     files::look(app, &k, &mut layer);
