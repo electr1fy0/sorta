@@ -386,8 +386,11 @@ layout stays as calm as it was: buttons, settings and the rule builder are plain
 - A folder of the sidebar starts with the object that its name suggests, as an outline like the other icons there. A
   right-click on it offers others and a line color, and both are saved with the folder. Without a color an icon is
   neutral. **Appearance** in Settings chooses light or dark instead of the system's.
-- A folder in the list has more papers the more files go into it. It opens a little under the pointer, and stays open
-  under a dragged file.
+- A folder in the list has more papers the more files go into it. It is open while its files are listed and under a
+  dragged file, never just under the pointer.
+- The folders of the sidebar are dragged into order, or moved with Alt and an arrow. The title of a folder's page
+  is its path, cut in the middle when the window is narrow. A line of a file says its name, and the folder it is
+  in stands quietly at the end.
 - Under **All sorted** the papers can be flicked out with the pointer, or all at once with a press, and tidy
   themselves (`toy.rs`). Nothing waits for it, and with reduced motion nothing moves.
 - Large titles are in Fraunces, the serif of the website (`assets/fraunces.ttf`, with its license next to it). The

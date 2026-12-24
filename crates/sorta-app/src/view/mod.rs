@@ -42,7 +42,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         _ if app.is_building() => (rule::heading(app), rule::page(app, &k, cx.window_size().0)),
         Page::Setup(step) => (String::new(), setup::page(app, step, &k)),
         Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
-        Page::Folder => (file_name(&app.folder.path.to_string_lossy()).to_owned(), folder::page(app, &k)),
+        Page::Folder => (crate::state::short(&app.folder.path, &app.home), folder::page(app, &k)),
         Page::Rules => ("Rules".to_owned(), pages::rules(app, &k, cx.window_size().0, &mut layer)),
         Page::History => ("History".to_owned(), history::page(app, &k)),
         Page::Settings => ("Settings".to_owned(), pages::settings(app, &k, &mut layer)),
@@ -62,7 +62,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         // The row below has room above it already.
         .child_if(standing.map(|lines| if footer.is_some() { lines.pb(0.0) } else { lines }))
         .child_if(footer);
-    let mut toolbar = Toolbar::new().title(title);
+    // A long path loses its middle, so that where it starts and the folder's own name stay.
+    let mut toolbar = match app.page {
+        Page::Folder if !app.is_building() => {
+            let path = text(title.clone()).font(k.ty.ui_medium).color(k.c.text_base).truncate_middle();
+            Toolbar::new().center(path.key("title")).label(title)
+        }
+        _ => Toolbar::new().title(title),
+    };
     // While someone practices, there is nowhere else to go.
     if app.page == Page::Folder && !app.is_building() && app.lesson.is_none() {
         toolbar = toolbar.trailing(folder::rules_button(app, &k)).trailing(folder::reveal_button(app, &k));

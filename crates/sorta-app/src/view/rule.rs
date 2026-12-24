@@ -356,7 +356,7 @@ fn copied_folder(app: &App, k: &Kit, preview: &Preview, copy: &FolderCopy) -> El
         })
         .key(format!("folder-copy:{}", copy.folder))
         .child(icon(if open { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT }, 16.0).color(k.c.icon_muted))
-        .child(folder::symbol(k, GroupIcon::CopiedFolder, copy.files.len(), false))
+        .child(folder::symbol(k, GroupIcon::CopiedFolder, copy.files.len(), false, false))
         .child(words);
     let line = row()
         .w_full()

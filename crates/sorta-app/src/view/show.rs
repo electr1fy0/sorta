@@ -59,7 +59,7 @@ fn on_its_way(app: &App, line: &Line, k: &Kit) -> El {
                     icon(if *expanded { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT }, 16.0)
                         .color(k.c.icon_muted),
                 )
-                .child(folder::symbol(k, *symbol, *count, *open).live_scale(&line.scale))
+                .child(folder::symbol(k, *symbol, *count, *expanded, *open).live_scale(&line.scale))
                 .child(folder::group_name(title, k))
                 .child(small(k, detail.clone()))
                 .child_if(hint)
@@ -70,7 +70,7 @@ fn on_its_way(app: &App, line: &Line, k: &Kit) -> El {
             .child(picture(file))
             .child(named(name, *ticked))
             .child_if((!reason.is_empty()).then(|| small(k, reason.clone()).truncate().shrink()))
-            .child_if((*end != End::Nothing).then(|| row().grow(1.0)))
+            .child(folder::folder_in(k, &file.file))
             .child_if(match end {
                 End::Nothing => None,
                 End::Kept => Some(folder::kept(k)),
@@ -85,7 +85,8 @@ fn on_its_way(app: &App, line: &Line, k: &Kit) -> El {
                 (old, arrow) = (old.live_opacity(&turn.old), arrow.live_opacity(&turn.old));
                 new = new.live_offset(&turn.new);
             }
-            base.child(check(ticked)).child(picture(file)).child(old).child(arrow).child(new)
+            let line = base.child(check(ticked)).child(picture(file)).child(old).child(arrow).child(new);
+            line.child_if(file.file.contains('/').then(|| folder::folder_in(k, &file.file).grow(0.0)))
         }
     }
 }

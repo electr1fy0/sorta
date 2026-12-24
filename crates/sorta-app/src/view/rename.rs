@@ -5,7 +5,7 @@ use rune_kit::{Kit, TextInput, glyphs};
 use sorta_core::Operation;
 use sorta_core::case::Case;
 
-use super::label;
+use super::{ChildIf, label};
 use crate::rename::NameField;
 use crate::rows::file_name;
 
@@ -40,5 +40,6 @@ pub fn line(k: &Kit, op: &Operation, picture: El, check: El) -> El {
     let old = text(old).font(k.ty.ui).color(k.c.text_muted).truncate_middle().shrink();
     let line = row().w_full().h_full().gap(8.0).center_y().child(check).child(picture).child(half().child(old));
     let new = label(k, new).truncate_middle().shrink();
-    line.child(icon(&glyphs::ARROW_RIGHT, 14.0).color(k.c.icon_muted)).child(half().child(new))
+    let line = line.child(icon(&glyphs::ARROW_RIGHT, 14.0).color(k.c.icon_muted)).child(half().child(new));
+    line.child_if(op.source.contains('/').then(|| super::folder::folder_in(k, &op.source).grow(0.0)))
 }

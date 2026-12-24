@@ -260,6 +260,12 @@ pub fn describe(op: &Operation) -> String {
     if old == new { op.source.clone() } else { format!("{} → {new}", op.source) }
 }
 
+/// The same without the folder, which a line of the list shows apart.
+pub fn names(op: &Operation) -> String {
+    let (old, new) = (file_name(&op.source), file_name(&op.destination));
+    if old == new { old.to_owned() } else { format!("{old} → {new}") }
+}
+
 /// The name of a file that Sorta moved, and what became of it if it isn't there any more. `folder` names the
 /// folder of a path.
 pub fn whereabouts(past: &Past, file: usize, folder: impl Fn(&str) -> String) -> (&str, Option<String>) {

@@ -8,7 +8,7 @@ use super::{
     ChildIf, SEARCH, centered_under, drawings, files, label, messages, muted, objects, rename, show, small, trouble,
     ways,
 };
-use crate::rows::{GroupIcon, Row, describe, file_name, group_target, target};
+use crate::rows::{GroupIcon, Row, describe, file_name, group_target, names, target};
 use crate::shortcuts::Command;
 use crate::show::ROW_HEIGHT;
 use crate::state::{App, Work};
@@ -192,11 +192,11 @@ fn unreadable(app: &App, k: &Kit, error: &str) -> El {
 }
 
 /// What stands before the name of a group: a folder with its files in it, or a symbol.
-pub fn symbol(k: &Kit, symbol: GroupIcon, files: usize, open: bool) -> El {
+pub fn symbol(k: &Kit, symbol: GroupIcon, files: usize, open: bool, over: bool) -> El {
     if matches!(symbol, GroupIcon::Folder | GroupIcon::CopiedFolder) {
-        // Held open under a file, it comes a little closer.
+        // Open while its files are listed. Under a file that is held over it, it also comes a little closer.
         // Smaller than its place, so that it looks no larger than the pictures of the files.
-        let drawn = drawings::folder(FOLDER - 5.0, files, open).scale(if open { 1.18 } else { 1.0 });
+        let drawn = drawings::folder(FOLDER - 5.0, files, open || over).scale(if over { 1.18 } else { 1.0 });
         return row().w(FOLDER).min_w(FOLDER).justify_center().child(drawn);
     }
     // The bin and the new names are drawn, like the folders.
@@ -213,6 +213,14 @@ fn glyph(icon: GroupIcon) -> &'static Icon {
         GroupIcon::Trash => &objects::BIN,
         GroupIcon::Stays => &glyphs::FILE,
     }
+}
+
+/// The folder that a file is in, set apart at the end of its line. Just the room for it, for a file at the top.
+pub fn folder_in(k: &Kit, path: &str) -> El {
+    let end = row().grow(1.0).min_w(0.0).justify_end().pl(8.0);
+    let Some((folder, _)) = path.rsplit_once('/') else { return end };
+    let name = text(sorta_core::shown(folder)).font(k.ty.small).color(k.c.text_faint);
+    end.child(name.truncate_middle().max_w(280.0).shrink().min_w(0.0))
 }
 
 /// Only a long name may give way to the names after it.
@@ -253,7 +261,8 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                     .focus_group_item(false)
             };
             let to = group_target(plan, operations).filter(|_| *symbol == GroupIcon::Folder);
-            let symbol = self::symbol(k, *symbol, operations.len(), to.is_some_and(|to| files::is_over(app, to)));
+            let over = to.is_some_and(|to| files::is_over(app, to));
+            let symbol = self::symbol(k, *symbol, operations.len(), open, over);
             let name = group_name(title, k);
             let toggle = key.clone();
             let open_line = row()
@@ -301,7 +310,7 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                 .build(k)
                 .key(format!("check:{}", op.source))
                 .tab_index(-1);
-            let name = label(k, describe(op)).truncate_middle().shrink();
+            let name = label(k, names(op)).truncate_middle().shrink();
             let name = if ticked { name } else { name.color(k.c.text_faint) };
             let chosen = app.is_chosen(op).then(|| small(k, "You chose this folder").key("chosen"));
             let content = base()
@@ -309,7 +318,8 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                 .child(check)
                 .child(files::thumbnail(app, k, &op.source))
                 .child(name)
-                .child_if(chosen);
+                .child_if(chosen)
+                .child(folder_in(k, &op.source));
             let key = line.key(plan);
             let content = files::line(app, k, &key, &op.source, content)
                 .on_key(files::on_return(move |app: &mut App| app.check(&[i])));
@@ -322,15 +332,15 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
         Row::Copy(group, member) => {
             let group = &plan.duplicate_groups[*group];
             let member = &group.members[*member];
-            let name = label(k, member.clone()).truncate_middle().shrink();
+            let name = label(k, file_name(member).to_owned()).truncate_middle().shrink();
             let kept = (*member == group.keeper).then(|| kept(k));
             let picture = files::thumbnail(app, k, member);
-            let content = base().child(indent()).child(picture).child(name).child(row().grow(1.0)).child_if(kept);
+            let content = base().child(indent()).child(picture).child(name).child(folder_in(k, member)).child_if(kept);
             files::line(app, k, &line.key(plan), member, content)
         }
         Row::Unmatched(i) => {
             let rel = plan.unmatched[*i].clone();
-            let name = label(k, rel.clone()).truncate_middle().shrink();
+            let name = label(k, file_name(&rel).to_owned()).truncate_middle().shrink();
             let add = add_rule()
                 .on_press({
                     let rel = rel.clone();
@@ -341,14 +351,14 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                 })
                 .build(k);
             let picture = files::thumbnail(app, k, &rel);
-            let content = base().child(indent()).child(picture).child(name).child(row().grow(1.0)).child(add);
+            let content = base().child(indent()).child(picture).child(name).child(folder_in(k, &rel)).child(add);
             files::can_be_dragged(k, &rel, files::line(app, k, &line.key(plan), &rel, content))
         }
         Row::Pending(i) => {
             let rel = &plan.pending[*i];
             let name = label(k, file_name(rel).to_owned()).truncate_middle().shrink();
             let picture = files::thumbnail(app, k, rel);
-            let content = base().child(indent()).child(picture).child(name);
+            let content = base().child(indent()).child(picture).child(name).child(folder_in(k, rel));
             files::line(app, k, &line.key(plan), rel, content)
         }
         Row::Skipped(i) => {
@@ -357,6 +367,7 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
             let picture = files::thumbnail(app, k, &skipped.path);
             let reason = small(k, skipped.reason.clone()).truncate().shrink();
             let content = base().child(indent()).child(picture).child(name).child(reason);
+            let content = content.child(folder_in(k, &skipped.path));
             files::can_be_dragged(k, &skipped.path, files::line(app, k, &line.key(plan), &skipped.path, content))
         }
     }

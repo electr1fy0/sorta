@@ -2348,3 +2348,41 @@ fn appearance_is_chosen_in_settings() {
     let settings = crate::settings::Settings::load(ui.rt.state.sorta.data_dir(), None);
     assert_eq!(settings.theme, crate::settings::Theme::Light);
 }
+
+#[test]
+fn folders_of_the_sidebar_change_places() {
+    let mut ui = Ui::open();
+    let order = |ui: &Ui| {
+        let folders = &crate::settings::Settings::load(ui.rt.state.sorta.data_dir(), None).folders;
+        folders.iter().map(|folder| folder.path.clone()).collect::<Vec<_>>()
+    };
+    let downloads = ui.downloads.clone();
+    let desktop = ui.app().settings.folders[1].path.clone();
+    let row = |folder: &std::path::Path| format!("folder:{}", folder.display());
+
+    let (from, to) = (ui.rt.find(&row(&desktop)).unwrap(), ui.rt.find(&row(&downloads)).unwrap());
+    ui.rt.pointer_move(from.0, from.1);
+    ui.rt.pointer_down(from.0, from.1);
+    ui.rt.frame(FRAME);
+    for step in 1..=5 {
+        ui.rt.pointer_move(from.0, from.1 + (to.1 - 8.0 - from.1) * step as f32 / 5.0);
+        ui.rt.frame(FRAME);
+    }
+    ui.rt.pointer_up(from.0, to.1 - 8.0);
+    ui.wait();
+    assert_eq!(order(&ui), [desktop.clone(), downloads.clone()]);
+
+    // From the keyboard, the row that has its attention is the folder on screen.
+    ui.click(&row(&desktop));
+    let moved = row(&desktop);
+    ui.rt.update(move |_, tx| tx.focus(moved, true));
+    ui.wait();
+    for (key, first) in [(Key::Down, &downloads), (Key::Up, &desktop)] {
+        ui.rt.key(KeyEvent { key, mods: Mods { alt: true, ..Mods::NONE } });
+        ui.wait();
+        assert_eq!(&order(&ui)[0], first, "it keeps the focus");
+    }
+    // A press that doesn't move still opens the folder.
+    ui.click(&row(&downloads));
+    assert_eq!(ui.app().folder.path, downloads);
+}

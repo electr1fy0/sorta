@@ -127,7 +127,7 @@ pub fn playground(toy: &Toy) -> El {
 }
 
 /// The same folder for a line of a list, `width` by six sevenths of it. The more `files` it has, the fuller it
-/// looks. It opens a little while the pointer is over an ancestor with `hover_group`, and `open` holds it so.
+/// looks. `open` draws it open.
 pub fn folder(width: f32, files: usize, open: bool) -> El {
     // Drawn for 28 points.
     let at = |points: f32| points * width / 28.0;
@@ -148,13 +148,8 @@ pub fn folder(width: f32, files: usize, open: bool) -> El {
         }
         layer.child(icon(if open { &LID_OPEN } else { &LID }, width).absolute(0.0, 0.0))
     };
-    let folder = row().w(width).h(at(24.0)).child(icon(&SMALL_BACK, width).absolute(0.0, 0.0));
-    let folder = if open {
-        folder.child(inside(true))
-    } else {
-        folder.child(inside(false).group_opacity(1.0, 0.0)).child(inside(true).group_opacity(0.0, 1.0))
-    };
-    folder.a11y_hidden()
+    let back = row().w(width).h(at(24.0)).child(icon(&SMALL_BACK, width).absolute(0.0, 0.0));
+    back.child(inside(open)).a11y_hidden()
 }
 
 static SMALL_BACK: Icon = Icon {

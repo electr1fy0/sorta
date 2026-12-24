@@ -13,6 +13,7 @@ use jiff::Zoned;
 use jiff::tz::TimeZone;
 use rune::{Live, Pixels, PointerPress, TextEdit, Tx};
 use rune_kit::shell::PaneState;
+use rune_kit::shell::{Reorder, ReorderLanding};
 use rune_kit::{SelectState, SortableState};
 use sorta_core::conditions::Age;
 use sorta_core::config::{Config, split_words};
@@ -27,7 +28,7 @@ use crate::finished::Finished;
 use crate::history::{self, Entry, Line};
 use crate::lesson::Lesson;
 use crate::pictures::{self, Pictures};
-use crate::rows::{GroupIcon, Row, describe, file_name, files, rows, size, target};
+use crate::rows::{GroupIcon, Row, file_name, files, names, rows, size, target};
 use crate::settings::{InstalledCommand, SavedFolder, Settings, Theme};
 use crate::show::{self, Content, End, Line as ShowLine, Picture, ROW_HEIGHT, Show, Ticked, Trip, Turn};
 use crate::skill;
@@ -255,6 +256,8 @@ pub struct App {
     /// When the page of the setup that moves was first drawn, and for how long it has been.
     pub(crate) shown_since: Option<f64>,
     pub elapsed: f64,
+    /// A folder of the sidebar that is being dragged to another place.
+    pub sidebar_order: Reorder,
     /// The folder of the sidebar whose icon is being picked, and where its row was pressed.
     pub icon_picker: Option<(PathBuf, PointerPress)>,
     /// The papers of "All sorted".
@@ -319,6 +322,7 @@ impl App {
         watched.set(settings.watched());
         let mut app = App {
             sidebar: PaneState::new(220.0).range(180.0, 340.0),
+            sidebar_order: Reorder::new().landing(ReorderLanding::HalfRow),
             page: if settings.setup_due { Page::Setup(Step::Hello) } else { Page::Welcome },
             folder: Folder::default(),
             next_folder: None,
@@ -621,6 +625,16 @@ impl App {
     pub fn remember_folder(&mut self, path: &Path) {
         if self.settings.folder(path).is_none() {
             self.settings.folders.push(SavedFolder { path: path.to_owned(), ..Default::default() });
+            self.save_settings();
+        }
+    }
+
+    /// Puts a folder of the sidebar in another place in the list.
+    pub fn move_folder(&mut self, from: usize, to: usize) {
+        let folders = &mut self.settings.folders;
+        if from != to && from < folders.len() && to < folders.len() {
+            let folder = folders.remove(from);
+            folders.insert(to, folder);
             self.save_settings();
         }
     }
@@ -1327,10 +1341,10 @@ impl App {
                 },
                 _ => {
                     let (name, reason) = match row {
-                        Row::Change(op) => (describe(&plan.operations[*op]), String::new()),
+                        Row::Change(op) => (names(&plan.operations[*op]), String::new()),
                         Row::Skipped(i) => (file_name(file).to_owned(), plan.skipped[*i].reason.clone()),
                         Row::Pending(_) => (file_name(file).to_owned(), String::new()),
-                        _ => (file.to_owned(), String::new()),
+                        _ => (file_name(file).to_owned(), String::new()),
                     };
                     let ticked = match row {
                         Row::Change(op) => Some(if ticked(*op) { Ticked::Yes } else { Ticked::No }),
@@ -1739,7 +1753,11 @@ impl App {
 /// A path the way people write it, with `~` for their home folder.
 pub fn short(path: &Path, home: &Path) -> String {
     let rest = path.strip_prefix(home).ok().filter(|_| cfg!(not(windows)));
-    rest.map_or_else(|| path.display().to_string(), |rest| format!("~/{}", rest.display()))
+    match rest {
+        Some(rest) if rest.as_os_str().is_empty() => "~".to_owned(),
+        Some(rest) => format!("~/{}", rest.display()),
+        None => path.display().to_string(),
+    }
 }
 
 fn next_request() -> u64 {

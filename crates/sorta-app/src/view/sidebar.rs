@@ -1,4 +1,4 @@
-use rune::{Cursor, El, FileDialogOptions, Icon, PointerPress, Tx, col, icon, row, text};
+use rune::{Cursor, El, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, Tx, col, icon, row, text};
 use rune_kit::shell::{RowStatus, Sidebar, SidebarRow};
 use rune_kit::{Button, ButtonVariant, Kit, Popover, glyphs};
 
@@ -29,7 +29,8 @@ pub fn pick_folder(_: &mut App, tx: &mut Tx) {
 
 pub fn view(app: &App, k: &Kit) -> El {
     let mut sidebar = Sidebar::new().label("Folders");
-    for folder in &app.settings.folders {
+    let count = app.settings.folders.len();
+    for (at, folder) in app.settings.folders.iter().enumerate() {
         let shown = app.page == Page::Folder && app.folder.path == folder.path;
         let name = file_name(&folder.path.to_string_lossy()).to_owned();
         let (open, remove) = (folder.path.clone(), folder.path.clone());
@@ -44,7 +45,8 @@ pub fn view(app: &App, k: &Kit) -> El {
         let mut row = row
             .selected(shown)
             .on_select(move |app: &mut App, _| app.open_folder(open.clone()))
-            .on_close(move |app: &mut App, _| app.remove_folder(&remove));
+            .on_close(move |app: &mut App, _| app.remove_folder(&remove))
+            .reorder(&app.sidebar_order, at, count, |app: &mut App| &mut app.sidebar_order, App::move_folder);
         if folder.automatic {
             row = row.detail(match app.settings.paused {
                 true => "Paused",
@@ -58,6 +60,16 @@ pub fn view(app: &App, k: &Kit) -> El {
         let row = row.build(k).key(format!("folder:{}", folder.path.display()));
         let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, _| {
             app.icon_picker = Some((pick.clone(), at));
+        });
+        // Alt with an arrow moves it, as it moves a rule. It keeps the keyboard's attention.
+        let row = row.on_key(move |app: &mut App, event: &KeyEvent, _| {
+            let to = match event.key {
+                Key::Up => at.checked_sub(1),
+                Key::Down => Some(at + 1),
+                _ => None,
+            };
+            let alt = event.mods == Mods { alt: true, ..Mods::NONE };
+            to.filter(|_| alt).map(|to| app.move_folder(at, to)).is_some()
         });
         sidebar = sidebar.child(row);
     }
