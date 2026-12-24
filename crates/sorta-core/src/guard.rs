@@ -134,7 +134,7 @@ const WORK_FILES: [&str; 17] = [
 /// working copy, a backup by restic or of a phone, a Minecraft world.
 const LAYOUTS: [&[&str]; 7] = [
     // Pictures and what was marked on them, to train on.
-    &["images", "labels"],
+    &["images", "labels", "data.yaml"],
     // Hyper-V.
     &["virtual machines", "virtual hard disks"],
     &["assets", "projectsettings"],
@@ -338,13 +338,16 @@ pub(crate) fn whole(path: &Path, names: &Names, certain: bool) -> Option<&'stati
     if project {
         return Some(t!("a project"));
     }
-    if names.count(&[".vmx", ".vbox", ".vmcx", ".qcow2"]) > 0 {
+    // A disk image can be downloaded by itself.
+    if names.count(&[".vmx", ".vbox", ".vmcx"]) > 0 || !certain && names.count(&[".qcow2"]) > 0 {
         return Some(t!("a virtual machine"));
     }
     let program = names.any(&["pyvenv.cfg", "conda-meta", "steamapps", "steam_appid.txt", "cachedir.tag"])
         || names.count(&[".exe"]) > 0 && names.count(&[".dll"]) >= if certain { 3 } else { 1 }
         // A program that runs from its folder, without being installed.
-        || names.count(&[".exe"]) > 0 && names.any(&["data", "resources", "plugins", "locales"])
+        || names.count(&[".exe"]) > 0
+            && ["data", "resources", "plugins", "locales"].iter().filter(|name| names.0.contains(**name)).count()
+                >= if certain { 2 } else { 1 }
         || names.any(&["contents"]) && path.join("Contents").join("Info.plist").exists();
     program.then_some(t!("a program's own folder"))
 }
@@ -357,8 +360,16 @@ fn is_work(path: &Path, names: &Names, certain: bool) -> bool {
     // A MATLAB script and its data, a Java library and what describes it, notes and what is attached to them.
     let matlab = names.count(&[".m"]) > 0 && names.count(&[".mat"]) > 0;
     let library = names.count(&[".jar"]) > 0 && names.count(&[".pom"]) > 0;
-    let notes = names.count(&[".md"]) > 0 && names.any(&["attachments", "_attachments", "_resources"]);
-    if site || paper || matlab || library || notes || pairs.iter().any(|pair| names.all(pair)) {
+    let notes = names.count(&[".md"]) >= if certain { 3 } else { 1 }
+        && names.any(&["attachments", "_attachments", "_resources"]);
+    if site || paper || pairs.iter().any(|pair| names.all(pair)) {
+        return true;
+    }
+    // Installers don't lie among someone's work. Where they do, it is a pile of downloads.
+    if certain && names.count(&[".dmg", ".exe", ".msi", ".pkg", ".deb", ".rpm", ".appimage"]) > 0 {
+        return false;
+    }
+    if matlab || library || notes {
         return true;
     }
     let has_folder = || {
@@ -561,6 +572,10 @@ mod tests {
             assert!(whole_of(files), "{files:?}");
         }
         assert!(!whole_of(&["setup.exe", "photo.jpg", "notes.md"]));
+        assert!(!whole_of(&["images", "labels", "a.pdf"]));
+        let mut pile = Names::default();
+        ["app.dmg", "model.blend", "nb.ipynb", "old stuff"].iter().for_each(|name| pile.add(name));
+        assert!(whole(Path::new("/x/stuff"), &pile, true).is_none());
         let mut names = Names::default();
         names.add("Cargo.toml");
         assert!(whole(Path::new("/x/code/music"), &names, true).is_some());
