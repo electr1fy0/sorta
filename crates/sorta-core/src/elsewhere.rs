@@ -6,7 +6,7 @@ use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Component, Path, PathBuf};
 
-use crate::hash::sha256;
+use crate::hash::{sha256, sync_folder};
 #[cfg(unix)]
 use crate::platform::copy_notes;
 use crate::platform::{rename_new, stat};
@@ -155,6 +155,12 @@ fn part(to: &Path) -> PathBuf {
 /// Moves a file to another disk. The original goes only when the copy is complete.
 pub(crate) fn move_across(from: &Path, to: &Path) -> io::Result<()> {
     copy_new(from, to)?;
+    // The new name has to be on disk before the original goes, and so do the folders that were made for it.
+    let disk = stat(to)?.device;
+    to.ancestors()
+        .skip(1)
+        .take_while(|folder| stat(folder).is_ok_and(|found| found.device == disk))
+        .for_each(sync_folder);
     // Two copies would be left if the original can't go, so the new one does.
     std::fs::remove_file(from).inspect_err(|_| {
         let _ = std::fs::remove_file(to);

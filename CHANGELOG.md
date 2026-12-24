@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- After a power cut, a move to another disk can't lose the file, and the record that **Undo** goes by stays with the moves it describes (Mac and Linux).
 - A new switch in Settings, **Sort renamed files**, off to begin with: in a watched folder, a file that you rename is sorted again.
 - Rules that arrive inside a downloaded folder start switched off.
 - Folders such as `~/.ssh`, `~/.config` and `AppData` can't be sorted.

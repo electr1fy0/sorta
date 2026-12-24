@@ -130,6 +130,17 @@ impl HashCache {
     }
 }
 
+/// Puts the names in a folder safely on disk, so that a power cut can't undo a rename into it. Where the system or
+/// the disk can't, nothing happens. Windows has no such call for a folder.
+pub(crate) fn sync_folder(folder: &Path) {
+    #[cfg(unix)]
+    if let Ok(folder) = File::open(folder) {
+        let _ = folder.sync_all();
+    }
+    #[cfg(not(unix))]
+    let _ = folder;
+}
+
 /// Replaces a file in one step, so a crash leaves the old one or the new one.
 pub fn write_atomic(path: &Path, data: &[u8]) -> io::Result<()> {
     let dir = path.parent().unwrap_or(Path::new("."));

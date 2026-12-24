@@ -17,7 +17,7 @@ use uuid::Uuid;
 
 use crate::actions::{Made, run_command};
 use crate::compile::{blocked_parent, operation_id};
-use crate::hash::{hash_unchanged, write_atomic};
+use crate::hash::{hash_unchanged, sync_folder, write_atomic};
 use crate::names;
 use crate::platform::change_tags;
 use crate::platform::{rename_new, stat};
@@ -183,7 +183,12 @@ impl Sorta {
     fn save(&self, record: &Record) -> Result<()> {
         let path = self.records_dir().join(format!("{}.json", record.id));
         let data = serde_json::to_vec(record).map_err(|e| Error::new("journal_failed", e.to_string()))?;
-        write_atomic(&path, &data).map_err(|e| Error::new("journal_failed", format!("{}: {e}", path.display())))
+        write_atomic(&path, &data).map_err(|e| Error::new("journal_failed", format!("{}: {e}", path.display())))?;
+        // Files move on the strength of this record, so it must not be lost to a power cut that keeps the moves. The
+        // folder of records can be new itself.
+        sync_folder(&self.records_dir());
+        sync_folder(&self.data_dir);
+        Ok(())
     }
 
     /// Makes the chosen changes, or all of them if `selected` is `None`.
