@@ -658,33 +658,28 @@ fn history_finds_a_file_and_says_where_it_is() {
 }
 
 #[test]
-fn folders_are_watched_from_settings_and_all_of_them_from_the_menu_bar() {
+fn folders_are_watched_from_their_page_and_all_of_them_from_the_menu_bar() {
     let watched = |ui: &Ui| ui.app().settings.watched();
     let mut bar = Ui::showing(scenes::demo(), arrivals::view);
     bar.click("watch");
     assert!(watched(&bar).is_empty(), "there is nothing to turn on yet");
-    assert!(!bar.sees("choose-watched") && !bar.sees("quit"), "they are in the menu");
+    assert!(!bar.sees("quit"), "it is in the menu");
     bar.click("more");
     // A Mac draws this menu itself.
     if cfg!(target_os = "macos") {
-        bar.rt.resolve_popup(Some("choose-watched")).expect("the menu");
+        bar.rt.resolve_popup(None).expect("the menu");
         bar.wait();
     } else {
         assert!(bar.sees("quit"));
-        bar.click("choose-watched");
+        bar.press(Key::Escape);
     }
-    assert_eq!(bar.app().page, Page::Settings);
 
-    let mut ui = Ui::new();
-    let folders: Vec<_> = ui.app().settings.folders.iter().map(|folder| folder.path.clone()).collect();
-    let switch = |i: usize| format!("watch:{}", folders[i].display());
-    ui.click("settings");
-    ui.click(&switch(0));
-    assert_eq!(watched(&ui), folders[..1]);
-    ui.click(&switch(1));
-    assert_eq!(watched(&ui), folders[..2]);
-    ui.click(&switch(1));
-    assert_eq!(watched(&ui), folders[..1]);
+    let mut ui = Ui::open();
+    let downloads = ui.downloads.clone();
+    ui.click("automatic");
+    assert_eq!(watched(&ui), [downloads]);
+    ui.click("automatic");
+    assert!(watched(&ui).is_empty());
 
     let first = bar.app().settings.folders[0].path.clone();
     let on = first.clone();

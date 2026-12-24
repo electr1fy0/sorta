@@ -122,7 +122,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 /// The items of the menu behind the three dots, each with its name and what it says.
-const FOLDERS: (&str, &str) = ("choose-watched", n!("Folders…"));
 const QUIT: (&str, &str) = ("quit", n!("Quit"));
 
 /// How far a drop is that takes a while.
@@ -299,11 +298,8 @@ fn more(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let dots = IconButton::new(&super::MORE).variant(IconButtonVariant::GhostMuted).help(t!("More"));
     if GLASS && rune::popup_menu_supported() {
         let dots = dots.on_press(|_: &mut App, tx: &mut Tx| {
-            let menu = PopupMenu::new()
-                .item(PopupItem::new(FOLDERS.0, tr(FOLDERS.1)))
-                .item(PopupItem::new(QUIT.0, tr(QUIT.1)));
-            tx.popup_menu(menu, "more", |app: &mut App, picked, tx| match picked {
-                Some(id) if id == FOLDERS.0 => folders(app, tx),
+            let menu = PopupMenu::new().item(PopupItem::new(QUIT.0, tr(QUIT.1)));
+            tx.popup_menu(menu, "more", |_: &mut App, picked, tx| match picked {
                 Some(id) if id == QUIT.0 => tx.quit(),
                 _ => {}
             });
@@ -315,15 +311,6 @@ fn more(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .trigger(dots.build(k).key("more"))
         .open(app.menu_bar.more)
         .on_close(|app: &mut App| app.menu_bar.more = false)
-        .item(MenuItem::new(tr(FOLDERS.1)).key(FOLDERS.0).on_select_tx(folders))
         .item(MenuItem::new(tr(QUIT.1)).key(QUIT.0).on_select_tx(|_: &mut App, tx| tx.quit()))
         .build(k, layer)
-}
-
-/// Opens the settings, where each folder has its switch.
-fn folders(app: &mut App, tx: &mut Tx) {
-    app.menu_bar.more = false;
-    app.open_settings();
-    tx.close_window();
-    tray::show();
 }

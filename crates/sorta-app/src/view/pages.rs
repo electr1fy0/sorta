@@ -581,19 +581,6 @@ fn shortcuts(app: &App, k: &Kit) -> El {
     col().w_full().child(setting(k, t!("Keyboard shortcuts"), "", show)).child_if(lines)
 }
 
-/// A switch for each folder, which the menu bar has no room for.
-fn watching(app: &App, k: &Kit) -> Vec<El> {
-    let watched = app.settings.watched();
-    let folders = app.settings.folders.iter().map(|folder| {
-        let (on, path) = (watched.contains(&folder.path), folder.path.clone());
-        let name = file_name(&path.to_string_lossy()).to_owned();
-        let key = format!("watch:{}", folder.path.display());
-        let control = switch(k, &t!("Watch {name}", name = name), on, move |app| app.set_automatic(&path, !on));
-        setting(k, &name, "", control.key(key))
-    });
-    folders.collect()
-}
-
 /// Which folder takes dropped files that come from elsewhere.
 fn dropping(app: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
     let inbox = app.settings.inbox().filter(|_| app.settings.folders.len() > 1)?;
@@ -618,19 +605,12 @@ fn dropping(app: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
 }
 
 pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
-    let folders = !app.settings.folders.is_empty();
-    let new_files = folders.then(|| {
-        let mut lines = watching(app, k);
-        lines.extend(dropping(app, k, layer));
-        group(k, t!("Watch for new files"), lines)
-    });
     scrolling(
         sheet("settings-page")
             .gap(24.0)
-            .child_if(new_files)
             .child(appearance(app, k, layer))
             .child(agents(app, k))
-            .child(general(app, k))
+            .child(general(app, k, layer))
             .child(about(app, k)),
     )
 }
@@ -694,7 +674,7 @@ fn appearance(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     group(k, t!("Appearance"), [setting(k, t!("Theme"), "", theme), language_setting(app, k, layer)])
 }
 
-fn general(app: &App, k: &Kit) -> El {
+fn general(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let login = app.open_at_login == Some(true);
     let open_at_login = switch(k, t!("Open at login"), login, move |app| app.set_open_at_login(!login));
     let mut lines = vec![setting(k, t!("Open at login"), stays(), open_at_login.key("open-at-login"))];
@@ -708,6 +688,7 @@ fn general(app: &App, k: &Kit) -> El {
     let control = switch(k, t!("Sort renamed files"), renamed, move |app| app.set_sort_renamed(!renamed));
     let detail = t!("In watched folders, a file that you rename is sorted again.");
     lines.push(setting(k, t!("Sort renamed files"), detail, control.key("sort-renamed")));
+    lines.extend(dropping(app, k, layer));
     lines.push(shortcuts(app, k));
     let again = Button::new(t!("Run again")).on_press(|app: &mut App| app.set_step(Step::Hello));
     let detail = t!("Your folders, rules and history stay as they are.");
