@@ -71,7 +71,7 @@ fn ask_icon(ask: Ask) -> &'static Icon {
     match ask.field() {
         "Name" => &glyphs::CURSOR_TEXT,
         "Type" => &glyphs::FILE,
-        "Age" | "Not used for" => &glyphs::CLOCK,
+        "Age" => &glyphs::CLOCK,
         "Size" => &SCALE,
         "Website" => &GLOBE,
         "Text inside" => &glyphs::FILE_TEXT,
@@ -102,7 +102,6 @@ fn act_icon(act: Act) -> &'static Icon {
 fn idea_words(idea: &Idea) -> String {
     match idea.ask {
         ask if !ask.takes_text() => tr(ask.field()).to_owned(),
-        Ask::Unused => format!("{} {}", tr(Ask::Unused.field()), idea.text),
         ask if ask.field() == "Age" || ask.field() == "Size" => format!("{} {}", capital(tr(ask.words())), idea.text),
         ask => format!("{} {} {}", tr(ask.field()), tr(ask.words()), idea.text),
     }
@@ -585,10 +584,15 @@ fn opens(app: &App, k: &Kit, name: &str, key: &str, menu: Open) -> El {
         .key(format!("{key}-trigger"))
 }
 
-fn words_select(line: &Line) -> Select {
+fn words_select(line: &Line, folders: bool) -> Select {
     let key = line.key.clone();
     let chosen = line.key.clone();
-    let options: Vec<_> = line.ask.others().map(|ask| SelectOption::new(ask.words(), tr(ask.words()))).collect();
+    let options: Vec<_> = line
+        .ask
+        .others()
+        .filter(|ask| ask.fits(folders))
+        .map(|ask| SelectOption::new(ask.words(), tr(ask.words())))
+        .collect();
     let ask = line.ask;
     Select::options(format!("how-{}", line.key), options)
         .label(t!("{field}: how to compare", field = tr(line.ask.field())))
@@ -624,7 +628,7 @@ fn condition(k: &Kit, asked: &Line, folders: bool) -> El {
         .build(k)
         .key(key.clone());
     // There is only one way to ask some things.
-    let how = (!ask.words().is_empty()).then(|| words_select(asked).build_trigger(k));
+    let how = (!ask.words().is_empty()).then(|| words_select(asked, folders).build_trigger(k));
     let content = row()
         .gap(2.0)
         .center_y()
@@ -1000,7 +1004,7 @@ pub fn page(app: &App, k: &Kit, width: f32) -> El {
 pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let rule = &app.rule;
     for line in rule.lines.iter().filter(|line| !line.ask.words().is_empty()) {
-        words_select(line).build_overlay(k, layer);
+        words_select(line, rule.folders).build_overlay(k, layer);
     }
     if rule.moves {
         split_select(app).build_overlay(k, layer);

@@ -393,7 +393,7 @@ impl Conditions {
         }
         out.extend(self.older_than.map(|age| t!("older than {age}", age = age.words())));
         out.extend(self.newer_than.map(|age| t!("newer than {age}", age = age.words())));
-        out.extend(self.unused_for.map(|age| t!("not used for {age}", age = age.words())));
+        out.extend(self.unused_for.map(|age| t!("not opened for {age}", age = age.words())));
         out.extend(self.larger_than.map(|size| t!("larger than {size}", size = size)));
         out.extend(self.smaller_than.map(|size| t!("smaller than {size}", size = size)));
         let quoted =

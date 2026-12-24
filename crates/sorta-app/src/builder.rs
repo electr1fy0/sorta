@@ -88,11 +88,10 @@ impl Ask {
     ];
 
     /// The first way to ask about each thing.
-    pub const FIRST: [Ask; 12] = [
+    pub const FIRST: [Ask; 11] = [
         Ask::Name,
         Ask::Type,
         Ask::OlderThan,
-        Ask::Unused,
         Ask::LargerThan,
         Ask::From,
         Ask::Text,
@@ -106,6 +105,8 @@ impl Ask {
     /// Whether it can be asked about files, or about folders. Tags are only there on a Mac.
     pub fn fits(self, folders: bool) -> bool {
         match self.field() {
+            // Only files are noted as they are opened.
+            _ if self == Ask::Unused => !folders,
             "Name" | "Size" | "Age" | "Every file" => true,
             "Files inside" | "Is empty" => folders,
             "Tag" => sorta_core::HAS_TAGS,
@@ -117,8 +118,7 @@ impl Ask {
         match self {
             Ask::Name | Ask::NotName | Ask::Starts | Ask::Ends | Ask::Is | Ask::Pattern => n!("Name"),
             Ask::Type | Ask::NotType => n!("Type"),
-            Ask::OlderThan | Ask::NewerThan => n!("Age"),
-            Ask::Unused => n!("Not used for"),
+            Ask::OlderThan | Ask::NewerThan | Ask::Unused => n!("Age"),
             Ask::LargerThan | Ask::SmallerThan => n!("Size"),
             Ask::From | Ask::NotFrom => n!("Website"),
             Ask::Text | Ask::NotText => n!("Text inside"),
@@ -142,6 +142,7 @@ impl Ask {
             Ask::NotType | Ask::NotFrom | Ask::NotTagged => n!("is not"),
             Ask::OlderThan => n!("older than"),
             Ask::NewerThan => n!("newer than"),
+            Ask::Unused => n!("not opened for"),
             Ask::LargerThan => n!("larger than"),
             Ask::SmallerThan => n!("smaller than"),
             Ask::Mostly => n!("mostly"),
@@ -149,7 +150,7 @@ impl Ask {
             Ask::HasType => n!("some"),
             Ask::HasNoType => n!("none"),
             Ask::HasName => n!("named"),
-            Ask::Unused | Ask::ExtraCopy | Ask::Every | Ask::Empty => "",
+            Ask::ExtraCopy | Ask::Every | Ask::Empty => "",
         }
     }
 
@@ -187,7 +188,7 @@ impl Ask {
 
     /// Whether it takes words with commas between them. An age or a size is only one.
     fn takes_words(self) -> bool {
-        let is_one = matches!(self.field(), "Age" | "Not used for" | "Size") || self == Ask::Pattern;
+        let is_one = matches!(self.field(), "Age" | "Size") || self == Ask::Pattern;
         self.takes_text() && !is_one
     }
 

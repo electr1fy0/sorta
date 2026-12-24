@@ -65,7 +65,7 @@ pub fn ideas(query: &str) -> Vec<Idea> {
     };
     // Before the words that rule something out, which start the same way.
     let unused = after(query, &["not used for ", "not opened for ", "unused for ", "unused "]);
-    let unused = unused.or_else(|| said(query, n!("not used for##search")));
+    let unused = unused.or_else(|| said(query, n!("not opened for##search")));
     if let Some(Ok(age)) = unused.map(str::parse::<Age>) {
         push(Ask::Unused, &age.words());
         return out;
@@ -166,6 +166,7 @@ mod tests {
         assert_eq!(first("older than 30 days"), is(Ask::OlderThan, "30 days"));
         assert_eq!(first("under 2 weeks"), is(Ask::NewerThan, "2 weeks"));
         assert_eq!(first("not used for 2 days"), is(Ask::Unused, "2 days"));
+        assert_eq!(first("not opened for 2 days"), is(Ask::Unused, "2 days"));
         assert_eq!(first("100mb"), is(Ask::LargerThan, "100 MB"));
         assert_eq!(first("< 1 MB"), is(Ask::SmallerThan, "1 MB"));
         assert_eq!(first("amazon.in"), is(Ask::From, "amazon.in"));
