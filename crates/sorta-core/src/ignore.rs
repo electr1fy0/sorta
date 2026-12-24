@@ -113,6 +113,12 @@ fn matches(pattern: &str, rel: &str, is_dir: bool) -> bool {
 /// Matches `*`, `?` and `[a-z]` within one path segment. `\` escapes the next character. A
 /// malformed pattern matches nothing. It runs for every file and pattern, so it allocates nothing.
 fn glob(pattern: &str, text: &str) -> bool {
+    // Most patterns are an ending, such as `*.part`.
+    if let Some(end) = pattern.strip_prefix('*')
+        && !end.contains(['*', '?', '[', '\\'])
+    {
+        return text.strip_suffix(end).is_some_and(|start| !start.contains('/'));
+    }
     // Places in the pattern and in the text, in bytes.
     let (mut p, mut t) = (0, 0);
     // Where to resume if the text after the last `*` stops matching.
@@ -195,6 +201,7 @@ mod tests {
             ("*.tmp", "a.tmp"),
             ("a*b*c", "aXbYbZc"),
             ("*", ""),
+            ("*.log", ".log"),
             ("?at", "cat"),
             ("[a-c]x", "bx"),
             ("[^a]x", "bx"),
@@ -206,6 +213,7 @@ mod tests {
         }
         for (pattern, text) in [
             ("*.tmp", "a.tmp.txt"),
+            ("*.tmp", "a/b.tmp"),
             ("docs/*", "docs/a/b"),
             ("?", "/"),
             ("[a-c]x", "dx"),
