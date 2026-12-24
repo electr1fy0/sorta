@@ -2718,3 +2718,107 @@ fn going_back_in_one_folder_leaves_the_others_that_were_sorted_with_it() {
     assert!(ui.has("beach.jpg") && !ui.has("Images"));
     assert!(home.join("Documents/Documents/Invoice March.pdf").exists());
 }
+
+fn said(ui: &Ui) -> Vec<(Ask, String)> {
+    ui.app().rule.lines.iter().map(|line| (line.ask, line.edit.text.clone())).collect()
+}
+
+fn wait_until(ui: &mut Ui, what: &str, done: impl Fn(&Ui) -> bool) {
+    let start = Instant::now();
+    while !done(ui) {
+        assert!(start.elapsed().as_secs() < 10, "{what}");
+        ui.wait();
+    }
+}
+
+#[test]
+fn a_sentence_fills_in_the_rule_while_it_is_typed() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_keys("pdfs with invoice in the name to Bills");
+    assert_eq!(said(&ui), [(Ask::Type, ".pdf".to_owned()), (Ask::Name, "invoice".to_owned())]);
+    assert_eq!(ui.app().rule.folder.text, "Bills");
+    wait_until(&mut ui, "two files", |ui| ui.app().rule.ready() == 2);
+
+    // The words take back what they said.
+    for _ in 0.."to Bills".len() {
+        ui.rt.key(KeyEvent { key: Key::Backspace, mods: Mods::default() });
+        ui.rt.frame(FRAME);
+    }
+    ui.wait();
+    assert_eq!(said(&ui).len(), 2);
+    assert_eq!(ui.app().rule.folder.text, "");
+
+    ui.type_keys("to Bills");
+    ui.press(Key::Enter);
+    assert!(ui.app().rule.query.text.is_empty(), "kept");
+    assert_eq!(said(&ui).len(), 2);
+    assert_eq!(ui.app().rule.folder.text, "Bills");
+}
+
+#[test]
+fn a_sentence_with_a_word_that_isnt_known_keeps_nothing_by_itself() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    let before = rule_folders(&ui);
+    ui.click("add-rule");
+    ui.type_keys("purple pdfs to Art");
+    assert_eq!(ui.app().rule.not_understood(), ["purple"]);
+    wait_until(&mut ui, "preview", |ui| ui.app().rule.is_fresh);
+    assert_eq!(ui.app().rule.ready(), 0, "the word would be left out");
+    ui.click("rule-save");
+    assert_eq!(rule_folders(&ui), before);
+    assert!(ui.app().rule.error.as_ref().is_some_and(|error| error.contains("purple")));
+
+    // Return keeps the rest, and the word stays in the box.
+    ui.click("rule-search");
+    ui.press(Key::Enter);
+    assert_eq!(ui.app().rule.query.text, "purple");
+    ui.click("rule-save");
+    assert_eq!(rule_folders(&ui), before);
+
+    ui.click("rule-search");
+    ui.press(Key::Escape);
+    ui.click("rule-save");
+    assert_eq!(rule_folders(&ui)[0], "Art");
+}
+
+#[test]
+fn a_sentence_can_be_done_once() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    let before = rule_folders(&ui);
+    ui.click("add-rule");
+    ui.type_keys("move pdfs with invoice in the name to Bills");
+    wait_until(&mut ui, "two files", |ui| ui.app().rule.ready() == 2);
+    ui.click("rule-once");
+    wait_until(&mut ui, "moved", |ui| ui.has("Bills/Invoice April.pdf") && ui.has("Bills/Invoice March.pdf"));
+    assert_eq!(rule_folders(&ui), before, "no rule is kept");
+}
+
+#[test]
+fn a_change_by_hand_keeps_what_the_sentence_said() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_keys("pdfs to Bills");
+    ui.type_in("rule-folder", " 2026");
+    assert!(ui.app().rule.query.text.is_empty());
+    assert_eq!(said(&ui), [(Ask::Type, ".pdf".to_owned())]);
+    assert_eq!(ui.app().rule.folder.text, "Bills 2026");
+}
+
+#[test]
+fn a_folder_that_is_there_is_finished_with_tab() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_keys("pdfs to ima");
+    let offered: Vec<_> = ui.app().rule.completions.iter().map(|one| one.word.clone()).collect();
+    assert_eq!(offered, ["Images"]);
+    ui.press(Key::Tab);
+    assert_eq!(ui.app().rule.query.text, "pdfs to Images ");
+    assert_eq!(ui.app().rule.folder.text, "Images");
+    assert!(ui.app().rule.completions.is_empty());
+}

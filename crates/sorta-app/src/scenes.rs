@@ -722,6 +722,24 @@ fn rule_search(app: &mut App) {
     }
 }
 
+/// Someone types a rule.
+fn say(app: &mut App, words: &str) {
+    open(app);
+    app.start_search();
+    wait_for_rule(app);
+    app.rule.query = TextEdit::new(words);
+    app.search_changed();
+    wait_for_rule(app);
+}
+
+fn rule_sentence(app: &mut App) {
+    say(app, "screenshots older than a week to Trash");
+}
+
+fn rule_sentence_unsure(app: &mut App) {
+    say(app, "old pdfs and images to Ima");
+}
+
 /// Two rules are off.
 fn switched_off(app: &mut App) {
     rules(app);
@@ -1180,6 +1198,8 @@ pub const ALL: &[Scene] = &[
     ("rule-tags", rule_tags),
     ("rule-more", rule_more),
     ("rule-search", rule_search),
+    ("rule-sentence", rule_sentence),
+    ("rule-sentence-unsure", rule_sentence_unsure),
     ("switched-off", switched_off),
     ("back-now", back_now),
     ("back", back_some),
