@@ -54,7 +54,6 @@ symbol!(
     "sorta-case",
     "M2 12.5L5 4L8 12.5M3 9.75H7M13.5 7.5V12.5M13.5 10A2 2.25 0 1 1 9.5 10A2 2.25 0 1 1 13.5 10"
 );
-symbol!(BOX, "sorta-unzip", "M2 3H14V6H2V3ZM3 6V13H13V6M8 7.75V11M6.5 9.5L8 11L9.5 9.5");
 symbol!(PROMPT, "sorta-run", "M2.5 3H13.5V13H2.5V3ZM5 6.25L7 8L5 9.75M8.5 10H11");
 
 fn ask_icon(ask: Ask) -> &'static Icon {
@@ -79,7 +78,6 @@ fn act_icon(act: Act) -> &'static Icon {
         Act::Move => &glyphs::FOLDER,
         Act::Trash => &super::TRASH,
         Act::Copy => &glyphs::COPY,
-        Act::Unzip => &BOX,
         Act::Run => &PROMPT,
     }
 }
@@ -706,10 +704,6 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
                 TextInput::new(rule.copy_to.as_ref().unwrap_or(&rule.folder)).label("Copy to").placeholder("~/Backup");
             let folder = folder.on_edit(|app: &mut App| app.rule.copy_to.get_or_insert_default());
             content.child(verb("Keep a copy in")).child(part(k, folder, "rule-copy"))
-        }
-        Act::Unzip => {
-            below = Some(note("Each .zip gets a new folder next to it, and the file itself is kept."));
-            content.child(verb("Unzip it"))
         }
         Act::Run => {
             let hint = if cfg!(windows) { "magick $env:SORTA_FILE out.png" } else { "ocrmypdf \"$1\" \"$1\"" };

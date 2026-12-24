@@ -107,14 +107,13 @@ In a rules file these are "older_than: not(7 days)", "older_than: unused(2 days)
 "stay", and don't know the others.
 
 Besides moving
-A rule can also do these. In a rules file they are "copy_to: ...", "unzip: true" and "run: ...".
+A rule can also do these. In a rules file they are "copy_to: ..." and "run: ...".
 
   --copy-to FOLDER             Also put a copy there. Written like the rule's folder, such as ~/Backup.
-  --unzip                      Unzip each .zip into a new folder next to where it ends up.
   --run 'COMMAND'              Then run it on each file: /bin/sh, or PowerShell on Windows. The file is in
                                $SORTA_FILE ($env:SORTA_FILE), and in $1 except on Windows. Not with --trash.
 
-Undo takes copies and unzipped folders back if nothing in them changed. It can't undo what a command did, so say
+Undo takes copies back if they haven't changed. It can't undo what a command did, so say
 that before you add one. A command only runs once it is allowed on this computer, in exactly this text.
 "config allow" asks the person about each. Never run "config allow --yes" for a command that the person
 hasn't read and agreed to. What didn't work is in "notes" of the result.

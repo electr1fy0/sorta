@@ -120,15 +120,9 @@ pub struct Operation {
     /// The copy that was made. Undo takes it back if it didn't change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copied: Option<Made>,
-    /// Unzip the file into a folder next to it. See [`crate::config::Rule::also`].
-    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-    pub unzip: bool,
     /// The command to run on the file once it moved.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub run: String,
-    /// The folder that unzipping made. Undo takes it back if nothing in it changed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub made: Option<Made>,
 }
 
 impl Operation {

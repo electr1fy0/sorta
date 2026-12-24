@@ -833,7 +833,7 @@ fn files_with_a_new_name_can_stay_without_saying_so() {
     ui.type_keys("invoice");
     ui.press(Key::Enter);
     ui.act("clean");
-    ui.act("unzip");
+    ui.act("copy");
     assert!(ui.app().rule.rule(false).is_err());
 }
 

@@ -46,14 +46,11 @@ pub enum Command {
         /// Also put a copy into this folder
         #[arg(long, value_name = "FOLDER")]
         copy_to: Option<String>,
-        /// Also unzip each .zip into a folder next to it
-        #[arg(long)]
-        unzip: bool,
         /// Then run this on each file, which is in $SORTA_FILE
         #[arg(long, value_name = "COMMAND", conflicts_with = "trash")]
         run: Option<String>,
         /// Only rename the files, and leave them in their folder. Write the rule without a folder, such as "IMG_"
-        #[arg(long, conflicts_with_all = ["trash", "copy_to", "unzip", "run"])]
+        #[arg(long, conflicts_with_all = ["trash", "copy_to", "run"])]
         stay: bool,
         /// Also take files from the folders inside
         #[arg(long)]
@@ -181,7 +178,6 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, global: &
             rename,
             clean,
             copy_to,
-            unzip,
             run,
             stay,
             subfolders,
@@ -202,7 +198,6 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, global: &
                     || name.is_some()
                     || !and.is_empty()
                     || copy_to.is_some()
-                    || unzip
                     || run.is_some()
                     || Conditions::from(*only_if) != Conditions::default()
                 {
@@ -226,7 +221,7 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, rules: &Rules, global: &
                     words: words.collect::<Result<_>>()?,
                     only_if: (*only_if).into(),
                     names,
-                    also: Extras { copy_to, unzip, run },
+                    also: Extras { copy_to, run },
                     ..Rule::default()
                 };
                 let rule = rule.checked()?;
@@ -400,7 +395,7 @@ fn show(document: &ConfigDocument, sorta: &Sorta, output: &Output) {
             "match": if rule.words.len() > 1 && !rule.only_if.any { "all" } else { "any" }, "any": rule.only_if.any,
             "stay": rule.stay, "subfolders": rule.subfolders, "case": rule.names.case.map(Case::as_str),
             "replace": rule.names.replace.as_ref().map(|replace| json!({"find": replace.find, "with": replace.with, "regex": replace.regex})),
-            "clean": rule.names.clean, "copy_to": rule.also.copy_to, "unzip": rule.also.unzip, "run": rule.also.run, "rename": rule.names.pattern.as_ref().map(|pattern| pattern.as_str()),
+            "clean": rule.names.clean, "copy_to": rule.also.copy_to, "run": rule.also.run, "rename": rule.names.pattern.as_ref().map(|pattern| pattern.as_str()),
         })
     });
     let value = json!({
@@ -430,9 +425,6 @@ fn show(document: &ConfigDocument, sorta: &Sorta, output: &Output) {
             };
             let to = rule.name.as_ref().map(|_| format!("  (to {})", rule.place())).unwrap_or_default();
             let mut also = if rule.subfolders { "  (with the folders inside)".to_owned() } else { String::new() };
-            if rule.also.unzip {
-                also += "  (unzipped)";
-            }
             if let Some(folder) = &rule.also.copy_to {
                 also += &format!("  (copy to {folder})");
             }

@@ -125,7 +125,7 @@ The builder (`builder.rs`, `ideas.rs` and `view/rule.rs` in the app) replaces th
   a new line, because that narrows it down.
 - The files come from `Sorta::try_rule`, which makes a real plan for this one rule. So the places and names are exact.
   It also says which files a rule above takes, and which are in place already. "Do it once" applies that plan.
-- What happens has a fixed order: clean up, replace, name, letter case, move or Trash, copy, unzip, command.
+- What happens has a fixed order: clean up, replace, name, letter case, move or Trash, copy, command.
 - `subfolders: true` looks in the folders inside, but not in projects or in the folders that rules fill, with all that is
   in them. Only a rule about an age of days or longer takes a file out of those. It is on for rules that someone makes in the app, off for the
   ones that Sorta comes with, and a file without it means what it did. Watching never looks inside.
@@ -143,8 +143,8 @@ The builder (`builder.rs`, `ideas.rs` and `view/rule.rs` in the app) replaces th
   button for doing it once is the main one then, and Return in a field doesn't save a rule.
 - Files can be unticked, get a typed name, or be kept instead of another copy. That counts for doing it once, and no rule
   remembers it.
-- Every setting is next to what it is about, and none are behind "Advanced". Copying, unzipping and commands are at the
-  end of the menu for actions. The order of rules is changed on the page with rules.
+- Every setting is next to what it is about, and none are behind "Advanced". Copying and commands are at the end of the
+  menu for actions. The order of rules is changed on the page with rules.
 - Files that get a new name stay in their folder while the folder to move to is empty.
 - A file that is dropped on the page is tried on the rule, or on all of them on the page with rules
   (`Sorta::try_rules`), and nothing moves.
@@ -180,15 +180,14 @@ A name can take `{found date}`, the first date written in the file, and `{after:
 
 ## What a rule does besides moving
 
-A rule moves its files, trashes them or only renames them. One that moves or trashes can also keep a copy elsewhere (`copy_to`), unzip a `.zip`
-(`unzip`) and run a command (`run`). Each hangs off a move in the plan, so the preview, the checks and undo work
+A rule moves its files, trashes them or only renames them. One that moves or trashes can also keep a copy elsewhere (`copy_to`) and
+run a command (`run`). Each hangs off a move in the plan, so the preview, the checks and undo work
 as before. Files that only go along with another one get none of it.
 
-- The order is: move, copy, unzip, Trash, and then commands. A file for the Trash stays if its copy or
-  unzipping fails.
-- A copy and an unzipped folder never replace anything. Undo sends them to the Trash if they haven't changed.
-- `crates/sorta-core/src/actions/unzip.rs` refuses names that would land outside the new folder, skips links,
-  stops at 100,000 files or 20 GB, and keeps the download's quarantine note on what it unzips.
+- The order is: move, copy, Trash, and then commands. A file for the Trash stays if its copy fails.
+- A copy never replaces anything. Undo sends it to the Trash if it hasn't changed.
+- Rules could unzip up to v0.12.0. `unzip` in a rules file is a field that Sorta doesn't know now, so such a rule still
+  moves its files, and one for the Trash is skipped.
 - A command gets the file in `SORTA_FILE`, never as part of its text. It runs without the lock, for five
   minutes at most. Undo can't take back what it did.
 - **A command runs only if this exact text was allowed on this computer** (`commands.json` in Sorta's data).

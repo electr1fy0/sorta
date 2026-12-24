@@ -12,7 +12,7 @@ use serde::Serialize;
 use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
-use crate::actions::{Extras, can_unzip};
+use crate::actions::Extras;
 use crate::compile::{Candidate, compile, number_taken};
 use crate::conditions::Look;
 use crate::config::{self, Config, Rule, TRASH};
@@ -1215,10 +1215,6 @@ impl Draft {
                 op.reason += ", with a copy";
             }
             let Some(also) = also.get(&op.source) else { continue };
-            if also.unzip && can_unzip(&op.source) {
-                op.unzip = true;
-                op.reason += ", then unzipped";
-            }
             if let Some(command) = also.run.as_ref().filter(|_| op.kind != Kind::Trash) {
                 op.run.clone_from(command);
                 op.reason += ", then your command runs";

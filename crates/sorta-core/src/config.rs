@@ -275,7 +275,7 @@ impl Rule {
             return Err(Error::new("invalid_config", "a rule for files that stay needs to change their names"));
         }
         if self.stay && self.also != Extras::default() {
-            let message = "a rule that copies, unzips or runs a command also has to move its files";
+            let message = "a rule that copies or runs a command also has to move its files";
             return Err(Error::new("invalid_config", message));
         }
         if let Some(replace) = &self.names.replace {
@@ -550,9 +550,6 @@ impl Config {
             if let Some(folder) = &rule.also.copy_to {
                 out += &format!("    copy_to: {}\n", scalar(folder));
             }
-            if rule.also.unzip {
-                out += "    unzip: true\n";
-            }
             if let Some(command) = &rule.also.run {
                 out += &format!("    run: {}\n", scalar(command));
             }
@@ -730,8 +727,6 @@ struct YamlRule {
     #[serde(default)]
     copy_to: Option<String>,
     #[serde(default)]
-    unzip: Option<bool>,
-    #[serde(default)]
     run: Option<String>,
     #[serde(default)]
     trash: Option<bool>,
@@ -771,7 +766,7 @@ enum Words {
     Many(Vec<Option<String>>),
 }
 
-const RULE_FIELDS: [&str; 27] = [
+const RULE_FIELDS: [&str; 26] = [
     "stay",
     "subfolders",
     "fit",
@@ -790,7 +785,6 @@ const RULE_FIELDS: [&str; 27] = [
     "clean",
     "rename",
     "copy_to",
-    "unzip",
     "run",
     "trash",
     "older_than",
@@ -998,9 +992,9 @@ fn parse_yaml(text: &str) -> Result<Config> {
             config.warnings.push(format!("rule {n}: {e}, skipping"));
             continue;
         }
-        let mut also = Extras { copy_to, unzip: rule.unzip.unwrap_or_default(), run };
+        let mut also = Extras { copy_to, run };
         if stay && also != Extras::default() {
-            config.warnings.push(format!("rule {n}: its files stay, so it doesn't copy, unzip or run anything"));
+            config.warnings.push(format!("rule {n}: its files stay, so it doesn't copy or run anything"));
             also = Extras::default();
         }
         let off = priority < 0;
@@ -1097,7 +1091,7 @@ mod tests {
 
     #[test]
     fn extras_are_written_and_read_again_and_imported_on_top() {
-        let text = "top_rule_wins: true\n\nrules:\n  - folder: Zips\n    keywords: [.zip]\n    unzip: true\n    \
+        let text = "top_rule_wins: true\n\nrules:\n  - folder: Zips\n    keywords: [.zip]\n    \
                     run: \"say \\\"hi\\\"\\nsay: bye #1\"\n\n  - trash: true\n    keywords: [.dmg]\n    run: rm\n";
         let config = Config::parse(text).unwrap();
         assert_eq!(config.commands(), ["say \"hi\"\nsay: bye #1"]);
@@ -1110,6 +1104,15 @@ mod tests {
         assert_eq!(mine.import(config.clone()), 2);
         assert_eq!((mine.rules[0].folder.as_str(), mine.rules.len()), ("Zips", before + 2));
         assert_eq!(mine.import(config), 0);
+    }
+
+    /// Rules could do that up to 0.12.0. One for the Trash may only have thrown away what it had unzipped.
+    #[test]
+    fn a_rule_that_unzipped_still_moves_but_trashes_nothing() {
+        let text = "rules:\n  - {folder: Zips, keywords: [.zip], unzip: true}\n  - {trash: true, keywords: [.zip], unzip: true}\n";
+        let config = Config::parse(text).unwrap();
+        assert_eq!((config.rules.len(), folder(&config, "a.zip")), (1, "Zips"));
+        assert!(!config.warnings.is_empty());
     }
 
     #[test]

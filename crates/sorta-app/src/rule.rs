@@ -196,7 +196,6 @@ pub fn also_words(rule: &Rule) -> Vec<String> {
         rule.names.case.map(|case| format!("In {} case", case.as_str())),
         rule.subfolders.then(|| "Includes subfolders".to_owned()),
         rule.also.copy_to.as_ref().map(|folder| format!("Copy in {folder}")),
-        rule.also.unzip.then(|| "Unzipped".to_owned()),
         rule.also.run.as_ref().map(|_| "Runs a command".to_owned()),
     ];
     also.into_iter().flatten().collect()
@@ -226,12 +225,7 @@ pub fn rule_sentence(rule: &Rule) -> String {
     };
     let comma = if files.contains(',') { "," } else { "" };
     let copy = rule.also.copy_to.as_ref().map(|folder| format!(", with a copy in {folder}")).unwrap_or_default();
-    let then = match (rule.also.unzip, rule.also.run.is_some()) {
-        (true, true) => ", then unzip them and run a command",
-        (true, false) => ", then unzip them",
-        (false, true) => ", then run a command on them",
-        (false, false) => "",
-    };
+    let then = if rule.also.run.is_some() { ", then run a command on them" } else { "" };
     format!("Move {files}{comma} to {to}{each}{names}{copy}{then}.")
 }
 

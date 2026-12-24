@@ -14,7 +14,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::actions::{Made, can_unzip, run_command, unzip};
+use crate::actions::{Made, run_command};
 use crate::compile::{blocked_parent, operation_id};
 use crate::hash::{hash_unchanged, write_atomic};
 use crate::names;
@@ -292,7 +292,6 @@ impl Sorta {
             Ok(()) => {
                 // From here on nothing is put back, because the system may not let go of its Trash.
                 mover.copy(job);
-                mover.unzip(job);
                 mover.trash(job)?;
                 mover.take_back_made();
                 let (moved, mut missed, mut notes) = mover.outcome();
@@ -530,9 +529,7 @@ impl Sorta {
                     group_id: String::new(),
                     with: op.with.clone(),
                     trashed: op.trashed.clone(),
-                    unzip: false,
                     run: String::new(),
-                    made: op.made.clone(),
                     copy: String::new(),
                     copied: op.copied.clone(),
                 }),
@@ -765,8 +762,6 @@ struct Mover<'a> {
     failures: Vec<Option<String>>,
     /// Where files are in the Trash, by operation.
     trashed: HashMap<usize, String>,
-    /// The folders that unzipping made.
-    made: HashMap<usize, Made>,
     copied: HashMap<usize, Made>,
     notes: Vec<Skipped>,
     done: usize,
@@ -781,7 +776,6 @@ impl<'a> Mover<'a> {
             parents: HashMap::new(),
             failures: vec![None; record.operations.len()],
             trashed: HashMap::new(),
-            made: HashMap::new(),
             copied: HashMap::new(),
             notes: Vec::new(),
             done: 0,
@@ -897,33 +891,7 @@ impl<'a> Mover<'a> {
         }
     }
 
-    /// Unzips the files that have a rule for it. A file for the Trash stays if that fails.
-    fn unzip(&mut self, job: &Job) {
-        for (n, op) in self.record.operations.iter().enumerate().filter(|(_, op)| op.unzip) {
-            if self.failures[n].is_some() || job.check().is_err() {
-                continue;
-            }
-            let at = if op.kind == Kind::Trash { &op.source } else { &op.destination };
-            if !can_unzip(at) {
-                continue;
-            }
-            job.report(Progress { stage: "unzipping", completed: 0, total: 0 });
-            let file = paths::on_disk(&self.root, at);
-            let parent = paths::parent(at);
-            let into = parent.map_or_else(|| self.root.clone(), |parent| paths::on_disk(&self.root, parent));
-            let made = unzip(&file, &into).and_then(|folder| {
-                let name = folder.file_name().unwrap_or_default().to_string_lossy();
-                Made::of(&folder, paths::join(parent, &name)).map_err(|e| describe(&e))
-            });
-            match made {
-                Ok(made) => _ = self.made.insert(n, made),
-                Err(reason) if op.kind == Kind::Trash => self.failures[n] = Some(reason),
-                Err(reason) => self.notes.push(Skipped { path: at.clone(), reason }),
-            }
-        }
-    }
-
-    /// Undo sends copies and unzipped folders to the Trash, unless someone worked in them since.
+    /// Undo sends copies to the Trash, unless someone changed them since.
     fn take_back_made(&mut self) {
         if self.record.undo_of.is_none() {
             return;
@@ -932,22 +900,21 @@ impl<'a> Mover<'a> {
             if self.failures[n].is_some() {
                 continue;
             }
-            for made in op.copied.iter().chain(&op.made) {
-                let path = paths::on_disk(&self.root, &made.path);
-                // One that was moved or deleted is left to whoever did that.
-                let known = is_elsewhere(&made.path) || paths::validate(&made.path).is_ok();
-                if !known || stat(&path).is_err() {
-                    continue;
-                }
-                let reason = match made.untouched(&path) {
-                    Ok(true) => trash::put(&path).err().map(|e| describe(&e)),
-                    Ok(false) => Some("it changed, so it stays".into()),
-                    Err(e) => Some(describe(&e)),
-                };
-                match reason {
-                    Some(reason) => self.notes.push(Skipped { path: made.path.clone(), reason }),
-                    None => remove_empty(&self.root, &made.folders),
-                }
+            let Some(made) = &op.copied else { continue };
+            let path = paths::on_disk(&self.root, &made.path);
+            // One that was moved or deleted is left to whoever did that.
+            let known = is_elsewhere(&made.path) || paths::validate(&made.path).is_ok();
+            if !known || stat(&path).is_err() {
+                continue;
+            }
+            let reason = match made.untouched(&path) {
+                Ok(true) => trash::put(&path).err().map(|e| describe(&e)),
+                Ok(false) => Some("it changed, so it stays".into()),
+                Err(e) => Some(describe(&e)),
+            };
+            match reason {
+                Some(reason) => self.notes.push(Skipped { path: made.path.clone(), reason }),
+                None => remove_empty(&self.root, &made.folders),
             }
         }
     }
@@ -995,9 +962,8 @@ impl<'a> Mover<'a> {
             match failure {
                 None => {
                     let trashed = self.trashed.remove(&n).unwrap_or_else(|| op.trashed.clone());
-                    let made = self.made.remove(&n).or_else(|| op.made.clone());
                     let copied = self.copied.remove(&n).or_else(|| op.copied.clone());
-                    let mut op = Operation { trashed, made, copied, ..op.clone() };
+                    let mut op = Operation { trashed, copied, ..op.clone() };
                     // On another disk it is a new file, which undo and history have to know.
                     if op.goes_elsewhere()
                         && let Ok(found) = stat(&paths::on_disk(&self.root, &op.destination))
@@ -1253,9 +1219,7 @@ mod tests {
                 group_id: String::new(),
                 with: String::new(),
                 trashed: String::new(),
-                unzip: false,
                 run: String::new(),
-                made: None,
                 copy: String::new(),
                 copied: None,
             })
@@ -1297,37 +1261,6 @@ mod tests {
         assert!(root.join("a.pdf").exists() && !backup.join("Backup/a.pdf").exists());
         assert!(!backup.join("Backup/b 2.pdf").exists());
         assert_eq!(std::fs::read_to_string(backup.join("Backup/b.pdf")).unwrap(), "other");
-    }
-
-    #[test]
-    fn unzipping_is_undone_only_while_untouched() {
-        use std::io::Write;
-
-        let bench = Bench::new(&[("notes.txt", "n")]);
-        let root = bench.request().root;
-        for name in ["kept.zip", "changed.zip"] {
-            let mut zip = zip::ZipWriter::new(File::create(root.join(name)).unwrap());
-            zip.start_file("inside.txt", zip::write::SimpleFileOptions::default()).unwrap();
-            zip.write_all(b"hi").unwrap();
-            zip.finish().unwrap();
-        }
-        std::fs::write(root.join("bad.zip"), "not a zip").unwrap();
-        let rules = "top_rule_wins: true\nrules:\n  - folder: Zips\n    keywords: [.zip]\n    unzip: true\n";
-        let request = Request { rules: Rules::Text(rules.into()), ..bench.request() };
-        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
-        assert!(plan.operations.iter().all(|op| op.unzip && op.reason.ends_with("then unzipped")));
-
-        let record = bench.apply(&plan).unwrap();
-        assert!(root.join("Zips/kept/inside.txt").exists() && root.join("Zips/changed/inside.txt").exists());
-        assert!(root.join("Zips/bad.zip").exists(), "it still moved");
-        assert_eq!(record.notes.len(), 1);
-        std::fs::write(root.join("Zips/changed/mine.txt"), "mine").unwrap();
-
-        let back = bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
-        assert!(root.join("kept.zip").exists() && root.join("changed.zip").exists());
-        assert!(!root.join("Zips/kept").exists());
-        assert!(root.join("Zips/changed/mine.txt").exists());
-        assert_eq!(back.notes.len(), 1);
     }
 
     #[cfg(unix)]

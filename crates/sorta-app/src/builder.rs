@@ -213,16 +213,15 @@ pub enum Act {
     Move,
     Trash,
     Copy,
-    Unzip,
     Run,
 }
 
 impl Act {
-    pub const ALL: [Act; 9] =
-        [Act::CleanUp, Act::Replace, Act::Rename, Act::Case, Act::Move, Act::Trash, Act::Copy, Act::Unzip, Act::Run];
+    pub const ALL: [Act; 8] =
+        [Act::CleanUp, Act::Replace, Act::Rename, Act::Case, Act::Move, Act::Trash, Act::Copy, Act::Run];
     /// What most rules do. The others are at the end of the menu.
     pub const USUAL: [Act; 6] = [Act::Move, Act::Rename, Act::CleanUp, Act::Replace, Act::Case, Act::Trash];
-    pub const RARE: [Act; 3] = [Act::Copy, Act::Unzip, Act::Run];
+    pub const RARE: [Act; 2] = [Act::Copy, Act::Run];
 
     pub fn label(self) -> &'static str {
         match self {
@@ -233,7 +232,6 @@ impl Act {
             Act::Move => "Move to a folder",
             Act::Trash => "Move to Trash",
             Act::Copy => "Keep a copy",
-            Act::Unzip => "Unzip",
             Act::Run => "Run a command",
         }
     }
@@ -247,7 +245,6 @@ impl Act {
             Act::Move => "move",
             Act::Trash => "trash",
             Act::Copy => "copy",
-            Act::Unzip => "unzip",
             Act::Run => "run",
         }
     }
@@ -260,7 +257,7 @@ impl Act {
             Act::Move => Some("rule-folder"),
             Act::Copy => Some("rule-copy"),
             Act::Run => Some("rule-command"),
-            Act::CleanUp | Act::Case | Act::Trash | Act::Unzip => None,
+            Act::CleanUp | Act::Case | Act::Trash => None,
         }
     }
 }
@@ -351,8 +348,6 @@ pub struct RuleEditor {
     pub name: NameField,
     /// The folder that also gets a copy, if the rule has one.
     pub copy_to: Option<TextEdit>,
-    /// Also unzip each .zip.
-    pub unzip: bool,
     /// The command to run on each file, if the rule has one.
     pub run: Option<TextEdit>,
     /// How many rules come before it.
@@ -420,7 +415,6 @@ impl Default for RuleEditor {
             renames: false,
             name: NameField::new("{date} {name}", Kind::All),
             copy_to: None,
-            unzip: false,
             run: None,
             at: 0,
             for_now: false,
@@ -634,7 +628,6 @@ impl RuleEditor {
             editor.name = NameField::new(pattern.as_str(), editor.kind());
         }
         editor.copy_to = rule.also.copy_to.as_deref().map(TextEdit::new);
-        editor.unzip = rule.also.unzip;
         editor.run = rule.also.run.as_deref().map(TextEdit::new);
         editor
     }
@@ -681,7 +674,6 @@ impl RuleEditor {
             Act::Move => self.moves,
             Act::Trash => self.trash,
             Act::Copy => self.copy_to.is_some(),
-            Act::Unzip => self.unzip,
             Act::Run => self.run.is_some(),
         }
     }
@@ -691,7 +683,7 @@ impl RuleEditor {
         match act {
             Act::CleanUp | Act::Replace | Act::Rename | Act::Case => !self.trash,
             Act::Run => self.moves,
-            Act::Copy | Act::Unzip => self.moves || self.trash,
+            Act::Copy => self.moves || self.trash,
             Act::Move | Act::Trash => true,
         }
     }
@@ -708,7 +700,6 @@ impl RuleEditor {
             Act::Move => (self.moves, self.trash) = (on, self.trash && !on),
             Act::Trash => (self.trash, self.moves) = (on, self.moves && !on),
             Act::Copy => self.copy_to = on.then(TextEdit::default),
-            Act::Unzip => self.unzip = on,
             Act::Run => self.run = on.then(TextEdit::default),
         }
         for act in Act::ALL {
@@ -745,7 +736,7 @@ impl RuleEditor {
 
     /// Whether the files stay in their folder. They do too when they get a new name, and nobody says where to.
     pub fn stays(&self) -> bool {
-        let extras = self.copy_to.is_some() || self.unzip || self.run.is_some();
+        let extras = self.copy_to.is_some() || self.run.is_some();
         !self.trash && (!self.moves || self.place().is_none() && !extras && self.renames_files())
     }
 
@@ -762,7 +753,7 @@ impl RuleEditor {
         let (words, only_if) = question(asks, self.any, finished)?;
         let name = Some(self.title.text.clone()).filter(|name| name.trim() != self.usual_title());
         let written = |edit: &Option<TextEdit>| edit.as_ref().map(|edit| edit.text.trim().to_owned());
-        let also = Extras { copy_to: written(&self.copy_to), unzip: self.unzip, run: written(&self.run) };
+        let also = Extras { copy_to: written(&self.copy_to), run: written(&self.run) };
         let mut rule = Rule {
             name,
             folder: self.place().unwrap_or_default(),
@@ -1225,7 +1216,6 @@ impl App {
                         });
                         let extras = [
                             (!op.copy.is_empty()).then(|| "a copy".to_owned()),
-                            op.unzip.then(|| "unzipped".to_owned()),
                             (!op.run.is_empty()).then(|| "your command".to_owned()),
                         ];
                         let extras: Vec<String> = extras.into_iter().flatten().filter(|_| says).collect();
@@ -1310,7 +1300,7 @@ rules:
   - {folder: Any, keywords: [.pdf], text: [total, not(draft)], from: [not(b.com)], fit: any}
   - {stay: true, older_than: [2 days, not(1 year)], replace: IMG, replace_with: Goa, case: kebab}
   - {folder: Either, all_of: [['!a'], ['!b'], ['!.pdf']], larger_than: 1 MB, fit: any}
-  - {folder: Zips, keywords: [.zip], copy_to: ~/Backup, unzip: true, run: 'echo "$1"'}
+  - {folder: Zips, keywords: [.zip], copy_to: ~/Backup, run: 'echo "$1"'}
   - {folder: Odd, keywords: ['.tar gz', '!.a b']}
   - {folder: Rest, catch_all: true}"#;
 

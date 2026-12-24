@@ -431,7 +431,6 @@ fn rule_also(app: &mut App) {
     app.rule.set(Act::Move, true);
     app.rule.folder = TextEdit::new("Archives");
     app.rule.copy_to = Some(TextEdit::new("~/Backup"));
-    app.rule.unzip = true;
     app.rule.run = Some(TextEdit::new(r#"chmod a-w "$1""#));
     wait_for_rule(app);
 }
@@ -440,7 +439,7 @@ fn rule_also(app: &mut App) {
 fn rules_waiting(app: &mut App) {
     open(app);
     let rules = "top_rule_wins: true\nrules:\n  - {folder: Scans, keywords: [scan], run: 'ocrmypdf \"$1\" \"$1\"'}\n  \
-                 - {folder: Archives, keywords: [.zip], unzip: true, copy_to: '~/Backup'}\n";
+                 - {folder: Archives, keywords: [.zip], copy_to: '~/Backup'}\n";
     let folder = app.settings.folders[0].path.join(".sorta");
     fs::create_dir_all(&folder).expect("a temporary folder");
     fs::write(folder.join("config"), rules).expect("rules");

@@ -79,9 +79,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
             group_id: String::new(),
             with: String::new(),
             trashed: String::new(),
-            unzip: false,
             run: String::new(),
-            made: None,
             copy: String::new(),
             copied: None,
         });

@@ -1,13 +1,12 @@
-//! What a rule can do with a file besides moving it: unzip it, or run a command on it.
+//! What a rule can do with a file besides moving it: copy it, or run a command on it.
 
 mod command;
-mod unzip;
+mod made;
 
 use std::collections::BTreeSet;
 
 pub use command::run_command;
-pub(crate) use unzip::Made;
-pub use unzip::{can_unzip, unzip};
+pub(crate) use made::Made;
 
 use crate::{Error, Result, Sorta, write_atomic};
 
@@ -16,8 +15,6 @@ use crate::{Error, Result, Sorta, write_atomic};
 pub struct Extras {
     /// Also put a copy into this folder. It is written like the rule's own folder.
     pub copy_to: Option<String>,
-    /// Unzip it into a folder next to where it ends up. Only for `.zip`.
-    pub unzip: bool,
     /// Then run this on it. Only once [`Sorta::allow_command`] was told to.
     pub run: Option<String>,
 }

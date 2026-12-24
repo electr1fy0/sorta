@@ -32,7 +32,7 @@ mod transactions;
 mod trash;
 mod watch;
 
-pub use actions::{Extras, can_unzip, run_command, unzip};
+pub use actions::{Extras, run_command};
 pub use elsewhere::{is_elsewhere, shown};
 pub use error::{Error, Result};
 pub use hash::write_atomic;
