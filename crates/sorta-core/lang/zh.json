@@ -519,6 +519,8 @@
  "Not picked, as they may be needed where they are. A saved rule leaves them.": "未勾选，因为它们在原处可能还需要。已保存的规则不会动它们。",
   "{folder} runs or trusts what is in it, so Sorta puts nothing there": "{folder} 中的内容会自动运行或被信任，因此 Sorta 不会放任何东西进去",
   "These rules came with a download, so they are off. Turn on the ones you trust": "这些规则随下载内容而来，因此已关闭。请开启你信任的规则",
+  "{file} links to it": "{file} 链接到了它",
+  "it links to files next to it": "它链接到了旁边的文件",
  "Also identical": "其他相同的文件",
  "{files} in {folder}": "{folder} 中的 {files}",
  "Nothing here is clearly an extra copy": "这里没有明显多余的副本",

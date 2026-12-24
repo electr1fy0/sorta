@@ -19,6 +19,7 @@ mod hash;
 pub mod i18n;
 pub mod ignore;
 mod legacy;
+mod linked;
 pub mod names;
 mod notices;
 mod past;

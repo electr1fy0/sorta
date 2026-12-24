@@ -498,3 +498,30 @@ fn a_final_version_keeps_its_name_when_the_plain_one_is_taken() {
     ];
     assert_eq!(planned, want);
 }
+
+#[test]
+fn files_that_another_file_points_at_stay_with_it() {
+    let bench = Bench::new(&["song.mp3", "other.mp3", "cat.jpg", "film.mkv", "film.nfo", "film-poster.jpg"]);
+    let write = |name: &str, text: &str| std::fs::write(bench.files.path().join(name), text).unwrap();
+    write("mix.m3u", "#EXTM3U\nsong.mp3\n");
+    write("page.html", "<img src=\"cat.jpg\"> <a href=\"https://example.com/other.mp3\">x</a>");
+    let rules = "rules:\n  - {folder: Sorted, catch_all: true}\n";
+    let mut planned = bench.plan(rules);
+    planned.sort();
+    let want = [
+        "film-poster.jpg > Sorted/film-poster.jpg",
+        "film.mkv > Sorted/film.mkv",
+        "film.nfo > Sorted/film.nfo",
+        "other.mp3 > Sorted/other.mp3",
+    ];
+    assert_eq!(planned, want);
+}
+
+#[cfg(unix)]
+#[test]
+fn what_a_link_leads_to_stays_where_it_is() {
+    let bench = Bench::new(&["report.pdf", "other.pdf"]);
+    std::os::unix::fs::symlink("report.pdf", bench.files.path().join("latest")).unwrap();
+    let rules = "rules:\n  - {folder: Docs, keywords: [.pdf]}\n";
+    assert_eq!(bench.plan(rules), ["other.pdf > Docs/other.pdf"]);
+}

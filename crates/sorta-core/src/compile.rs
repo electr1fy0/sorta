@@ -9,7 +9,7 @@ use crate::platform::stat;
 use crate::scan::FoundFile;
 use crate::sorta::Job;
 use crate::together::ending_after;
-use crate::{Error, Kind, Operation, Result, Skipped, elsewhere, paths, places};
+use crate::{Error, Kind, Operation, Result, Skipped, elsewhere, linked, paths, places};
 
 pub(crate) struct Candidate {
     pub file: FoundFile,
@@ -105,6 +105,8 @@ pub(crate) fn compile(
 
     let mut skipped = Vec::new();
     let mut parents = HashMap::new();
+    let files = candidates.iter().filter(|item| !item.kind.stays_put() && item.file.folder.is_none());
+    let held = linked::held(root, files.map(|item| item.file.rel.as_str()));
     // Skipping a file means its name stays taken, which can block another file in the next round.
     loop {
         // Files go to the Trash last, so their names are still taken while others move.
@@ -126,7 +128,10 @@ pub(crate) fn compile(
             // A file that only gets a new name stays where it is.
             let moves = paths::parent(&item.destination) != paths::parent(&item.file.rel);
             let to = || paths::on_disk(root, &item.destination);
-            let reason = if moves && item.kind != Kind::Dedupe && places::is_trusted(&to()) {
+            let linked = held.get(&item.file.rel.to_lowercase());
+            let reason = if let Some(why) = linked {
+                Some(why.clone())
+            } else if moves && item.kind != Kind::Dedupe && places::is_trusted(&to()) {
                 let folder = paths::parent(&item.destination).unwrap_or(&item.destination);
                 Some(places::reason(&crate::shown(folder)))
             } else if destinations.contains(&key) {

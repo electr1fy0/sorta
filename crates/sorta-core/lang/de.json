@@ -519,6 +519,8 @@
  "Not picked, as they may be needed where they are. A saved rule leaves them.": "Nicht ausgewählt, weil sie dort gebraucht werden könnten. Eine gesicherte Regel lässt sie.",
   "{folder} runs or trusts what is in it, so Sorta puts nothing there": "{folder} führt aus oder vertraut, was darin liegt, deshalb legt Sorta dort nichts ab",
   "These rules came with a download, so they are off. Turn on the ones you trust": "Diese Regeln kamen mit einem Download und sind deshalb aus. Schalte die ein, denen du vertraust",
+  "{file} links to it": "{file} verweist darauf",
+  "it links to files next to it": "es verweist auf Dateien daneben",
  "Also identical": "Ebenfalls identisch",
  "{files} in {folder}": "{files} in {folder}",
  "Nothing here is clearly an extra copy": "Nichts hier ist eindeutig eine überzählige Kopie",

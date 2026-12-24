@@ -18,6 +18,8 @@ const VIDEOS: [&str; 7] = [".mp4", ".mov", ".mkv", ".avi", ".webm", ".m4v", ".mt
 const SUBTITLES: [&str; 6] = [".srt", ".ass", ".ssa", ".sub", ".idx", ".vtt"];
 /// Edits of a photo, and what a camera or program notes about it.
 const SIDECARS: [&str; 3] = [".aae", ".xmp", ".thm"];
+/// How the pictures of a film are named after it.
+const ART: [&str; 2] = ["-poster", "-fanart"];
 /// The other files of a map layer. Its `.shp` is nothing without them.
 const SHAPES: [&str; 8] = [".shx", ".dbf", ".prj", ".cpg", ".sbn", ".sbx", ".qix", ".qmd"];
 
@@ -111,6 +113,14 @@ fn leader_of<'a>(name: &str, names: &'a HashMap<String, &str>) -> Option<&'a str
     if ending == ".mov" {
         return find(stem, &PHOTOS[..2]).or_else(|| is_camera_name(stem).then(|| find(stem, &PHOTOS[2..]))?);
     }
+    // What media players keep next to a film.
+    if ending == ".nfo" {
+        return find(stem, &VIDEOS);
+    }
+    let art = ART.iter().find_map(|art| stem.strip_suffix(art));
+    if let Some(film) = art.filter(|_| PHOTOS.contains(&ending) || ending == ".png") {
+        return find(film, &VIDEOS);
+    }
     if SIDECARS.contains(&ending) {
         // Some programs write `IMG_1.CR2.xmp`.
         let whole = names.get_key_value(stem).map(|(name, _)| name.as_str());
@@ -131,7 +141,10 @@ fn leader_of<'a>(name: &str, names: &'a HashMap<String, &str>) -> Option<&'a str
 pub(crate) fn ending_after<'a>(leader: &str, rel: &'a str) -> Option<&'a str> {
     let stem = paths::split_extension(paths::name(leader)).0;
     let (start, end) = paths::name(rel).split_at_checked(stem.len())?;
-    (start.to_lowercase() == stem.to_lowercase() && end.starts_with('.')).then_some(end)
+    let lower = end.to_lowercase();
+    let follows =
+        end.starts_with('.') || ART.iter().any(|art| lower.strip_prefix(art).is_some_and(|r| r.starts_with('.')));
+    (start.to_lowercase() == stem.to_lowercase() && follows).then_some(end)
 }
 
 /// Lets files go where the file they belong to goes, under the same name. If that one stays, so do they.

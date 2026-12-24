@@ -1878,7 +1878,7 @@ mod tests {
     fn links_are_never_followed() {
         let bench = Bench::new(&[("a.txt", "1"), ("b.png", "2"), ("other/x", "3")]);
         std::os::unix::fs::symlink(bench.root.join("other"), bench.root.join("Pics")).unwrap();
-        std::os::unix::fs::symlink(bench.root.join("a.txt"), bench.root.join("link.txt")).unwrap();
+        std::os::unix::fs::symlink(bench.root.join("other/x"), bench.root.join("link.txt")).unwrap();
         let plan = bench.sort();
         assert_eq!(plan.operations.len(), 1);
         assert_eq!(plan.skipped.len(), 3, "{:?}", plan.skipped);
