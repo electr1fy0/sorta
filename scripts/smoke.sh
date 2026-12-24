@@ -9,7 +9,9 @@ cd "$(dirname "$0")/.."
 native() { if command -v cygpath >/dev/null; then cygpath -m "$1"; else echo "$1"; fi; }
 home=$(native "$(mktemp -d)")
 app=target/debug/sorta-app
-mkdir -p "$home/Downloads" "$home/data" dist
+mkdir -p "$home/Downloads/.sorta" "$home/data" dist
+# A folder has no rules until someone chooses how to sort it.
+echo "Documents = .pdf" >"$home/Downloads/.sorta/config"
 echo "{\"folders\":[{\"path\":\"$home/Downloads\",\"automatic\":true}]}" >"$home/data/app.json"
 
 # On a Mac, asks about the app's windows, and clicks at a place in one of them.

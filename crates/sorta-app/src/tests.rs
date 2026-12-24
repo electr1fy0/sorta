@@ -1765,7 +1765,11 @@ fn every_control_has_a_name_for_screen_readers() {
         let mut ui = Ui::showing(scenes::demo(), view);
         ui.rt.update(|app, _| prepare(app));
         ui.wait();
-        ui.downloads = ui.app().settings.folders[0].path.clone();
+        // A scene may bring its own folders, which are removed at the end. The practice folder lies
+        // inside the data of the folders that were there before.
+        if ui.app().lesson.is_none() {
+            ui.downloads = ui.app().settings.folders[0].path.clone();
+        }
         for (_, node) in &ui.rt.accessibility_tree().nodes {
             if matches!(node.role(), Role::Button | Role::CheckBox | Role::TextInput) {
                 let named = node.label().is_some_and(|label| !label.is_empty()) || !node.labelled_by().is_empty();
