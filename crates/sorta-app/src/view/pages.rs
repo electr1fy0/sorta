@@ -83,27 +83,29 @@ pub fn takes(rule: &Rule) -> String {
     if known.all(|other| std::ptr::eq(objects::file(&other), kind)) { first } else { String::new() }
 }
 
-/// What happens to them: the bin, a new name or a command. None is a folder.
+/// What happens to them: the bin or a new name. None is a folder, which a rule with a command has too.
 fn does(rule: &Rule) -> Option<&'static Icon> {
-    let renames = !rule.names.changes_nothing();
     match rule {
-        Rule { trash: true, .. } => Some(&super::TRASH),
-        Rule { stay: true, .. } if !renames && rule.also.run.is_some() => Some(&COMMAND),
-        Rule { stay: true, .. } => Some(&NAME_TAG),
+        Rule { trash: true, .. } => Some(&objects::BIN),
+        Rule { stay: true, .. } => Some(&objects::TAG),
         _ => None,
     }
 }
+
+/// Drawings in a square have room around them, and a folder fills its box. These two look the same size.
+const DRAWN: f32 = 24.0;
+pub const FOLDER: f32 = 22.0;
 
 /// A rule drawn as what it does: the kind of files, an arrow and the result.
 pub fn mark(k: &Kit, rule: &Rule) -> El {
     let place = |content: El, width: f32| row().w(width).min_w(width).center_y().justify_center().child(content);
     let result = match does(rule) {
-        Some(symbol) => icon(symbol, 20.0).color(k.c.text_accent),
-        None => drawings::folder(28.0, 3, false),
+        Some(symbol) => icon(symbol, DRAWN),
+        None => drawings::folder(FOLDER, 3, false),
     };
     let drawing = row().w(68.0).min_w(68.0).h(28.0).center_y().a11y_hidden();
     drawing
-        .child(place(drawings::file_kind(&takes(rule), 24.0), 26.0))
+        .child(place(drawings::file_kind(&takes(rule), DRAWN), 26.0))
         .child(place(icon(&ARROW, 10.0).color(k.c.icon_muted.alpha(0.6)), 12.0))
         .child(place(result, 30.0))
 }
@@ -112,18 +114,6 @@ pub static ARROW: Icon = Icon {
     name: "sorta-arrow",
     view: 16.0,
     body: r#"<path d="M1.5 8H14M9 3L14 8L9 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
-};
-
-static NAME_TAG: Icon = Icon {
-    name: "sorta-name-tag",
-    view: 16.0,
-    body: r#"<path d="M2 3H8.5L14 8L8.5 13H2V3Z" stroke="currentColor" stroke-linejoin="round"/><circle cx="5" cy="8" r="1.2" fill="currentColor"/>"#,
-};
-
-static COMMAND: Icon = Icon {
-    name: "sorta-command",
-    view: 16.0,
-    body: r#"<path d="M3 4L7 8L3 12M8.5 12H13" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"#,
 };
 
 /// A name, and below it what it is about. Rules and templates both read like this.
@@ -135,7 +125,7 @@ pub fn two_lines(k: &Kit, title: String, detail: El) -> El {
 /// What a rule takes, and what else it does, in one line.
 pub fn summary(rule: &Rule, subfolders: bool) -> String {
     // The name doesn't say where the files go.
-    let to = rule.name.as_ref().map(|_| format!(", to {}", place_of(rule))).unwrap_or_default();
+    let to = rule.name.as_ref().filter(|_| !rule.stay).map(|_| format!(", to {}", place_of(rule))).unwrap_or_default();
     let names = match names_like(rule) {
         Some(name) => Some(format!("Named like {name}")),
         None => rule.names.clean.then(|| "Names cleaned up".to_owned()),

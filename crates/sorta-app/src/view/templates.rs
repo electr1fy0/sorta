@@ -8,7 +8,7 @@ use rune_kit::{
 use sorta_core::Template;
 use sorta_core::config::Rule;
 
-use super::pages::{ARROW, mark, summary, takes, two_lines, when_near};
+use super::pages::{ARROW, FOLDER, mark, summary, takes, two_lines, when_near};
 use super::{ChildIf, divider, drawings, small};
 use crate::rows::{self, file_name};
 use crate::rule::title_of;
@@ -25,7 +25,7 @@ fn set_mark(k: &Kit, rules: &[Rule], open: bool) -> El {
     }
     let arrow = row().w(12.0).min_w(12.0).justify_center();
     let arrow = arrow.child(icon(&ARROW, 10.0).color(k.c.icon_muted.alpha(0.6)));
-    let folder = row().w(30.0).min_w(30.0).justify_center().child(drawings::folder(28.0, rules.len(), open));
+    let folder = row().w(30.0).min_w(30.0).justify_center().child(drawings::folder(FOLDER, rules.len(), open));
     let drawing = row().w(68.0).min_w(68.0).h(28.0).center_y().a11y_hidden();
     drawing.child(kinds).child(arrow).child(folder)
 }

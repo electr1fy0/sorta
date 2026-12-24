@@ -4,7 +4,9 @@ use rune::{Anim, Cursor, Curve, Easing, El, GrowthSpec, Icon, PointerEvent, Scro
 use rune_kit::{Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Progress, Spinner, glyphs};
 use sorta_core::Mode;
 
-use super::{ChildIf, SEARCH, centered_under, drawings, files, label, messages, muted, rename, show, small, trouble};
+use super::{
+    ChildIf, SEARCH, centered_under, drawings, files, label, messages, muted, objects, rename, show, small, trouble,
+};
 use crate::rows::{GroupIcon, Row, describe, file_name, group_target, target};
 use crate::shortcuts::Command;
 use crate::show::ROW_HEIGHT;
@@ -190,15 +192,18 @@ pub fn symbol(k: &Kit, symbol: GroupIcon, files: usize, open: bool) -> El {
         // Held open under a file, it comes a little closer.
         return drawings::folder(FOLDER, files, open).scale(if open { 1.18 } else { 1.0 });
     }
-    row().w(FOLDER).min_w(FOLDER).justify_center().child(icon(glyph(symbol), 16.0).color(k.c.icon_base))
+    // The bin and the new names are drawn, like the folders.
+    let drawn = matches!(symbol, GroupIcon::Trash | GroupIcon::Rename);
+    let mark = icon(glyph(symbol), if drawn { FOLDER } else { 16.0 }).color(k.c.icon_base);
+    row().w(FOLDER).min_w(FOLDER).justify_center().child(mark)
 }
 
 fn glyph(icon: GroupIcon) -> &'static Icon {
     match icon {
         GroupIcon::Folder => &glyphs::FOLDER,
         GroupIcon::Copies => &glyphs::COPY,
-        GroupIcon::Rename => &glyphs::CURSOR_TEXT,
-        GroupIcon::Trash => &super::TRASH,
+        GroupIcon::Rename => &objects::TAG,
+        GroupIcon::Trash => &objects::BIN,
         GroupIcon::Stays => &glyphs::FILE,
     }
 }

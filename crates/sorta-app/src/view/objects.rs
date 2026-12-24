@@ -98,6 +98,22 @@ object!(
     r##"<path d="M3 7c0-1.700 1.300-3 3-3h5c1 0 1.800.400 2.400 1.100L15 7h7c1.700 0 3 1.300 3 3v10H3z" fill="#174a99"/><path d="M2.500 12c0-1.100.900-2 2-2h19c1.100 0 2 .900 2 2l-.700 9.500c-.100 1.400-1.200 2.500-2.700 2.500H5.900c-1.500 0-2.600-1.100-2.700-2.500z" fill="#4292f5"/>"##
 );
 
+// What happens to files, besides going into a folder.
+object!(
+    BIN,
+    "sorta-bin",
+    28.0,
+    r##"<path d="M10.500 6V4.800c0-1 .800-1.800 1.800-1.800h3.400c1 0 1.800.800 1.800 1.800V6" fill="none" stroke="#8f96a8" stroke-width="1.800"/>"##,
+    r##"<path d="M6 9h16l-1.200 14c-.100 1.400-1.300 2.500-2.700 2.500H9.900c-1.400 0-2.600-1.100-2.700-2.500z" fill="#8f96a8"/><path d="M11 12.500l.500 9.500M14 12.500V22M17 12.500l-.500 9.500" fill="none" stroke="#fbfaf7" stroke-width="1.500" stroke-linecap="round"/>"##,
+    r##"<rect x="3.500" y="5.500" width="21" height="4" rx="1.800" fill="#b4bac8"/>"##
+);
+object!(
+    TAG,
+    "sorta-name-tag",
+    28.0,
+    r##"<path d="M3 8c0-1.400 1.100-2.500 2.500-2.500h12c.800 0 1.500.300 2 .900l5.700 6.300c.700.700.700 1.900 0 2.600l-5.700 6.300c-.500.600-1.200.900-2 .900h-12C4.100 22.500 3 21.400 3 20z" fill="#f0a030"/>"##,
+    r##"<path d="M7 11.500h9M7 16.500h6" fill="none" stroke="#fff" stroke-width="2" stroke-linecap="round"/><circle cx="20.500" cy="14" r="1.800" fill="#fff4dd"/>"##
+);
 object!(
     TRAY,
     "sorta-place-downloads",

@@ -209,7 +209,7 @@ fn landing(place: &Place, count: usize, k: &Kit) -> El {
     /// The toast has come in by then.
     const DELAY: f64 = 0.15;
     let symbol = || match place {
-        Place::Trash => row().w(20.0).justify_center().child(icon(&super::TRASH, 16.0).color(k.c.icon_base)),
+        Place::Trash => row().w(20.0).justify_center().child(icon(&super::objects::BIN, 20.0)),
         Place::Folder(_) => drawings::folder(20.0, 1, false),
     };
     if count == 0 {

@@ -434,6 +434,21 @@ fn conditions(app: &mut App) {
     app.open_rules(None);
 }
 
+/// One rule for each thing that can happen to a file.
+fn results(app: &mut App) {
+    open(app);
+    let path = app.sorta.global_config_path();
+    let rules = "rules:
+  - {folder: Images, keywords: [.jpg, .png]}
+  - {trash: true, keywords: [.dmg, .exe], older_than: 30 days}
+  - {stay: true, name: Tidy names, keywords: [.pdf], clean: true}
+  - {folder: Music, keywords: [.mp3]}
+  - {folder: Videos, keywords: [.mp4]}
+  - {folder: Documents, keywords: [.docx]}";
+    app.sorta.save_config(&path, rules).expect("saves");
+    app.open_rules(None);
+}
+
 /// Waits for what the rule would do.
 /// A rule with everything it can do besides moving.
 fn rule_also(app: &mut App) {
@@ -791,6 +806,7 @@ pub const ALL: &[Scene] = &[
     ("rule-also", rule_also),
     ("rules-waiting", rules_waiting),
     ("rules-picker", rules_picker),
+    ("results", results),
     ("templates", templates),
     ("template-open", template_open),
     ("template-naming", template_naming),
