@@ -61,8 +61,15 @@ pub fn view(app: &App, k: &Kit) -> El {
         let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, _| {
             app.icon_picker = Some((pick.clone(), at));
         });
-        // Alt with an arrow moves it, as it moves a rule. It keeps the keyboard's attention.
+        // Alt with an arrow moves it, as it moves a rule. It keeps the keyboard's attention. Command
+        // with Delete takes it off the list, as its close button does for the pointer.
+        let gone = folder.path.clone();
         let row = row.on_key(move |app: &mut App, event: &KeyEvent, _| {
+            let command = Mods { cmd: true, ctrl: cfg!(not(target_os = "macos")), ..Mods::NONE };
+            if event.mods == command && matches!(event.key, Key::Backspace | Key::Delete) {
+                app.remove_folder(&gone);
+                return true;
+            }
             let to = match event.key {
                 Key::Up => at.checked_sub(1),
                 Key::Down => Some(at + 1),

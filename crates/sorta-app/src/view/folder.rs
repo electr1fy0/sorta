@@ -77,6 +77,7 @@ fn find_bar(k: &Kit) -> El {
         .fill(k.c.bg_base)
         .cursor(Cursor::Text)
         .role("button")
+        .focusable(true)
         .label("Find files to move, rename or clear out")
         .on_press(|app: &mut App, tx: &mut Tx| {
             app.start_search();
@@ -272,6 +273,7 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                 .gap(8.0)
                 .center_y()
                 .role("button")
+                .focusable(true)
                 .expanded(open)
                 .label(format!("{title}, {detail}"))
                 .on_press(move |app: &mut App| app.toggle_group(&toggle))

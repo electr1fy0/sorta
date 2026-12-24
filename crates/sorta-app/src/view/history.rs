@@ -175,6 +175,7 @@ fn entry(app: &App, entry: &Entry, k: &Kit) -> El {
         mark = mark.child(icon(arrow, 16.0).color(k.c.icon_muted));
         left = left
             .role("button")
+            .focusable(true)
             .expanded(open)
             .label(format!("{title}, {when}"))
             .key(format!("open:{key}"))
@@ -256,6 +257,7 @@ fn line(app: &App, at: At, words: &str, note: String, undone: bool, indent: f32,
     if let Some(path) = now.path.clone() {
         show = show
             .role("button")
+            .focusable(true)
             .label(if note.is_empty() { format!("Show {words}") } else { format!("Show {words}, {note}") })
             .help("Show this file in its folder")
             .key(format!("show:{}:{}", record.id, op.destination))

@@ -42,9 +42,26 @@ pub fn welcome(k: &Kit) -> El {
         .padding(32.0)
         .child(drawings::open_folder(108.0))
         .child(text("Which folder needs sorting?").font(heading(k)).color(k.c.text_base).role("heading").mt(6.0))
-        .child(muted(k, "Pick one on the left, or drop one here."))
-        .child(muted(k, "You see every change first. Nothing moves until you say so, and you can undo it."))
+        .child(muted(k, "Pick one on the left, or drop one here.").wrap().max_w(420.0).align(rune::Align::Center))
+        .child(
+            muted(k, "You see every change first. Nothing moves until you say so, and you can undo it.")
+                .wrap()
+                .max_w(420.0)
+                .align(rune::Align::Center),
+        )
         .child(choose.mt(12.0))
+}
+
+/// A long name keeps its start and its end, for a button that can't cut it off itself.
+fn cut_middle(name: &str, most: usize) -> String {
+    let count = name.chars().count();
+    if count <= most {
+        return name.to_owned();
+    }
+    let (start, end) = (most / 2, most - most / 2 - 1);
+    let start: String = name.chars().take(start).collect();
+    let end: String = name.chars().skip(count - end).collect();
+    format!("{}\u{2026}{}", start.trim_end(), end.trim_start())
 }
 
 /// Which folder the rules on the page are for.
@@ -58,7 +75,7 @@ fn rules_picker(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let picker = Select::options("rules-for", options)
         .label("Rules for")
         .placement(Placement::BottomStart)
-        .current_label(Some(file_name(&shown).to_owned()))
+        .current_label(Some(cut_middle(file_name(&shown), 28)))
         .current(Some(&shown))
         .open_state(&app.rules.picker, |app: &mut App| &mut app.rules.picker)
         .on_choose(|app: &mut App, id, _| app.open_rules(Some(id.into())))
@@ -236,6 +253,7 @@ fn rule_line(
         .center_y()
         .py(9.0)
         .role("button")
+        .focusable(true)
         .label(format!("Change the {} rule{}: {words}", title_of(rule), if rule.off { ", which is off" } else { "" }))
         .key(format!("rule:{i}"))
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -594,7 +612,7 @@ fn dropping(app: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
     let picker = Select::options("inbox", options)
         .label("Folder for dropped files")
         .placement(Placement::BottomEnd)
-        .current_label(Some(file_name(&shown).to_owned()))
+        .current_label(Some(cut_middle(file_name(&shown), 28)))
         .current(Some(&shown))
         .open_state(&app.inbox_picker, |app: &mut App| &mut app.inbox_picker)
         .on_choose(|app: &mut App, id, _| app.set_inbox(id.into()))

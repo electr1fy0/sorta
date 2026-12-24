@@ -119,6 +119,20 @@ impl Ui {
         self.wait();
     }
 
+    /// Tabs to a control and presses Space, as someone without a pointer would.
+    fn tab_to(&mut self, key: &str) {
+        for _ in 0..80 {
+            if self.rt.presented_focus_key() == Some(key) {
+                let space = KeyEvent { key: Key::Text(" ".into()), mods: Mods::default() };
+                self.rt.key(space.clone());
+                self.rt.key_up(space);
+                return self.wait();
+            }
+            self.press(Key::Tab);
+        }
+        panic!("Tab does not reach {key}");
+    }
+
     /// Shows the history as it is now.
     fn history(&mut self) {
         self.rt.update(|app, _| {
@@ -255,6 +269,18 @@ fn a_skill_that_is_on_the_computer_can_be_removed() {
     ui.click("settings");
     ui.click("remove-skill");
     assert!(!skill.exists() && !ui.sees("remove-skill"));
+}
+
+#[test]
+fn the_first_run_can_be_done_with_the_keyboard() {
+    let mut ui = Ui::with(scenes::first_launch());
+    ui.tab_to("setup-skip");
+    ui.tab_to("copy-prompt");
+    ui.tab_to("setup-next");
+    ui.tab_to("setup-folder:0");
+    assert_eq!((ui.app().page, &ui.app().folder.path), (Page::Folder, &ui.downloads));
+    ui.tab_to("pick:0");
+    assert!(ui.sees("apply"), "a way of sorting was chosen");
 }
 
 #[test]
@@ -1675,6 +1701,33 @@ fn rules_change_places_from_the_keyboard() {
     ui.press(Key::Up);
     ui.press(Key::Enter);
     assert_eq!(rule_folders(&ui), before);
+}
+
+#[test]
+fn a_folder_can_be_taken_off_the_list_from_the_keyboard() {
+    let mut ui = Ui::open();
+    let downloads = ui.downloads.clone();
+    let row = format!("folder:{}", downloads.display());
+    ui.rt.update(move |_, tx| tx.focus(row, true));
+    ui.wait();
+    ui.shortcut(Key::Backspace);
+    assert!(ui.app().settings.folders.iter().all(|folder| folder.path != downloads));
+    assert!(downloads.is_dir(), "only the list changed");
+}
+
+#[test]
+fn a_rule_can_be_made_with_the_keyboard() {
+    let mut ui = Ui::open();
+    ui.shortcut(Key::Text("2".into()));
+    let before = rule_folders(&ui);
+    ui.shortcut(Key::Text("n".into()));
+    ui.type_keys("pdf");
+    ui.press(Key::Enter);
+    ui.tab_to("add-act-trigger");
+    ui.press(Key::Enter);
+    ui.type_keys("Invoices");
+    ui.tab_to("rule-save");
+    assert_eq!(rule_folders(&ui).len(), before.len() + 1);
 }
 
 #[test]

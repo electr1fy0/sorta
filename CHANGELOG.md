@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- The keyboard now reaches everything you can press, including the choices for how to sort a new folder and the lines that open a group of files. On a sidebar folder, Command with Delete (Ctrl on Windows and Linux) takes it off the list.
+- In a small window, the setup pages scroll instead of being cut off, the preview of a file no longer covers **Open**, and long text and folder names fit.
 - On Windows, the window at the tray icon no longer has black corners.
 - Files that you drop on Sorta's window are sorted by your rules, with **Undo**, instead of opening their folder. A dropped folder still opens, and on **Rules** a file is still only tried.
 - On a Mac, **Check for Updates…** is in the Sorta menu at the top of the screen.

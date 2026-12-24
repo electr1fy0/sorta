@@ -41,6 +41,7 @@ fn card(k: &Kit, name: &str, detail: String, drawing: El) -> El {
         .hover_group()
         .hover_fill(k.c.hover)
         .role("button")
+        .focusable(true)
         .label(format!("{name}: {detail}"))
         .child(drawing)
         .child(text(name.to_owned()).font(k.ty.ui_medium).color(k.c.text_base))

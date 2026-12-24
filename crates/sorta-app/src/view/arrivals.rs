@@ -160,6 +160,7 @@ fn many(past: &Past, busy: bool, k: &Kit) -> El {
     let picture = picture_box().child(icon(&glyphs::COPY, 16.0).color(k.c.icon_base));
     let show = file_line(k, picture, name.clone())
         .role("button")
+        .focusable(true)
         .label(format!("Show {name}, {place}, {time}"))
         .help("Show these files in History")
         .key(format!("show:{}", record.id))
@@ -240,6 +241,7 @@ fn line(app: &App, arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El 
     if let Some(path) = file.path.clone() {
         show = show
             .role("button")
+            .focusable(true)
             .label(format!("Show {name}, {place}{was}, {time}"))
             .key(format!("show:{}:{}", record.id, op.destination))
             .on_press(move |app: &mut App, tx: &mut Tx| {

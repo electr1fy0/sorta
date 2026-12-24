@@ -189,14 +189,16 @@ pub fn menu(app: &App, k: &Kit, layer: &mut Vec<El>) {
 }
 
 /// The preview where the system has none of its own.
-pub fn look(app: &App, k: &Kit, layer: &mut Vec<El>) {
+pub fn look(app: &App, k: &Kit, window: f32, layer: &mut Vec<El>) {
     let Some(look) = &app.look else { return };
+    // In a low window the picture is smaller, so that the buttons below it stay in view.
+    let height = LOOK.1.min(window - 200.0);
     let picture = match &look.picture {
         Some(picture) => {
-            let (width, height) = dimensions(picture);
+            let (width, tall) = dimensions(picture);
             // A small picture stays as sharp as it is.
-            let scale = (LOOK.0 / width).min(LOOK.1 / height).min(1.0);
-            row().w(width * scale).h(height * scale).pixels_fit(picture, SurfaceFit::Fit).key("look-picture")
+            let scale = (LOOK.0 / width).min(height / tall).min(1.0);
+            row().w(width * scale).h(tall * scale).pixels_fit(picture, SurfaceFit::Fit).key("look-picture")
         }
         None if look.drawing => Spinner::new().build(k),
         None => col()
@@ -221,7 +223,7 @@ pub fn look(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .open(true)
         .fit()
         .width(LOOK.0 + 32.0)
-        .child(row().w_full().h(LOOK.1 + 32.0).center_y().justify_center().child(picture))
+        .child(row().w_full().h(height + 32.0).center_y().justify_center().child(picture))
         .footer(footer.child(row().grow(1.0)).child(open))
         .on_key(|app: &mut App, event: &KeyEvent, _| {
             // The key that opened it closes it, whatever has the focus.

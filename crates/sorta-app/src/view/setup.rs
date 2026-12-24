@@ -11,12 +11,14 @@ use crate::state::{App, Step};
 
 const WIDTH: f32 = 420.0;
 
-pub fn page(app: &App, step: Step, k: &Kit) -> El {
+pub fn page(app: &App, step: Step, k: &Kit, window: f32) -> El {
+    // In a low window the pages with a list close up, so that the way on stays in view.
+    let low = window < 560.0;
     let content = match step {
         Step::Hello => hello(app, k),
-        Step::More => more(app, k),
+        Step::More => more(app, k, low),
         Step::Agents => agents(app, k),
-        Step::Folder => folder(app, k),
+        Step::Folder => folder(app, k, low),
     };
     let mut dots = row().gap(6.0).role("img").label(format!("Step {} of {}", step as usize + 1, Step::ALL.len()));
     for other in Step::ALL {
@@ -28,7 +30,17 @@ pub fn page(app: &App, step: Step, k: &Kit) -> El {
         .items_center()
         .px(32.0)
         .pb(28.0)
-        .child(col().grow(1.0).min_h(0.0).w_full().max_w(WIDTH).justify_center().child(content))
+        // It sits in the middle, and scrolls in a window that is too low for it.
+        .child(
+            col()
+                .key(format!("setup-page:{}", step as usize))
+                .grow(1.0)
+                .min_h(0.0)
+                .w_full()
+                .max_w(WIDTH)
+                .scroll(ScrollSpec { stick_bottom: false })
+                .child(col().w_full().min_h_frac(1.0).justify_center().py(if low { 4.0 } else { 12.0 }).child(content)),
+        )
         .child(dots)
 }
 
@@ -75,14 +87,14 @@ fn hello(app: &App, k: &Kit) -> El {
 }
 
 /// What the practice didn't show, each as a file before and after.
-fn more(app: &App, k: &Kit) -> El {
+fn more(app: &App, k: &Kit, low: bool) -> El {
     let t = if app.still.get() { 10.0 } else { app.elapsed };
     let shows = [
         ("Reads inside files, even scans", "scan0042.pdf", "Receipts/2026-03-12.pdf"),
         ("Renames a whole pile at once", "IMG_2041.jpg", "Goa trip 2026-10-20.jpg"),
         ("Clears out extra copies", "beach (1).jpg", "Trash"),
     ];
-    let mut list = col().w_full().gap(10.0);
+    let mut list = col().w_full().gap(if low { 6.0 } else { 10.0 });
     for (i, (name, from, to)) in shows.into_iter().enumerate() {
         list = list.child(intro::before_after(k, name, from, to, t - 0.2 - i as f64 * 0.6));
     }
@@ -90,7 +102,7 @@ fn more(app: &App, k: &Kit) -> El {
     col()
         .w_full()
         .items_center()
-        .gap(20.0)
+        .gap(if low { 10.0 } else { 20.0 })
         .child(title(k, "That's not all", "It can do these too."))
         .child(list)
         .child(small(k, hint).wrap().align(Align::Center))
@@ -117,7 +129,7 @@ fn agents(app: &App, k: &Kit) -> El {
     page.child(note).child(buttons().child(copy).child(next(k, "Continue", on)))
 }
 
-fn folder(app: &App, k: &Kit) -> El {
+fn folder(app: &App, k: &Kit, low: bool) -> El {
     let line = |name: String, symbol: &'static Icon| {
         row()
             .w_full()
@@ -126,6 +138,7 @@ fn folder(app: &App, k: &Kit) -> El {
             .gap(10.0)
             .center_y()
             .role("button")
+            .focusable(true)
             .label(name.clone())
             .hover_fill(k.c.hover)
             .child(icon(symbol, 16.0).color(k.c.icon_base))
@@ -147,14 +160,19 @@ fn folder(app: &App, k: &Kit) -> El {
         );
     }
     // Someone who comes back may have many folders by now. The last one in view is cut in half to show it.
-    let list = col().key("setup-folders").w_full().max_h(247.0).scroll(ScrollSpec { stick_bottom: false }).child(list);
+    let list = col()
+        .key("setup-folders")
+        .w_full()
+        .max_h(if low { 159.0 } else { 247.0 })
+        .scroll(ScrollSpec { stick_bottom: false })
+        .child(list);
     let pick = line("Choose another folder…".into(), &glyphs::PLUS).key("setup-pick").on_press(pick_folder);
     let list = card(k).clip_rounded(k.radius.lg).child(list).child_if(any.then(|| divider(k))).child(pick);
     let done = if app.repeats_setup() { "Back to Settings" } else { "Not now" };
     col()
         .w_full()
         .items_center()
-        .gap(24.0)
+        .gap(if low { 16.0 } else { 24.0 })
         .child(title(k, "Which folder needs sorting?", "Click one to see what would change. Nothing moves yet."))
         .child(list)
         .child(buttons().child(later(k, done, |app| app.end_setup())))

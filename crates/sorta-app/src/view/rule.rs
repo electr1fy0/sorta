@@ -352,6 +352,7 @@ fn copied_folder(app: &App, k: &Kit, preview: &Preview, copy: &FolderCopy) -> El
         .gap(10.0)
         .center_y()
         .role("button")
+        .focusable(true)
         .expanded(open)
         .label(format!("{title}, {detail}"))
         .on_press(move |app: &mut App| {
@@ -495,6 +496,7 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
             .radius(k.radius.md)
             .hover_fill(k.c.hover)
             .role("button")
+            .focusable(true)
             .label(format!("{} {words}", rows::files(count)))
             .expanded(open)
             .on_press(|app: &mut App| app.rule.settled_open = !app.rule.settled_open)

@@ -40,7 +40,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut layer = Vec::new();
     let (title, page) = match app.page {
         _ if app.is_building() => (rule::heading(app), rule::page(app, &k, cx.window_size().0)),
-        Page::Setup(step) => (String::new(), setup::page(app, step, &k)),
+        Page::Setup(step) => (String::new(), setup::page(app, step, &k, cx.window_size().1)),
         Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
         Page::Folder => (crate::state::short(&app.folder.path, &app.home), folder::page(app, &k)),
         Page::Rules => ("Rules".to_owned(), pages::rules(app, &k, cx.window_size().0, &mut layer)),
@@ -87,7 +87,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     dialogs::delete_for_good(app, &k, &mut layer);
     sidebar::icon_picker(app, &k, &mut layer);
     files::menu(app, &k, &mut layer);
-    files::look(app, &k, &mut layer);
+    files::look(app, &k, cx.window_size().1, &mut layer);
     rune_kit::root(body, layer).on_drop_files(dropped)
 }
 
