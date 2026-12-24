@@ -74,13 +74,24 @@ pub fn on_return(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &KeyEven
     }
 }
 
+/// Selected lines next to each other are one block, so only its outer corners are round.
+fn block_corners(app: &App, file: &str, radius: f32) -> [f32; 4] {
+    let (Some(plan), rows) = (&app.folder.plan, &app.folder.rows) else { return [radius; 4] };
+    let Some(here) = rows.iter().position(|row| row.file(plan) == Some(file)) else { return [radius; 4] };
+    let marked =
+        |i: usize| rows.get(i).and_then(|row| row.file(plan)).is_some_and(|file| app.folder.marked.contains(file));
+    let top = if here > 0 && marked(here - 1) { 0.0 } else { radius };
+    let bottom = if marked(here + 1) { 0.0 } else { radius };
+    [top, top, bottom, bottom]
+}
+
 /// Lets a line have the keyboard's attention and a menu.
 pub fn line(app: &App, k: &Kit, key: &str, file: &str, content: El) -> El {
     let folder = &app.folder;
     let current = folder.current.as_deref() == Some(key);
     let marked = folder.marked.contains(file);
     let content = match (marked, current) {
-        (true, _) => content.fill(k.c.text_accent.alpha(0.12)),
+        (true, _) => content.fill(k.c.text_accent.alpha(0.12)).corners(block_corners(app, file, k.radius.md)),
         (false, true) => content.fill(k.c.hover),
         (false, false) => content.hover_fill(k.c.hover),
     };

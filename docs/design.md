@@ -500,6 +500,8 @@ A click selects the line of a file, ⌘-click or Ctrl-click adds or removes one,
 Shift with the arrow keys does the same from the keyboard, and Escape or a plain arrow lets go. Selecting is not
 ticking: the boxes still say what the button moves.
 
+Selected lines next to each other show as one block.
+
 Dragging a selected file takes the selection with it, and so does its menu. It is one choice, so ⌘Z takes all of
 it back, and if one of the files can't go there, none of them do. Only files on screen count, so one in a closed
 group stays where it is. A file outside the selection is dragged, or gets a menu, on its own.
@@ -512,6 +514,11 @@ several files selected it only has the folders.
 There is no **Never touch this file**: the file would leave the list, the way back would be the **Never touch**
 box on **Rules**, and a new name would end it without a word. Nor is a rule made from a file: a file has too many
 traits to guess which ones matter.
+
+## The watching switch
+
+Below the files of a folder, a switch says what happens to new ones: watching, not watching, paused from the menu
+bar, or a folder that can't be watched now. Turning it on during a pause ends the pause for this folder only.
 
 ## The right-click menu of folders
 

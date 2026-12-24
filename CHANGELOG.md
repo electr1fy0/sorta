@@ -4,6 +4,7 @@
 
 - Select several files and move them together: Shift-click a range or ⌘/Ctrl-click one at a time, then drag them or right-click for **Move to**. Shift with the arrows does it from the keyboard.
 - The right-click menu of a file has **Open** and **Show in Finder** (Explorer, or file manager).
+- Watching a folder is a switch below its files that says what happens to new ones. Selected files next to each other show as one block.
 - **Add a rule…** next to a file without a rule is gone. It filled in the file's type, which was a guess. Make rules from the search above the files or on **Rules**.
 
 ## 0.15.0

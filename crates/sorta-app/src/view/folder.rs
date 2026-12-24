@@ -2,12 +2,14 @@ use sorta_core::t;
 use std::borrow::Cow;
 
 use rune::{Anim, Cursor, Curve, Easing, El, GrowthSpec, Icon, PointerEvent, ScrollSpec, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Progress, Spinner, glyphs};
+use rune_kit::{
+    Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Progress, Spinner, Switch, glyphs,
+};
 use sorta_core::Mode;
 
 use super::{
-    ChildIf, SEARCH, centered_under, drawings, files, label, messages, muted, objects, rename, show, small, trouble,
-    ways,
+    ChildIf, SEARCH, centered_under, drawings, files, label, messages, muted, objects, pages, rename, show, small,
+    trouble, ways,
 };
 use crate::rows::{GroupIcon, Row, describe, file_name, group_target, names, target};
 use crate::shortcuts::Command;
@@ -370,15 +372,26 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
     }
 }
 
-/// What holds for the folder, whatever is done with its files.
+/// Whether new files here are sorted, as a switch that says so.
 fn options(app: &App, k: &Kit) -> El {
-    let automatic = Checkbox::new(app.is_watched())
-        .label(t!("Watch for new files"))
-        .on_toggle(|app: &mut App| {
+    let on = app.is_watched();
+    let paused = app.settings.paused && app.settings.folder(&app.folder.path).is_some_and(|folder| folder.automatic);
+    let words = if paused {
+        t!("Watching is paused. New files stay here.")
+    } else if !on {
+        t!("Not watching. New files stay here.")
+    } else if app.troubles.contains_key(&app.folder.path) {
+        t!("Can't watch this folder now.")
+    } else {
+        t!("Watching. New files here get sorted.")
+    };
+    let automatic = Switch::new(on)
+        .label(words)
+        .on_toggle(move |app: &mut App| {
             let path = app.folder.path.clone();
-            app.set_automatic(&path, !app.is_watched());
+            app.set_automatic(&path, !on);
         })
-        .build(k)
+        .build(&pages::switch_kit(k))
         .key("automatic")
         .help(t!("New files here are sorted by your rules, also while this window is closed. You can undo each move."));
     row().gap(16.0).center_y().child(automatic)

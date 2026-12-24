@@ -572,14 +572,16 @@ fn group(k: &Kit, title: &str, lines: impl IntoIterator<Item = El>) -> El {
 }
 
 fn switch(k: &Kit, name: &str, on: bool, toggle: impl Fn(&mut App) + 'static) -> El {
-    let switch = Switch::new(on).label(name.to_owned()).hide_label().on_toggle(toggle);
-    if k.dark {
-        return switch.build(k);
-    }
-    // The kit's track is white in the light look when off, which can't be seen on a white page.
+    Switch::new(on).label(name.to_owned()).hide_label().on_toggle(toggle).build(&switch_kit(k))
+}
+
+/// The kit's track is white in the light look when off, which can't be seen on a white page.
+pub fn switch_kit(k: &Kit) -> Kit {
     let mut k = k.clone();
-    k.c.layer_04 = k.c.text_muted.alpha(0.3);
-    switch.build(&k)
+    if !k.dark {
+        k.c.layer_04 = k.c.text_muted.alpha(0.3);
+    }
+    k
 }
 
 fn stays() -> &'static str {
