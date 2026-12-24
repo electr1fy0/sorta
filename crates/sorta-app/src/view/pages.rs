@@ -3,8 +3,8 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 
 use rune::{Cursor, El, FileDialogOptions, Icon, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{
-    Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Progress, Select,
-    SelectOption, SortableItem, SortableList, Switch, TextInput, glyphs, watch_scroll_viewport,
+    Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Progress, SegmentedControl,
+    Select, SelectOption, SortableItem, SortableList, Switch, TextInput, glyphs, watch_scroll_viewport,
 };
 use sorta_core::Verdict;
 use sorta_core::config::{Config, Rule};
@@ -14,7 +14,7 @@ use super::{ChildIf, divider, drawings, heading, label, muted, objects, rule as 
 use crate::right_click;
 use crate::rows::file_name;
 use crate::rule::{also_words, exact_words, files_in_list, names_like, place_of, title_of, verdict_words};
-use crate::settings::SavedFolder;
+use crate::settings::{SavedFolder, Theme};
 use crate::shortcuts::Command;
 use crate::state::{App, Step};
 
@@ -615,6 +615,7 @@ pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         sheet("settings-page")
             .gap(24.0)
             .child_if(new_files)
+            .child(appearance(app, k))
             .child(agents(app, k))
             .child(general(app, k))
             .child(about(app, k)),
@@ -645,6 +646,26 @@ fn agents(app: &App, k: &Kit) -> El {
         .key("install-command");
     lines.push(setting(k, "The sorta command", "Sorta in a terminal or a script.", install));
     group(k, "AI agents and terminal", lines)
+}
+
+fn appearance(app: &App, k: &Kit) -> El {
+    let names = ["System", "Light", "Dark"];
+    let chosen = Theme::ALL.iter().position(|theme| *theme == app.settings.theme);
+    let theme = SegmentedControl::new(&names, chosen)
+        .label("Theme")
+        .key("theme")
+        .segment_key(0, "theme:system")
+        .segment_key(1, "theme:light")
+        .segment_key(2, "theme:dark")
+        .fit()
+        .on_pick(|app: &mut App, i, _| app.set_theme(Theme::ALL[i]))
+        .build(k);
+    let colored = !app.settings.neutral_icons;
+    let colors = switch(k, "Colored sidebar icons", colored, move |app| app.set_neutral_icons(colored));
+    let detail = "Off, every icon is neutral. The colors you picked are kept.";
+    let lines =
+        [setting(k, "Theme", "", theme), setting(k, "Colored sidebar icons", detail, colors.key("colored-icons"))];
+    group(k, "Appearance", lines)
 }
 
 fn general(app: &App, k: &Kit) -> El {

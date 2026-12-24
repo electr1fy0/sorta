@@ -2188,3 +2188,18 @@ fn files_that_are_read_fill_in_while_the_others_can_already_move() {
     assert!(ui.sees("pending:letter.txt"), "the file that isn't read yet has its own line");
     assert!(ui.app().is_reading() && ui.app().is_ready());
 }
+
+#[test]
+fn appearance_is_chosen_in_settings() {
+    let mut ui = Ui::open();
+    ui.click("settings");
+    ui.click("theme:light");
+    ui.click("colored-icons");
+    let settings = crate::settings::Settings::load(ui.rt.state.sorta.data_dir(), None);
+    assert_eq!((settings.theme, settings.neutral_icons), (crate::settings::Theme::Light, true));
+    let mut folder = settings.folders[0].clone();
+    folder.color = Some("red".into());
+    assert_eq!(ui.rt.state.icon_color(&folder), None);
+    ui.click("colored-icons");
+    assert!(ui.rt.state.icon_color(&folder).is_some(), "the color comes back");
+}

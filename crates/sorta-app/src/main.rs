@@ -64,6 +64,9 @@ fn setup(app: &mut App, waker: rune::Waker) {
             });
         }
     }));
+    if let Some(handle) = HANDLE.get() {
+        handle.set_color_scheme(app.settings.theme.scheme());
+    }
     app.load_history();
     app.note_program();
     app.show_added();

@@ -37,7 +37,7 @@ pub fn view(app: &App, k: &Kit) -> El {
         let pick = folder.path.clone();
         let row = SidebarRow::new(name);
         // A row draws its own icon in the color of the others, so one with a color is put there as it is.
-        let row = match objects::color(folder.color.as_deref()) {
+        let row = match app.icon_color(folder) {
             Some(color) => row.avatar(icon(symbol, k.text_size(16.0)).color(color)),
             None => row.icon(symbol),
         };
@@ -106,7 +106,7 @@ pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let Some(folder) = app.settings.folder(path) else { return };
     let name = file_name(&path.to_string_lossy()).to_owned();
     let shown = objects::of(&name, folder.icon.as_deref());
-    let tint = objects::color(folder.color.as_deref()).unwrap_or(k.c.icon_base);
+    let tint = app.icon_color(folder).unwrap_or(k.c.icon_base);
     let mut grid = col().gap(2.0);
     for line in objects::CHOICES.chunks(7) {
         let mut cells = row().gap(2.0);
@@ -149,7 +149,9 @@ pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
         back.on_press(move |app: &mut App| app.usual_folder_icon(&path)).build(k).key("usual-icon")
     });
     let head = row().w_full().min_h(28.0).pl(6.0).gap(8.0).center_y().child(title.grow(1.0).min_w(0.0));
-    let body = col().gap(6.0).child(head.child_if(back)).child(grid).child(colors);
+    let body = col().gap(6.0).child(head.child_if(back)).child(grid);
+    // Without colors in the sidebar, there is none to pick.
+    let body = body.child_if((!app.settings.neutral_icons).then_some(colors));
     Popover::new("folder-icon")
         .label(format!("Icon for {name}"))
         .at(at.x, at.y)

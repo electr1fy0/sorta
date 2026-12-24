@@ -58,7 +58,7 @@ pub fn height(app: &App) -> f32 {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     tray::set_still(cx.system_reduced_motion());
-    let mut k = theme(cx.system_dark());
+    let mut k = theme(app.settings.theme.dark(cx.system_dark()));
     // Switches that are off, which the kit draws white on white.
     k.c.layer_04 = k.c.text_muted.alpha(0.4);
     let arrivals = app.arrivals();

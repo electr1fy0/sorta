@@ -25,6 +25,41 @@ pub struct Settings {
     pub no_right_click: bool,
     /// The first launch isn't finished yet.
     pub setup_due: bool,
+    /// Draw the icons of the sidebar's folders like the others there, whatever color was picked.
+    pub neutral_icons: bool,
+    /// Light or dark, if not as the system is.
+    pub theme: Theme,
+}
+
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum Theme {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl Theme {
+    pub const ALL: [Theme; 3] = [Theme::System, Theme::Light, Theme::Dark];
+
+    /// Whether to draw dark, on a system that is or isn't.
+    pub fn dark(self, system: bool) -> bool {
+        match self {
+            Theme::System => system,
+            Theme::Light => false,
+            Theme::Dark => true,
+        }
+    }
+
+    /// The same for what the system draws around the app's windows.
+    pub fn scheme(self) -> rune::ColorScheme {
+        match self {
+            Theme::System => rune::ColorScheme::System,
+            Theme::Light => rune::ColorScheme::Light,
+            Theme::Dark => rune::ColorScheme::Dark,
+        }
+    }
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]

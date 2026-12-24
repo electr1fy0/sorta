@@ -7,7 +7,7 @@ mod files;
 mod folder;
 mod history;
 mod messages;
-mod objects;
+pub mod objects;
 pub mod pages;
 mod rename;
 mod rule;
@@ -30,7 +30,7 @@ use crate::system::Trouble;
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     crate::tray::set_still(cx.system_reduced_motion());
-    let k = theme(cx.system_dark());
+    let k = theme(app.settings.theme.dark(cx.system_dark()));
     app.still.set(cx.is_reduced_motion());
     let mut layer = Vec::new();
     let (title, page) = match app.page {
