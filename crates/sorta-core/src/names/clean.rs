@@ -27,14 +27,13 @@ static COPY: LazyLock<Regex> = LazyLock::new(|| {
 
 /// How many times a name, without its extension, says that it is a copy.
 pub(crate) fn copy_marks(stem: &str) -> usize {
-    let mut rest = stem.trim();
-    let mut marks = 0;
-    while let Some(found) = COPY_OF.captures(rest).or_else(|| COPY.captures(rest)).and_then(|found| found.name("rest"))
-    {
-        rest = found.as_str();
-        marks += 1;
-    }
-    marks
+    std::iter::successors(without_copy_mark(stem.trim()), |rest| without_copy_mark(rest)).count()
+}
+
+/// The name without the last thing that says it is a copy, if something does.
+pub(crate) fn without_copy_mark(stem: &str) -> Option<&str> {
+    let found = COPY_OF.captures(stem).or_else(|| COPY.captures(stem))?;
+    Some(found.name("rest")?.as_str())
 }
 
 /// Removes leftovers and writes dates one way. A name that is nothing else stays as it is.

@@ -262,7 +262,8 @@ fn a_rule_can_ask_for_extra_copies() {
     let away = |rules: &str| -> Vec<String> { bench.plan(rules).iter().map(|l| l.replace(" > ", ">")).collect() };
     let gone = away(TRASH_COPIES);
     let kept = ["a.pdf>Papers/a.pdf", "b.pdf>Papers/b.pdf"];
-    assert_eq!(gone.len(), 6, "{gone:?}");
+    // `Papers/a 2.pdf` is alone in its folder and isn't named like a copy, so it may be there on purpose.
+    assert_eq!(gone.len(), 5, "{gone:?}");
     assert!(kept.iter().all(|line| gone.contains(&(*line).to_owned())), "{gone:?}");
     // Without subfolders, only files next to each other count.
     let flat = away(&TRASH_COPIES.replace(", subfolders: true", ""));
@@ -360,4 +361,53 @@ fn a_rule_for_everything_leaves_unfinished_downloads_and_locks_alone() {
     for name in kept {
         assert!(bench.has(name), "{name}");
     }
+}
+
+#[test]
+fn only_clear_extra_copies_are_picked_and_a_copied_folder_is_named() {
+    // Each list has files with the same content.
+    let bench = copies(&[
+        &["Review/a.pdf", "Review - Copy/a.pdf"],
+        &["Review/shots/b.png", "Review - Copy/shots/b.png"],
+        // The same file that two folders need.
+        &["maven/one/LICENSE.txt", "maven/two/LICENSE.txt"],
+        // Only in the copy, so its folder's name says nothing about it.
+        &["Review - Copy/logo.svg", "site/logo.svg"],
+        &["report.pdf", "report (1).pdf"],
+        &["site/c.css", "site/d.css"],
+    ]);
+    std::fs::write(bench.files.path().join("Review/notes.txt"), "the first").unwrap();
+    std::fs::write(bench.files.path().join("Review - Copy/notes.txt"), "the second, changed").unwrap();
+    let sorta = bench.sorta();
+    let request =
+        Request { max_depth: usize::MAX, ..bench.request("rules:\n  - {folder: Out, keywords: [nothing]}\n") };
+    let plan = sorta.plan_duplicates(&request, &Job::default()).unwrap();
+    let picked = |optional| {
+        let mut files: Vec<_> =
+            plan.operations.iter().filter(|op| op.optional == optional).map(|op| op.source.as_str()).collect();
+        files.sort_unstable();
+        files
+    };
+    assert_eq!(picked(false), ["Review - Copy/a.pdf", "Review - Copy/shots/b.png", "report (1).pdf", "site/d.css"]);
+    // Which of two equals stays depends on their dates.
+    assert_eq!(picked(true).len(), 2, "{:?}", picked(true));
+    assert_eq!(plan.summary, "Set aside 4 files");
+    let [copy] = &plan.folder_copies[..] else { panic!("{:?}", plan.folder_copies) };
+    assert_eq!((copy.folder.as_str(), copy.original.as_str()), ("Review - Copy", "Review"));
+    assert_eq!(copy.files, ["Review - Copy/a.pdf", "Review - Copy/shots/b.png"]);
+    assert_eq!(copy.differ, ["Review - Copy/logo.svg", "Review - Copy/notes.txt"]);
+
+    // A rule that runs by itself takes the same ones.
+    let rules = "rules:\n  - {folder: Extra, extra_copy: true, subfolders: true}\n";
+    assert_eq!(bench.plan(rules).len(), 4);
+
+    std::fs::write(bench.files.path().join("Review - Copy/shots/.DS_Store"), "x").unwrap();
+    let record = sorta.apply(&plan, None, &Job::default()).unwrap();
+    assert_eq!(record.operations.len(), 4);
+    // What held only copies is gone, and what still holds something isn't.
+    assert!(!bench.files.path().join("Review - Copy/shots").exists());
+    assert!(bench.has("Review - Copy/notes.txt") && bench.has("maven/two/LICENSE.txt"));
+    let undo = sorta.undo_plan(&record.id).unwrap();
+    sorta.apply(&undo, None, &Job::default()).unwrap();
+    assert!(bench.has("Review - Copy/shots/b.png"));
 }

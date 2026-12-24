@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Removing extra copies is safer. Only clear ones are picked: copies next to the file that is kept, or named like a copy, such as `report (1).pdf`. The same file in other folders is listed under **Also in other folders**, not picked, and watched folders and saved rules leave it alone.
+- A copied folder, such as `Review - Copy` next to `Review`, is one line that you remove in one go. Files in it that differ stay.
 - Sorta always leaves unfinished downloads, lock files and system files alone, whatever the rules say: downloads of the common browsers and download apps, also the file that such an app keeps a note next to, backups and locks of open documents, and more of what Windows disks and network drives keep for themselves. **Never touch** is only for your own files now, and new folders start with it empty.
 - The `sorta` command works like the app now. `sorta do` takes the same conditions and actions as a rule and does them once, such as `sorta do ~/Downloads --type dmg --older-than "30 days" --trash`. `sorta rules` changes, reorders and removes rules with the same flags, `sorta templates` uses templates, and `sorta watch` turns watching on and off.
 - `config`, `duplicates`, `rename` and `check-ignore` are gone: they are `rules`, `do --extra-copy`, `do` with a new name, and `why`, which also says which rule takes a file. Nothing deletes files for good any more.

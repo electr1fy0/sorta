@@ -87,7 +87,8 @@ fn choose(plan: &Plan) -> Result<Option<HashSet<String>>> {
     match inquire::Select::new(&question, vec!["Yes", CHOOSE, NO]).prompt() {
         Ok(CHOOSE) => {}
         Ok(NO) => return Ok(None),
-        Ok(_) => return Ok(Some(plan.operations.iter().map(|op| op.id.clone()).collect())),
+        // Copies that may be there on purpose only go if someone picks them.
+        Ok(_) => return Ok(Some(plan.operations.iter().filter(|op| !op.optional).map(|op| op.id.clone()).collect())),
         Err(e) => return cancelled(e),
     }
 
@@ -97,7 +98,7 @@ fn choose(plan: &Plan) -> Result<Option<HashSet<String>>> {
             write!(f, "{} → {}", self.0.source, self.0.destination)
         }
     }
-    let all: Vec<usize> = (0..plan.operations.len()).collect();
+    let all: Vec<usize> = (0..plan.operations.len()).filter(|i| !plan.operations[*i].optional).collect();
     let choices = plan.operations.iter().map(Choice).collect();
     match inquire::MultiSelect::new("Which files?", choices).with_default(&all).with_page_size(15).prompt() {
         Ok(chosen) if chosen.is_empty() => Ok(None),

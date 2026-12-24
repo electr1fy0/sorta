@@ -20,7 +20,9 @@ use crate::hash::{hash_unchanged, write_atomic};
 use crate::names;
 use crate::platform::{rename_new, stat};
 use crate::sorta::{Job, Root, Sorta, count_files, summary};
-use crate::{Error, Fingerprint, Kind, Mode, Operation, Plan, Progress, Result, Skipped, past, paths, trash};
+use crate::{
+    Error, Fingerprint, FolderCopy, Kind, Mode, Operation, Plan, Progress, Result, Skipped, past, paths, trash,
+};
 use crate::{elsewhere, is_elsewhere};
 
 const LOCK_WAIT: Duration = Duration::from_secs(10);
@@ -253,8 +255,8 @@ impl Sorta {
         if let Some(id) = selected.into_iter().flatten().find(|id| !known.contains(id)) {
             return Err(Error::new("invalid_selection", format!("{id} is not in this preview")));
         }
-        let operations: Vec<_> =
-            plan.operations.iter().filter(|op| selected.is_none_or(|ids| ids.contains(&op.id))).cloned().collect();
+        let picked = |op: &&Operation| selected.map_or(!op.optional, |ids| ids.contains(&op.id));
+        let operations: Vec<_> = plan.operations.iter().filter(picked).cloned().collect();
         if operations.is_empty() {
             return Err(Error::new("empty_selection", "nothing to change"));
         }
@@ -305,6 +307,7 @@ impl Sorta {
                     remove_empty(&root.path, &self.find(id)?.created_folders);
                 }
                 remove_empty(&root.path, &record.created_folders);
+                remove_emptied_copies(&root.path, &plan.folder_copies, &record.operations);
                 record.created_folders.retain(|rel| stat(&paths::on_disk(&root.path, rel)).is_ok());
                 self.save(&record)?;
                 Ok(record)
@@ -532,6 +535,7 @@ impl Sorta {
                     run: String::new(),
                     copy: String::new(),
                     copied: op.copied.clone(),
+                    optional: false,
                 }),
             }
         }
@@ -548,6 +552,7 @@ impl Sorta {
             unmatched: Vec::new(),
             warnings: Vec::new(),
             duplicate_groups: Vec::new(),
+            folder_copies: Vec::new(),
             undo_of: Some(id.to_owned()),
             into: record.into.clone(),
             dropped: false,
@@ -744,6 +749,34 @@ fn remove_empty(root: &Path, folders: &[String]) {
     for rel in folders.iter().rev() {
         // This fails for a folder with something in it, which is what we want.
         let _ = std::fs::remove_dir(paths::on_disk(root, rel));
+    }
+}
+
+/// Removes what is left of a copied folder once its files are gone: empty folders, and what the system puts in them.
+fn remove_emptied_copies(root: &Path, copies: &[FolderCopy], moved: &[Operation]) {
+    let mut folders = BTreeSet::new();
+    for copy in copies {
+        let inside = moved.iter().filter_map(|op| paths::parent(&op.source));
+        for folder in inside.filter(|folder| paths::inside(&copy.folder, folder).is_some()) {
+            folders.extend(paths::ancestors(folder).filter(|one| paths::inside(&copy.folder, one).is_some()));
+        }
+    }
+    // In reverse order, a folder comes after what is in it.
+    for folder in folders.into_iter().rev() {
+        let path = paths::on_disk(root, folder);
+        let Ok(entries) = std::fs::read_dir(&path).and_then(|entries| entries.collect::<io::Result<Vec<_>>>()) else {
+            continue;
+        };
+        let litter = |entry: &std::fs::DirEntry| {
+            let name = entry.file_name().to_string_lossy().to_lowercase();
+            [".ds_store", "thumbs.db", "desktop.ini"].contains(&name.as_str())
+        };
+        if entries.iter().all(litter) {
+            for entry in entries {
+                let _ = std::fs::remove_file(entry.path());
+            }
+            let _ = std::fs::remove_dir(path);
+        }
     }
 }
 
@@ -1222,6 +1255,7 @@ mod tests {
                 run: String::new(),
                 copy: String::new(),
                 copied: None,
+                optional: false,
             })
             .collect();
         plan
@@ -1410,12 +1444,12 @@ mod tests {
 
     #[test]
     fn duplicates_are_set_aside_and_checked_again() {
-        let bench = Bench::new(&[("a.txt", "same"), ("b.txt", "same"), ("s/c.txt", "same"), ("d.txt", "diff")]);
+        let bench = Bench::new(&[("a.txt", "same"), ("b.txt", "same"), ("s/c copy.txt", "same"), ("d.txt", "diff")]);
         let before = bench.tree();
         let plan = bench.sorta.plan_duplicates(&bench.request(), &Job::default()).unwrap();
         assert_eq!(plan.duplicate_groups[0].keeper, "a.txt");
         let record = bench.apply(&plan).unwrap();
-        assert_eq!(bench.files(), [".sorta/duplicates/b.txt", ".sorta/duplicates/s/c.txt", "a.txt", "d.txt"]);
+        assert_eq!(bench.files(), [".sorta/duplicates/b.txt", ".sorta/duplicates/s/c copy.txt", "a.txt", "d.txt"]);
         bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
         assert_eq!(bench.tree(), before);
 
@@ -1426,24 +1460,24 @@ mod tests {
 
         let mut request = bench.request();
         let plan = bench.sorta.plan_duplicates(&request, &Job::default()).unwrap();
-        request.keepers = BTreeMap::from([(plan.duplicate_groups[0].id.clone(), "s/c.txt".into())]);
+        request.keepers = BTreeMap::from([(plan.duplicate_groups[0].id.clone(), "b.txt".into())]);
         let plan = bench.sorta.plan_duplicates(&request, &Job::default()).unwrap();
         let record = bench.apply(&plan).unwrap();
         assert_eq!(bench.sorta.delete_set_aside(&record, &Job::default()).unwrap(), 4);
-        assert_eq!(bench.files(), ["a.txt", "d.txt", "s/c.txt"]);
+        assert_eq!(bench.files(), ["a.txt", "b.txt", "d.txt"]);
         assert!(!bench.root.join(".sorta").exists());
     }
 
     #[test]
     fn extra_copies_can_go_to_the_trash() {
-        let files = [("a.txt", "same"), ("s/b.txt", "same"), ("t/b.txt", "same"), ("d.txt", "diff")];
+        let files = [("a.txt", "same"), ("s/b copy.txt", "same"), ("t/b copy copy.txt", "same"), ("d.txt", "diff")];
         let bench = Bench::new(&files);
         let before = bench.tree();
         let plan = || bench.sorta.plan_duplicates(&bench.request(), &Job::default()).unwrap().with_copies_in_trash();
         let first = plan();
         assert_eq!(first.summary, "Move 2 files to the Trash");
         let to: Vec<_> = first.operations.iter().map(|op| op.destination.as_str()).collect();
-        assert_eq!(to, ["Trash/b.txt", "Trash/b 2.txt"]);
+        assert_eq!(to, ["Trash/b copy.txt", "Trash/b copy copy.txt"]);
         let record = bench.apply(&first).unwrap();
         assert_eq!(record.summary(), "Moved 2 files to the Trash");
         assert_eq!(bench.files(), ["a.txt", "d.txt"]);
@@ -1455,9 +1489,9 @@ mod tests {
         std::fs::write(bench.root.join("a.txt"), "SAME").unwrap();
         assert_eq!(bench.apply(&second).unwrap_err().code, "stale_plan");
         let third = plan();
-        std::fs::remove_file(bench.root.join("s/b.txt")).unwrap();
+        std::fs::remove_file(bench.root.join("s/b copy.txt")).unwrap();
         assert_eq!(bench.apply(&third).unwrap_err().code, "stale_plan");
-        assert_eq!(bench.files(), ["a.txt", "d.txt", "t/b.txt"]);
+        assert_eq!(bench.files(), ["a.txt", "d.txt", "t/b copy copy.txt"]);
     }
 
     #[test]

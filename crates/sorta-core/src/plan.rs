@@ -123,6 +123,21 @@ pub struct Operation {
     /// The command to run on the file once it moved.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub run: String,
+    /// The file has the same content as another one, but may be there on purpose, as in another folder. It only
+    /// goes if someone picks it: [`Sorta::apply`](crate::Sorta::apply) leaves it out unless its id is selected.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub optional: bool,
+}
+
+/// A folder that is a copy of another one, such as `Review - Copy` of `Review`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct FolderCopy {
+    pub folder: String,
+    pub original: String,
+    /// The files that are the same in both, which the plan takes out of the copy.
+    pub files: Vec<String>,
+    /// The files in the copy that the other folder doesn't have, or has with different content. They stay.
+    pub differ: Vec<String>,
 }
 
 impl Operation {
@@ -181,6 +196,8 @@ pub struct Plan {
     pub warnings: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub duplicate_groups: Vec<DuplicateGroup>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub folder_copies: Vec<FolderCopy>,
     pub summary: String,
     /// The transaction this plan reverses.
     #[serde(default, skip_serializing_if = "Option::is_none")]

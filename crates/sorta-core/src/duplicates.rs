@@ -1,6 +1,6 @@
 //! Finding files with identical contents.
 
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
 use crate::compile::Candidate;
@@ -8,7 +8,7 @@ use crate::hash::{HashCache, hash_unchanged};
 use crate::platform::stat;
 use crate::scan::FoundFile;
 use crate::sorta::Job;
-use crate::{DuplicateGroup, Error, Kind, Progress, Result, Skipped, names, paths};
+use crate::{DuplicateGroup, Error, FolderCopy, Kind, Progress, Result, Skipped, names, paths};
 
 /// Files whose first bytes differ can't be identical, so most are never read in full.
 const PROBE_BYTES: u64 = 8 * 1024;
@@ -17,6 +17,9 @@ const PROBE_BYTES: u64 = 8 * 1024;
 pub(crate) struct Found {
     pub candidates: Vec<Candidate>,
     pub groups: Vec<DuplicateGroup>,
+    pub folders: Vec<FolderCopy>,
+    /// The files that only go if someone picks them.
+    pub optional: HashSet<String>,
     pub warnings: Vec<String>,
     pub skipped: Vec<Skipped>,
 }
@@ -34,7 +37,11 @@ pub(crate) fn find(
     if let Some(id) = keepers.keys().find(|id| !groups.contains_key(*id)) {
         return Err(Error::new("invalid_keeper", format!("keeper group {id:?} is not present in this duplicate plan")));
     }
+    let originals = Originals::new(files);
+    let mut leaving = HashSet::new();
+    let mut groups_of = HashMap::new();
     for (id, members) in groups {
+        groups_of.extend(members.iter().map(|file| (file.rel.clone(), id.clone())));
         let keeper = match keepers.get(&id) {
             Some(keeper) if !members.iter().any(|file| file.rel == *keeper) => {
                 let message = format!("keeper {keeper:?} is not a member of duplicate group {id}");
@@ -50,7 +57,13 @@ pub(crate) fn find(
             ));
         }
         found.groups.push(group_of(id.clone(), keeper.clone(), &members));
+        let extras = extras(&members, &keeper, &originals);
         for file in members.into_iter().filter(|file| file.rel != keeper) {
+            if extras.get(&file.rel) == Some(&true) {
+                found.optional.insert(file.rel.clone());
+            } else {
+                leaving.insert(file.rel.clone());
+            }
             found.candidates.push(Candidate {
                 rule: None,
                 with: String::new(),
@@ -63,7 +76,92 @@ pub(crate) fn find(
         }
     }
     found.groups.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.keeper.cmp(&b.keeper)));
+    found.folders = originals.folder_copies(files, &groups_of, &leaving);
     Ok(found)
+}
+
+/// The folders that are named like a copy of a folder next to them.
+#[derive(Default)]
+struct Originals(BTreeMap<String, String>);
+
+impl Originals {
+    fn new(files: &[FoundFile]) -> Self {
+        let folders: BTreeSet<&str> =
+            files.iter().filter_map(|file| paths::parent(&file.rel)).flat_map(paths::ancestors).collect();
+        let mut originals = BTreeMap::new();
+        for folder in &folders {
+            let near = paths::parent(folder);
+            let name = paths::name(folder);
+            // `x - Copy - Copy` is a copy of `x`, or of `x - Copy` if there is no `x`.
+            let shorter = std::iter::successors(names::without_copy_mark(name), |name| names::without_copy_mark(name));
+            let original = shorter.map(|name| paths::join(near, name)).filter(|path| folders.contains(path.as_str()));
+            if let Some(original) = original.last() {
+                originals.insert((*folder).to_owned(), original);
+            }
+        }
+        Originals(originals)
+    }
+
+    /// The outermost folder above a file that is a copy, the other folder, and where the file would be in that.
+    fn counterpart(&self, rel: &str) -> Option<(&str, &str, String)> {
+        let above = paths::ancestors(paths::parent(rel)?);
+        let (folder, original) = above.into_iter().filter_map(|folder| self.0.get_key_value(folder)).min()?;
+        Some((folder, original, format!("{original}{}", &rel[folder.len()..])))
+    }
+
+    /// `leaving` are the files that go unless someone says otherwise, and `groups` the group of each file that has
+    /// the same content as another.
+    fn folder_copies(
+        &self,
+        files: &[FoundFile],
+        groups: &HashMap<String, String>,
+        leaving: &HashSet<String>,
+    ) -> Vec<FolderCopy> {
+        let sizes: HashMap<&str, u64> = files.iter().map(|file| (file.rel.as_str(), file.fingerprint.size)).collect();
+        let mut copies: BTreeMap<&str, FolderCopy> = BTreeMap::new();
+        for file in files {
+            let Some((folder, original, other)) = self.counterpart(&file.rel) else { continue };
+            let copy = copies.entry(folder).or_insert_with(|| FolderCopy {
+                folder: folder.to_owned(),
+                original: original.to_owned(),
+                files: Vec::new(),
+                differ: Vec::new(),
+            });
+            let size = sizes.get(other.as_str());
+            let same = groups.get(&file.rel).is_some_and(|group| groups.get(&other) == Some(group));
+            if same && leaving.contains(&file.rel) {
+                copy.files.push(file.rel.clone());
+            } else if !same && !(file.fingerprint.size == 0 && size == Some(&0)) {
+                copy.differ.push(file.rel.clone());
+            }
+        }
+        copies.into_values().filter(|copy| !copy.files.is_empty()).collect()
+    }
+}
+
+/// Every file of a group but the keeper, and whether it may be there on purpose. It clearly isn't if it is next
+/// to a file that is the same, or if it is named like a copy, itself or a folder of it.
+fn extras(members: &[FoundFile], keeper: &str, originals: &Originals) -> HashMap<String, bool> {
+    let same: HashSet<&str> = members.iter().map(|file| file.rel.as_str()).collect();
+    let mut ranked: Vec<&FoundFile> = members.iter().collect();
+    ranked.sort_by_key(|file| (file.rel != keeper, rank(members, file)));
+    let mut folders = HashSet::new();
+    let mut extras = HashMap::new();
+    for file in ranked {
+        let next_to_one = !folders.insert(paths::parent(&file.rel));
+        if file.rel == keeper {
+            continue;
+        }
+        let mut marks = copy_marks(&file.rel);
+        // A folder named like a copy of another says nothing about a file that the other one doesn't have.
+        if let Some((folder, _, other)) = originals.counterpart(&file.rel)
+            && !same.contains(other.as_str())
+        {
+            marks -= names::copy_marks(paths::name(folder));
+        }
+        extras.insert(file.rel.clone(), !next_to_one && marks <= copy_marks(keeper));
+    }
+    extras
 }
 
 /// Files that are the same as another one that stays, for rules that ask for them.
@@ -72,38 +170,58 @@ pub(crate) struct Copies {
     /// With the files in subfolders, and without them.
     deep: Extras,
     flat: Extras,
+    pub folders: Vec<FolderCopy>,
 }
 
 #[derive(Default)]
 struct Extras {
     groups: Vec<DuplicateGroup>,
-    /// The group of each file that isn't the one to keep.
-    of: HashMap<String, usize>,
+    /// The group of each file that isn't the one to keep, and whether it may be there on purpose.
+    of: HashMap<String, (usize, bool)>,
 }
 
 impl Copies {
     /// Compares files with each other, all of them if `deep` is set and only those next to each other if `flat` is.
-    /// Every file that isn't as large as one of the `asked` is left out, because nobody wants to know.
+    /// Every file that isn't as large as one of the `asked` is left out, because nobody wants to know. Only with
+    /// `also` do files count that may be there on purpose.
     pub fn find(
         files: &[FoundFile],
         asked: &[FoundFile],
         (deep, flat): (bool, bool),
+        also: bool,
         keepers: &BTreeMap<String, String>,
         cache_dir: &Path,
         job: &Job,
     ) -> Result<Self> {
         let sizes: HashSet<u64> = asked.iter().map(|file| file.fingerprint.size).collect();
         let folders: HashSet<_> = asked.iter().map(|file| paths::parent(&file.rel)).collect();
+        let originals = Originals::new(files);
+        let all = files;
         let files = files.iter().filter(|file| sizes.contains(&file.fingerprint.size));
-        let look = |files: Vec<FoundFile>, mark: &str| -> Result<Extras> {
+        let mut groups_of = HashMap::new();
+        let mut leaving = HashSet::new();
+        let mut look = |files: Vec<FoundFile>, mark: &str| -> Result<Extras> {
             let mut extras = Extras::default();
             for (id, members) in group_by_content(&files, cache_dir, &mut Found::default(), job)? {
                 let id = format!("{id}{mark}");
                 let chosen = keepers.get(&id).filter(|keeper| members.iter().any(|file| file.rel == **keeper));
                 let keeper = chosen.cloned().or_else(|| original(&members).map(|file| file.rel.clone()));
                 let group = group_of(id, keeper.unwrap_or_default(), &members);
-                let others = group.members.iter().filter(|rel| **rel != group.keeper);
-                extras.of.extend(others.map(|rel| (rel.clone(), extras.groups.len())));
+                for (rel, optional) in self::extras(&members, &group.keeper, &originals) {
+                    // Only the look into subfolders can tell whether a folder is a copy.
+                    if mark.is_empty() {
+                        groups_of.insert(rel.clone(), group.id.clone());
+                        if !optional {
+                            leaving.insert(rel.clone());
+                        }
+                    }
+                    if also || !optional {
+                        extras.of.insert(rel, (extras.groups.len(), optional));
+                    }
+                }
+                if mark.is_empty() {
+                    groups_of.insert(group.keeper.clone(), group.id.clone());
+                }
                 extras.groups.push(group);
             }
             Ok(extras)
@@ -118,9 +236,24 @@ impl Copies {
                 let start = copies.flat.groups.len();
                 // The same content can be in two folders, and each keeps one.
                 let found = look(near, &format!("_{}", folder.unwrap_or_default()))?;
-                copies.flat.of.extend(found.of.into_iter().map(|(rel, group)| (rel, start + group)));
+                copies.flat.of.extend(found.of.into_iter().map(|(rel, (group, also))| (rel, (start + group, also))));
                 copies.flat.groups.extend(found.groups);
             }
+        }
+        // A file whose size nobody asked about wasn't read, so nothing can be said about it.
+        let known: Vec<FoundFile> = all
+            .iter()
+            .filter(|file| {
+                let other = originals.counterpart(&file.rel).map(|(_, _, other)| other);
+                sizes.contains(&file.fingerprint.size)
+                    || other.is_some_and(|other| {
+                        all.iter().all(|one| one.rel != other || one.fingerprint.size != file.fingerprint.size)
+                    })
+            })
+            .cloned()
+            .collect();
+        if deep {
+            copies.folders = originals.folder_copies(&known, &groups_of, &leaving);
         }
         Ok(copies)
     }
@@ -132,7 +265,13 @@ impl Copies {
     /// The files that are the same as this one, if it isn't the one to keep.
     pub fn group(&self, rel: &str, deep: bool) -> Option<&DuplicateGroup> {
         let extras = if deep { &self.deep } else { &self.flat };
-        extras.of.get(rel).map(|group| &extras.groups[*group])
+        extras.of.get(rel).map(|(group, _)| &extras.groups[*group])
+    }
+
+    /// Whether this one may be there on purpose.
+    pub fn is_optional(&self, rel: &str, deep: bool) -> bool {
+        let extras = if deep { &self.deep } else { &self.flat };
+        extras.of.get(rel).is_some_and(|(_, optional)| *optional)
     }
 }
 
@@ -151,12 +290,18 @@ fn group_of(id: String, keeper: String, members: &[FoundFile]) -> DuplicateGroup
 fn original(members: &[FoundFile]) -> Option<&FoundFile> {
     // Some disks don't note when a file was created. Then only the changes can be compared.
     let all_say_created = members.iter().all(|file| file.fingerprint.created > 0);
-    members.iter().min_by_key(|file| {
-        let created = if all_say_created { file.fingerprint.created } else { 0 };
-        // A copy can keep both dates. The shorter name is the better guess then.
-        let length = paths::name(&file.rel).chars().count();
-        (copy_marks(&file.rel), created, file.fingerprint.mod_time, length, &file.rel)
-    })
+    members.iter().min_by_key(|file| rank_of(file, all_say_created))
+}
+
+fn rank<'a>(members: &[FoundFile], file: &'a FoundFile) -> (usize, i64, i64, usize, &'a String) {
+    rank_of(file, members.iter().all(|file| file.fingerprint.created > 0))
+}
+
+fn rank_of(file: &FoundFile, all_say_created: bool) -> (usize, i64, i64, usize, &String) {
+    let created = if all_say_created { file.fingerprint.created } else { 0 };
+    // A copy can keep both dates. The shorter name is the better guess then.
+    let length = paths::name(&file.rel).chars().count();
+    (copy_marks(&file.rel), created, file.fingerprint.mod_time, length, &file.rel)
 }
 
 fn copy_marks(rel: &str) -> usize {

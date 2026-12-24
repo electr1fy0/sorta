@@ -26,8 +26,8 @@ use crate::platform::stat;
 use crate::scan::{FoundFile, Scan, scan, scan_folder};
 use crate::together::{Together, follow};
 use crate::{
-    DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, Template, duplicates, elsewhere,
-    guard, paths, templates, trash,
+    DuplicateGroup, Error, FolderCopy, Kind, Mode, Operation, Plan, Progress, Result, Skipped, Template, duplicates,
+    elsewhere, guard, paths, templates, trash,
 };
 
 const MAX_CONFIG_BYTES: u64 = 1 << 20;
@@ -146,6 +146,9 @@ pub struct Request {
     /// Folders that someone chose instead of the proposed ones when sorting, by the path of the file. Files
     /// that belong to it go along. An empty folder is the top one.
     pub folders: BTreeMap<String, String>,
+    /// Also propose extra copies that may be there on purpose, for someone to pick. See
+    /// [`Operation::optional`]. Rules that run by themselves never take those.
+    pub also: bool,
 }
 
 /// The rules in effect and where they came from.
@@ -501,7 +504,7 @@ impl Sorta {
             Some(FoundFile { rel: rel.clone(), path, fingerprint: (&found).into() })
         })?;
         let found: Vec<FoundFile> = found.into_iter().flatten().collect();
-        let copies = self.copies(&root.path, "", &config, &found, &BTreeMap::new(), job)?;
+        let copies = self.copies(&root.path, "", &config, &found, (&BTreeMap::new(), false), job)?;
         let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default() };
         let fits = job.each("rules", &found, |file| {
             config.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look)).map(|_| file.rel.clone())
@@ -517,7 +520,7 @@ impl Sorta {
         into: &str,
         config: &Config,
         asked: &[FoundFile],
-        keepers: &BTreeMap<String, String>,
+        (keepers, also): (&BTreeMap<String, String>, bool),
         job: &Job,
     ) -> Result<Copies> {
         let asking: Vec<&Rule> = config.rules.iter().filter(|rule| rule.only_if.extra_copy && !rule.off).collect();
@@ -540,7 +543,7 @@ impl Sorta {
         };
         files.retain(|file| !is_set_aside(file));
         let scopes = (asking.iter().any(|rule| rule.subfolders), asking.iter().any(|rule| !rule.subfolders));
-        Copies::find(&files, asked, scopes, keepers, &self.data_dir.join("cache"), job)
+        Copies::find(&files, asked, scopes, also, keepers, &self.data_dir.join("cache"), job)
     }
 
     /// Where a rule puts these files, with the names it gives them. The path starts at `root`, and for the Trash
@@ -587,7 +590,7 @@ impl Sorta {
         let mut rules = vec![Rule { off: false, ..rule.clone() }];
         rules.extend(config.rules.iter().map(|rule| Rule { off: true, ..rule.clone() }));
         let with_others = Config { rules, ignore: config.ignore.clone(), warnings: Vec::new() };
-        let request = Request { rules: Rules::Text(with_others.to_yaml()), ..request.clone() };
+        let request = Request { rules: Rules::Text(with_others.to_yaml()), also: true, ..request.clone() };
         let mut plan = self.plan_sort(&request, job)?;
         // So that the list and the history say what this is.
         if !plan.operations.is_empty() {
@@ -638,7 +641,7 @@ impl Sorta {
             fingerprint: op.fingerprint.clone(),
         });
         let first: Vec<FoundFile> = first.collect();
-        let copies = self.copies(&root.path, "", &before, &first, &BTreeMap::new(), job)?;
+        let copies = self.copies(&root.path, "", &before, &first, (&BTreeMap::new(), false), job)?;
         let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default() };
         let taken = job.each("rules", &first, |file| {
             let deep = file.rel.contains('/') && request.max_depth == 0;
@@ -661,8 +664,14 @@ impl Sorta {
         let file = FoundFile { rel: name.to_owned(), path: path.to_owned(), fingerprint: (&stat).into() };
         let now = (self.clock)();
         let near = Root::open(root)?;
-        let copies =
-            self.copies(&near.path, "", config, std::slice::from_ref(&file), &BTreeMap::new(), &Job::default())?;
+        let copies = self.copies(
+            &near.path,
+            "",
+            config,
+            std::slice::from_ref(&file),
+            (&BTreeMap::new(), false),
+            &Job::default(),
+        )?;
         let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default() };
         let mut takes = None;
         let mut verdicts = Vec::new();
@@ -749,6 +758,8 @@ impl Sorta {
         draft.warnings.extend(found.warnings);
         draft.skipped.extend(found.skipped);
         draft.groups = found.groups;
+        draft.folder_copies = found.folders;
+        draft.optional = found.optional;
         draft.add(found.candidates, job)?;
         draft.finish()
     }
@@ -811,6 +822,9 @@ pub(crate) struct Draft {
     pub following: Vec<(FoundFile, String)>,
     /// The folders for the copies that rules ask for, by the file.
     pub copies: HashMap<String, String>,
+    pub folder_copies: Vec<FolderCopy>,
+    /// The extra copies that only go if someone picks them.
+    pub optional: HashSet<String>,
 }
 
 /// Why pictures and scans can't be read on this computer, if they can't.
@@ -842,6 +856,8 @@ impl Draft {
             together,
             following: Vec::new(),
             copies: HashMap::new(),
+            folder_copies: Vec::new(),
+            optional: HashSet::new(),
             id: Uuid::new_v4().to_string(),
             mode,
             root,
@@ -951,7 +967,9 @@ impl Draft {
             *known.entry(folder.to_owned()).or_insert_with(|| paths::ancestors(folder).any(fills))
         };
         let now = (sorta.clock)();
-        let copies = sorta.copies(&self.root.path, &self.into, &self.config, &files, &request.keepers, job)?;
+        let copies =
+            sorta.copies(&self.root.path, &self.into, &self.config, &files, (&request.keepers, request.also), job)?;
+        self.folder_copies.clone_from(&copies.folders);
         let look = Look { cache: &sorta.details, now: &now, copies: &copies, opened: Default::default() };
         let choose = |file: &FoundFile| self.config.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look));
         let chosen = if rules.iter().any(|rule| rule.only_if.read_the_file()) {
@@ -1077,6 +1095,9 @@ impl Draft {
                     self.skipped.push(Skipped { path: file.rel.clone(), reason });
                     stay.insert(file.rel);
                     continue;
+                }
+                if copies.is_optional(&file.rel, rule.subfolders) {
+                    self.optional.insert(file.rel.clone());
                 }
                 // It is compared with the one that stays once more before it goes.
                 file.fingerprint = group.fingerprints[&file.rel].clone();
@@ -1221,6 +1242,8 @@ impl Draft {
             .collect();
         let (mut operations, skipped) = compile(&self.root.path, &self.id, candidates, job)?;
         for op in &mut operations {
+            // A file that only goes along with an optional one is optional too.
+            op.optional = self.optional.contains(op.set(false));
             if let Some(folder) = self.copies.get(&op.source).filter(|_| op.with.is_empty()) {
                 let kept = if op.kind == Kind::Trash { &op.source } else { &op.destination };
                 let name = paths::name(kept);
@@ -1245,6 +1268,12 @@ impl Draft {
     pub fn finish(mut self) -> Result<Plan> {
         self.warnings.sort();
         self.warnings.dedup();
+        let going: HashSet<&str> = self.operations.iter().map(|op| op.source.as_str()).collect();
+        let mut folder_copies = std::mem::take(&mut self.folder_copies);
+        for copy in &mut folder_copies {
+            copy.files.retain(|file| going.contains(file.as_str()));
+        }
+        folder_copies.retain(|copy| !copy.files.is_empty());
         if Root::open(&self.root.path)?.fingerprint.same_object(&self.root.fingerprint) {
             Ok(Plan {
                 summary: summary(self.mode, &self.operations),
@@ -1258,6 +1287,7 @@ impl Draft {
                 unmatched: self.unmatched,
                 warnings: self.warnings,
                 duplicate_groups: self.groups,
+                folder_copies,
                 undo_of: None,
                 into: self.into,
                 dropped: false,
@@ -1282,7 +1312,8 @@ pub fn count_files(count: usize) -> String {
 }
 
 pub(crate) fn summary(mode: Mode, operations: &[Operation]) -> String {
-    let count = operations.len();
+    // What happens if nobody picks anything else.
+    let count = operations.iter().filter(|op| !op.optional).count();
     let files = count_files(count);
     match mode {
         Mode::Duplicates if operations.iter().any(|op| op.kind == Kind::Trash) => format!("Move {files} to the Trash"),

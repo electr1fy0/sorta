@@ -268,6 +268,41 @@ pub fn find_copies(app: &mut App) {
     app.try_rule();
 }
 
+/// A folder of coursework, with a copy of one folder, files that two folders need and a stray download.
+pub fn coursework(app: &mut App) {
+    open(app);
+    let root = app.folder.path.join("Internship");
+    let same = [
+        ("Review/Report.pdf", "Review - Copy/Report.pdf", 210_000),
+        ("Review/Slides.pptx", "Review - Copy/Slides.pptx", 480_000),
+        ("Review/evidence/offer.pdf", "Review - Copy/evidence/offer.pdf", 90_000),
+        ("maven/surefire/LICENSE.txt", "maven/clean/LICENSE.txt", 11_000),
+        ("Week 1/certificate.pdf", "Week 2/certificate.pdf", 140_000),
+        ("Assignment 3.docx", "Assignment 3 (1).docx", 38_000),
+    ];
+    for (i, (file, other, size)) in same.into_iter().enumerate() {
+        for name in [file, other] {
+            let path = root.join(name);
+            fs::create_dir_all(path.parent().expect("in a folder")).expect("a temporary folder");
+            fs::write(path, [i as u8 + 1].repeat(size)).expect("a temporary file");
+        }
+    }
+    fs::write(root.join("Review/notes.md"), "first").expect("a temporary file");
+    fs::write(root.join("Review - Copy/notes.md"), "changed since").expect("a temporary file");
+    app.open_folder(root);
+    app.settle();
+}
+
+fn copied_folder(app: &mut App) {
+    coursework(app);
+    find_copies(app);
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !app.rule.is_fresh && std::time::Instant::now() < deadline {
+        app.receive();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+}
+
 /// The search of a folder, about to clean up every name.
 pub fn clean_names(app: &mut App) {
     app.start_search();
@@ -311,7 +346,8 @@ fn do_once(app: &mut App) {
 pub fn set_copies_aside(app: &mut App) {
     let request = Request { root: app.folder.path.clone(), max_depth: usize::MAX, ..Request::default() };
     let plan = app.sorta.plan_duplicates(&request, &Job::default()).expect("a plan");
-    app.apply_plan(plan, Default::default());
+    let left_out = plan.operations.iter().filter(|op| op.optional).map(|op| op.source.clone()).collect();
+    app.apply_plan(plan, left_out);
 }
 
 fn set_aside(app: &mut App) {
@@ -806,6 +842,7 @@ pub const ALL: &[Scene] = &[
     ("set-aside", set_aside),
     ("delete", delete),
     ("no-copies", no_copies),
+    ("copied-folder", copied_folder),
     ("rename", rename),
     ("rename-build", rename_build),
     ("rename-mistake", rename_mistake),

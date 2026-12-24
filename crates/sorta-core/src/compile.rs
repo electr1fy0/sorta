@@ -163,6 +163,7 @@ pub(crate) fn compile(
         run: String::new(),
         copy: String::new(),
         copied: None,
+        optional: false,
     });
     Ok((operations.collect(), skipped))
 }

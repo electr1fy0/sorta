@@ -28,6 +28,13 @@ that were set aside.
    still be undone. So can files that undo had to skip, once they are back where Sorta left them.
 6. One lock per user covers the app and the command.
 
+Not every file with the same content as another is an extra. The same license or certificate can be needed in
+several folders. A copy is clear (`duplicates::extras`) if it is next to the file that is kept or another of its group,
+or if its name or a folder of it says it is a copy. The rest are `Operation::optional`: they only go if someone picks
+their ids, so `--yes`, saved rules and watched folders leave them. A folder named like a copy of its neighbour
+(`Review - Copy`) is a `FolderCopy`: one line in the list, and what differs in it stays. Once its files are gone, the
+empty folders in it are removed.
+
 Extra copies are set aside or go to the system's Trash, whichever the user picks. Either way, both the copy and
 the one that stays are read again in full first.
 

@@ -82,6 +82,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
             run: String::new(),
             copy: String::new(),
             copied: None,
+            optional: false,
         });
     }
     // Deleted files can't be put back, and v0.7.0 didn't always say what it had deleted.

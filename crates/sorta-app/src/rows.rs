@@ -1,9 +1,9 @@
 //! Turns a preview into the lines of a list.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
-use sorta_core::{Kind, Mode, Operation, Past, Place, Plan, Record};
+use sorta_core::{FolderCopy, Kind, Mode, Operation, Past, Place, Plan, Record};
 
 /// Such as "Downloads, Desktop and 2 more".
 pub fn folders(paths: &[PathBuf]) -> String {
@@ -40,6 +40,8 @@ pub enum Row {
 pub enum GroupIcon {
     Folder,
     Copies,
+    /// A folder that is a copy of another.
+    CopiedFolder,
     Rename,
     Trash,
     Stays,
@@ -108,6 +110,20 @@ pub fn folder_key(folder: &str) -> String {
     if folder.is_empty() { "top:".to_owned() } else { format!("to:{folder}") }
 }
 
+pub fn copied_folder_title(copy: &FolderCopy) -> String {
+    let relation = if copy.differ.is_empty() { "is the same as" } else { "is a copy of" };
+    format!("{} {relation} {}", sorta_core::shown(&copy.folder), sorta_core::shown(&copy.original))
+}
+
+/// How many of its files go, and how many stay as they are different.
+pub fn copied_folder_detail(copy: &FolderCopy, going: usize) -> String {
+    match copy.differ.len() {
+        0 => files(going),
+        1 => format!("{}, 1 different file stays", files(going)),
+        differ => format!("{}, {differ} different files stay", files(going)),
+    }
+}
+
 fn hint<'a>(names: impl Iterator<Item = &'a str>) -> String {
     names.take(6).map(file_name).collect::<Vec<_>>().join(", ")
 }
@@ -115,6 +131,36 @@ fn hint<'a>(names: impl Iterator<Item = &'a str>) -> String {
 /// The lines to show. `toggled` holds the groups that were opened, or closed if they start open.
 pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
     let mut rows = Vec::new();
+    // The extra copies in a copied folder are one line, as long as they are being removed.
+    let in_folder: HashMap<&str, usize> = plan
+        .folder_copies
+        .iter()
+        .enumerate()
+        .flat_map(|(i, copy)| copy.files.iter().map(move |file| (file.as_str(), i)))
+        .collect();
+    let mut folded = vec![Vec::new(); plan.folder_copies.len()];
+    for (i, op) in plan.operations.iter().enumerate() {
+        if let Some(copy) = in_folder.get(op.source.as_str()).filter(|_| matches!(op.kind, Kind::Dedupe | Kind::Trash))
+        {
+            folded[*copy].push(i);
+        }
+    }
+    let gone: HashSet<usize> = folded.iter().flatten().copied().collect();
+    for (copy, operations) in plan.folder_copies.iter().zip(folded).filter(|(_, ops)| !ops.is_empty()) {
+        let key = format!("folder-copy:{}", copy.folder);
+        let open = toggled.contains(&key);
+        rows.push(Row::Group {
+            key,
+            title: copied_folder_title(copy),
+            icon: GroupIcon::CopiedFolder,
+            detail: copied_folder_detail(copy, operations.len()),
+            hint: String::new(),
+            operations: operations.clone(),
+        });
+        if open {
+            rows.extend(operations.into_iter().map(Row::Change));
+        }
+    }
     let is_copy = |op: &Operation| plan.mode == Mode::Duplicates && op.is_extra_copy();
     if plan.mode == Mode::Rename {
         rows.extend((0..plan.operations.len()).map(Row::Change));
@@ -122,7 +168,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
         let mut groups: BTreeMap<(u8, &str), Vec<usize>> = BTreeMap::new();
         for (i, op) in plan.operations.iter().enumerate() {
             let group = match op.kind {
-                _ if is_copy(op) => continue,
+                _ if is_copy(op) || gone.contains(&i) => continue,
                 Kind::Move => (0, target(op).unwrap_or_default()),
                 Kind::Rename => (1, ""),
                 Kind::Trash => (2, ""),
@@ -153,7 +199,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
     }
 
     let mut copies: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
-    for (i, op) in plan.operations.iter().enumerate().filter(|(_, op)| is_copy(op)) {
+    for (i, op) in plan.operations.iter().enumerate().filter(|(i, op)| is_copy(op) && !gone.contains(i)) {
         copies.entry(&op.group_id).or_default().push(i);
     }
     for (g, group) in plan.duplicate_groups.iter().enumerate() {

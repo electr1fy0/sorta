@@ -290,6 +290,8 @@ pub struct Hit {
     pub note: Option<String>,
     /// Something happens to it, and it isn't left alone.
     pub changes: bool,
+    /// An extra copy that may be there on purpose, so it isn't picked.
+    pub optional: bool,
 }
 
 /// What the rule does to the files that are there now.
@@ -300,13 +302,6 @@ pub struct Preview {
     /// Nothing says yet which files it is for, so these are all of them.
     pub everything: bool,
     pub plan: Plan,
-}
-
-impl Preview {
-    /// The files that change together with this one, by the one that leads them.
-    fn set<'a>(&'a self, file: &'a str) -> &'a str {
-        self.plan.operations.iter().find(|op| op.source == file).map_or(file, |op| op.set(false))
-    }
 }
 
 /// How many files the list shows before someone asks for more.
@@ -358,6 +353,10 @@ pub struct RuleEditor {
     pub for_now: bool,
     /// Files that are left out when it is done once.
     pub unticked: HashSet<String>,
+    /// Extra copies that may be there on purpose, which someone picked anyway.
+    pub ticked: HashSet<String>,
+    /// The copied folders whose files are on screen.
+    pub open_copies: HashSet<String>,
     /// Names that someone typed, by path, for doing it once.
     pub names: BTreeMap<String, String>,
     pub typing: Option<TypedName>,
@@ -422,6 +421,8 @@ impl Default for RuleEditor {
             at: 0,
             for_now: false,
             unticked: HashSet::new(),
+            ticked: HashSet::new(),
+            open_copies: HashSet::new(),
             names: BTreeMap::new(),
             typing: None,
             keepers: BTreeMap::new(),
@@ -805,7 +806,12 @@ impl RuleEditor {
         let preview = self.preview.as_ref().filter(|preview| self.is_fresh && !preview.everything);
         let shown = preview.filter(|_| self.query.text.trim().is_empty() && self.does_something());
         let operations = shown.into_iter().flat_map(|preview| &preview.plan.operations);
-        operations.filter(|op| !self.unticked.contains(op.set(false)))
+        operations.filter(|op| !self.is_out(op))
+    }
+
+    /// Whether doing it now would leave this change out.
+    fn is_out(&self, op: &Operation) -> bool {
+        if op.optional { !self.ticked.contains(op.set(false)) } else { self.unticked.contains(op.set(false)) }
     }
 
     /// How many files would change.
@@ -825,7 +831,8 @@ impl RuleEditor {
     }
 
     pub fn is_ticked(&self, file: &str) -> bool {
-        !self.unticked.contains(self.preview.as_ref().map_or(file, |preview| preview.set(file)))
+        let op = self.preview.iter().flat_map(|preview| &preview.plan.operations).find(|op| op.source == file);
+        op.map_or_else(|| !self.unticked.contains(file), |op| !self.is_out(op))
     }
 
     /// The parts of an old name that will be replaced.
@@ -984,8 +991,7 @@ impl App {
         }
         let Some(preview) = self.rule.preview.take() else { return };
         let root = self.rule.root.clone();
-        let sets = &self.rule.unticked;
-        let left_out = preview.plan.operations.iter().filter(|op| sets.contains(op.set(false)));
+        let left_out = preview.plan.operations.iter().filter(|op| self.rule.is_out(op));
         let left_out = left_out.map(|op| op.source.clone()).collect();
         self.close_rule();
         self.open_folder(root);
@@ -1001,24 +1007,45 @@ impl App {
 
     /// Leaves a file out when it is done once, or takes it in again, with what belongs to it.
     pub fn tick_file(&mut self, file: &str) {
-        let set = self.rule.preview.as_ref().map_or(file, |preview| preview.set(file)).to_owned();
-        if !self.rule.unticked.remove(&set) {
-            self.rule.unticked.insert(set);
+        let ticked = self.rule.is_ticked(file);
+        self.set_ticked(file, !ticked);
+    }
+
+    /// The same for some files at once: all of them out if all are in.
+    pub fn tick_these(&mut self, files: &[String]) {
+        let all = files.iter().all(|file| self.rule.is_ticked(file));
+        for file in files {
+            self.set_ticked(file, !all);
         }
     }
 
-    /// The same for all of them at once.
+    /// The same for all that are picked without asking.
     pub fn tick_files(&mut self) {
         let Some(preview) = &self.rule.preview else { return };
-        let sets: HashSet<String> = preview.plan.operations.iter().map(|op| op.set(false).to_owned()).collect();
+        let sure = preview.plan.operations.iter().filter(|op| !op.optional);
+        let sets: HashSet<String> = sure.map(|op| op.set(false).to_owned()).collect();
         let all = sets.is_disjoint(&self.rule.unticked);
         self.rule.unticked = if all { sets } else { HashSet::new() };
+    }
+
+    fn set_ticked(&mut self, file: &str, ticked: bool) {
+        let op = self.rule.preview.iter().flat_map(|preview| &preview.plan.operations).find(|op| op.source == file);
+        let (set, optional) = op.map_or((file.to_owned(), false), |op| (op.set(false).to_owned(), op.optional));
+        // What is picked without asking is noted when it is left out, and the rest when it is taken in.
+        let (notes, noted) =
+            if optional { (&mut self.rule.ticked, ticked) } else { (&mut self.rule.unticked, !ticked) };
+        if noted {
+            notes.insert(set);
+        } else {
+            notes.remove(&set);
+        }
     }
 
     /// Keeps this file of a group of same ones instead of the proposed one.
     pub fn keep_copy(&mut self, group: &str, member: &str) {
         self.rule.keepers.insert(group.to_owned(), member.to_owned());
         self.rule.unticked.remove(member);
+        self.rule.ticked.remove(member);
         self.try_rule();
     }
 
@@ -1222,12 +1249,18 @@ impl App {
                         ];
                         let extras: Vec<String> = extras.into_iter().flatten().filter(|_| says).collect();
                         let extras = (!extras.is_empty()).then(|| format!("+ {}", extras.join(", ")));
-                        Hit { file: op.source.clone(), to, note: first(&op.source).or(extras), changes: says }
+                        Hit {
+                            file: op.source.clone(),
+                            to,
+                            note: first(&op.source).or(extras),
+                            changes: says,
+                            optional: op.optional,
+                        }
                     })
                     .collect();
                 let stays = |skipped: &sorta_core::Skipped| {
                     let note = Some(format!("Stays: {}", skipped.reason));
-                    Hit { file: skipped.path.clone(), to: None, note, changes: false }
+                    Hit { file: skipped.path.clone(), to: None, note, changes: false, optional: false }
                 };
                 if !everything {
                     hits.extend(trying.plan.skipped.iter().map(stays));

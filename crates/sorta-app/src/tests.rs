@@ -777,6 +777,27 @@ fn copies_can_go_to_the_trash() {
     assert!(ui.has("beach.jpg") && ui.has("beach (1).jpg"));
 }
 
+#[test]
+fn a_copied_folder_goes_as_one_and_what_may_be_needed_stays() {
+    let mut ui = Ui::open();
+    ui.start(scenes::coursework);
+    ui.start(scenes::find_copies);
+    let root = ui.app().rule.root.clone();
+    assert_eq!(ui.app().rule.ready(), 4, "three in the copied folder and the stray one");
+    assert!(ui.sees("folder-copy:Review - Copy") && ui.sees("rule-also"));
+    // One press leaves the whole folder out, and another takes it in again.
+    ui.click("tick-folder:Review - Copy");
+    assert_eq!(ui.app().rule.ready(), 1);
+    ui.click("tick-folder:Review - Copy");
+    ui.click("folder-copy:Review - Copy");
+    assert!(ui.sees("tick:Review - Copy/Report.pdf"));
+    ui.click("rule-once");
+    assert!(!root.join("Review - Copy/evidence").exists() && root.join("Review - Copy/notes.md").exists());
+    assert!(root.join("Review/Report.pdf").exists() && !root.join("Assignment 3 (1).docx").exists());
+    assert!(root.join("maven/clean/LICENSE.txt").exists() && root.join("maven/surefire/LICENSE.txt").exists());
+    assert!(root.join("Week 1/certificate.pdf").exists() && root.join("Week 2/certificate.pdf").exists());
+}
+
 /// The files that are kept are never touched, however often the rule runs.
 #[test]
 fn a_rule_can_collect_extra_copies() {

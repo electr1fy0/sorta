@@ -188,7 +188,7 @@ fn unreadable(app: &App, k: &Kit, error: &str) -> El {
 
 /// What stands before the name of a group: a folder with its files in it, or a symbol.
 pub fn symbol(k: &Kit, symbol: GroupIcon, files: usize, open: bool) -> El {
-    if symbol == GroupIcon::Folder {
+    if matches!(symbol, GroupIcon::Folder | GroupIcon::CopiedFolder) {
         // Held open under a file, it comes a little closer.
         // Smaller than its place, so that it looks no larger than the pictures of the files.
         let drawn = drawings::folder(FOLDER - 5.0, files, open).scale(if open { 1.18 } else { 1.0 });
@@ -202,7 +202,7 @@ pub fn symbol(k: &Kit, symbol: GroupIcon, files: usize, open: bool) -> El {
 
 fn glyph(icon: GroupIcon) -> &'static Icon {
     match icon {
-        GroupIcon::Folder => &glyphs::FOLDER,
+        GroupIcon::Folder | GroupIcon::CopiedFolder => &glyphs::FOLDER,
         GroupIcon::Copies => &glyphs::COPY,
         GroupIcon::Rename => &objects::TAG,
         GroupIcon::Trash => &objects::BIN,

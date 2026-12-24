@@ -1,5 +1,6 @@
 //! The rule builder: the search, the files that fit, and the rule as a few lines next to them.
 
+use std::collections::HashSet;
 use std::ops::Range;
 
 use rune::{El, FileDialogOptions, Icon, Key, KeyEvent, Mods, ScrollSpec, Span, Tx, col, icon, row, text};
@@ -7,14 +8,14 @@ use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Select,
     SelectOption, Spinner, TextInput, glyphs,
 };
-use sorta_core::Trial;
 use sorta_core::case::Case;
 use sorta_core::config::Config;
+use sorta_core::{FolderCopy, Trial};
 
 use super::{ChildIf, SEARCH, centered_under, divider, drawings, files, folder, label, muted, rename, small};
 use crate::builder::{Act, Ask, Hit, Line, Menu as Open, PAGE, Preview, Split};
 use crate::ideas::Idea;
-use crate::rows::{self, file_name};
+use crate::rows::{self, GroupIcon, file_name};
 use crate::rule::{rule_sentence, trial_sentence};
 use crate::state::App;
 
@@ -286,19 +287,125 @@ fn group(k: &Kit, title: El, lines: Vec<El>, count: usize) -> El {
     col().w_full().child(title.pb(4.0)).children(lines).child_if(more)
 }
 
-/// Files that are the same, with the one that stays on top.
-fn copies(app: &App, k: &Kit, preview: &Preview) -> Vec<El> {
-    let rule = &app.rule;
-    let groups = preview.plan.duplicate_groups.iter().take(rule.shown).map(|group| {
-        let kept = Hit { file: group.keeper.clone(), to: None, note: None, changes: false };
-        let others = preview.hits.iter().filter(|one| one.file != group.keeper && group.members.contains(&one.file));
-        let others = others.map(|one| hit(app, k, one, if one.changes { Look::Copy(&group.id) } else { Look::Quiet }));
-        let others: Vec<El> = others.collect();
-        let key = format!("same:{}", group.id);
-        let others = col().w_full().pl(28.0).children(others);
-        col().w_full().pb(8.0).key(key).child(hit(app, k, &kept, Look::Kept)).child(others)
+/// Files that are the same, with the one that stays on top. `optional` asks for those that may be there on
+/// purpose instead of the clear extras. The files of copied folders aren't listed again.
+fn copies(app: &App, k: &Kit, preview: &Preview, optional: bool) -> (Vec<El>, usize) {
+    let in_folders: HashSet<&str> =
+        preview.plan.folder_copies.iter().flat_map(|copy| &copy.files).map(String::as_str).collect();
+    let groups = preview.plan.duplicate_groups.iter().filter_map(|group| {
+        let others: Vec<&Hit> = preview
+            .hits
+            .iter()
+            .filter(|one| one.optional == optional && one.file != group.keeper && group.members.contains(&one.file))
+            .filter(|one| !in_folders.contains(one.file.as_str()))
+            .collect();
+        (!others.is_empty()).then_some((group, others))
     });
-    groups.collect()
+    let groups: Vec<_> = groups.collect();
+    let count = groups.len();
+    let lines = groups.into_iter().take(app.rule.shown).map(|(group, others)| {
+        let kept = Hit { file: group.keeper.clone(), to: None, note: None, changes: false, optional: false };
+        let others = others
+            .into_iter()
+            .map(|one| hit(app, k, one, if one.changes { Look::Copy(&group.id) } else { Look::Quiet }));
+        let others: Vec<El> = others.collect();
+        let kind = if optional { "also" } else { "same" };
+        let others = col().w_full().pl(28.0).children(others);
+        col().w_full().pb(8.0).key(format!("{kind}:{}", group.id)).child(hit(app, k, &kept, Look::Kept)).child(others)
+    });
+    (lines.collect(), count)
+}
+
+/// A folder that is a copy of another one, on one line. Its files are below it when it is open.
+fn copied_folder(app: &App, k: &Kit, preview: &Preview, copy: &FolderCopy) -> El {
+    let rule = &app.rule;
+    let ticked = copy.files.iter().filter(|file| rule.is_ticked(file)).count();
+    let open = rule.open_copies.contains(&copy.folder);
+    let title = rows::copied_folder_title(copy);
+    let detail = rows::copied_folder_detail(copy, copy.files.len());
+    let changes = !rule.template && preview.hits.iter().any(|one| one.changes);
+    let check = changes.then(|| {
+        let files = copy.files.clone();
+        Checkbox::new(ticked == files.len())
+            .indeterminate(ticked > 0 && ticked < files.len())
+            .label(format!("Do it to {}", copy.folder))
+            .hide_label()
+            .on_toggle(move |app: &mut App| app.tick_these(&files))
+            .build(k)
+            .key(format!("tick-folder:{}", copy.folder))
+    });
+    let folder = copy.folder.clone();
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(1.0)
+        .child(label(k, title.clone()).truncate_middle())
+        .child(small(k, detail.clone()));
+    let head = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(10.0)
+        .center_y()
+        .role("button")
+        .expanded(open)
+        .label(format!("{title}, {detail}"))
+        .on_press(move |app: &mut App| {
+            if !app.rule.open_copies.remove(&folder) {
+                app.rule.open_copies.insert(folder.clone());
+            }
+        })
+        .key(format!("folder-copy:{}", copy.folder))
+        .child(icon(if open { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT }, 16.0).color(k.c.icon_muted))
+        .child(folder::symbol(k, GroupIcon::CopiedFolder, copy.files.len(), false))
+        .child(words);
+    let line = row()
+        .w_full()
+        .min_h(LINE)
+        .px(8.0)
+        .py(5.0)
+        .gap(10.0)
+        .center_y()
+        .radius(k.radius.md)
+        .hover_fill(k.c.hover)
+        .role("listitem")
+        .child_if(check)
+        .child(head);
+    let files = open.then(|| {
+        let gone = preview.hits.iter().filter(|one| copy.files.contains(&one.file));
+        let gone = gone.map(|one| hit(app, k, one, Look::Plain));
+        let stay = copy.differ.iter().map(|file| {
+            let note = Some("Different, so it stays".to_owned());
+            let stays = Hit { file: file.clone(), to: None, note, changes: false, optional: false };
+            hit(app, k, &stays, Look::Quiet)
+        });
+        let lines: Vec<El> = gone.chain(stay).take(rule.shown).collect();
+        col().w_full().pl(28.0).children(lines)
+    });
+    col().w_full().child(line).child_if(files)
+}
+
+/// What the preview shows for rules about extra copies: copied folders, then the clear extras, and last what may
+/// be there on purpose.
+fn same_files(app: &App, k: &Kit, preview: &Preview, head: El) -> El {
+    let folders: Vec<El> = preview.plan.folder_copies.iter().map(|copy| copied_folder(app, k, preview, copy)).collect();
+    let (sure, sure_count) = copies(app, k, preview, false);
+    let (also, also_count) = copies(app, k, preview, true);
+    let shown = app.rule.shown;
+    let more = sure_count.max(also_count).saturating_sub(shown);
+    let more = (more > 0).then(|| {
+        let more = Button::new(format!("Show {} more", more.min(PAGE))).variant(ButtonVariant::GhostMuted);
+        row().child(more.on_press(|app: &mut App| app.rule.shown += PAGE).build(k).key("rule-more"))
+    });
+    let also = (also_count > 0).then(|| {
+        let why = "Not picked, as they may be needed where they are. A saved rule leaves them.";
+        col()
+            .w_full()
+            .pt(12.0)
+            .key("rule-also")
+            .child(col().w_full().px(8.0).pb(4.0).child(label(k, "Also in other folders")).child(muted(k, why).wrap()))
+            .children(also)
+    });
+    col().w_full().child(head.pb(4.0)).children(folders).children(sure).child_if(also).child_if(more)
 }
 
 fn found(app: &App, k: &Kit, preview: &Preview) -> El {
@@ -306,39 +413,45 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
     let name = file_name(&rule.root.to_string_lossy()).to_owned();
     let count = preview.hits.len();
     let groups = &preview.plan.duplicate_groups;
+    let sure = preview.hits.iter().filter(|hit| !hit.optional).count();
     let asks_copies = rule.lines.iter().any(|line| line.ask == Ask::ExtraCopy);
     let title = match count {
         _ if preview.everything => format!("{} in {name}", rows::files(count)),
         0 => String::new(),
         _ if !groups.is_empty() => {
-            let bytes = preview.plan.operations.iter().map(|op| op.size).sum();
-            let copies = if count == 1 { "1 extra copy".to_owned() } else { format!("{count} extra copies") };
-            format!("{copies}, {}", rows::size(bytes))
+            let bytes = preview.plan.operations.iter().filter(|op| !op.optional).map(|op| op.size).sum();
+            match sure {
+                0 => "Nothing here is clearly an extra copy".to_owned(),
+                1 => format!("1 extra copy, {}", rows::size(bytes)),
+                _ => format!("{sure} extra copies, {}", rows::size(bytes)),
+            }
         }
         1 => "1 file fits".to_owned(),
         _ => format!("{} fit", rows::files(count)),
     };
     let mut list = col().w_full().gap(16.0);
     if count > 0 {
-        let changing = preview.plan.operations.len();
-        let chosen = rule.ready();
-        let all =
-            (preview.hits.iter().any(|hit| hit.changes) && !rule.template && rule.query.text.is_empty()).then(|| {
-                Checkbox::new(rule.unticked.is_empty())
-                    .indeterminate(!rule.unticked.is_empty() && chosen > 0 && chosen < changing)
-                    .label("All of them")
-                    .hide_label()
-                    .on_toggle(App::tick_files)
-                    .build(k)
-                    .key("tick-all")
-            });
+        let changing = preview.plan.operations.iter().filter(|op| !op.optional).count();
+        let chosen = preview.plan.operations.iter().filter(|op| !op.optional && rule.is_ticked(&op.source)).count();
+        let all = (preview.hits.iter().any(|hit| hit.changes && !hit.optional)
+            && !rule.template
+            && rule.query.text.is_empty())
+        .then(|| {
+            Checkbox::new(rule.unticked.is_empty())
+                .indeterminate(!rule.unticked.is_empty() && chosen > 0 && chosen < changing)
+                .label("All of them")
+                .hide_label()
+                .on_toggle(App::tick_files)
+                .build(k)
+                .key("tick-all")
+        });
         let words = small(k, title).role("heading");
         let head = row().w_full().px(8.0).gap(10.0).center_y().child_if(all).child(words);
         let list_of_files = if groups.is_empty() {
             let lines = preview.hits.iter().take(rule.shown).map(|one| hit(app, k, one, Look::Plain)).collect();
             group(k, head, lines, count)
         } else {
-            group(k, head, copies(app, k, preview), groups.len())
+            same_files(app, k, preview, head)
         };
         list = list.child(list_of_files.key("rule-matches"));
     } else if asks_copies && preview.settled.is_empty() {
@@ -357,7 +470,7 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
     }
     if !preview.settled.is_empty() {
         let quiet = |file: &String| {
-            let settled = Hit { file: file.clone(), to: None, note: None, changes: false };
+            let settled = Hit { file: file.clone(), to: None, note: None, changes: false, optional: false };
             hit(app, k, &settled, Look::Quiet)
         };
         let count = preview.settled.len();
