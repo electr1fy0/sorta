@@ -4,8 +4,8 @@
 use std::path::Path;
 
 use jiff::tz::TimeZone;
-use rune::{Cx, El, ScrollSpec, SurfaceFit, SystemMaterial, Tx, col, icon, row, text};
-use rune_kit::{Button, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Switch, glyphs};
+use rune::{Cx, El, PopupItem, PopupMenu, ScrollSpec, SurfaceFit, SystemMaterial, Tx, col, icon, row, text};
+use rune_kit::{Button, ButtonSkin, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Switch, glyphs};
 use sorta_core::Past;
 
 use super::files::kind;
@@ -31,6 +31,20 @@ const END: f32 = 92.0;
 const LONG_END: f32 = 148.0;
 /// The corners of the window, which the glass follows.
 pub const RADIUS: f32 = 12.0;
+
+/// A Mac draws the window as glass, and a solid button sits on that like a hole. There a button is a light
+/// tint that lets the glass through, and the menu is the system's own.
+const GLASS: bool = cfg!(target_os = "macos");
+
+fn button(k: &Kit, label: &'static str) -> Button {
+    let button = Button::new(label);
+    if !GLASS {
+        return button;
+    }
+    // Of the colour of the words, so it shows over any wallpaper in both themes.
+    let tint = k.c.text_base.alpha(0.1);
+    button.skin_with(move |skin| ButtonSkin { fill: tint, sheen: None, shadows: Vec::new(), ring: None, ..skin })
+}
 
 /// Tall enough for the files of an ordinary day. The rest scroll.
 pub fn height(app: &App) -> f32 {
@@ -73,7 +87,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let trouble = app.troubles.keys().next().and_then(|path| {
         let (title, _) = trouble(app, path)?;
         let path = path.clone();
-        let show = Button::new("Show").on_press(move |app: &mut App, tx: &mut Tx| {
+        let show = button(&k, "Show").on_press(move |app: &mut App, tx: &mut Tx| {
             app.open_folder(path.clone());
             tx.close_window();
             tray::show();
@@ -101,6 +115,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     rune_kit::root(body, layer).on_drop_files(|app: &mut App, paths, _| app.drop_files(paths.to_vec()))
 }
 
+/// The items of the menu behind the three dots, each with its name and what it says.
+const FOLDERS: (&str, &str) = ("choose-watched", "Folders…");
+const QUIT: (&str, &str) = ("quit", "Quit");
+
 /// How far a drop is that takes a while.
 fn sorting(app: &App, k: &Kit) -> Option<El> {
     let work = app.drops.work.as_ref().filter(|work| work.is_slow())?;
@@ -108,7 +126,7 @@ fn sorting(app: &App, k: &Kit) -> Option<El> {
         0 => work.label.clone(),
         total => format!("{} {} of {total}", work.label, work.completed),
     };
-    let stop = Button::new("Stop").on_press(|app: &mut App| app.stop_dropped()).build(k).key("stop-dropped");
+    let stop = button(k, "Stop").on_press(|app: &mut App| app.stop_dropped()).build(k).key("stop-dropped");
     let line = row().key("sorting").w_full().px(14.0).py(8.0).gap(10.0).center_y();
     Some(line.child(small(k, far).color(k.c.text_base).grow(1.0).min_w(0.0)).child(stop))
 }
@@ -135,7 +153,7 @@ fn many(past: &Past, count: usize, busy: bool, newest: bool, k: &Kit) -> El {
     let place = file_name(&record.folder()).to_owned();
     let undo = past.can_undo().then(|| {
         let id = record.id.clone();
-        let undo = Button::new("Undo").disabled(busy).on_press(move |app: &mut App| app.undo(&id));
+        let undo = button(k, "Undo").disabled(busy).on_press(move |app: &mut App| app.undo(&id));
         let undo = undo.build(k).focus_group_item(false);
         undo.key(format!("undo:{}", record.id)).label(format!("Undo {name}"))
     });
@@ -212,10 +230,10 @@ fn line(app: &App, arrival: &Arrival, several: bool, busy: bool, newest: bool, k
     let was = if became.is_some() || old == name { String::new() } else { format!(", was {old}") };
     let place = became.unwrap_or_else(|| folder(&op.destination));
     let side = if file.can_undo() {
-        let undo = Button::new("Undo").on_press(move |app: &mut App| app.undo_file(&id, &destination));
+        let undo = button(k, "Undo").on_press(move |app: &mut App| app.undo_file(&id, &destination));
         Some((undo, "undo", format!("Undo {name}")))
     } else {
-        let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_file_again(&id, &destination));
+        let again = button(k, "Sort again").on_press(move |app: &mut App| app.sort_file_again(&id, &destination));
         file.can_sort.then(|| (again, "sort-again", format!("Sort {name} again")))
     };
     // A way to sort again isn't offered until the line is pointed at.
@@ -255,34 +273,51 @@ fn bar(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .build(k)
         .key("watch");
     let restart = app.updates.is_ready().then(|| {
-        let restart = Button::new("Restart to update").on_press(|app: &mut App| app.restart_to_update());
+        let restart = button(k, "Restart to update").on_press(|app: &mut App| app.restart_to_update());
         restart.build(k).key("restart-to-update")
     });
     // The button for an update needs the room of the word.
     let word = restart.is_none().then(|| small(k, if on { "Watching" } else { "Not watching" }));
-    let open = Button::new("Open Sorta")
+    let open = button(k, "Open Sorta")
         .on_press(|_: &mut App, tx: &mut Tx| {
             tx.close_window();
             tray::show();
         })
         .build(k)
         .key("open-sorta");
-    let more = IconButton::new(&super::MORE)
-        .variant(IconButtonVariant::GhostMuted)
-        .help("More")
-        .on_press(|app: &mut App| app.menu_bar.more = !app.menu_bar.more);
-    let more = Menu::new("more")
-        .trigger(more.build(k).key("more"))
-        .open(app.menu_bar.more)
-        .on_close(|app: &mut App| app.menu_bar.more = false)
-        .item(MenuItem::new("Folders…").key("choose-watched").on_select_tx(|app: &mut App, tx| {
-            app.menu_bar.more = false;
-            app.open_settings();
-            tx.close_window();
-            tray::show();
-        }))
-        .item(MenuItem::new("Quit").key("quit").on_select_tx(|_: &mut App, tx| tx.quit()))
-        .build(k, layer);
+    let more = more(app, k, layer);
     let line = row().w_full().h(BAR).pl(14.0).pr(8.0).gap(8.0).center_y().child(switch).child_if(word);
     line.child(row().grow(1.0)).child_if(restart).child(open).child(more)
+}
+
+/// What is rarely needed, behind three dots.
+fn more(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+    let dots = IconButton::new(&super::MORE).variant(IconButtonVariant::GhostMuted).help("More");
+    if GLASS && rune::popup_menu_supported() {
+        let dots = dots.on_press(|_: &mut App, tx: &mut Tx| {
+            let menu = PopupMenu::new().item(PopupItem::new(FOLDERS.0, FOLDERS.1)).item(PopupItem::new(QUIT.0, QUIT.1));
+            tx.popup_menu(menu, "more", |app: &mut App, picked, tx| match picked {
+                Some(id) if id == FOLDERS.0 => folders(app, tx),
+                Some(id) if id == QUIT.0 => tx.quit(),
+                _ => {}
+            });
+        });
+        return dots.build(k).key("more");
+    }
+    let dots = dots.on_press(|app: &mut App| app.menu_bar.more = !app.menu_bar.more);
+    Menu::new("more")
+        .trigger(dots.build(k).key("more"))
+        .open(app.menu_bar.more)
+        .on_close(|app: &mut App| app.menu_bar.more = false)
+        .item(MenuItem::new(FOLDERS.1).key(FOLDERS.0).on_select_tx(folders))
+        .item(MenuItem::new(QUIT.1).key(QUIT.0).on_select_tx(|_: &mut App, tx| tx.quit()))
+        .build(k, layer)
+}
+
+/// Opens the settings, where each folder has its switch.
+fn folders(app: &mut App, tx: &mut Tx) {
+    app.menu_bar.more = false;
+    app.open_settings();
+    tx.close_window();
+    tray::show();
 }

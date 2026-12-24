@@ -549,8 +549,14 @@ fn folders_are_watched_from_settings_and_all_of_them_from_the_menu_bar() {
     assert!(watched(&bar).is_empty(), "there is nothing to turn on yet");
     assert!(!bar.sees("choose-watched") && !bar.sees("quit"), "they are in the menu");
     bar.click("more");
-    assert!(bar.sees("quit"));
-    bar.click("choose-watched");
+    // A Mac draws this menu itself.
+    if cfg!(target_os = "macos") {
+        bar.rt.resolve_popup(Some("choose-watched")).expect("the menu");
+        bar.wait();
+    } else {
+        assert!(bar.sees("quit"));
+        bar.click("choose-watched");
+    }
     assert_eq!(bar.app().page, Page::Settings);
 
     let mut ui = Ui::new();

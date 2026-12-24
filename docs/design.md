@@ -273,7 +273,8 @@ fill, it only touches files that Sorta put there.
 A click on the menu bar icon, with either button, opens a window with today's arrivals, one line each,
 and one switch for watching. A line says where the file is. Pointing at it shows the time and Undo instead,
 and the newest file has its Undo in sight. Folders… and Quit are in the ⋯ menu. Each folder has its own
-switch in Settings and on its page. The arrivals come from the history: records of watched files
+switch in Settings and on its page. On a Mac the ⋯ menu is the system's own and the buttons are a light tint, so
+nothing solid sits on the glass. The arrivals come from the history: records of watched files
 say `arrivals`. On a Mac the window is Liquid Glass, or the older see-through material before macOS
 26. It is solid on Windows and Linux. Linux doesn't tell an app where its icon is, so there it is a
 normal window, and the icon also has a short menu.
