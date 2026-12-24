@@ -93,9 +93,10 @@ the folder moves, and one below leaves the folder's files alone, also when the f
 Extra copies
   sorta do DIR --extra-copy --trash --subfolders
 
-Only clear extras are picked: one in the same folder, or with a name like "(1)" or "- Copy". A copy
-in another folder may be there on purpose, so it has "optional": true and stays when you apply, also
-with --yes. Ask the user about those. To move one too, apply with --only and the ids of every change
+Only clear extras are picked: one named like a copy, such as "(1)" or "- Copy", or one next to an
+identical file, unless that is normal there: numbered series such as frames, and code, settings and
+data files. The rest may be there on purpose, so they have "optional": true and stay when you apply,
+also with --yes. Ask the user about those. To move one too, apply with --only and the ids of every change
 you want. A copied folder is in "folder_copies" [{folder, original, files, differ}]; files in "differ"
 stay.
 

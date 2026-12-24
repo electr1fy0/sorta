@@ -517,7 +517,7 @@
  "Show {files} more": "Mostrar {files} más",
  "Different, so it stays": "Es distinto, así que se queda",
  "Not picked, as they may be needed where they are. A saved rule leaves them.": "No están marcadas, porque pueden hacer falta donde están. Una regla guardada las deja.",
- "Also in other folders": "También en otras carpetas",
+ "Also identical": "También idénticos",
  "{files} in {folder}": "{files} en {folder}",
  "Nothing here is clearly an extra copy": "Nada aquí es claramente una copia de más",
  "All of them": "Todos",

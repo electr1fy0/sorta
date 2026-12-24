@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Identical files next to each other are no longer picked as extra copies when that is normal there: numbered series such as animation frames, and code, settings and data files. They are listed, and you can pick them.
 - Faster: previews and sorting of large folders take about a third less time, and finding extra copies reads several files at once, on Apple Silicon Macs with the processor's own help.
 - More folders stay as they are because their files belong together: Unity games, music, video, 3D and design projects, LaTeX papers, websites, more programming languages, git repositories without a working copy, backups and photo catalogs.
 - The parts of a map layer (`.shp` and the files next to it) and of an archive in pieces (`.r00`, `.z01`) move together, and are never taken for extra copies.

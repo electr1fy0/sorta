@@ -181,7 +181,7 @@ fn describe(plan: &Plan) -> String {
     // Every one of these has its id, or nobody could pick it.
     let optional: Vec<&Operation> = plan.operations.iter().filter(|op| op.optional).collect();
     if !optional.is_empty() {
-        text += &format!("Also in other folders, not picked ({})\n", optional.len());
+        text += &format!("Also identical, not picked ({})\n", optional.len());
         for op in optional {
             text += &format!("  {}  {}\n", op.id, op.source);
         }

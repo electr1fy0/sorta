@@ -227,6 +227,32 @@ fn the_parts_of_a_map_or_an_archive_stay_together() {
 }
 
 #[test]
+fn identical_files_are_picked_unless_that_is_normal_there() {
+    let groups: [&[&str]; 8] = [
+        &["walk_0001.png", "walk_0002.png"],
+        &["config.dev.json", "config.prod.json"],
+        &["LICENSE", "COPYING"],
+        &["App.iconset/icon_16x16@2x.png", "App.iconset/icon_32x32.png"],
+        &["rent-january.pdf", "rent-february.pdf"],
+        &["a.pdf", "a (1).pdf", "a 2.pdf"],
+        &["b (1).json", "b (2).json"],
+        &["holiday.jpg", "beach.jpg"],
+    ];
+    let bench = Bench::new(&groups.concat());
+    for (same, group) in groups.iter().enumerate() {
+        for name in *group {
+            std::fs::write(bench.files.path().join(name), format!("group {same}")).unwrap();
+            std::thread::sleep(std::time::Duration::from_millis(2));
+        }
+    }
+    let rules = "rules:\n  - {trash: true, extra_copy: true, subfolders: true}";
+    let mut picked = bench.plan(rules);
+    picked.sort();
+    let picked: Vec<_> = picked.iter().map(|line| line.split(" > ").next().unwrap()).collect();
+    assert_eq!(picked, ["a (1).pdf", "a 2.pdf", "b (2).json", "beach.jpg", "rent-february.pdf"]);
+}
+
+#[test]
 fn looking_into_subfolders_leaves_projects_and_sorted_folders_alone() {
     let bench = Bench::new(&[
         "a.pdf",
@@ -386,7 +412,7 @@ fn only_clear_extra_copies_are_picked_and_a_copied_folder_is_named() {
         // Only in the copy, so its folder's name says nothing about it.
         &["Review - Copy/logo.svg", "site/logo.svg"],
         &["report.pdf", "report (1).pdf"],
-        &["site/c.css", "site/d.css"],
+        &["site/c.jpg", "site/d.jpg"],
     ]);
     std::fs::write(bench.files.path().join("Review/notes.txt"), "the first").unwrap();
     std::fs::write(bench.files.path().join("Review - Copy/notes.txt"), "the second, changed").unwrap();
@@ -400,7 +426,7 @@ fn only_clear_extra_copies_are_picked_and_a_copied_folder_is_named() {
         files.sort_unstable();
         files
     };
-    assert_eq!(picked(false), ["Review - Copy/a.pdf", "Review - Copy/shots/b.png", "report (1).pdf", "site/d.css"]);
+    assert_eq!(picked(false), ["Review - Copy/a.pdf", "Review - Copy/shots/b.png", "report (1).pdf", "site/d.jpg"]);
     // Which of two equals stays depends on their dates.
     assert_eq!(picked(true).len(), 2, "{:?}", picked(true));
     assert_eq!(plan.summary, "Set aside 4 files");

@@ -1,6 +1,7 @@
 //! Finding files with identical contents.
 
 use crate::t;
+use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
@@ -141,19 +142,17 @@ impl Originals {
     }
 }
 
-/// Every file of a group but the keeper, and whether it may be there on purpose. It clearly isn't if it is next
-/// to a file that is the same, or if it is named like a copy, itself or a folder of it.
+/// Every file of a group but the keeper, and whether it may be there on purpose. It clearly isn't if it is named
+/// like a copy, itself or a folder of it. Otherwise it is one too if it is next to a file that is the same, unless
+/// identical files are normal there: see [`Series`] and [`read_by_name`].
 fn extras(members: &[FoundFile], keeper: &str, originals: &Originals) -> HashMap<String, bool> {
     let same: HashSet<&str> = members.iter().map(|file| file.rel.as_str()).collect();
     let mut ranked: Vec<&FoundFile> = members.iter().collect();
     ranked.sort_by_key(|file| (file.rel != keeper, rank(members, file)));
-    let mut folders = HashSet::new();
+    // What the files before this one are called with `#` for each number, by folder.
+    let mut folders: HashMap<Option<&str>, Series> = HashMap::new();
     let mut extras = HashMap::new();
     for file in ranked {
-        let next_to_one = !folders.insert(paths::parent(&file.rel));
-        if file.rel == keeper {
-            continue;
-        }
         let mut marks = copy_marks(&file.rel);
         // A folder named like a copy of another says nothing about a file that the other one doesn't have.
         if let Some((folder, _, other)) = originals.counterpart(&file.rel)
@@ -161,9 +160,120 @@ fn extras(members: &[FoundFile], keeper: &str, originals: &Originals) -> HashMap
         {
             marks -= names::copy_marks(paths::name(folder));
         }
-        extras.insert(file.rel.clone(), !next_to_one && marks <= copy_marks(keeper));
+        let marked = marks > copy_marks(keeper);
+        let near = folders.entry(paths::parent(&file.rel));
+        let next_to_one = matches!(near, Entry::Occupied(_));
+        let in_series = !near.or_default().insert(paths::name(&file.rel));
+        if file.rel == keeper {
+            continue;
+        }
+        let named_as_copy = names::copy_marks(paths::split_extension(paths::name(&file.rel)).0) > 0;
+        let clear = marked || next_to_one && (named_as_copy || !in_series && !read_by_name(&file.rel));
+        extras.insert(file.rel.clone(), !clear);
     }
     extras
+}
+
+/// Names that only differ in a number, such as the frames of an animation or the slices of a scan. They are there
+/// on purpose, also when two look the same.
+#[derive(Default)]
+struct Series(HashSet<String>);
+
+impl Series {
+    /// Adds a name, and says whether it is the first of its series. A name without a number is in none.
+    fn insert(&mut self, name: &str) -> bool {
+        let (mut stem, ending) = paths::split_extension(name);
+        // `scan (2)` and `scan (3)` are copies of `scan`, whether or not that is there.
+        while let Some(shorter) = names::without_copy_mark(stem) {
+            stem = shorter;
+        }
+        let mut shape = String::new();
+        for c in stem.chars() {
+            match c.is_ascii_digit() {
+                true if shape.ends_with('#') => {}
+                true => shape.push('#'),
+                false => shape.extend(c.to_lowercase()),
+            }
+        }
+        !shape.contains('#') || self.0.insert(shape + &ending.to_lowercase())
+    }
+}
+
+/// Whether a program finds this file by its name, such as code, settings, labels or data. One can't stand in for
+/// another, even while both hold the same.
+fn read_by_name(rel: &str) -> bool {
+    const ENDINGS: [&str; 62] = [
+        "c",
+        "cc",
+        "cpp",
+        "h",
+        "hpp",
+        "cs",
+        "css",
+        "go",
+        "html",
+        "htm",
+        "java",
+        "js",
+        "jsx",
+        "mjs",
+        "cjs",
+        "ts",
+        "tsx",
+        "vue",
+        "svelte",
+        "py",
+        "rb",
+        "rs",
+        "php",
+        "swift",
+        "kt",
+        "m",
+        "lua",
+        "dart",
+        "scala",
+        "sh",
+        "bat",
+        "ps1",
+        "sql",
+        "json",
+        "yaml",
+        "yml",
+        "toml",
+        "ini",
+        "cfg",
+        "conf",
+        "config",
+        "env",
+        "properties",
+        "plist",
+        "xml",
+        "lock",
+        "meta",
+        "csv",
+        "tsv",
+        "dat",
+        "prj",
+        "dll",
+        "so",
+        "dylib",
+        "po",
+        "strings",
+        "resx",
+        "arb",
+        "tex",
+        "bib",
+        "cube",
+        "mat",
+    ];
+    let name = paths::name(rel);
+    let ending = paths::split_extension(name).1.trim_start_matches('.').to_ascii_lowercase();
+    let icons = paths::parent(rel).is_some_and(|folder| {
+        let folder = folder.to_ascii_lowercase();
+        folder.ends_with(".iconset") || folder.ends_with(".appiconset")
+    });
+    // Without an ending, such as `LICENSE` or `Makefile`.
+    ending.is_empty() || ENDINGS.contains(&ending.as_str()) || icons
 }
 
 /// Files that are the same as another one that stays, for rules that ask for them.

@@ -381,7 +381,7 @@ fn a_copy_in_another_folder_has_to_be_picked() {
     };
     assert_eq!((optional("a (1).txt"), optional("work/b.txt")), (false.into(), true.into()));
     let text = bench.text(&copies);
-    assert!(text.contains("Also in other folders, not picked (1)"), "{text}");
+    assert!(text.contains("Also identical, not picked (1)"), "{text}");
     bench.ok(&[&copies[..], &["--yes"]].concat());
     assert!(bench.has("work/b.txt") && bench.has("Extras/a (1).txt"));
 }

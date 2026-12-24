@@ -420,9 +420,7 @@ fn same_files(app: &App, k: &Kit, preview: &Preview, head: El) -> El {
             .w_full()
             .pt(12.0)
             .key("rule-also")
-            .child(
-                col().w_full().px(8.0).pb(4.0).child(label(k, t!("Also in other folders"))).child(muted(k, why).wrap()),
-            )
+            .child(col().w_full().px(8.0).pb(4.0).child(label(k, t!("Also identical"))).child(muted(k, why).wrap()))
             .children(also)
     });
     col().w_full().child(head.pb(4.0)).children(folders).children(sure).child_if(also).child_if(more)

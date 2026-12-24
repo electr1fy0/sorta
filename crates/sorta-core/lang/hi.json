@@ -517,7 +517,7 @@
  "Show {files} more": "{files} और दिखाएँ",
  "Different, so it stays": "अलग है, इसलिए रहेगी",
  "Not picked, as they may be needed where they are. A saved rule leaves them.": "चुनी नहीं गईं, क्योंकि जहाँ हैं वहाँ इनकी ज़रूरत हो सकती है। सेव किया नियम इन्हें छोड़ देता है।",
- "Also in other folders": "दूसरे फ़ोल्डरों में भी",
+ "Also identical": "ये भी एक जैसी हैं",
  "{files} in {folder}": "{folder} में {files}",
  "Nothing here is clearly an extra copy": "यहाँ कुछ भी साफ़ तौर पर फ़ालतू कॉपी नहीं",
  "All of them": "सभी",
