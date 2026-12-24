@@ -2708,3 +2708,19 @@ fn a_folder_that_nothing_happened_in_says_so() {
     ui.look_back();
     assert!(ui.sees("nothing-back"));
 }
+
+#[test]
+fn going_back_in_one_folder_leaves_the_others_that_were_sorted_with_it() {
+    let mut ui = with_several_folders();
+    let home = ui.app().home.clone();
+    ui.click("all-folders");
+    ui.click("apply");
+    assert!(!ui.has("go-back"), "a folder has a past of its own");
+    let key = format!("folder:{}", ui.downloads.display());
+    ui.click(&key);
+    ui.look_back();
+    ui.press(Key::Home);
+    ui.click("put-back");
+    assert!(ui.has("beach.jpg") && !ui.has("Images"));
+    assert!(home.join("Documents/Documents/Invoice March.pdf").exists());
+}
