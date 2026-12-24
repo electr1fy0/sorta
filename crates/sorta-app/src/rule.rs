@@ -1,66 +1,15 @@
-//! What a rule says in plain words, and trying a file on the rules.
-
-use std::path::PathBuf;
+//! What a rule says in plain words.
 
 use jiff::Zoned;
 use sorta_core::config::kind_word;
-use sorta_core::config::{Config, Matcher, Pattern as Word, Place, Rule, kind, name_types};
+use sorta_core::config::{Matcher, Pattern as Word, Place, Rule, kind, name_types};
 use sorta_core::i18n::{Lang, language};
 use sorta_core::names::{Block, Pattern, Recipe};
-use sorta_core::{Trial, Verdict, t, tn};
+use sorta_core::{t, tn};
 
 use crate::builder::Split;
 use crate::rename::{Kind, part_name};
 use crate::rows::file_name;
-use crate::state::{App, Page, sentence};
-
-impl App {
-    // Trying a file
-
-    /// Whether a file that is dropped now is meant for the rules on screen.
-    pub fn takes_tries(&self) -> bool {
-        self.is_building() || self.page == Page::Rules && self.rules.document.is_some()
-    }
-
-    /// Shows what the rules on screen would do with a file. It stays where it is.
-    pub fn try_file(&mut self, path: PathBuf) {
-        if self.is_building() {
-            self.rule.tried = Some(path);
-            self.try_rule();
-        } else {
-            self.rules.tried = Some(path);
-            self.try_rules();
-        }
-    }
-
-    pub fn stop_trying(&mut self) {
-        (self.rules.tried, self.rules.trial) = (None, None);
-        if self.rule.tried.take().is_some() {
-            self.try_rule();
-        }
-    }
-
-    pub fn try_rules(&mut self) {
-        // Until the answer is there, the old one could be about other rules.
-        self.rules.trial = None;
-        let (Some(path), Some(document)) = (self.rules.tried.clone(), &self.rules.document) else { return };
-        let config = document.config.clone();
-        self.run(move |sorta, link| {
-            let result = sorta.try_rules(&path, &config);
-            link.send(move |app| {
-                let rules = app.rules.document.as_ref().map_or(0, |document| document.config.rules.len());
-                match result {
-                    _ if app.rules.tried.as_ref() != Some(&path) => {}
-                    Ok(trial) => app.rules.trial = Some(trial).filter(|trial| trial.verdicts.len() == rules),
-                    Err(e) => {
-                        app.rules.tried = None;
-                        app.rules.error = Some(sentence(&e));
-                    }
-                }
-            });
-        });
-    }
-}
 
 // In plain words
 
@@ -334,48 +283,10 @@ pub fn names_like(rule: &Rule) -> Option<String> {
     Some(sample_name(rule, pattern, &stem) + &sample_ending(rule).unwrap_or_default())
 }
 
-/// What the rules do with a file that was tried, in one sentence.
-pub fn trial_sentence(trial: &Trial, config: &Config) -> String {
-    let name = &trial.name;
-    if let Some(pattern) = &trial.ignored {
-        return t!("{name} stays where it is, because Sorta never touches {pattern}", name = name, pattern = pattern);
-    }
-    if let Some(why) = &trial.blocked {
-        return t!("{name} stays where it is: {reason}", name = name, reason = why);
-    }
-    let rule = trial.verdicts.iter().position(|verdict| *verdict == Verdict::Takes).map(|i| &config.rules[i]);
-    match (&trial.place, rule) {
-        (Some(_), Some(rule)) if rule.trash => t!("{name} goes to the Trash", name = name),
-        (Some(place), Some(rule)) if rule.stay && place == name && !rule.also.tags.is_empty() => {
-            t!("{name} gets the tag {tags}", name = name, tags = rule.also.tags.join(", "))
-        }
-        (Some(place), Some(rule)) if rule.stay => {
-            let new = place.rsplit_once('/').map_or(place.as_str(), |(_, new)| new);
-            t!("{old} becomes {new}", old = name, new = new)
-        }
-        (Some(place), _) => {
-            let (folder, new) = place.rsplit_once('/').unwrap_or(("", place));
-            match new == name {
-                true => t!("{name} goes to {folder}", name = name, folder = folder),
-                false => t!("{name} goes to {folder} as {new}", name = name, folder = folder, new = new),
-            }
-        }
-        _ => t!("{name} stays where it is, because no rule fits it", name = name),
-    }
-}
-
-/// Why, next to the rule.
-pub fn verdict_words(verdict: &Verdict) -> String {
-    match verdict {
-        Verdict::Takes => t!("Takes it").into(),
-        Verdict::TooLate => t!("Fits too, but a rule above takes it").into(),
-        Verdict::No(why) => upper_first(why),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sorta_core::config::Config;
 
     fn rules(text: &str) -> Vec<Rule> {
         let config = Config::parse(&format!("top_rule_wins: true\nrules:\n{text}")).unwrap();

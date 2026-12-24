@@ -10,15 +10,14 @@ use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Select,
     SelectOption, Spinner, TextInput, glyphs,
 };
+use sorta_core::FolderCopy;
 use sorta_core::case::Case;
-use sorta_core::config::Config;
-use sorta_core::{FolderCopy, Trial};
 
 use super::{ChildIf, SEARCH, centered_under, divider, drawings, files, folder, label, muted, rename, small};
 use crate::builder::{Act, Ask, Hit, Line, Menu as Open, PAGE, Preview, Split};
 use crate::ideas::Idea;
 use crate::rows::{self, GroupIcon, file_name};
-use crate::rule::{rule_sentence, trial_sentence};
+use crate::rule::rule_sentence;
 use crate::state::App;
 
 /// A line of the rule, and the room for what it is about.
@@ -533,33 +532,12 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
 
 fn results(app: &App, k: &Kit) -> El {
     let rule = &app.rule;
-    let tried = rule.tried.as_ref().filter(|_| !rule.is_blank() && rule.is_fresh).map(|path| {
-        let name = file_name(&path.to_string_lossy()).to_owned();
-        let words = match &rule.misfit {
-            Some(why) => t!("{name} doesn't fit: {reason}.", name = name, reason = why),
-            None => t!("{name} fits.", name = name),
-        };
-        let stop = IconButton::new(&glyphs::CLOSE)
-            .variant(IconButtonVariant::GhostMuted)
-            .help(t!("Stop trying this file"))
-            .on_press(|app: &mut App| app.stop_trying())
-            .build(k)
-            .key("stop-trying");
-        let key = if rule.misfit.is_some() { "rule-misfit" } else { "rule-tried" };
-        row()
-            .w_full()
-            .px(8.0)
-            .gap(8.0)
-            .center_y()
-            .child(label(k, words).wrap().grow(1.0).min_w(0.0).key(key))
-            .child(stop)
-    });
     let list = match (&rule.stuck, &rule.preview) {
         (Some(why), _) => muted(k, why.clone()).wrap().px(8.0).key("rule-stuck"),
         (None, Some(preview)) => found(app, k, preview),
         (None, None) => row().px(8.0).child(Spinner::new().build(k)),
     };
-    col().w_full().gap(12.0).child_if(tried).child(list)
+    col().w_full().child(list)
 }
 
 // The rule
@@ -1094,35 +1072,4 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
             .build_overlay(k, layer);
         }
     }
-}
-
-/// Asks for a file, to see what the rules do with it.
-pub fn pick_try(_: &mut App, tx: &mut Tx) {
-    let options = FileDialogOptions { title: t!("Choose a file to try").into(), ..Default::default() };
-    tx.open_file(options, |app: &mut App, answer, _| match answer {
-        Ok(Some(path)) => app.try_file(path),
-        Ok(None) => {}
-        Err(e) => app.notice = Some(t!("Couldn't open the file picker: {error}", error = e)),
-    });
-}
-
-/// What the rules do with the file that someone tries.
-pub fn trial(app: &App, k: &Kit, trial: &Trial, config: &Config) -> El {
-    let path = app.rules.tried.as_ref().map(|path| path.to_string_lossy().into_owned()).unwrap_or_default();
-    let words = text(trial_sentence(trial, config)).font(k.ty.ui_medium).color(k.c.text_base).wrap();
-    let close = IconButton::new(&glyphs::CLOSE)
-        .variant(IconButtonVariant::GhostMuted)
-        .help(t!("Stop trying this file"))
-        .on_press(|app: &mut App| app.stop_trying())
-        .build(k)
-        .key("stop-trying");
-    let words = row().role("status").grow(1.0).min_w(0.0).child(words);
-    row()
-        .key("trial")
-        .w_full()
-        .gap(10.0)
-        .center_y()
-        .child(files::small_picture(app, k, &path))
-        .child(words)
-        .child(close)
 }

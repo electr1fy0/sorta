@@ -21,7 +21,7 @@ use sorta_core::conditions::Age;
 use sorta_core::config::{Config, split_words};
 use sorta_core::{
     ConfigDocument, Error, FileNow, Job, Mode, Operation, Past, Place, Plan, Progress, Record, Request, Result, Rules,
-    Sorta, Status, Trial,
+    Sorta, Status,
 };
 
 use crate::builder::RuleEditor;
@@ -30,7 +30,7 @@ use crate::finished::Finished;
 use crate::history::{self, Entry, Line};
 use crate::lesson::Lesson;
 use crate::pictures::{self, Pictures};
-use crate::rows::{GroupIcon, Row, file_name, files, names, rows, size, target};
+use crate::rows::{GroupIcon, Row, file_name, files, names, rows, target};
 use crate::settings::{InstalledCommand, SavedFolder, Settings, Theme};
 use crate::show::{self, Content, End, Line as ShowLine, Picture, ROW_HEIGHT, Show, Ticked, Trip, Turn};
 use crate::skill;
@@ -218,9 +218,6 @@ pub struct RulesPage {
     pub more: bool,
     /// The rule that is being dragged.
     pub sorting: SortableState,
-    /// A file that someone tries on the rules, and what they say about it.
-    pub tried: Option<PathBuf>,
-    pub trial: Option<Trial>,
 }
 
 pub struct App {
@@ -252,7 +249,6 @@ pub struct App {
     pub notice: Option<String>,
     pub history_note: Option<String>,
     pub interrupted: Vec<Record>,
-    pub deleting: Option<Record>,
     pub pictures: Pictures,
     pub look: Option<Look>,
     /// Where the part of the page with the list is in the window, and the whole list, which can be scrolled.
@@ -344,8 +340,6 @@ impl App {
                 note: None,
                 picker: SelectState::default(),
                 sorting: SortableState::default(),
-                tried: None,
-                trial: None,
             },
             rule: RuleEditor::default(),
             templates: Templates::default(),
@@ -360,7 +354,6 @@ impl App {
             notice: None,
             history_note: None,
             interrupted: Vec::new(),
-            deleting: None,
             pictures: Pictures::default(),
             look: None,
             stage: [0.0; 4],
@@ -1578,24 +1571,6 @@ impl App {
         self.folder.path == root || dunce::canonicalize(&self.folder.path).is_ok_and(|path| path == root)
     }
 
-    pub fn delete_for_good(&mut self) {
-        let Some(record) = self.deleting.take() else { return };
-        if self.is_applying() {
-            return;
-        }
-        self.run(move |sorta, link| {
-            let result = sorta.delete_set_aside(&record, &Job::default());
-            link.send(move |app| match result {
-                Ok(freed) => {
-                    let text = t!("Deleted for good. {size} freed.", size = size(freed));
-                    app.history_note = Some(text.clone());
-                    app.folder.finished = Some(Finished::new(text));
-                }
-                Err(e) => app.folder.error = Some(sentence(&e)),
-            });
-        });
-    }
-
     // History
 
     pub fn open_history(&mut self) {
@@ -1743,7 +1718,6 @@ impl App {
     pub fn open_rules(&mut self, root: Option<PathBuf>) {
         self.page = Page::Rules;
         self.rules.note = None;
-        self.stop_trying();
         self.load_rules(root.or_else(|| self.folder_for_rules()));
         self.templates.error = None;
         self.load_templates();
@@ -1783,7 +1757,6 @@ impl App {
         self.rules.document = result.and_then(|result| result.ok());
         let ignore = self.rules.document.as_ref().map(|doc| doc.config.ignore.join(", "));
         self.rules.ignore = TextEdit::new(ignore.unwrap_or_default());
-        self.try_rules();
     }
 
     /// Whose rules these are, to show to people.
@@ -1806,25 +1779,6 @@ impl App {
         }
         self.preview_rules();
         Ok(())
-    }
-
-    /// Puts the rules of a file on top of the ones on screen.
-    pub fn import_rules(&mut self, file: &Path) {
-        let from = self.sorta.config(None, &Rules::File(file.to_owned()));
-        let mut added = 0;
-        let result = from.and_then(|from| self.save_rules(|config| added = config.import(from.config)));
-        self.notice = Some(match result {
-            Ok(()) if added == 0 => t!("You already have everything in that file.").into(),
-            Ok(()) => t!("Added {n} from that file, on top of yours.", n = added),
-            Err(e) => sentence(&e),
-        });
-    }
-
-    pub fn export_rules(&mut self, file: &Path) {
-        let Some(document) = &self.rules.document else { return };
-        if let Err(e) = sorta_core::write_atomic(file, document.config.to_yaml().as_bytes()) {
-            self.notice = Some(sentence(&Error::io(file, &e)));
-        }
     }
 
     pub fn allow_command(&mut self, command: &str) {

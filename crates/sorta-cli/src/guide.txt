@@ -129,7 +129,6 @@ has none, so nothing in it moves until it gets some. These change the user's rul
   rules remove RULE
   rules ignore PATTERN          Leave files such as "*.iso" alone. Also unignore. Unfinished downloads,
                                 lock files and hidden files are always left alone.
-  rules export FILE             Also import FILE, which adds its rules on top.
 
 RULE is its number in the list, its title, or the folder it moves to. In --json a rule has a key for
 each flag: "type", "older_than", "move" and so on. "name", "starts_with", "ends_with" and "named" are

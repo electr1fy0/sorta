@@ -5,7 +5,6 @@ use std::time::{Duration, Instant};
 
 use rune::TextEdit;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
-use sorta_core::Verdict;
 
 use crate::builder::Ask;
 use crate::history::{self, Line};
@@ -883,23 +882,13 @@ fn files_dropped_on_the_window_are_sorted_and_put_back() {
 }
 
 #[test]
-fn copies_that_were_set_aside_are_deleted_for_good() {
+fn copies_that_were_set_aside_come_back_with_undo() {
     let mut ui = Ui::open();
     ui.rt.update(|app, _| scenes::set_copies_aside(app));
     ui.wait();
-    assert!(ui.has("beach.jpg") && !ui.has("beach copy.jpg"));
+    assert!(ui.has(".sorta/duplicates/beach copy.jpg") && !ui.has("beach copy.jpg"));
     ui.click("undo");
-    assert!(ui.has("beach copy.jpg"));
-
-    ui.rt.update(|app, _| scenes::set_copies_aside(app));
-    ui.wait();
-    ui.click("delete");
-    assert!(ui.sees("delete-confirm") && ui.has(".sorta/duplicates/beach copy.jpg"));
-    ui.click("delete-confirm");
-    std::thread::sleep(std::time::Duration::from_millis(200));
-    ui.wait();
-    assert!(!ui.has(".sorta/duplicates/beach copy.jpg") && ui.has("beach.jpg"));
-    assert!(!ui.sees("undo"));
+    assert!(ui.has("beach copy.jpg") && ui.has("beach.jpg"));
 }
 
 /// This uses the system's real Trash, and takes the files back out.
@@ -914,7 +903,6 @@ fn copies_can_go_to_the_trash() {
     assert!(!ui.sees("rule-once"), "back on the folder");
     assert!(ui.has("beach copy.jpg") && !ui.has("beach.jpg") && !ui.has("beach (1).jpg"));
     assert!(ui.has("photos-export (1).zip") && ui.has("photos-export.zip"), "it was unticked");
-    assert!(!ui.sees("delete"), "there is nothing left to delete");
     ui.click("undo");
     assert!(ui.has("beach.jpg") && ui.has("beach (1).jpg"));
 }
@@ -1398,15 +1386,9 @@ fn a_rule_can_send_files_to_a_folder_somewhere_else() {
     ui.wait_for("rule-files");
     ui.click("rule-save");
     ui.rt.drop_files(vec![ui.downloads.join("beach.jpg")], Some((500.0, 300.0)));
-    ui.wait_for("trial");
-    let place = ui.app().rules.trial.as_ref().unwrap().place.clone().unwrap();
-    assert!(Path::new(&place).starts_with(&other), "{place}");
-    std::fs::remove_dir_all(&other).unwrap();
-    ui.click("stop-trying");
-    ui.rt.drop_files(vec![ui.downloads.join("beach.jpg")], Some((500.0, 300.0)));
-    ui.wait_for("trial");
-    let trial = ui.app().rules.trial.as_ref().unwrap();
-    assert!(trial.place.is_none() && trial.blocked.is_some());
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    ui.wait();
+    assert!(other.join("beach.jpg").is_file() && !ui.has("beach.jpg"));
 }
 
 #[test]
@@ -1629,36 +1611,22 @@ fn a_rule_can_rename_files_where_they_are() {
 }
 
 #[test]
-fn a_file_is_tried_on_the_rules_and_stays() {
+fn a_file_dropped_on_the_rules_is_sorted_and_one_on_the_builder_stays() {
     let mut ui = Ui::open();
-    ui.click("rules");
     let file = ui.downloads.join("beach.jpg");
-    ui.rt.drop_files(vec![file.clone()], Some((500.0, 300.0)));
-    ui.wait_for("trial");
-    let trial = ui.app().rules.trial.clone().unwrap();
-    assert_eq!((trial.place.as_deref(), trial.verdicts.len()), (Some("Images/beach.jpg"), 6));
-    assert_eq!(trial.verdicts.iter().filter(|verdict| **verdict == Verdict::Takes).count(), 1);
-    // It is asked again when the rules change.
-    ui.click("delete-rule:1");
-    ui.wait_for("trial");
-    assert_eq!(ui.app().rules.trial.as_ref().unwrap().place, None);
-    let unfinished = ui.downloads.join("film.mp4.part");
-    std::fs::write(&unfinished, "x").unwrap();
-    ui.rt.drop_files(vec![unfinished], Some((500.0, 300.0)));
-    ui.wait();
-    ui.wait_for("trial");
-    assert_eq!(ui.app().rules.trial.as_ref().unwrap().ignored.as_deref(), Some("*.part"));
-    ui.click("stop-trying");
-    assert!(!ui.sees("trial") && ui.has("beach.jpg"));
-
+    ui.click("rules");
     ui.click("add-rule");
-    ui.ask("Name", "lamp");
+    ui.rt.drop_files(vec![file.clone()], Some((500.0, 300.0)));
+    ui.wait();
+    assert!(ui.app().is_building() && ui.has("beach.jpg"));
+
+    ui.click("rule-cancel");
     ui.rt.drop_files(vec![file], Some((500.0, 300.0)));
-    ui.wait_for("rule-misfit");
-    let words = ui.app().rule.lines[0].key.clone();
-    ui.type_in(&words, ", beach");
-    ui.wait_for("rule-matches");
-    assert!(!ui.sees("rule-misfit") && ui.app().page == Page::Rules);
+    std::thread::sleep(std::time::Duration::from_millis(200));
+    ui.wait();
+    assert!(ui.has("Images/beach.jpg") && ui.app().page == Page::Rules);
+    ui.click("undo");
+    assert!(ui.has("beach.jpg"));
 }
 
 fn rule_folders(ui: &Ui) -> Vec<String> {
@@ -2158,7 +2126,11 @@ fn new_names_take_the_place_of_the_old_ones() {
 #[test]
 fn a_toast_with_something_to_read_stays_until_it_is_closed() {
     let mut ui = Ui::open();
-    ui.rt.update(|app, _| scenes::set_copies_aside(app));
+    ui.rt.update(|app, _| {
+        let mut done = crate::finished::Finished::new("Moved 2 files");
+        done.detail = Some("One thing to read.".into());
+        app.folder.finished = Some(done);
+    });
     ui.wait();
     ui.rt.update(|app, tx| {
         app.tick(tx);
@@ -2168,9 +2140,9 @@ fn a_toast_with_something_to_read_stays_until_it_is_closed() {
         app.tick(tx);
     });
     ui.wait();
-    assert!(ui.sees("delete"));
+    assert!(ui.sees("done"));
     ui.click("close-message");
-    assert!(!ui.sees("delete") && !ui.sees("done"));
+    assert!(!ui.sees("done"));
 }
 
 #[test]

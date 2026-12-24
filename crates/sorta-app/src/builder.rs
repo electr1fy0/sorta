@@ -15,7 +15,7 @@ use sorta_core::case::Case;
 use sorta_core::conditions::Conditions;
 use sorta_core::config::{Config, Matcher, Pattern as Word, Place, Rule, name_types, split_words};
 use sorta_core::names::{Block, Finder, Pattern, Recipe, Replace, split};
-use sorta_core::{Error, Extras, Job, Kind as Change, Operation, Plan, Request, Result, Verdict, shown};
+use sorta_core::{Error, Extras, Job, Kind as Change, Operation, Plan, Request, Result, shown};
 
 use crate::ideas::{Idea, ideas};
 use crate::lesson::Task;
@@ -435,8 +435,6 @@ pub struct RuleEditor {
     /// Stops the work on `preview` when something else was typed.
     search: Arc<AtomicBool>,
     /// A file that was dropped on the builder, and why the rule doesn't fit it.
-    pub tried: Option<PathBuf>,
-    pub misfit: Option<String>,
     pub error: Option<String>,
     /// What just happened to it.
     pub note: Option<&'static str>,
@@ -493,8 +491,6 @@ impl Default for RuleEditor {
             stuck: None,
             files: Arc::default(),
             search: Arc::default(),
-            tried: None,
-            misfit: None,
             error: None,
             note: None,
         }
@@ -1380,13 +1376,13 @@ impl App {
         let rule = match editor.rule_with(&asks, false, false) {
             Ok(rule) => rule,
             Err(e) => {
-                (editor.preview, editor.misfit, editor.stuck) = (None, None, Some(sentence(&e)));
+                (editor.preview, editor.stuck) = (None, Some(sentence(&e)));
                 return;
             }
         };
         let (says, folders) = (editor.does_something() && !everything, editor.folders);
         let above = if editor.template { 0 } else { editor.at };
-        let (root, search, tried) = (editor.root.clone(), editor.search.clone(), editor.tried.clone());
+        let (root, search) = (editor.root.clone(), editor.search.clone());
         let (guesses, mut own) = (editor.ideas.clone(), editor.asks());
         own.retain(|(ask, text)| !ask.takes_text() || !text.trim().is_empty());
         let (files, any) = (editor.files.clone(), editor.any);
@@ -1401,16 +1397,6 @@ impl App {
             if result.as_ref().is_err_and(|e| e.code == "cancelled") {
                 return;
             }
-            let misfit = tried.as_ref().filter(|_| !everything).and_then(|path| {
-                let only = Config { rules: vec![rule.clone()], ..Config::default() };
-                match sorta.try_rules(path, &only) {
-                    Ok(trial) => trial.verdicts.into_iter().find_map(|verdict| match verdict {
-                        Verdict::No(why) => Some(why),
-                        _ => None,
-                    }),
-                    Err(e) => Some(e.to_string()),
-                }
-            });
             let first = |file: &str| {
                 let by = result.as_ref().ok()?.taken.iter().find(|(taken, _)| taken == file)?.1;
                 Some(t!("The {rule} rule takes it first", rule = titles.get(by)?))
@@ -1459,7 +1445,7 @@ impl App {
                 // Something else may have been typed since.
                 if app.rule.open && Arc::ptr_eq(&app.rule.search, &token) {
                     let rule = &mut app.rule;
-                    (rule.is_fresh, rule.misfit) = (result.is_ok(), misfit);
+                    rule.is_fresh = result.is_ok();
                     match result {
                         Ok(preview) => {
                             if preview.everything && rule.files.is_empty() {

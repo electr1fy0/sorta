@@ -6,6 +6,7 @@
 - The right-click menu of a file has **Open** and **Show in Finder** (Explorer, or file manager).
 - Watching a folder is a switch below its files that says what happens to new ones. Selected files next to each other show as one block.
 - **Add a rule…** next to a file without a rule is gone. It filled in the file's type, which was a guess. Make rules from the search above the files or on **Rules**.
+- **Try a file**, **Import** and **Export** on the Rules page, and **Delete for good** are gone, and so are `sorta rules export` and `import`. `sorta why` still says which rule takes a file. A file that you drop on **Rules** is sorted, like anywhere else in the window.
 
 ## 0.15.0
 

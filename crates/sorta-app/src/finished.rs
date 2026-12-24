@@ -8,7 +8,7 @@ use std::time::{Duration, Instant};
 use rune::Tx;
 use sorta_core::{Kind, Mode, Operation, Record};
 
-use crate::rows::{file_name, files, folder_of, size};
+use crate::rows::{file_name, files, folder_of};
 
 /// How long a toast stays, in seconds.
 const SHOWN: f64 = 8.0;
@@ -72,8 +72,6 @@ pub struct Finished {
     to: &'static str,
     pub stayed: Option<Stayed>,
     pub undo: Option<String>,
-    /// Extra copies that can be deleted for good.
-    pub set_aside: Option<Record>,
     /// The files went into their folders in the list already, so they don't do it again in the toast.
     pub still: bool,
     /// Another one each time, so that its files land once.
@@ -96,7 +94,6 @@ impl Finished {
             to: "to",
             stayed: None,
             undo: None,
-            set_aside: None,
             still: false,
             number: NEXT.fetch_add(1, Ordering::Relaxed),
             at: Instant::now(),
@@ -109,7 +106,6 @@ impl Finished {
     /// Something that the user did.
     pub fn change(record: Record) -> Self {
         let ops = &record.operations;
-        let set_aside = record.mode == Mode::Duplicates && ops.iter().any(|op| op.kind == Kind::Dedupe);
         let title = match record.mode {
             // Such as on a network drive, which has no Trash.
             _ if ops.is_empty() => t!("Nothing changed").to_owned(),
@@ -119,14 +115,10 @@ impl Finished {
             }
             _ => record.summary(),
         };
-        let bytes = ops.iter().filter(|op| op.kind == Kind::Dedupe).map(|op| op.size).sum();
-        let detail = set_aside.then(|| t!("They take up {size} until you delete them.", size = size(bytes)));
-        let mut done =
-            Finished { detail, undo: record.can_undo().then(|| record.id.clone()), ..Finished::of(title, &record) };
+        let mut done = Finished { undo: record.can_undo().then(|| record.id.clone()), ..Finished::of(title, &record) };
         if record.mode == Mode::Undo {
             done.to = "in";
         }
-        done.set_aside = set_aside.then_some(record);
         done
     }
 
@@ -169,7 +161,7 @@ impl Finished {
 
     /// Whether the toast may go by itself. One with something to read or decide stays until it is closed.
     fn fades(&self) -> bool {
-        self.stayed.is_none() && self.set_aside.is_none() && self.detail.is_none()
+        self.stayed.is_none() && self.detail.is_none()
     }
 
     /// Hides the toast when it had its time, and asks to be called again until then. The time starts over

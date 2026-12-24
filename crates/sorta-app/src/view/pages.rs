@@ -3,19 +3,18 @@ use sorta_core::t;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use rune::{Cursor, El, FileDialogOptions, Icon, ScrollSpec, Tx, col, icon, row, text};
+use rune::{Cursor, El, Icon, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Progress, SegmentedControl,
     Select, SelectOption, SortableItem, SortableList, Switch, TextInput, glyphs, watch_scroll_viewport,
 };
-use sorta_core::Verdict;
 use sorta_core::config::{Config, Rule};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, divider, drawings, heading, label, muted, objects, rule as editor, small, templates};
+use super::{ChildIf, divider, drawings, heading, label, muted, objects, small, templates};
 use crate::right_click;
 use crate::rows::file_name;
-use crate::rule::{also_words, exact_words, files_in_list, names_like, place_of, title_of, verdict_words};
+use crate::rule::{also_words, exact_words, files_in_list, names_like, place_of, title_of};
 use crate::settings::{SavedFolder, Theme};
 use crate::shortcuts::Command;
 use crate::state::{App, Step};
@@ -223,15 +222,13 @@ fn rule_line(
     k: &Kit,
     i: usize,
     rule: &Rule,
-    verdict: Option<&Verdict>,
     handle: Option<El>,
     keep: El,
     (subfolders, refused): (bool, Option<String>),
 ) -> El {
-    let words = verdict.map_or_else(|| summary(rule, subfolders), verdict_words);
+    let words = summary(rule, subfolders);
     // A rule from before, or from a file, says on its line why it does nothing.
     let words = refused.unwrap_or(words);
-    let takes = verdict == Some(&Verdict::Takes);
     let remove = IconButton::new(&glyphs::CLOSE)
         .variant(IconButtonVariant::GhostMuted)
         .help(t!("Delete the {rule} rule", rule = title_of(rule)))
@@ -249,7 +246,7 @@ fn rule_line(
         .build(&switches)
         .key(format!("switch-rule:{i}"));
     let detail = small(k, words.clone())
-        .color(if takes { k.c.text_base } else { k.c.text_muted })
+        .color(k.c.text_muted)
         .truncate()
         .shrink()
         .min_w(0.0)
@@ -274,12 +271,16 @@ fn rule_line(
         })
         .child(mark(k, rule))
         .child(two_lines(k, title_of(rule), detail));
-    // What stands out is the rule that takes the file.
-    let quiet = rule.off || verdict.is_some_and(|verdict| *verdict != Verdict::Takes);
-    let open = if quiet { open.opacity(0.55) } else { open };
+    let open = if rule.off { open.opacity(0.55) } else { open };
     let line = row().w_full().pl(if handle.is_some() { 4.0 } else { 12.0 }).pr(12.0).gap(6.0).center_y();
-    let line = if takes { line.fill(k.c.text_accent.alpha(0.14)) } else { line.hover_fill(k.c.hover) };
-    let line = line.hover_group().child_if(handle).child(open).child(keep).child(when_near(remove)).child(switch);
+    let line = line
+        .hover_fill(k.c.hover)
+        .hover_group()
+        .child_if(handle)
+        .child(open)
+        .child(keep)
+        .child(when_near(remove))
+        .child(switch);
     col().w_full().child_if((i > 0).then(|| divider(k).key("divider"))).child(line.key("line"))
 }
 
@@ -309,16 +310,14 @@ fn all_look_inside(config: &Config) -> bool {
 fn rule_list(app: &App, k: &Kit, config: &Config, layer: &mut Vec<El>) -> El {
     let each = !all_look_inside(config);
     let ids = rule_ids(&config.rules);
-    let trial = app.rules.trial.as_ref();
     let root = app.rules.root.clone();
-    let verdict = |i: usize| trial.and_then(|trial| trial.verdicts.get(i));
     let movable = if config.movable() > 1 { config.movable() } else { 0 };
     let (sorted, fixed) = config.rules.split_at(movable);
     // Made up front, because a list draws its lines later, when the menu can't be put on the page any more.
     let mut keeps: Vec<Option<El>> =
         config.rules.iter().enumerate().map(|(i, rule)| Some(keep_button(app, k, i, rule, layer))).collect();
     let items = sorted.iter().enumerate().map(|(i, rule)| {
-        let (kit, own, verdict) = (k.clone(), rule.clone(), verdict(i).cloned());
+        let (kit, own) = (k.clone(), rule.clone());
         let keep = keeps.get_mut(i).and_then(Option::take).unwrap_or_else(row);
         let refused = sorta_core::refused_rule(root.as_deref(), rule);
         SortableItem::with_handle(ids[i].clone(), title_of(rule), move |handle| {
@@ -337,7 +336,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config, layer: &mut Vec<El>) -> El {
                 .label(t!("Move the {rule} rule", rule = title_of(&own)))
                 .help(t!("Drag to move, or use {keys}", keys = keys))
                 .child(icon(&super::GRIP, 16.0).color(kit.c.icon_muted));
-            rule_line(&kit, i, &own, verdict.as_ref(), Some(handle.bind(grip)), keep, (each, refused.clone()))
+            rule_line(&kit, i, &own, Some(handle.bind(grip)), keep, (each, refused.clone()))
         })
     });
     let list = SortableList::new(RULES)
@@ -359,7 +358,6 @@ fn rule_list(app: &App, k: &Kit, config: &Config, layer: &mut Vec<El>) -> El {
             k,
             movable + i,
             rule,
-            verdict(movable + i),
             space,
             keeps.get_mut(movable + i).and_then(Option::take).unwrap_or_else(row),
             (each, sorta_core::refused_rule(app.rules.root.as_deref(), rule)),
@@ -372,11 +370,11 @@ fn rule_list(app: &App, k: &Kit, config: &Config, layer: &mut Vec<El>) -> El {
 /// The key of what scrolls on the page with rules.
 const PAGE: &str = "rules-scroll";
 
-/// Import, export and the other things that are rarely done.
+/// The things that are rarely done.
 fn more_button(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let button = IconButton::new(&super::MORE)
         .variant(IconButtonVariant::GhostMuted)
-        .help(t!("Try a file, import, export or start over"))
+        .help(t!("More"))
         .on_press(|app: &mut App| app.rules.more = !app.rules.more)
         .build(k)
         .key("rules-more-trigger");
@@ -392,10 +390,6 @@ fn more_button(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
             .placement(Placement::BottomEnd)
             .open(true)
             .on_close(|app: &mut App| app.rules.more = false)
-            .item(item(t!("Try a file\u{2026}"), "try-file", editor::pick_try))
-            .separator()
-            .item(item(t!("Import\u{2026}"), "import-rules", pick_import))
-            .item(item(t!("Export\u{2026}"), "export-rules", pick_export))
             .item(item(t!("Save these rules as a template\u{2026}"), "save-folder-template", |app, tx| {
                 app.name_folder_template();
                 tx.focus("template-new-name", true);
@@ -443,8 +437,6 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
         .build(k)
         .key("ignore")
         .w_full();
-    let trial = page.trial.as_ref().zip(page.document.as_ref());
-    let trial = trial.map(|(trial, document)| editor::trial(app, k, trial, &document.config));
     let list = page.document.as_ref().map(|document| rule_list(app, k, &document.config, layer));
     let inside = page.document.as_ref().is_some_and(|document| all_look_inside(&document.config));
     let mut about = t!("When two rules fit a file, the top one wins.").to_owned();
@@ -456,7 +448,6 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
         .gap(12.0)
         .child(head)
         .child(small(k, about).wrap())
-        .child_if(trial)
         .child_if(list)
         .child_if(page.document.as_ref().and_then(|document| not_allowed(app, k, &document.config)))
         .child(
@@ -526,28 +517,6 @@ fn visible(command: &str) -> String {
             || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
     };
     command.chars().map(|c| if hidden(c) { c.escape_default().to_string() } else { c.to_string() }).collect()
-}
-
-fn pick_import(_: &mut App, tx: &mut Tx) {
-    let options = FileDialogOptions { title: t!("Choose a rules file").into(), ..Default::default() };
-    tx.open_file(options, |app: &mut App, answer, _| match answer {
-        Ok(Some(path)) => app.import_rules(&path),
-        Ok(None) => {}
-        Err(e) => app.notice = Some(t!("Couldn't open the file picker: {error}", error = e)),
-    });
-}
-
-fn pick_export(_: &mut App, tx: &mut Tx) {
-    let options = FileDialogOptions {
-        title: t!("Save the rules").into(),
-        file_name: Some("sorta-rules.yaml".into()),
-        ..Default::default()
-    };
-    tx.save_file(options, |app: &mut App, answer, _| match answer {
-        Ok(Some(path)) => app.export_rules(&path),
-        Ok(None) => {}
-        Err(e) => app.notice = Some(t!("Couldn't open the file picker: {error}", error = e)),
-    });
 }
 
 /// One line of a group: what it is, maybe a word about it, and what changes it.

@@ -655,24 +655,6 @@ impl Sorta {
             dropped: false,
         })
     }
-
-    /// Deletes files that were set aside. This can't be undone.
-    pub fn delete_set_aside(&self, record: &Record, job: &Job) -> Result<u64> {
-        let _lock = self.lock(job)?;
-        let root = Root::open(Path::new(&record.root))?;
-        let mut freed = 0;
-        for op in record.operations.iter().filter(|op| op.kind == Kind::Dedupe) {
-            let path = paths::on_disk(&root.path, &op.destination);
-            let same = |stat: &crate::platform::Stat| op.fingerprint.same_metadata(&stat.into());
-            let ours = op.destination.starts_with(paths::HOLDING) && stat(&path).is_ok_and(|stat| same(&stat));
-            if ours {
-                std::fs::remove_file(&path).map_err(|e| Error::io(&path, &e))?;
-                freed += op.size;
-            }
-        }
-        remove_empty(&root.path, &record.created_folders);
-        Ok(freed)
-    }
 }
 
 /// Reads duplicates again in full, so none goes unless its keeper still has the same content.
@@ -1744,9 +1726,9 @@ mod tests {
         request.keepers = BTreeMap::from([(plan.duplicate_groups[0].id.clone(), "b.txt".into())]);
         let plan = bench.sorta.plan_duplicates(&request, &Job::default()).unwrap();
         let record = bench.apply(&plan).unwrap();
-        assert_eq!(bench.sorta.delete_set_aside(&record, &Job::default()).unwrap(), 4);
-        assert_eq!(bench.files(), ["a.txt", "b.txt", "d.txt"]);
-        assert!(!bench.root.join(".sorta").exists());
+        assert_eq!(bench.files()[..2], [".sorta/duplicates/s/c copy.txt", "a.txt"]);
+        bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
+        assert_eq!(bench.files(), ["a.txt", "b.txt", "d.txt", "s/c copy.txt"]);
     }
 
     #[test]

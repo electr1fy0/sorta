@@ -189,11 +189,6 @@ fn result(app: &App, k: &Kit, done: &Finished) -> Option<El> {
     }));
 
     let mut buttons = row().gap(4.0).center_y();
-    if let Some(record) = done.set_aside.clone() {
-        let delete = Button::new(t!("Delete for good…")).variant(ButtonVariant::Ghost);
-        let ask = move |app: &mut App| app.deleting = Some(record.clone());
-        buttons = buttons.child(delete.on_press(ask).build(k).key("delete"));
-    }
     if let Some(id) = done.undo.clone() {
         let undo = Button::new(t!("Undo")).variant(ButtonVariant::Ghost).shortcut(Command::Undo.keys());
         let undo = undo.disabled(app.is_applying()).on_press(move |app: &mut App| app.undo(&id));

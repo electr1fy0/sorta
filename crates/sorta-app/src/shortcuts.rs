@@ -98,7 +98,7 @@ impl Command {
         if self == Command::Apply && app.is_building() {
             return app.rule.for_now && app.rule.ready() > 0;
         }
-        if app.is_building() || app.deleting.is_some() || app.look.is_some() || app.folder.menu.is_some() {
+        if app.is_building() || app.look.is_some() || app.folder.menu.is_some() {
             return false;
         }
         // Practicing is part of the setup, and stays on its one folder.

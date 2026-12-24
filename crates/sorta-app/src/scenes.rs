@@ -428,7 +428,7 @@ fn do_once(app: &mut App) {
     app.settle();
 }
 
-/// What `sorta duplicates` does, whose copies can still be deleted here.
+/// Sets the extra copies aside, in a folder of their own.
 pub fn set_copies_aside(app: &mut App) {
     let request = Request { root: app.folder.path.clone(), max_depth: usize::MAX, ..Request::default() };
     let plan = app.sorta.plan_duplicates(&request, &Job::default()).expect("a plan");
@@ -440,11 +440,6 @@ fn set_aside(app: &mut App) {
     open(app);
     set_copies_aside(app);
     app.settle();
-}
-
-fn delete(app: &mut App) {
-    set_aside(app);
-    app.deleting = app.folder.finished.as_ref().and_then(|done| done.set_aside.clone());
 }
 
 fn no_copies(app: &mut App) {
@@ -734,17 +729,6 @@ fn switched_off(app: &mut App) {
     app.switch_rule(4, false);
 }
 
-/// A file is tried on the rules.
-fn trying(app: &mut App) {
-    conditions(app);
-    app.try_file(app.place_of("Sorta-0.8.0.dmg"));
-    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
-    while app.rules.trial.is_none() && std::time::Instant::now() < deadline {
-        app.receive();
-        std::thread::sleep(std::time::Duration::from_millis(5));
-    }
-}
-
 /// A code project, opened like any folder.
 pub fn project(app: &mut App) {
     *app = demo();
@@ -989,7 +973,6 @@ pub const ALL: &[Scene] = &[
     ("project", project),
     ("duplicates", duplicates),
     ("set-aside", set_aside),
-    ("delete", delete),
     ("no-copies", no_copies),
     ("copied-folder", copied_folder),
     ("rename", rename),
@@ -1016,7 +999,6 @@ pub const ALL: &[Scene] = &[
     ("rule-tags", rule_tags),
     ("rule-more", rule_more),
     ("rule-search", rule_search),
-    ("trying", trying),
     ("switched-off", switched_off),
     ("history", history),
     ("history-empty", history_empty),

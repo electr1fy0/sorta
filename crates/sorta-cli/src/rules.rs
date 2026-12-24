@@ -54,10 +54,6 @@ pub enum Command {
         #[arg(long)]
         command: Option<String>,
     },
-    /// Save the rules to a file, to keep or to give to someone
-    Export { file: PathBuf },
-    /// Add the rules from a file on top of yours. Commands in it don't run until you allow them
-    Import { file: PathBuf },
     /// Print where the rules are
     Path,
     /// Open the rules file in your editor
@@ -218,38 +214,6 @@ pub fn run(command: Command, dir: &Path, sorta: &Sorta, global: &Global, output:
             ask_to_allow(&[command.as_str()], sorta, global, output)?;
         }
         Command::Allow { command: None } => ask_to_allow(&current()?.config.commands(), sorta, global, output)?,
-        Command::Export { file } => {
-            if file.exists() && !global.yes {
-                return Err(Error::new("file_exists", format!("{} exists. Add --yes to replace it", file.display())));
-            }
-            let config = current()?.config;
-            sorta_core::write_atomic(&file, config.to_yaml().as_bytes()).map_err(|e| Error::io(&file, &e))?;
-            output.result(json!({"path": file}), || format!("Saved {}", file.display()));
-        }
-        Command::Import { file } => {
-            let from = sorta.config(None, &Rules::File(file))?;
-            let document = current()?;
-            let mut config = document.config.clone();
-            let added = config.import(from.config.clone());
-            let waiting: Vec<_> = from.config.commands().into_iter().filter(|c| !sorta.command_allowed(c)).collect();
-            if added > 0 && !global.dry_run {
-                sorta.save_rules(&document, &config)?;
-            }
-            let value = json!({"added": added, "commands_to_allow": waiting, "warnings": from.warnings});
-            output.result(value, || {
-                let done = if global.dry_run { "Would add" } else { "Added" };
-                let mut text = format!("{done} {added} from the file.\n");
-                for warning in &from.warnings {
-                    text += &format!("Note: {warning}\n");
-                }
-                if !waiting.is_empty() {
-                    text += "These commands came with it and don't run yet:\n";
-                    text += &waiting.iter().map(|command| format!("  {}\n", visible(command))).collect::<String>();
-                    text += "Read them, then allow the ones you trust with: sorta rules allow\n";
-                }
-                text
-            });
-        }
         Command::Path => {
             let path = current()?.path;
             let value = json!({"path": path, "exists": path.is_some()});

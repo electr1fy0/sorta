@@ -510,24 +510,6 @@ impl Config {
         Ok(if is_shorthand(text) { parse_shorthand(text) } else { parse_yaml(text)? })
     }
 
-    /// Puts the rules and ignore patterns from someone else's file on top of these, where they win. Returns how
-    /// many were new. Their commands don't run until they are allowed, see [`crate::Sorta::allow_command`].
-    pub fn import(&mut self, other: Config) -> usize {
-        let new: Vec<Rule> =
-            other.rules.into_iter().filter(|rule| !self.rules.iter().any(|known| known.same_as(rule))).collect();
-        let mut added = new.len();
-        for rule in new.into_iter().rev() {
-            self.add(rule);
-        }
-        for pattern in other.ignore {
-            if !self.ignore.contains(&pattern) {
-                self.ignore.push(pattern);
-                added += 1;
-            }
-        }
-        added
-    }
-
     /// The commands that rules run, each once.
     pub fn commands(&self) -> Vec<&str> {
         let mut commands: Vec<&str> = self.rules.iter().filter_map(|rule| rule.also.run.as_deref()).collect();
@@ -1279,7 +1261,7 @@ mod tests {
     }
 
     #[test]
-    fn extras_are_written_and_read_again_and_imported_on_top() {
+    fn extras_are_written_and_read_again() {
         let text = "top_rule_wins: true\n\nrules:\n  - folder: Zips\n    keywords: [.zip]\n    \
                     run: \"say \\\"hi\\\"\\nsay: bye #1\"\n\n  - trash: true\n    keywords: [.dmg]\n    run: rm\n";
         let config = Config::parse(text).unwrap();
@@ -1287,12 +1269,6 @@ mod tests {
         assert_eq!(config.warnings.len(), 1, "{:?}", config.warnings);
         let again = Config::parse(&config.to_yaml()).unwrap();
         assert_eq!(again.rules[0].also, config.rules[0].also);
-
-        let mut mine = Config::parse(DEFAULT).unwrap();
-        let before = mine.rules.len();
-        assert_eq!(mine.import(config.clone()), 2);
-        assert_eq!((mine.rules[0].folder.as_str(), mine.rules.len()), ("Zips", before + 2));
-        assert_eq!(mine.import(config), 0);
     }
 
     /// Rules could do that up to 0.12.0. One for the Trash may only have thrown away what it had unzipped.

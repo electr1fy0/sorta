@@ -15,8 +15,7 @@ results to its window.
 ## Plans
 
 Sorting, setting duplicates aside, renaming, a list of moves from an agent and undo all make the same
-thing: a plan, which is a list of file moves. Nothing else changes files, except that the app can delete copies
-that were set aside.
+thing: a plan, which is a list of file moves. Nothing else changes files.
 
 1. A plan is shown before it is applied, except for folders the user chose to watch.
 2. Each file is checked again just before it moves. If it changed, it is skipped, with a reason.
@@ -167,8 +166,8 @@ The builder (`builder.rs`, `ideas.rs` and `view/rule.rs` in the app) replaces th
 - Every setting is next to what it is about, and none are behind "Advanced". Copying and commands are at the end of the
   menu for actions. The order of rules is changed on the page with rules.
 - Files that get a new name stay in their folder while the folder to move to is empty.
-- A file that is dropped on the page is tried on the rule, or on all of them on the page with rules
-  (`Sorta::try_rules`), and nothing moves.
+- A file that is dropped while a rule is being made does nothing. `sorta why` says which rule takes a file
+  (`Sorta::try_rules`).
 
 A rule looks at the name first, then at its conditions in `sorta-core/src/conditions.rs`. Files are only
 opened when a rule with a condition could win.
@@ -220,7 +219,6 @@ as before. Files that only go along with another one get none of it.
 - **A command runs only if this exact text was allowed on this computer** (`commands.json` in Sorta's data).
   Rules files can come from anywhere, also inside a downloaded folder. Typing a command into the builder or at a
   terminal allows it.
-- Importing puts the rules of a file on top and leaves out those that are there already.
 
 ## Files that people move themselves
 
@@ -391,8 +389,8 @@ It is the one choice from the edge-case audit that two people could want either 
 - Only a Mac tells an app about files that are dropped on its icon. On Linux the window with today's files takes
   them. On Windows that window closes before anyone gets there, so files go on Sorta's own window.
 - Sorta's own window takes files too, and says what happened with an **Undo** of its own on whatever page it is.
-  It opens a folder instead of sorting it, and on **Rules** a file is only tried against them. During the setup,
-  and before any folder is open, a file opens its folder.
+  It opens a folder instead of sorting it. During the setup, and before any folder is open, a file opens its
+  folder.
 
 The icon hops once when files were sorted, and not again while more keep arriving within ten seconds. During
 something longer its rows fill up one by one. Linux only gets the second, because it sends each picture to another
@@ -405,8 +403,7 @@ just happened into words.
 
 - A result is a toast over the list, so nothing moves for it. It goes after 8 seconds, but not while the
   pointer or the keyboard is on it. ⌘Z still undoes the change after that, and so does History.
-- A toast with something to read or decide stays until it is closed: a file that stayed, copies that were set
-  aside, or an error.
+- A toast with something to read or decide stays until it is closed: a file that stayed, or an error.
 - For a minute, news from watching doesn't replace a result, so its **Undo** doesn't change under the pointer.
 - Files drop into its folder once, when it appears. With reduced motion they don't move.
 - Problems that last, such as a folder that can't be watched, are lines above the bottom row, with what helps.
