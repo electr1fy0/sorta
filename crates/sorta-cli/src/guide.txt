@@ -70,6 +70,12 @@ ending never changes.
 Extra copies
   sorta do DIR --extra-copy --trash --subfolders
 
+Only clear extras are picked: one in the same folder, or with a name like "(1)" or "- Copy". A copy
+in another folder may be there on purpose, so it has "optional": true and stays when you apply, also
+with --yes. Ask the user about those. To move one too, apply with --only and the ids of every change
+you want. A copied folder is in "folder_copies" [{folder, original, files, differ}]; files in "differ"
+stay.
+
 The oldest file whose name and folders don't say "copy" or "(1)" stays. The preview has
 "duplicate_groups"; --keep GROUP=PATH picks another one to stay. Without --subfolders only files next
 to each other are compared. Use --move FOLDER instead of --trash to set the copies aside.
@@ -182,7 +188,7 @@ Output with --json is one line on stdout:
   {"ok":true,"result":{...}}
   {"ok":false,"error":{"code":"...","message":"...","recovery_action":"..."}}
 
-  Preview  status "preview", token, summary, changes [{id, kind, from, to, size, reason}],
+  Preview  status "preview", token, summary, changes [{id, kind, from, to, size, reason, optional}],
            skipped [{path, reason}], unmatched [path], warnings, duplicate_groups
   Applied  status "applied", id, summary, changes, skipped
 

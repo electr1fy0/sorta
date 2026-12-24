@@ -353,6 +353,22 @@ fn extra_copies_can_go_to_the_trash() {
     assert!(bench.has("b/sorta-copy.txt"));
 }
 
+#[test]
+fn a_copy_in_another_folder_has_to_be_picked() {
+    let bench = Bench::new(&[("a.txt", "same"), ("work/b.txt", "same"), ("a (1).txt", "same")]);
+    let copies = ["do", ".", "--extra-copy", "--subfolders", "--move", "Extras"];
+    let preview = bench.ok(&copies);
+    let optional = |from: &str| {
+        let changes = preview["changes"].as_array().unwrap();
+        changes.iter().find(|change| change["from"] == from).unwrap()["optional"].clone()
+    };
+    assert_eq!((optional("a (1).txt"), optional("work/b.txt")), (false.into(), true.into()));
+    let text = bench.text(&copies);
+    assert!(text.contains("Also in other folders, not picked (1)"), "{text}");
+    bench.ok(&[&copies[..], &["--yes"]].concat());
+    assert!(bench.has("work/b.txt") && bench.has("Extras/a (1).txt"));
+}
+
 /// A stand-in for the app: it notes what it was asked and changes its settings the way the app does.
 #[cfg(all(unix, not(target_os = "macos")))]
 #[test]

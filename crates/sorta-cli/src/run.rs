@@ -4,7 +4,7 @@ use std::collections::{BTreeMap, HashSet};
 use std::fmt;
 
 use serde_json::{Value, json};
-use sorta_core::{Error, Job, Mode, Operation, Plan, Record, Result, Skipped, Sorta};
+use sorta_core::{Error, Job, Mode, Operation, Plan, Record, Result, Skipped, Sorta, count_files};
 
 use crate::Global;
 use crate::output::{Output, print_line, size};
@@ -14,7 +14,8 @@ const SHOWN: usize = 8;
 
 /// Previews a plan, then applies it if `--yes` was given or the person agrees.
 pub fn review(sorta: &Sorta, plan: &Plan, global: &Global, output: &Output) -> Result<Option<Record>> {
-    if global.yes && !plan.operations.is_empty() {
+    // Copies that may be there on purpose only go if someone picks them.
+    if global.yes && plan.operations.iter().any(|op| !op.optional) {
         return apply(sorta, plan, None, output).map(Some);
     }
     let ask = output.can_ask() && !global.dry_run && !plan.operations.is_empty();
@@ -28,6 +29,7 @@ pub fn review(sorta: &Sorta, plan: &Plan, global: &Global, output: &Output) -> R
         "changes": changes(&plan.operations),
         "skipped": plan.skipped,
         "unmatched": plan.unmatched,
+        "folder_copies": plan.folder_copies,
         "warnings": plan.warnings,
         "duplicate_groups": plan.duplicate_groups.iter().map(|group| {
             json!({"id": group.id, "keep": group.keeper, "members": group.members, "size": group.size})
@@ -37,6 +39,9 @@ pub fn review(sorta: &Sorta, plan: &Plan, global: &Global, output: &Output) -> R
         let mut text = describe(plan);
         if !ask && !plan.operations.is_empty() {
             text += &format!("\nNothing has changed. To go ahead: sorta apply {token}\n");
+            if plan.operations.iter().any(|op| op.optional) {
+                text += "With --only ID,ID it makes just those changes, also ones that are not picked.\n";
+            }
         }
         text
     });
@@ -83,13 +88,16 @@ fn choose(plan: &Plan) -> Result<Option<HashSet<String>>> {
         inquire::InquireError::OperationCanceled | inquire::InquireError::OperationInterrupted => Ok(None),
         e => Err(Error::new("command_error", e.to_string())),
     };
-    let question = format!("{}?", plan.summary.trim_end_matches('.'));
-    match inquire::Select::new(&question, vec!["Yes", CHOOSE, NO]).prompt() {
-        Ok(CHOOSE) => {}
-        Ok(NO) => return Ok(None),
-        // Copies that may be there on purpose only go if someone picks them.
-        Ok(_) => return Ok(Some(plan.operations.iter().filter(|op| !op.optional).map(|op| op.id.clone()).collect())),
-        Err(e) => return cancelled(e),
+    let picked: HashSet<String> = plan.operations.iter().filter(|op| !op.optional).map(|op| op.id.clone()).collect();
+    // With nothing picked there is nothing to say yes to, only files to choose from.
+    if !picked.is_empty() {
+        let question = format!("{}?", plan.summary.trim_end_matches('.'));
+        match inquire::Select::new(&question, vec!["Yes", CHOOSE, NO]).prompt() {
+            Ok(CHOOSE) => {}
+            Ok(NO) => return Ok(None),
+            Ok(_) => return Ok(Some(picked)),
+            Err(e) => return cancelled(e),
+        }
     }
 
     struct Choice<'a>(&'a Operation);
@@ -111,7 +119,7 @@ pub fn changes(operations: &[Operation]) -> Vec<Value> {
     let change = |op: &Operation| {
         json!({
             "id": op.id, "kind": op.kind, "from": op.source, "to": op.destination,
-            "size": op.size, "reason": op.reason,
+            "size": op.size, "reason": op.reason, "optional": op.optional,
         })
     };
     operations.iter().map(change).collect()
@@ -127,8 +135,23 @@ fn describe(plan: &Plan) -> String {
         };
     }
 
+    // A copied folder is one line, not one for each of its files.
+    let in_copy: HashSet<&str> =
+        plan.folder_copies.iter().flat_map(|copy| copy.files.iter().map(String::as_str)).collect();
+    for copy in &plan.folder_copies {
+        let (folder, original) = (&copy.folder, &copy.original);
+        text += &match copy.differ.len() {
+            0 => format!("{folder} is the same as {original} ({})\n", count_files(copy.files.len())),
+            differ => format!(
+                "{folder} is a copy of {original} ({} the same). These stay, as they differ:\n{}",
+                count_files(copy.files.len()),
+                list(&copy.differ[..differ])
+            ),
+        };
+    }
+
     let mut folders: BTreeMap<&str, Vec<String>> = BTreeMap::new();
-    for op in &plan.operations {
+    for op in plan.operations.iter().filter(|op| !op.optional && !in_copy.contains(op.source.as_str())) {
         let (folder, name) = op.destination.rsplit_once('/').unwrap_or((".", &op.destination));
         let renamed = !op.is_extra_copy() && op.source.rsplit('/').next() != Some(name);
         let line = if renamed { format!("{} → {name}", op.source) } else { op.source.clone() };
@@ -139,9 +162,18 @@ fn describe(plan: &Plan) -> String {
         text += &format!("{} ({})\n", sorta_core::shown(folder), files.len());
         text += &list(&files);
     }
-    let bytes: u64 = plan.operations.iter().filter(|op| op.is_extra_copy()).map(|op| op.size).sum();
+    let extra = plan.operations.iter().filter(|op| op.is_extra_copy() && !op.optional);
+    let bytes: u64 = extra.map(|op| op.size).sum();
     if bytes > 0 {
         text += &format!("The extra copies take up {}.\n", size(bytes));
+    }
+    // Every one of these has its id, or nobody could pick it.
+    let optional: Vec<&Operation> = plan.operations.iter().filter(|op| op.optional).collect();
+    if !optional.is_empty() {
+        text += &format!("Also in other folders, not picked ({})\n", optional.len());
+        for op in optional {
+            text += &format!("  {}  {}\n", op.id, op.source);
+        }
     }
     text += &skipped(&plan.skipped);
     if !plan.unmatched.is_empty() {
