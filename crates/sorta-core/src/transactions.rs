@@ -1271,6 +1271,10 @@ mod tests {
             fn walk(root: &Path, dir: &Path, out: &mut BTreeMap<String, Option<String>>) {
                 for entry in std::fs::read_dir(dir).unwrap() {
                     let path = entry.unwrap().path();
+                    // A Mac keeps notes about a file next to it on disks such as exFAT.
+                    if path.file_name().is_some_and(|name| name.to_string_lossy().starts_with("._")) {
+                        continue;
+                    }
                     let rel = path.strip_prefix(root).unwrap().to_str().unwrap().replace('\\', "/");
                     if path.is_dir() {
                         out.insert(rel, None);

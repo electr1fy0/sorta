@@ -372,6 +372,9 @@ say `arrivals`. On a Mac the window is Liquid Glass, or the older see-through ma
 26. It is solid on Windows and Linux. Linux doesn't tell an app where its icon is, so there it is a
 normal window, and the icon also has a short menu.
 
+A known file that gets a new name stays known, so it isn't sorted. **Sort renamed files** in Settings turns that off.
+It is the one choice from the edge-case audit that two people could want either way.
+
 ## Files that are dropped on Sorta
 
 `crates/sorta-app/src/dropped.rs` sorts them at once, without a preview, because dropping them there asks for it.

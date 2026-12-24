@@ -22,6 +22,8 @@ pub struct Settings {
     pub no_updates: bool,
     /// The folder for dropped files that aren't in one of the others.
     pub inbox: Option<PathBuf>,
+    /// In a watched folder, sort a file again when someone renames it.
+    pub sort_renamed: bool,
     /// Keep out of the right-click menu of folders.
     pub no_right_click: bool,
     /// The first launch isn't finished yet.

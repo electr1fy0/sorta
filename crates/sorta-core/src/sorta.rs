@@ -754,6 +754,10 @@ impl Sorta {
         let blocked = blocked.or_else(|| kept.filter(|_| takes.is_some()));
         let refused = takes.and_then(|i| crate::places::refused_rule(Some(root), &config.rules[i]));
         let blocked = blocked.or(refused);
+        // Sorting leaves a file that another one points at, so this says so too.
+        let moves = takes.is_some_and(|i| !config.rules[i].trash);
+        let linked = moves.then(|| crate::linked::held(root, std::iter::once(name)).remove(&name.to_lowercase()));
+        let blocked = blocked.or(linked.flatten());
         let place = place.filter(|_| blocked.is_none());
         Ok(Trial { name: name.to_owned(), verdicts, place, ignored, blocked })
     }
@@ -771,6 +775,11 @@ impl Sorta {
             paths::validate(from)?;
             let destination = if to.ends_with('/') { format!("{to}{}", paths::name(from)) } else { to.clone() };
             paths::validate(&destination)?;
+            // Nothing here reads `~` as the home folder, so it would become a folder with that name.
+            if destination.split('/').next() == Some("~") && !draft.root.path.join("~").is_dir() {
+                let message = format!("path {destination:?} must be relative to the folder, without \"~\"");
+                return Err(Error::new("invalid_path", message));
+            }
             if destination == *from {
                 continue;
             }

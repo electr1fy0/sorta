@@ -321,6 +321,7 @@ impl App {
         let settings = Settings::load(sorta.data_dir(), home.clone());
         let home = home.unwrap_or_default();
         let mut watched = Watched::default();
+        watched.sort_renamed(settings.sort_renamed);
         watched.set(settings.watched());
         let mut app = App {
             sidebar: PaneState::new(220.0).range(180.0, 340.0),

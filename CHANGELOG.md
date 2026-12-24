@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- A new switch in Settings, **Sort renamed files**, off to begin with: in a watched folder, a file that you rename is sorted again.
 - Rules that arrive inside a downloaded folder start switched off.
 - Folders such as `~/.ssh`, `~/.config` and `AppData` can't be sorted.
 - While watching, a file that was seen to grow is left for 30 seconds, and on Linux one that a program is writing to waits. A file that you rename stays where it is.

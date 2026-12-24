@@ -521,6 +521,8 @@
   "These rules came with a download, so they are off. Turn on the ones you trust": "ये नियम एक डाउनलोड के साथ आए हैं, इसलिए बंद हैं। जिन पर भरोसा हो उन्हें चालू करें",
   "{file} links to it": "{file} इससे जुड़ा है",
   "it links to files next to it": "यह पास की फ़ाइलों से जुड़ा है",
+  "Sort renamed files": "नाम बदली फ़ाइलें छाँटें",
+  "In watched folders, a file that you rename is sorted again.": "निगरानी वाले फ़ोल्डरों में, जिस फ़ाइल का नाम आप बदलें वह फिर से छाँटी जाती है।",
  "Also identical": "ये भी एक जैसी हैं",
  "{files} in {folder}": "{folder} में {files}",
  "Nothing here is clearly an extra copy": "यहाँ कुछ भी साफ़ तौर पर फ़ालतू कॉपी नहीं",

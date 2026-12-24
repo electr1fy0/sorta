@@ -521,6 +521,8 @@
   "These rules came with a download, so they are off. Turn on the ones you trust": "これらのルールはダウンロードに含まれていたため、オフになっています。信頼できるものだけをオンにしてください",
   "{file} links to it": "{file} がこのファイルを参照しています",
   "it links to files next to it": "隣のファイルを参照しています",
+  "Sort renamed files": "名前を変えたファイルを整理",
+  "In watched folders, a file that you rename is sorted again.": "監視中のフォルダでは、名前を変えたファイルはもう一度整理されます。",
  "Also identical": "ほかの同一ファイル",
  "{files} in {folder}": "{folder}内の{files}",
  "Nothing here is clearly an extra copy": "明らかに余分なコピーはありません",

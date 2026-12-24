@@ -155,6 +155,8 @@ pub fn open_privacy_settings() -> Result<(), String> {
 #[derive(Default)]
 pub struct Watched {
     folders: Vec<(PathBuf, Arc<Watcher>)>,
+    /// What Settings says about renamed files, for every thread.
+    sort_renamed: Arc<AtomicBool>,
     /// What the threads need. Without it the folders are only remembered.
     tools: Option<(Sorta, Link)>,
 }
@@ -201,6 +203,10 @@ impl Watched {
         }
     }
 
+    pub fn sort_renamed(&self, on: bool) {
+        self.sort_renamed.store(on, Ordering::Relaxed);
+    }
+
     pub fn contains(&self, path: &Path) -> bool {
         self.folders.iter().any(|(watched, _)| watched == path)
     }
@@ -215,8 +221,8 @@ impl Watched {
 
     fn spawn(&self, path: &Path, watcher: &Arc<Watcher>) {
         let Some((sorta, link)) = self.tools.clone() else { return };
-        let (folder, own) = (path.to_owned(), watcher.clone());
-        let work = move || look_after(&sorta, &folder, &own, &link);
+        let (folder, own, renamed) = (path.to_owned(), watcher.clone(), self.sort_renamed.clone());
+        let work = move || look_after(&sorta, &folder, &own, &renamed, &link);
         match std::thread::Builder::new().name("sorta-watch".into()).spawn(work) {
             Ok(thread) => {
                 watcher.thread.set(thread.thread().clone()).ok();
@@ -232,7 +238,7 @@ impl Watched {
     }
 }
 
-fn look_after(sorta: &Sorta, path: &Path, watcher: &Watcher, link: &Link) {
+fn look_after(sorta: &Sorta, path: &Path, watcher: &Watcher, renamed: &AtomicBool, link: &Link) {
     const TRY_AGAIN: Duration = Duration::from_secs(3);
     let mut watch: Option<Watch> = None;
     let mut told = None;
@@ -244,6 +250,7 @@ fn look_after(sorta: &Sorta, path: &Path, watcher: &Watcher, link: &Link) {
                 // The folder may be on a disk that comes back later.
                 none => none.insert(sorta.watch(path)?),
             };
+            watch.sort_renamed(renamed.load(Ordering::Relaxed));
             if watcher.now.swap(false, Ordering::Relaxed) {
                 watch.look_now();
             }

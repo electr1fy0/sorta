@@ -62,6 +62,12 @@ impl App {
         }
     }
 
+    pub fn set_sort_renamed(&mut self, on: bool) {
+        self.settings.sort_renamed = on;
+        self.watched.sort_renamed(on);
+        self.save_settings();
+    }
+
     pub fn set_right_click(&mut self, on: bool) {
         self.settings.no_right_click = !on;
         self.save_settings();

@@ -733,6 +733,10 @@ fn general(app: &App, k: &Kit) -> El {
         let detail = t!("Sort with Sorta, when you right-click a folder.");
         lines.push(setting(k, t!("Right-click menu"), detail, control.key("right-click")));
     }
+    let renamed = app.settings.sort_renamed;
+    let control = switch(k, t!("Sort renamed files"), renamed, move |app| app.set_sort_renamed(!renamed));
+    let detail = t!("In watched folders, a file that you rename is sorted again.");
+    lines.push(setting(k, t!("Sort renamed files"), detail, control.key("sort-renamed")));
     lines.push(shortcuts(app, k));
     let again = Button::new(t!("Run again")).on_press(|app: &mut App| app.set_step(Step::Hello));
     let detail = t!("Your folders, rules and history stay as they are.");

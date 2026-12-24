@@ -75,6 +75,8 @@ pub struct Watch {
     /// The known files as they were last seen, by number: their name, size and time. A new name for one of them
     /// isn't a new file.
     seen: HashMap<u64, (String, u64, i64)>,
+    /// A known file with a new name counts as new, and is sorted.
+    renamed_are_new: bool,
     /// Known files that are missing, and since when. An app that saves a file may take it away for a moment.
     gone: HashMap<String, Instant>,
     waiting: HashMap<String, Arrival>,
@@ -196,6 +198,7 @@ impl Sorta {
             pace: PACE,
             gone: HashMap::new(),
             seen: HashMap::new(),
+            renamed_are_new: false,
             waiting: HashMap::new(),
             folder: None,
             folder_time: None,
@@ -447,7 +450,7 @@ impl Watch {
             let renamed = self.seen.get(&print.inode).is_some_and(|(name, size, mod_time)| {
                 (*size, *mod_time) == (print.size, print.mod_time) && !present.contains(name.as_str())
             });
-            if renamed {
+            if renamed && !self.renamed_are_new {
                 self.unsaved |= self.known.insert(file.rel.clone());
             }
         }
@@ -455,6 +458,11 @@ impl Watch {
         let seen = known
             .map(|file| (file.fingerprint.inode, (file.rel.clone(), file.fingerprint.size, file.fingerprint.mod_time)));
         self.seen = seen.collect();
+    }
+
+    /// Whether a file that someone renames is sorted again. Without this it stays where it is.
+    pub fn sort_renamed(&mut self, on: bool) {
+        self.renamed_are_new = on;
     }
 
     /// Lets go of known files that were removed, so a new one with that name counts as new.
@@ -750,6 +758,15 @@ mod tests {
         fs::rename(t.root.join("old.pdf"), t.root.join("still old.pdf")).unwrap();
         assert_eq!(t.look() + t.look() + t.look(), 0);
         assert!(t.root.join("still old.pdf").exists());
+    }
+
+    #[test]
+    fn a_renamed_file_is_sorted_again_if_someone_wants_that() {
+        let mut t = setup();
+        t.watch.sort_renamed(true);
+        assert_eq!(t.look(), 0);
+        fs::rename(t.root.join("old.pdf"), t.root.join("still old.pdf")).unwrap();
+        assert_eq!(t.look() + t.look(), 1);
     }
 
     #[test]

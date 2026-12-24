@@ -521,6 +521,8 @@
   "These rules came with a download, so they are off. Turn on the ones you trust": "Estas reglas llegaron con una descarga, así que están desactivadas. Activa las que te den confianza",
   "{file} links to it": "{file} enlaza a este archivo",
   "it links to files next to it": "enlaza a archivos que están a su lado",
+  "Sort renamed files": "Ordenar archivos renombrados",
+  "In watched folders, a file that you rename is sorted again.": "En las carpetas vigiladas, un archivo que renombres se vuelve a ordenar.",
  "Also identical": "También idénticos",
  "{files} in {folder}": "{files} en {folder}",
  "Nothing here is clearly an extra copy": "Nada aquí es claramente una copia de más",

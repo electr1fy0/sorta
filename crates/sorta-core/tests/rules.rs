@@ -525,3 +525,21 @@ fn what_a_link_leads_to_stays_where_it_is() {
     let rules = "rules:\n  - {folder: Docs, keywords: [.pdf]}\n";
     assert_eq!(bench.plan(rules), ["other.pdf > Docs/other.pdf"]);
 }
+
+#[test]
+fn why_says_what_sorting_would_say_about_a_linked_file() {
+    let bench = Bench::new(&["song.mp3"]);
+    std::fs::write(bench.files.path().join("mix.m3u"), "song.mp3\n").unwrap();
+    let config = sorta_core::config::Config::parse("rules:\n  - {folder: Music, keywords: [.mp3]}\n").unwrap();
+    let trial = bench.sorta().try_rules(&bench.files.path().join("song.mp3"), &config).unwrap();
+    assert!(trial.place.is_none() && trial.blocked.is_some_and(|why| why.contains("mix.m3u")));
+}
+
+#[test]
+fn a_move_to_a_tilde_is_refused() {
+    let bench = Bench::new(&["a.txt"]);
+    let moves = std::collections::BTreeMap::from([("a.txt".to_owned(), "~/.ssh/a.txt".to_owned())]);
+    let request = Request { root: bench.files.path().into(), ..Request::default() };
+    let error = bench.sorta().plan_moves(&request, &moves, &Job::default()).unwrap_err();
+    assert_eq!(error.code, "invalid_path", "{error}");
+}

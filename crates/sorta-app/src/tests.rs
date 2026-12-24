@@ -2455,3 +2455,12 @@ fn folders_of_the_sidebar_change_places() {
     ui.click(&row(&downloads));
     assert_eq!(ui.app().folder.path, downloads);
 }
+
+#[test]
+fn renamed_files_are_sorted_again_only_if_someone_switches_it_on() {
+    let mut ui = Ui::new();
+    ui.click("settings");
+    assert!(!ui.app().settings.sort_renamed);
+    ui.click("sort-renamed");
+    assert!(ui.app().settings.sort_renamed);
+}
