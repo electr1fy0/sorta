@@ -1,12 +1,29 @@
+<div align="center">
+
+<img src="assets/icon.svg" width="112" alt="">
+
 # Sorta
 
-Sorta tidies a folder. It puts files in the right place by simple rules, sets aside duplicates and
-cleans up file names. You see every change first, and you can undo it.
+**Put files where they belong, by simple rules.**<br>
+See every change first, and undo it.
 
-It is a desktop app for macOS, Windows and Linux, and a `sorta` command for terminals, scripts and
-AI agents. The app comes with the command.
+[![Latest release](https://img.shields.io/github/v/release/electr1fy0/sorta?color=2f7fe0)](https://github.com/electr1fy0/sorta/releases/latest)
+[![CI](https://img.shields.io/github/actions/workflow/status/electr1fy0/sorta/ci.yml?branch=main&label=CI)](https://github.com/electr1fy0/sorta/actions/workflows/ci.yml)
+[![macOS, Windows and Linux](https://img.shields.io/badge/platforms-macOS%20%7C%20Windows%20%7C%20Linux-555)](#install)
+[![MIT license](https://img.shields.io/badge/license-MIT-3da639)](LICENSE)
 
-![Sorta showing where the files in Downloads will go](assets/screenshot.png)
+[Website](https://trysorta.app) · [Help](https://trysorta.app/help/) · [Download](https://github.com/electr1fy0/sorta/releases/latest) · [Changelog](CHANGELOG.md)
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="assets/screenshots/sort-dark.png">
+  <img src="assets/screenshots/sort.png" width="860" alt="Sorta showing where the files in Downloads will go">
+</picture>
+
+</div>
+
+Sorta sorts a folder, clears out extra copies and cleans up file names. It is a desktop app for macOS,
+Windows and Linux, and a `sorta` command for terminals, scripts and AI agents. The app comes with the
+command.
 
 ## Install
 
@@ -44,23 +61,49 @@ cargo install --git https://github.com/electr1fy0/sorta sorta-cli
 
 ## The app
 
-Pick a folder. Sorta shows where each file would go. Untick what should stay, then move the rest.
+Pick a folder and choose how to sort it: by type, by month, or by rules of your own. Sorta shows where
+each file would go. Untick what should stay, then move the rest.
 
-- **Sort** puts files into folders by your rules.
-- **Find extra copies** finds identical files and moves all but one to the Trash or a folder.
-- **Rename files** cleans up names, or builds new ones from what is inside a file: the date and place of a
-  photo, the artist and title of a song, the title of a PDF, or a date or invoice number written in a
-  document. It can also find and replace text.
-- **Watch for new files** sorts files as they arrive. Sorta stays in the menu bar or system tray
-  after you close its window. Click it there to see what arrived today and where it is now, to put
-  a file back, and to turn watching on or off. **Settings** has a switch for each folder.
-- **History** lists what Sorta did, day by day. It undoes any change, or just one of its files, and finds a file by
-  name to tell you where it is now. If you moved a file yourself or put it back, **Sort again** hands it back to
-  your rules.
+<table>
+<tr>
+<td width="50%"><img src="assets/screenshots/new-rule.png" alt="Making a rule, with the files that fit and their new names"></td>
+<td width="50%"><img src="assets/screenshots/conditions.png" alt="The rules of a folder, with templates beside them"></td>
+</tr>
+<tr>
+<td><b>Make a rule</b> by searching. The files that fit show their new place and name while you type.</td>
+<td><b>Order your rules.</b> When two fit a file, the top one wins. Keep sets of them as templates.</td>
+</tr>
+<tr>
+<td><img src="assets/screenshots/rule-folders.png" alt="A rule that moves folders that mostly hold images"></td>
+<td><img src="assets/screenshots/history-files.png" alt="History, listing the files of one move"></td>
+</tr>
+<tr>
+<td><b>Sort whole folders</b> by their name, size, age or what is inside.</td>
+<td><b>Undo anything.</b> History undoes a whole change or one file of it.</td>
+</tr>
+</table>
 
-The main actions have keyboard shortcuts, such as <kbd>⌘</kbd><kbd>2</kbd> to find extra copies,
-<kbd>⌘</kbd><kbd>3</kbd> to rename and <kbd>⌘</kbd><kbd>↩</kbd> to move the files. Settings lists them all. On Windows and Linux, use Ctrl.
-<kbd>⌘</kbd><kbd>Q</kbd> closes the window and leaves Sorta in the menu bar. **Quit** is there.
+- **Sort** by type, name, age, size, the website a file came from, or the text inside it, also in a
+  scan or a photo of a receipt. On a Mac, rules can read and add Finder tags.
+- **Rename** files, or build new names from what is inside them: the date and place of a photo, the
+  artist and title of a song, the title of a PDF, or a date or invoice number in a document.
+- **Clear out extra copies.** Type `copies` in the search above a folder to find identical files, then
+  put the extra ones in the Trash or a folder.
+- **Drop files** on Sorta's window to sort them by your rules. A Mac also takes them on the menu bar icon.
+- **Sort with Sorta** is in the right-click menu of folders.
+
+### It can keep watch
+
+Turn on **Watch for new files** and Sorta sorts them as they arrive. It stays in the menu bar or system
+tray after you close its window. Click it there to see what arrived today and where it is now, to put a
+file back, or to pause watching.
+
+<div align="center">
+<img src="assets/screenshots/today.png" width="360" alt="Today's files and where each one went">
+</div>
+
+The main actions have keyboard shortcuts, such as <kbd>⌘</kbd><kbd>↩</kbd> to move the files and
+<kbd>⌘</kbd><kbd>N</kbd> to add a rule. Settings lists them all. On Windows and Linux, use Ctrl.
 
 ## The command
 
@@ -100,18 +143,26 @@ echo '{"IMG_2041.jpg": "Lisbon/Tram.jpg", "scan3.pdf": "Taxes/"}' | sorta move ~
 
 ## Rules
 
-A rule is a folder and what belongs in it: file endings, or words in the name. When two rules
-fit a file, the top one wins. Drag them into the order you want in the app, or change them with
-`sorta rules`. Every folder has its own rules, in `.sorta/config` inside it.
+A rule says which files or folders it is about, and what happens to them. Make them in the app, or
+with `sorta rules`. Every folder has its own, in `.sorta/config` inside it:
 
-```text
-Invoices = invoice, receipt
-Images = .jpg, .png, .heic
-Others = *
-!*.tmp
+```yaml
+top_rule_wins: true
+
+rules:
+  - trash: true
+    keywords: [.dmg]
+    older_than: 30 days
+
+  - folder: Images
+    keywords: [.jpg, .png, .heic]
+
+  - folder: Invoices
+    keywords: [invoice, receipt]
 ```
 
-`*` matches everything else. `!` leaves files alone, with the same patterns as `.gitignore`.
+**Never touch**, on the Rules page, leaves your own files alone. Unfinished downloads, lock files and
+system files are always left alone.
 
 A rule's folder can also be anywhere else, such as `~/Pictures` or an external disk. Write it in full.
 Undo brings the files back.
@@ -119,7 +170,8 @@ Undo brings the files back.
 Changing the rules of one folder never changes another. Choose the folder at the top of **Rules**, or add
 `--in DIR` to `sorta rules`. Without it, that is the folder you are in.
 
-Sorta never takes files out of a code project, an app or a photo library.
+Sorta never takes files out of a code project, an app or a photo library. Whole folders move only when you
+sort, not by watching.
 
 A rule can also name the files it moves, so an invoice arrives in Invoices as `2026-12 Acme.pdf`. Set
 it in the app, or add it on the command line:
@@ -159,4 +211,4 @@ installers CI already built and tested for that code, and waits for CI if it is 
 
 ## License
 
-MIT
+[MIT](LICENSE) © Ayush Pandey
