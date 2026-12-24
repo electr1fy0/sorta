@@ -16,6 +16,7 @@ mod error;
 mod folders;
 mod guard;
 mod hash;
+pub mod i18n;
 pub mod ignore;
 mod legacy;
 pub mod names;

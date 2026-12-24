@@ -1,3 +1,5 @@
+use sorta_core::i18n::Lang;
+use sorta_core::t;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
@@ -28,7 +30,7 @@ pub fn scrolling(content: El) -> El {
 }
 
 pub fn welcome(k: &Kit) -> El {
-    let choose = Button::new("Choose a folder…")
+    let choose = Button::new(t!("Choose a folder…"))
         .shortcut(Command::Open.keys())
         .variant(ButtonVariant::Contrast)
         .on_press(pick_folder)
@@ -41,10 +43,10 @@ pub fn welcome(k: &Kit) -> El {
         .gap(8.0)
         .padding(32.0)
         .child(drawings::open_folder(108.0))
-        .child(text("Which folder needs sorting?").font(heading(k)).color(k.c.text_base).role("heading").mt(6.0))
-        .child(muted(k, "Pick one on the left, or drop one here.").wrap().max_w(420.0).align(rune::Align::Center))
+        .child(text(t!("Which folder needs sorting?")).font(heading(k)).color(k.c.text_base).role("heading").mt(6.0))
+        .child(muted(k, t!("Pick one on the left, or drop one here.")).wrap().max_w(420.0).align(rune::Align::Center))
         .child(
-            muted(k, "You see every change first. Nothing moves until you say so, and you can undo it.")
+            muted(k, t!("You see every change first. Nothing moves until you say so, and you can undo it."))
                 .wrap()
                 .max_w(420.0)
                 .align(rune::Align::Center),
@@ -73,14 +75,14 @@ fn rules_picker(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let options: Vec<_> = app.settings.folders.iter().map(option).collect();
     let shown = app.rules.root.as_ref().map(|root| root.to_string_lossy()).unwrap_or_default();
     let picker = Select::options("rules-for", options)
-        .label("Rules for")
+        .label(t!("Rules for"))
         .placement(Placement::BottomStart)
         .current_label(Some(cut_middle(file_name(&shown), 28)))
         .current(Some(&shown))
         .open_state(&app.rules.picker, |app: &mut App| &mut app.rules.picker)
         .on_choose(|app: &mut App, id, _| app.open_rules(Some(id.into())))
         .build(k, layer);
-    row().gap(4.0).center_y().child(muted(k, "Rules for")).child(picker)
+    row().gap(4.0).center_y().child(muted(k, t!("Rules for"))).child(picker)
 }
 
 /// The ending that stands for the kind of files a rule is about. Without one it is a plain page.
@@ -145,10 +147,15 @@ pub fn two_lines(k: &Kit, title: String, detail: El) -> El {
 /// What a rule takes, and what else it does, in one line.
 pub fn summary(rule: &Rule, subfolders: bool) -> String {
     // The name doesn't say where the files go.
-    let to = rule.name.as_ref().filter(|_| !rule.stay).map(|_| format!(", to {}", place_of(rule))).unwrap_or_default();
+    let to = rule
+        .name
+        .as_ref()
+        .filter(|_| !rule.stay)
+        .map(|_| t!(", to {folder}", folder = place_of(rule)))
+        .unwrap_or_default();
     let names = match names_like(rule) {
-        Some(name) => Some(format!("Named like {name}")),
-        None => rule.names.clean.then(|| "Names cleaned up".to_owned()),
+        Some(name) => Some(t!("Named like {name}", name = name)),
+        None => rule.names.clean.then(|| t!("Names cleaned up").to_owned()),
     };
     let also = also_words(&Rule { subfolders: rule.subfolders && subfolders, ..rule.clone() });
     let more: Vec<String> = [files_in_list(rule) + &to].into_iter().chain(names).chain(also).collect();
@@ -168,14 +175,14 @@ pub fn template_items(
     keep: impl Fn(&mut App, Option<usize>) + Clone + 'static,
 ) -> Menu {
     let new = keep.clone();
-    let item = MenuItem::new("New template").key(format!("{key}-new"));
+    let item = MenuItem::new(t!("New template")).key(format!("{key}-new"));
     let mut menu = menu.item(item.on_select_tx(move |app: &mut App, _| new(app, None)));
     if !app.templates.list.is_empty() {
         menu = menu.separator();
     }
     for (i, template) in app.templates.list.iter().enumerate() {
         let keep = keep.clone();
-        let item = MenuItem::new(format!("Add to {}", template.title())).key(format!("{key}-{i}"));
+        let item = MenuItem::new(t!("Add to {name}", name = template.title())).key(format!("{key}-{i}"));
         menu = menu.item(item.on_select_tx(move |app: &mut App, _| keep(app, Some(i))));
     }
     menu
@@ -185,7 +192,7 @@ pub fn template_items(
 fn keep_button(app: &App, k: &Kit, i: usize, rule: &Rule, layer: &mut Vec<El>) -> El {
     let button = IconButton::new(&KEEP)
         .variant(IconButtonVariant::GhostMuted)
-        .help(format!("Keep the {} rule as a template", title_of(rule)))
+        .help(t!("Keep the {rule} rule as a template", rule = title_of(rule)))
         .on_press(move |app: &mut App| app.templates.keep = (app.templates.keep != Some(i)).then_some(i))
         .build(k)
         .key(format!("keep-rule:{i}-trigger"));
@@ -193,7 +200,7 @@ fn keep_button(app: &App, k: &Kit, i: usize, rule: &Rule, layer: &mut Vec<El>) -
         return when_near(button);
     }
     let menu = Menu::new(format!("keep-rule:{i}"))
-        .label("Keep as a template")
+        .label(t!("Keep as a template"))
         .placement(Placement::BottomEnd)
         .open(true)
         .on_close(|app: &mut App| app.templates.keep = None);
@@ -225,7 +232,7 @@ fn rule_line(
     let takes = verdict == Some(&Verdict::Takes);
     let remove = IconButton::new(&glyphs::CLOSE)
         .variant(IconButtonVariant::GhostMuted)
-        .help(format!("Delete the {} rule", title_of(rule)))
+        .help(t!("Delete the {rule} rule", rule = title_of(rule)))
         .on_press(move |app: &mut App| app.delete_rule(i))
         .build(k)
         .key(format!("delete-rule:{i}"));
@@ -234,7 +241,7 @@ fn rule_line(
     switches.c.layer_04 = k.c.text_muted.alpha(0.4);
     let on = !rule.off;
     let switch = Switch::new(on)
-        .label(format!("Use the {} rule", title_of(rule)))
+        .label(t!("Use the {rule} rule", rule = title_of(rule)))
         .hide_label()
         .on_toggle(move |app: &mut App| app.switch_rule(i, !on))
         .build(&switches)
@@ -254,7 +261,10 @@ fn rule_line(
         .py(9.0)
         .role("button")
         .focusable(true)
-        .label(format!("Change the {} rule{}: {words}", title_of(rule), if rule.off { ", which is off" } else { "" }))
+        .label(match rule.off {
+            true => t!("Change the {rule} rule, which is off: {words}", rule = title_of(rule), words = words),
+            false => t!("Change the {rule} rule: {words}", rule = title_of(rule), words = words),
+        })
         .key(format!("rule:{i}"))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.change_rule(i);
@@ -308,8 +318,11 @@ fn rule_list(app: &App, k: &Kit, config: &Config, layer: &mut Vec<El>) -> El {
         let (kit, own, verdict) = (k.clone(), rule.clone(), verdict(i).cloned());
         let keep = keeps.get_mut(i).and_then(Option::take).unwrap_or_else(row);
         SortableItem::with_handle(ids[i].clone(), title_of(rule), move |handle| {
-            let keys =
-                if cfg!(target_os = "macos") { "\u{2325}\u{2191} and \u{2325}\u{2193}" } else { "Alt+Up and Alt+Down" };
+            let keys = if cfg!(target_os = "macos") {
+                t!("\u{2325}\u{2191} and \u{2325}\u{2193}")
+            } else {
+                t!("Alt+Up and Alt+Down")
+            };
             let grip = row()
                 .w(24.0)
                 .h(28.0)
@@ -317,14 +330,14 @@ fn rule_list(app: &App, k: &Kit, config: &Config, layer: &mut Vec<El>) -> El {
                 .justify_center()
                 .radius(kit.radius.sm)
                 .cursor(Cursor::Grab)
-                .label(format!("Move the {} rule", title_of(&own)))
-                .help(format!("Drag to move, or use {keys}"))
+                .label(t!("Move the {rule} rule", rule = title_of(&own)))
+                .help(t!("Drag to move, or use {keys}", keys = keys))
                 .child(icon(&super::GRIP, 16.0).color(kit.c.icon_muted));
             rule_line(&kit, i, &own, verdict.as_ref(), Some(handle.bind(grip)), keep, each)
         })
     });
     let list = SortableList::new(RULES)
-        .label("Rules, the one that wins first")
+        .label(t!("Rules, the one that wins first"))
         .gap(0.0)
         .scroll_viewport_key(PAGE)
         .clamp_drag_to_viewport(true)
@@ -359,7 +372,7 @@ const PAGE: &str = "rules-scroll";
 fn more_button(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let button = IconButton::new(&super::MORE)
         .variant(IconButtonVariant::GhostMuted)
-        .help("Try a file, import, export or start over")
+        .help(t!("Try a file, import, export or start over"))
         .on_press(|app: &mut App| app.rules.more = !app.rules.more)
         .build(k)
         .key("rules-more-trigger");
@@ -371,20 +384,20 @@ fn more_button(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
             })
         };
         Menu::new("rules-more")
-            .label("More")
+            .label(t!("More"))
             .placement(Placement::BottomEnd)
             .open(true)
             .on_close(|app: &mut App| app.rules.more = false)
-            .item(item("Try a file\u{2026}", "try-file", editor::pick_try))
+            .item(item(t!("Try a file\u{2026}"), "try-file", editor::pick_try))
             .separator()
-            .item(item("Import\u{2026}", "import-rules", pick_import))
-            .item(item("Export\u{2026}", "export-rules", pick_export))
-            .item(item("Save these rules as a template\u{2026}", "save-folder-template", |app, tx| {
+            .item(item(t!("Import\u{2026}"), "import-rules", pick_import))
+            .item(item(t!("Export\u{2026}"), "export-rules", pick_export))
+            .item(item(t!("Save these rules as a template\u{2026}"), "save-folder-template", |app, tx| {
                 app.name_folder_template();
                 tx.focus("template-new-name", true);
             }))
             .separator()
-            .item(item("Start over", "start-over", |app, _| app.start_over()))
+            .item(item(t!("Start over"), "start-over", |app, _| app.start_over()))
             .build_overlay(k, layer);
     }
     button
@@ -394,11 +407,12 @@ fn more_button(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
 pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
     let page = &app.rules;
     if page.root.is_none() {
-        let add = Button::new("Add folder…").on_press(pick_folder).build(k).key("add-first-folder");
-        let sheet = sheet("rules-page").child(muted(k, "Every folder has its own rules. Add a folder first.").wrap());
+        let add = Button::new(t!("Add folder…")).on_press(pick_folder).build(k).key("add-first-folder");
+        let sheet =
+            sheet("rules-page").child(muted(k, t!("Every folder has its own rules. Add a folder first.")).wrap());
         return scrolling(sheet.child(row().child(add)));
     }
-    let add = Button::new("New rule")
+    let add = Button::new(t!("New rule"))
         .icon(&glyphs::PLUS)
         .variant(ButtonVariant::Contrast)
         .shortcut(Command::NewRule.keys())
@@ -417,8 +431,8 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
         .child(row().grow(1.0))
         .child(row().gap(8.0).center_y().child(more_button(app, k, layer)).child(add));
     let ignore = TextInput::new(&page.ignore)
-        .label("Never touch")
-        .placeholder("Work in progress, *.psd")
+        .label(t!("Never touch"))
+        .placeholder(t!("Work in progress, *.psd"))
         .on_edit(|app: &mut App| &mut app.rules.ignore)
         .on_submit(|app: &mut App, _| app.save_ignore())
         .on_blur(|app: &mut App, _| app.save_ignore())
@@ -429,10 +443,11 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
     let trial = trial.map(|(trial, document)| editor::trial(app, k, trial, &document.config));
     let list = page.document.as_ref().map(|document| rule_list(app, k, &document.config, layer));
     let inside = page.document.as_ref().is_some_and(|document| all_look_inside(&document.config));
-    let about = format!(
-        "When two rules fit a file, the top one wins.{}",
-        if inside { " All of them look into folders inside too." } else { "" }
-    );
+    let mut about = t!("When two rules fit a file, the top one wins.").to_owned();
+    if inside {
+        about.push(' ');
+        about += t!("All of them look into folders inside too.");
+    }
     let content = sheet("rules-page")
         .gap(12.0)
         .child(head)
@@ -445,13 +460,12 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
                 .w_full()
                 .gap(6.0)
                 .mt(12.0)
-                .child(text("Never touch").font(k.ty.ui_medium).color(k.c.text_base))
+                .child(text(t!("Never touch")).font(k.ty.ui_medium).color(k.c.text_base))
                 .child(ignore)
                 .child(
                     small(
                         k,
-                        "Files and folders to leave alone, with commas between them. * stands for anything. Unfinished \
-                         downloads and lock files are always left alone.",
+                        t!("Files and folders to leave alone, with commas between them. * stands for anything. Unfinished downloads and lock files are always left alone."),
                     )
                     .wrap(),
                 ),
@@ -483,12 +497,13 @@ fn not_allowed(app: &App, k: &Kit, config: &Config) -> Option<El> {
     if waiting.is_empty() {
         return None;
     }
-    let title = text("Commands that don't run yet").font(k.ty.ui_medium).color(k.c.text_base).role("heading");
-    let lead = "They came with these rules. Allow one only if you know what it does, because it can change or \
-                delete any of your files.";
+    let title = text(t!("Commands that don't run yet")).font(k.ty.ui_medium).color(k.c.text_base).role("heading");
+    let lead = t!(
+        "They came with these rules. Allow one only if you know what it does, because it can change or delete any of your files."
+    );
     let lines = waiting.into_iter().enumerate().map(|(n, command)| {
         let shown = command.to_owned();
-        let allow = Button::new("Allow")
+        let allow = Button::new(t!("Allow"))
             .variant(ButtonVariant::Outline)
             .on_press(move |app: &mut App| app.allow_command(&shown))
             .build(k)
@@ -510,24 +525,24 @@ fn visible(command: &str) -> String {
 }
 
 fn pick_import(_: &mut App, tx: &mut Tx) {
-    let options = FileDialogOptions { title: "Choose a rules file".into(), ..Default::default() };
+    let options = FileDialogOptions { title: t!("Choose a rules file").into(), ..Default::default() };
     tx.open_file(options, |app: &mut App, answer, _| match answer {
         Ok(Some(path)) => app.import_rules(&path),
         Ok(None) => {}
-        Err(e) => app.notice = Some(format!("Couldn't open the file picker: {e}")),
+        Err(e) => app.notice = Some(t!("Couldn't open the file picker: {error}", error = e)),
     });
 }
 
 fn pick_export(_: &mut App, tx: &mut Tx) {
     let options = FileDialogOptions {
-        title: "Save the rules".into(),
+        title: t!("Save the rules").into(),
         file_name: Some("sorta-rules.yaml".into()),
         ..Default::default()
     };
     tx.save_file(options, |app: &mut App, answer, _| match answer {
         Ok(Some(path)) => app.export_rules(&path),
         Ok(None) => {}
-        Err(e) => app.notice = Some(format!("Couldn't open the file picker: {e}")),
+        Err(e) => app.notice = Some(t!("Couldn't open the file picker: {error}", error = e)),
     });
 }
 
@@ -563,15 +578,17 @@ fn switch(k: &Kit, name: &str, on: bool, toggle: impl Fn(&mut App) + 'static) ->
     switch.build(&k)
 }
 
-const STAYS: &str = if cfg!(target_os = "macos") {
-    "Sorta stays in the menu bar after you close its window."
-} else {
-    "Sorta stays in the system tray after you close its window."
-};
+fn stays() -> &'static str {
+    if cfg!(target_os = "macos") {
+        t!("Sorta stays in the menu bar after you close its window.")
+    } else {
+        t!("Sorta stays in the system tray after you close its window.")
+    }
+}
 
 fn shortcuts(app: &App, k: &Kit) -> El {
     let open = app.shortcuts_shown;
-    let show = Button::new(if open { "Hide" } else { "Show" })
+    let show = Button::new(if open { t!("Hide") } else { t!("Show") })
         .on_press(move |app: &mut App| app.shortcuts_shown = !open)
         .build(k)
         .key("show-shortcuts");
@@ -586,7 +603,7 @@ fn shortcuts(app: &App, k: &Kit) -> El {
         });
         col().key("shortcuts").w_full().px(16.0).pb(14.0).gap(8.0).children(lines)
     });
-    col().w_full().child(setting(k, "Keyboard shortcuts", "", show)).child_if(lines)
+    col().w_full().child(setting(k, t!("Keyboard shortcuts"), "", show)).child_if(lines)
 }
 
 /// A switch for each folder, which the menu bar has no room for.
@@ -596,7 +613,7 @@ fn watching(app: &App, k: &Kit) -> Vec<El> {
         let (on, path) = (watched.contains(&folder.path), folder.path.clone());
         let name = file_name(&path.to_string_lossy()).to_owned();
         let key = format!("watch:{}", folder.path.display());
-        let control = switch(k, &format!("Watch {name}"), on, move |app| app.set_automatic(&path, !on));
+        let control = switch(k, &t!("Watch {name}", name = name), on, move |app| app.set_automatic(&path, !on));
         setting(k, &name, "", control.key(key))
     });
     folders.collect()
@@ -610,7 +627,7 @@ fn dropping(app: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
         options.iter().map(|path| SelectOption::new(path.clone(), file_name(path).to_owned())).collect();
     let shown = inbox.to_string_lossy();
     let picker = Select::options("inbox", options)
-        .label("Folder for dropped files")
+        .label(t!("Folder for dropped files"))
         .placement(Placement::BottomEnd)
         .current_label(Some(cut_middle(file_name(&shown), 28)))
         .current(Some(&shown))
@@ -618,11 +635,11 @@ fn dropping(app: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
         .on_choose(|app: &mut App, id, _| app.set_inbox(id.into()))
         .build(k, layer);
     let detail = if cfg!(target_os = "macos") {
-        "Files dropped on the menu bar icon or the window from elsewhere go here."
+        t!("Files dropped on the menu bar icon or the window from elsewhere go here.")
     } else {
-        "Files dropped on Sorta from elsewhere go here."
+        t!("Files dropped on Sorta from elsewhere go here.")
     };
-    Some(setting(k, "Dropped files", detail, picker))
+    Some(setting(k, t!("Dropped files"), detail, picker))
 }
 
 pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
@@ -630,13 +647,13 @@ pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let new_files = folders.then(|| {
         let mut lines = watching(app, k);
         lines.extend(dropping(app, k, layer));
-        group(k, "Watch for new files", lines)
+        group(k, t!("Watch for new files"), lines)
     });
     scrolling(
         sheet("settings-page")
             .gap(24.0)
             .child_if(new_files)
-            .child(appearance(app, k))
+            .child(appearance(app, k, layer))
             .child(agents(app, k))
             .child(general(app, k))
             .child(about(app, k)),
@@ -644,36 +661,54 @@ pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
 }
 
 fn agents(app: &App, k: &Kit) -> El {
-    let copy = Button::new("Copy setup prompt")
+    let copy = Button::new(t!("Copy setup prompt"))
         .disabled(app.changing_skill)
         .on_press(App::copy_skill_prompt)
         .build(k)
         .key("copy-prompt");
-    let detail = "Paste the prompt into any agent, and it adds the skill itself.";
-    let mut lines = vec![setting(k, "Skill for AI agents", detail, copy)];
+    let detail = t!("Paste the prompt into any agent, and it adds the skill itself.");
+    let mut lines = vec![setting(k, t!("Skill for AI agents"), detail, copy)];
     if !app.skills.is_empty() {
-        let remove = Button::new("Remove")
+        let remove = Button::new(t!("Remove"))
             .disabled(app.changing_skill)
             .on_press(|app: &mut App| app.remove_skill())
             .build(k)
             .key("remove-skill");
         let folders: Vec<_> = app.skills.iter().map(|folder| crate::state::short(folder, &app.home)).collect();
-        let detail = format!("In {}.", folders.join(" and "));
-        lines.push(setting(k, "Skill on this computer", &detail, remove));
+        let detail = t!("In {folder}.", folder = folders.join(t!(", ")));
+        lines.push(setting(k, t!("Skill on this computer"), &detail, remove));
     }
-    let install = Button::new(if app.settings.command.is_some() { "Install again" } else { "Install" })
+    let install = Button::new(if app.settings.command.is_some() { t!("Install again") } else { t!("Install") })
         .on_press(|app: &mut App| app.install_command())
         .build(k)
         .key("install-command");
-    lines.push(setting(k, "The sorta command", "Sorta in a terminal or a script.", install));
-    group(k, "AI agents and terminal", lines)
+    lines.push(setting(k, t!("The sorta command"), t!("Sorta in a terminal or a script."), install));
+    group(k, t!("AI agents and terminal"), lines)
 }
 
-fn appearance(app: &App, k: &Kit) -> El {
-    let names = ["System", "Light", "Dark"];
+/// The system's language, or one that someone picks.
+fn language_setting(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+    let system = t!("System");
+    let chosen = app.settings.language.clone().unwrap_or_default();
+    let mut options = vec![SelectOption::new(String::new(), system.to_owned())];
+    options.extend(Lang::ALL.map(|lang| SelectOption::new(lang.code().to_owned(), lang.name().to_owned())));
+    let shown = app.settings.language.as_deref().and_then(Lang::of).map_or(system, Lang::name);
+    let picker = Select::options("language", options)
+        .label(t!("Language"))
+        .placement(Placement::BottomEnd)
+        .current_label(Some(shown.to_owned()))
+        .current(Some(&chosen))
+        .open_state(&app.language_picker, |app: &mut App| &mut app.language_picker)
+        .on_choose(|app: &mut App, id, _| app.set_app_language(id.to_string()))
+        .build(k, layer);
+    setting(k, t!("Language"), t!("Menus outside the window change when Sorta next starts."), picker)
+}
+
+fn appearance(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+    let names = [t!("System"), t!("Light"), t!("Dark")];
     let chosen = Theme::ALL.iter().position(|theme| *theme == app.settings.theme);
     let theme = SegmentedControl::new(&names, chosen)
-        .label("Theme")
+        .label(t!("Theme"))
         .key("theme")
         .segment_key(0, "theme:system")
         .segment_key(1, "theme:light")
@@ -681,33 +716,33 @@ fn appearance(app: &App, k: &Kit) -> El {
         .fit()
         .on_pick(|app: &mut App, i, _| app.set_theme(Theme::ALL[i]))
         .build(k);
-    group(k, "Appearance", [setting(k, "Theme", "", theme)])
+    group(k, t!("Appearance"), [setting(k, t!("Theme"), "", theme), language_setting(app, k, layer)])
 }
 
 fn general(app: &App, k: &Kit) -> El {
     let login = app.open_at_login == Some(true);
-    let open_at_login = switch(k, "Open at login", login, move |app| app.set_open_at_login(!login));
-    let mut lines = vec![setting(k, "Open at login", STAYS, open_at_login.key("open-at-login"))];
+    let open_at_login = switch(k, t!("Open at login"), login, move |app| app.set_open_at_login(!login));
+    let mut lines = vec![setting(k, t!("Open at login"), stays(), open_at_login.key("open-at-login"))];
     if right_click::is_offered() {
         let shown = !app.settings.no_right_click;
-        let control = switch(k, "Right-click menu", shown, move |app| app.set_right_click(!shown));
-        let detail = "Sort with Sorta, when you right-click a folder.";
-        lines.push(setting(k, "Right-click menu", detail, control.key("right-click")));
+        let control = switch(k, t!("Right-click menu"), shown, move |app| app.set_right_click(!shown));
+        let detail = t!("Sort with Sorta, when you right-click a folder.");
+        lines.push(setting(k, t!("Right-click menu"), detail, control.key("right-click")));
     }
     lines.push(shortcuts(app, k));
-    let again = Button::new("Run again").on_press(|app: &mut App| app.set_step(Step::Hello));
-    let detail = "Your folders, rules and history stay as they are.";
-    lines.push(setting(k, "Setup", detail, again.build(k).key("setup-again")));
-    group(k, "General", lines)
+    let again = Button::new(t!("Run again")).on_press(|app: &mut App| app.set_step(Step::Hello));
+    let detail = t!("Your folders, rules and history stay as they are.");
+    lines.push(setting(k, t!("Setup"), detail, again.build(k).key("setup-again")));
+    group(k, t!("General"), lines)
 }
 
 fn about(app: &App, k: &Kit) -> El {
     let automatic = !app.settings.no_updates;
-    let updates = switch(k, "Update automatically", automatic, move |app| app.set_updates(!automatic));
+    let updates = switch(k, t!("Update automatically"), automatic, move |app| app.set_updates(!automatic));
     let check = if app.updates.is_ready() {
-        Button::new("Restart to update").on_press(|app: &mut App| app.restart_to_update())
+        Button::new(t!("Restart to update")).on_press(|app: &mut App| app.restart_to_update())
     } else {
-        Button::new("Check now").disabled(app.updates.is_busy()).on_press(|app: &mut App| app.check_for_updates())
+        Button::new(t!("Check now")).disabled(app.updates.is_busy()).on_press(|app: &mut App| app.check_for_updates())
     };
     let version = setting(
         k,
@@ -720,5 +755,5 @@ fn about(app: &App, k: &Kit) -> El {
         col().key("update-progress").w_full().px(16.0).pb(14.0).child(bar)
     });
     let version = col().w_full().child(version).child_if(bar);
-    group(k, "Updates", [setting(k, "Update automatically", "", updates.key("update-automatically")), version])
+    group(k, t!("Updates"), [setting(k, t!("Update automatically"), "", updates.key("update-automatically")), version])
 }

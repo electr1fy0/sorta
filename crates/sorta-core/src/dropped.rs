@@ -1,5 +1,6 @@
 //! Sorting files that someone handed over one by one, from wherever they are.
 
+use crate::t;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -54,14 +55,16 @@ impl Sorta {
         for file in files {
             job.check()?;
             let (Some(folder), Some(name)) = (file.parent(), file.file_name()) else {
-                stays(file, "it is not a file");
+                stays(file, t!("it is not a file"));
                 continue;
             };
             let folder = folders.entry(folder).or_insert_with(|| self.may_leave(folder, &target, device));
             match (folder, name.to_str()) {
                 (Err(reason), _) => stays(file, reason),
-                (_, None) => stays(file, "Sorta can't handle its name"),
-                (_, Some(name)) if is_partial(name) => stays(file, "Sorta leaves hidden and unfinished files alone"),
+                (_, None) => stays(file, t!("Sorta can't handle its name")),
+                (_, Some(name)) if is_partial(name) => {
+                    stays(file, t!("Sorta leaves hidden and unfinished files alone"))
+                }
                 (Ok(folder), Some(name)) => origins.entry(folder.clone()).or_default().push(name.to_owned()),
             }
         }
@@ -69,7 +72,8 @@ impl Sorta {
         // A plan has one folder for all of its paths.
         let home = target.path.clone();
         let places: Vec<&Path> = origins.keys().map(PathBuf::as_path).chain([home.as_path()]).collect();
-        let root = common(&places).ok_or_else(|| Error::new("invalid_root", "these files are on different disks"))?;
+        let root =
+            common(&places).ok_or_else(|| Error::new("invalid_root", t!("these files are on different disks")))?;
         let root = if root == target.path { target } else { Root::open(&root)? };
         let into = relative(&root.path, &home).unwrap_or_default();
         let origins: Vec<Origin> = origins
@@ -104,8 +108,8 @@ impl Sorta {
                         let gone = stat(&origin.path.join(name)).is_err();
                         let reason = match known {
                             Some(skipped) => skipped.reason.as_str(),
-                            None if gone => "it is no longer there",
-                            None => "your rules say to leave it alone",
+                            None if gone => t!("it is no longer there"),
+                            None => t!("your rules say to leave it alone"),
                         };
                         skipped.push(Skipped { path: rel, reason: reason.to_owned() });
                     }
@@ -147,7 +151,7 @@ impl Sorta {
         let named: HashSet<&String> =
             named.into_iter().chain(plan.skipped.iter().map(|skipped| &skipped.path)).chain(&plan.unmatched).collect();
         let at_home: Vec<_> = asked.into_iter().filter(|rel| !named.contains(rel)).collect();
-        let reason = "it is already where your rules want it";
+        let reason = t!("it is already where your rules want it");
         plan.skipped.extend(at_home.into_iter().map(|path| Skipped { path, reason: reason.into() }));
         plan.dropped = true;
         plan.created_at = Timestamp::now();
@@ -156,25 +160,25 @@ impl Sorta {
 
     /// The real path of a folder, if files may be taken out of it, or why not.
     fn may_leave(&self, folder: &Path, target: &Root, device: u64) -> std::result::Result<PathBuf, String> {
-        let gone = |_| "it is no longer there".to_owned();
+        let gone = |_| t!("it is no longer there").to_owned();
         let folder = dunce::canonicalize(folder).map_err(gone)?;
         if stat(&folder).map_err(gone)?.device != device {
-            return Err("it is on another disk".into());
+            return Err(t!("it is on another disk").into());
         }
         if folder.components().any(|part| part.as_os_str().to_str().is_none_or(paths::is_reserved)) {
-            return Err("Sorta keeps it in a folder of its own".into());
+            return Err(t!("Sorta keeps it in a folder of its own").into());
         }
         let closed = match relative(&target.path, &folder) {
             // Someone may have allowed the folder that this one is in.
             Some(rel) if rel.is_empty() => None,
             Some(rel) if blocked_parent(&target.path, &format!("{rel}/file"), &mut HashMap::new()).is_some() => {
-                return Err("it is on another disk".into());
+                return Err(t!("it is on another disk").into());
             }
             Some(rel) => guard::closed_above(&target.path, &rel, true)
-                .map(|(folder, kind)| format!("“{}” is {kind}", paths::name(folder))),
+                .map(|(folder, kind)| t!("“{folder}” is {kind}", folder = paths::name(folder), kind = kind)),
             None => guard::check(&folder).err().map(|error| match &*error.code {
-                "system_folder" => "it belongs to the system".into(),
-                _ => "it is part of a project or an app".into(),
+                "system_folder" => t!("it belongs to the system").into(),
+                _ => t!("it is part of a project or an app").into(),
             }),
         };
         closed.map_or(Ok(folder), Err)
@@ -229,7 +233,7 @@ mod tests {
         let record = t.sorta.apply(&plan, None, &Job::default()).unwrap();
         assert!(record.dropped && record.into.is_empty());
         assert!(t.has("Downloads/Documents/a.pdf") && t.has("Downloads/Images/c.png") && t.has("Downloads/b.pdf"));
-        assert_eq!(why(&t.plan(&["Downloads/Documents/a.pdf"]), "a.pdf"), "it is already where your rules want it");
+        assert_eq!(why(&t.plan(&["Downloads/Documents/a.pdf"]), "a.pdf"), t!("it is already where your rules want it"));
         t.sorta.apply(&t.sorta.undo_plan(&record.id).unwrap(), None, &Job::default()).unwrap();
         assert!(t.has("Downloads/a.pdf") && t.has("Downloads/deep/c.png") && !t.has("Downloads/Images"));
     }

@@ -3,6 +3,7 @@
 
 use rune::{Beat, Color, Easing, El, Sequence, Span, Transition, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, glyphs};
+use sorta_core::t;
 
 use super::{ChildIf, drawings, muted, small, trouble};
 use crate::finished::{Finished, Place};
@@ -66,9 +67,9 @@ fn sorting(app: &App, k: &Kit) -> Option<El> {
     let work = app.drops.work.as_ref().filter(|work| work.is_slow())?;
     let far = match work.total {
         0 => work.label.clone(),
-        total => format!("{} {} of {total}", work.label, work.completed),
+        total => t!("{label} {done} of {total}", label = work.label, done = work.completed, total = total),
     };
-    let stop = Button::new("Stop").variant(ButtonVariant::Ghost).on_press(|app: &mut App| app.stop_dropped());
+    let stop = Button::new(t!("Stop")).variant(ButtonVariant::Ghost).on_press(|app: &mut App| app.stop_dropped());
     let far = row().role("status").child(text(far).font(k.ty.ui).color(k.c.text_base));
     Some(toast(k, row().child(far).child(stop.build(k).key("stop-dropped"))).key("sorting"))
 }
@@ -96,7 +97,7 @@ fn said(k: &Kit, words: &str, symbol: Option<Color>, forget: fn(&mut App)) -> El
 fn close(k: &Kit, forget: fn(&mut App)) -> El {
     IconButton::new(&glyphs::CLOSE)
         .variant(IconButtonVariant::GhostMuted)
-        .help("Close this message")
+        .help(t!("Close this message"))
         .on_press(forget)
         .build(k)
         .key("close-message")
@@ -120,13 +121,13 @@ fn problem(k: &Kit, title: &str, detail: &str, buttons: El) -> El {
 fn recovery(app: &App, k: &Kit) -> Option<El> {
     let record = app.interrupted.first()?;
     let (put_back, leave) = (record.id.clone(), record.id.clone());
-    let recover = Button::new("Put files back").on_press(move |app: &mut App| app.recover(&put_back, true));
-    let dismiss = Button::new("Leave them")
+    let recover = Button::new(t!("Put files back")).on_press(move |app: &mut App| app.recover(&put_back, true));
+    let dismiss = Button::new(t!("Leave them"))
         .variant(ButtonVariant::Ghost)
         .on_press(move |app: &mut App| app.recover(&leave, false));
     let buttons = row().gap(8.0).child(dismiss.build(k).key("dismiss")).child(recover.build(k).key("recover"));
-    let title = format!("Sorta was interrupted while changing {}", file_name(&record.folder()));
-    let detail = "Some files may have moved and others not.";
+    let title = t!("Sorta was interrupted while changing {folder}", folder = file_name(&record.folder()));
+    let detail = t!("Some files may have moved and others not.");
     Some(problem(k, &title, detail, buttons).key("recovery"))
 }
 
@@ -135,9 +136,9 @@ pub fn trouble_buttons(app: &App, k: &Kit) -> El {
     let path = app.folder.path.clone();
     let settings = (cfg!(target_os = "macos") && app.troubles.get(&path) == Some(&Trouble::NotAllowed)).then(|| {
         let open = |app: &mut App| app.notice = system::open_privacy_settings().err();
-        Button::new("Open System Settings").on_press(open).build(k).key("privacy-settings")
+        Button::new(t!("Open System Settings")).on_press(open).build(k).key("privacy-settings")
     });
-    let again = Button::new("Try again").on_press(move |app: &mut App| {
+    let again = Button::new(t!("Try again")).on_press(move |app: &mut App| {
         app.watched.look_now(&path);
         app.preview();
     });
@@ -156,7 +157,7 @@ fn not_watching(app: &App, k: &Kit) -> Option<El> {
 fn folder_error(app: &App, k: &Kit) -> Option<El> {
     let folder = &app.folder;
     let error = folder.error.as_ref().filter(|_| folder.unreadable().is_none())?;
-    let again = Button::new("Try again").on_press(|app: &mut App| app.preview()).build(k).key("try-again");
+    let again = Button::new(t!("Try again")).on_press(|app: &mut App| app.preview()).build(k).key("try-again");
     let mark = icon(&glyphs::WARNING, 16.0).color(k.c.danger.fg);
     let words = row().role("alert").shrink().child(text(error.clone()).font(k.ty.ui).color(k.c.text_base).wrap());
     let close = close(k, |app| app.folder.error = None);
@@ -189,12 +190,12 @@ fn result(app: &App, k: &Kit, done: &Finished) -> Option<El> {
 
     let mut buttons = row().gap(4.0).center_y();
     if let Some(record) = done.set_aside.clone() {
-        let delete = Button::new("Delete for good…").variant(ButtonVariant::Ghost);
+        let delete = Button::new(t!("Delete for good…")).variant(ButtonVariant::Ghost);
         let ask = move |app: &mut App| app.deleting = Some(record.clone());
         buttons = buttons.child(delete.on_press(ask).build(k).key("delete"));
     }
     if let Some(id) = done.undo.clone() {
-        let undo = Button::new("Undo").variant(ButtonVariant::Ghost).shortcut(Command::Undo.keys());
+        let undo = Button::new(t!("Undo")).variant(ButtonVariant::Ghost).shortcut(Command::Undo.keys());
         let undo = undo.disabled(app.is_applying()).on_press(move |app: &mut App| app.undo(&id));
         buttons = buttons.child(undo.build(k).key("undo"));
     }
@@ -208,7 +209,7 @@ fn result(app: &App, k: &Kit, done: &Finished) -> Option<El> {
             done.held = on;
         }
     };
-    let close = IconButton::new(&glyphs::CLOSE).variant(IconButtonVariant::GhostMuted).help("Close this message");
+    let close = IconButton::new(&glyphs::CLOSE).variant(IconButtonVariant::GhostMuted).help(t!("Close this message"));
     let content =
         row().child_if(mark).child(words).child(buttons.child(close.on_press(hide).build(k).key("close-message")));
     // Another key each time, so that the next one comes in on its own.

@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Sorta speaks Spanish, German, French, Portuguese, Hindi, Japanese and Simplified Chinese besides English. It takes the computer's language, and **Settings** has **Language** to pick another. Menus outside the window change the next time Sorta starts. The `sorta` command and rules files stay in English.
 - The keyboard now reaches everything you can press, including the choices for how to sort a new folder and the lines that open a group of files. On a sidebar folder, Command with Delete (Ctrl on Windows and Linux) takes it off the list.
 - In a small window, the setup pages scroll instead of being cut off, the preview of a file no longer covers **Open**, and long text and folder names fit.
 - On Windows, the window at the tray icon no longer has black corners.

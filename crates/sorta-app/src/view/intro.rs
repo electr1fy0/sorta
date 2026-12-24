@@ -3,6 +3,8 @@
 
 use rune::{Anim, El, col, icon, row, text};
 use rune_kit::Kit;
+use sorta_core::i18n::tr;
+use sorta_core::{n, t};
 
 use super::pages::ARROW;
 use super::{drawings, label, small};
@@ -57,14 +59,14 @@ pub fn flying(t: f64, k: &Kit) -> El {
         let sheet = paper(ending).absolute(x, y).rotate(turn * (1.0 - gone)).rotate_motion(Anim::INSTANT);
         flights.push(sheet.opacity(shown).opacity_motion(Anim::INSTANT));
     }
-    for (i, name) in ["Pictures", "Documents", "Music"].into_iter().enumerate() {
+    for (i, name) in [n!("Pictures"), n!("Documents"), n!("Music")].into_iter().enumerate() {
         let near = files.iter().enumerate().any(|(n, file)| {
             let start = 1.0 + n as f64 * 0.28;
             file.4 == i && t > start + 0.2 && t < start + 0.6
         });
         let folder = drawings::folder(FOLDER, count[i] * 2, near);
         stage = stage.child(row().absolute(left(i), 112.0).child(folder));
-        let name = row().w(FOLDER).justify_center().child(small(k, name));
+        let name = row().w(FOLDER).justify_center().child(small(k, tr(name)));
         stage = stage.child(name.absolute(left(i), 200.0 - 18.0));
     }
     for sheet in flights {
@@ -91,6 +93,7 @@ pub fn before_after(k: &Kit, what: &str, from: &str, to: &str, t: f64) -> El {
             "Trash" => icon(&super::TRASH, 18.0).color(k.c.icon_base),
             _ => drawings::file_kind(ending, 18.0),
         };
+        let name = if name == "Trash" { t!("Trash") } else { name };
         let name = small(k, name.to_owned()).truncate_middle().shrink().min_w(0.0);
         row().grow(1.0).w(0.0).min_w(0.0).gap(6.0).center_y().child(picture).child(name)
     };
@@ -120,7 +123,7 @@ pub fn chat(k: &Kit) -> El {
         .py(9.0)
         .radius(16.0)
         .fill(k.c.bg_accent)
-        .child(text("Sort my Downloads").font(k.ty.ui_medium).color(rune::Color::WHITE));
+        .child(text(t!("Sort my Downloads")).font(k.ty.ui_medium).color(rune::Color::WHITE));
     let answer = row()
         .px(14.0)
         .py(8.0)
@@ -129,7 +132,7 @@ pub fn chat(k: &Kit) -> El {
         .radius(16.0)
         .fill(k.c.hover)
         .child(drawings::folder(26.0, 5, true))
-        .child(label(k, "Done, all put away."));
+        .child(label(k, t!("Done, all put away.")));
     col()
         .w(280.0)
         .gap(8.0)

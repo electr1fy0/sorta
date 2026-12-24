@@ -1,3 +1,4 @@
+use crate::t;
 use std::borrow::Cow;
 use std::fmt;
 use std::io;
@@ -31,11 +32,11 @@ impl Error {
     }
 
     pub(crate) fn cancelled() -> Self {
-        Error::new("cancelled", "Cancelled")
+        Error::new("cancelled", t!("Cancelled"))
     }
 
     pub(crate) fn file_changed(rel: &str) -> Self {
-        Error::new("file_changed", format!("{rel} changed while it was being read")).recovery("preview_again")
+        Error::new("file_changed", t!("{path} changed while it was being read", path = rel)).recovery("preview_again")
     }
 }
 

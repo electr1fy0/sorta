@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use sorta_core::i18n::Lang;
 use sorta_core::{Error, Result, write_atomic};
 
 #[derive(Debug, Clone, Default, Serialize, Deserialize)]
@@ -27,6 +28,8 @@ pub struct Settings {
     pub setup_due: bool,
     /// Light or dark, if not as the system is.
     pub theme: Theme,
+    /// The code of the app's language, such as `de`, if not the system's.
+    pub language: Option<String>,
 }
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -85,6 +88,14 @@ pub struct InstalledCommand {
 }
 
 impl Settings {
+    /// The language to speak: the chosen one, or the system's, or English.
+    pub fn language(&self) -> Lang {
+        let chosen = self.language.as_deref().and_then(Lang::of);
+        // Tests read English, whatever the computer that runs them speaks.
+        let system = || sys_locale::get_locales().find_map(|locale| Lang::of(&locale)).filter(|_| !cfg!(test));
+        chosen.or_else(system).unwrap_or_default()
+    }
+
     fn path(data_dir: &Path) -> PathBuf {
         data_dir.join("app.json")
     }

@@ -3,6 +3,8 @@
 //! An undo is no line of its own: it changes the line of what it undid. Files that watching sorted one by one
 //! are one line for each folder and day.
 
+use sorta_core::i18n::tr;
+use sorta_core::{n, t, tn};
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 
@@ -113,15 +115,15 @@ impl Entry {
         let what = |several: String| one.map_or(several, |op| file_name(&op.destination).to_owned());
         if ops().all(|op| op.kind == Kind::Rename) {
             return match one {
-                Some(op) => format!("Renamed {} to {}", file_name(&op.source), file_name(&op.destination)),
-                None => format!("Renamed {}", files(count)),
+                Some(op) => t!("Renamed {old} to {new}", old = file_name(&op.source), new = file_name(&op.destination)),
+                None => t!("Renamed {files}", files = files(count)),
             };
         }
         if ops().all(|op| op.kind == Kind::Tag) {
-            return format!("Tagged {}", what(crate::rows::items(ops())));
+            return t!("Tagged {files}", files = what(crate::rows::items(ops())));
         }
         if ops().all(|op| op.kind == Kind::Dedupe) {
-            return format!("Set aside {}", what(format!("{count} extra copies")));
+            return t!("Set aside {files}", files = what(tn!(count, "1 extra copy", "{n} extra copies")));
         }
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
         for op in ops().filter(|op| !matches!(op.kind, Kind::Rename | Kind::Tag)) {
@@ -132,16 +134,22 @@ impl Entry {
         let places: Vec<_> = places.into_iter().map(|(name, _)| name).collect();
         let places = match places.as_slice() {
             [one] => one.clone(),
-            [one, two] => format!("{one} and {two}"),
-            [one, two, others @ ..] => format!("{one}, {two} and {} more", others.len()),
+            [one, two] => t!("{first} and {second}", first = one, second = two),
+            [one, two, others @ ..] => {
+                t!("{first}, {second} and {n} more", first = one, second = two, n = others.len())
+            }
             [] => String::new(),
         };
         if record.arrivals {
-            format!("Sorted {} into {places}", what(format!("{count} new files")))
+            t!("Sorted {files} into {places}", files = what(tn!(count, "1 new file", "{n} new files")), places = places)
         } else if record.dropped {
-            format!("Sorted {} into {places}", what(format!("{count} dropped files")))
+            t!(
+                "Sorted {files} into {places}",
+                files = what(tn!(count, "1 dropped file", "{n} dropped files")),
+                places = places
+            )
         } else {
-            format!("Moved {} to {places}", what(crate::rows::items(ops())))
+            t!("Moved {files} to {places}", files = what(crate::rows::items(ops())), places = places)
         }
     }
 
@@ -149,7 +157,7 @@ impl Entry {
     pub fn state(&self, past: &[Past]) -> Option<String> {
         let all = || self.changes.iter().map(|c| &past[*c]);
         if !self.is_done(past) {
-            return Some("Interrupted".into());
+            return Some(t!("Interrupted").into());
         }
         let count: usize = all().map(|past| past.files.len()).sum();
         let put_back = all().map(|Past { record, .. }| match record.undone_by {
@@ -158,22 +166,21 @@ impl Entry {
         });
         let put_back: usize = put_back.sum();
         if put_back == count {
-            return Some("Undone".into());
+            return Some(t!("Undone").into());
         }
         if self.can_undo(past) {
-            return (put_back > 0).then(|| format!("{put_back} put back"));
+            return (put_back > 0).then(|| t!("{n} put back", n = put_back));
         }
         let places = || all().flat_map(|past| &past.files);
-        let these = if count == 1 { "this" } else { "these" };
         if places().any(|file| file.place == Place::MovedOn) {
-            Some("Moved again later".into())
+            Some(t!("Moved again later").into())
         } else if !places().any(|file| file.place == Place::Moved) {
             None
         } else if places().any(|file| file.place == Place::Moved && file.path.is_some()) {
             // Sorta only looks for files that it can sort again.
-            Some(format!("You moved {these}"))
+            Some(tn!(count, "You moved this", "You moved these"))
         } else {
-            Some(format!("You moved or deleted {these}"))
+            Some(tn!(count, "You moved or deleted this", "You moved or deleted these"))
         }
     }
 
@@ -210,7 +217,7 @@ impl Entry {
 /// The folder that a file went to, as people see it.
 fn place(record: &Record, op: &Operation) -> String {
     match op.kind {
-        Kind::Trash => "the Trash".into(),
+        Kind::Trash => t!("the Trash").into(),
         _ => folder_of(record, &op.destination),
     }
 }
@@ -262,11 +269,11 @@ pub fn note(past: &Past, file: usize) -> (&str, Option<String>) {
     let mut parts = Vec::new();
     let from = folder_of(record, &op.source);
     if record.inside(&op.source).is_none_or(|rel| rel.contains('/')) || op.kind == Kind::Dedupe {
-        parts.push(format!("from {from}"));
+        parts.push(t!("from {words}", words = from));
     }
     let (old, new) = (file_name(&op.source), file_name(&op.destination));
     if old != new && matches!(op.kind, Kind::Move | Kind::Rename) {
-        parts.push(format!("was {old}"));
+        parts.push(t!("was {name}", name = old));
     }
     (name, became.or_else(|| (!parts.is_empty()).then(|| parts.join(", "))))
 }
@@ -281,24 +288,46 @@ pub fn now(past: &Past, file: usize) -> (&str, String) {
     };
     let (name, became) = whereabouts(past, file, folder);
     let place = became.unwrap_or_else(|| match op.kind {
-        Kind::Trash => "In the Trash".into(),
-        Kind::Dedupe => format!("Set aside from {}", folder(&op.source)),
-        Kind::Tag if !op.tags.is_empty() => format!("Tagged {}", op.tags.join(", ")),
-        _ => format!("In {}", folder(&op.destination)),
+        Kind::Trash => t!("In the Trash").into(),
+        Kind::Dedupe => t!("Set aside from {folder}", folder = folder(&op.source)),
+        Kind::Tag if !op.tags.is_empty() => t!("Tagged {files}", files = op.tags.join(", ")),
+        _ => t!("In {folder}", folder = folder(&op.destination)),
     });
     (name, place)
 }
+
+const WEEKDAYS: [&str; 7] =
+    [n!("Monday"), n!("Tuesday"), n!("Wednesday"), n!("Thursday"), n!("Friday"), n!("Saturday"), n!("Sunday")];
+const MONTHS: [&str; 12] = [
+    n!("January"),
+    n!("February"),
+    n!("March"),
+    n!("April"),
+    n!("May"),
+    n!("June"),
+    n!("July"),
+    n!("August"),
+    n!("September"),
+    n!("October"),
+    n!("November"),
+    n!("December"),
+];
 
 /// Such as "Today" or "Monday, 21 December".
 pub fn day_name(day: Date) -> String {
     let today = Zoned::now().date();
     if day == today {
-        "Today".into()
+        t!("Today").into()
     } else if today.yesterday().is_ok_and(|yesterday| yesterday == day) {
-        "Yesterday".into()
+        t!("Yesterday").into()
     } else if day.year() == today.year() {
-        day.strftime("%A, %-d %B").to_string()
+        t!(
+            "{weekday}, {day} {month}",
+            weekday = tr(WEEKDAYS[day.weekday().to_monday_zero_offset() as usize]),
+            day = day.day(),
+            month = tr(MONTHS[day.month() as usize - 1])
+        )
     } else {
-        day.strftime("%-d %B %Y").to_string()
+        t!("{day} {month} {year}", day = day.day(), month = tr(MONTHS[day.month() as usize - 1]), year = day.year())
     }
 }

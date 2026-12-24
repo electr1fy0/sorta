@@ -2,6 +2,7 @@
 //! subtitles, and the notes that other programs keep next to a file. Other programs find them by their
 //! name, so they stay in one folder and keep the same name.
 
+use crate::t;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
@@ -155,7 +156,7 @@ pub(crate) fn follow(root: &Path, candidates: &mut Vec<Candidate>, following: Ve
             candidates.push(Candidate {
                 destination,
                 kind,
-                reason: format!("Goes with {}", paths::name(&from)),
+                reason: t!("Goes with {file}", file = paths::name(&from)),
                 group_id: String::new(),
                 rule: None,
                 with: from.clone(),

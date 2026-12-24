@@ -2,6 +2,8 @@
 //! and the text in it,
 //! which `document.rs` reads.
 
+use crate::i18n::tr;
+use crate::{n, t, tn};
 use std::fmt;
 use std::str::FromStr;
 use std::sync::Arc;
@@ -93,18 +95,59 @@ impl FromStr for Age {
         let read = || {
             let (number, unit) = number_and_unit(text)?;
             let unit = match unit.as_str() {
-                "min" | "mins" | "minute" | "minutes" => Unit::Minute,
-                "h" | "hour" | "hours" => Unit::Hour,
-                "" | "d" | "day" | "days" => Unit::Day,
-                "w" | "week" | "weeks" => Unit::Week,
-                "month" | "months" => Unit::Month,
-                "y" | "year" | "years" => Unit::Year,
+                // The words of every language that Sorta speaks, so that a rule can be typed in any of them.
+                "min" | "mins" | "minute" | "minutes" | "minuto" | "minutos" | "minuten" | "मिनट" | "分" | "分钟"
+                | "分鐘" => Unit::Minute,
+                "h" | "hour" | "hours" | "hora" | "horas" | "stunde" | "stunden" | "heure" | "heures" | "घंटा"
+                | "घंटे" | "時間" | "小时" | "个小时" => Unit::Hour,
+                "" | "d" | "day" | "days" | "día" | "días" | "dia" | "dias" | "tag" | "tage" | "tagen" | "jour"
+                | "jours" | "दिन" | "日" | "日間" | "天" => Unit::Day,
+                "w" | "week" | "weeks" | "semana" | "semanas" | "woche" | "wochen" | "semaine" | "semaines"
+                | "हफ़्ता" | "हफ़्ते" | "सप्ताह" | "週間" | "周" | "个星期" => {
+                    Unit::Week
+                }
+                "month" | "months" | "mes" | "meses" | "mês" | "monat" | "monate" | "monaten" | "mois" | "महीना"
+                | "महीने" | "か月" | "ヶ月" | "カ月" | "个月" => Unit::Month,
+                "y" | "year" | "years" | "año" | "años" | "ano" | "anos" | "jahr" | "jahre" | "jahren" | "an"
+                | "ans" | "साल" | "वर्ष" | "年" | "年間" => Unit::Year,
                 _ => return None,
             };
             let count = number.parse().ok().filter(|count| *count > 0)?;
             Some(Age { count, unit })
         };
-        read().ok_or_else(|| bad(format!("{text:?} is not an age. Write it like 2 hours, 30 days or 6 months")))
+        read().ok_or_else(|| {
+            bad(t!("{text} is not an age. Write it like 2 hours, 30 days or 6 months", text = format!("{text:?}")))
+        })
+    }
+}
+
+/// Words joined with "or".
+fn or(words: &[String]) -> String {
+    let (last, rest) = words.split_last().map_or((None, words), |(last, rest)| (Some(last), rest));
+    match last {
+        Some(last) if !rest.is_empty() => t!("{some} or {last}", some = rest.join(t!(", ")), last = last),
+        _ => words.concat(),
+    }
+}
+
+/// Kinds of files joined with "or", as they are written in the middle of a sentence.
+fn either(kinds: &[String]) -> String {
+    let said: Vec<String> = kinds.iter().map(|kind| crate::config::kind_word(kind)).collect();
+    or(&said)
+}
+
+impl Age {
+    /// The age in the language of the app, such as `30 days`. [`Age::from_str`] reads it back.
+    pub fn words(&self) -> String {
+        let count = self.count as usize;
+        match self.unit {
+            Unit::Minute => tn!(count, "1 minute", "{n} minutes"),
+            Unit::Hour => tn!(count, "1 hour", "{n} hours"),
+            Unit::Day => tn!(count, "1 day", "{n} days"),
+            Unit::Week => tn!(count, "1 week", "{n} weeks"),
+            Unit::Month => tn!(count, "1 month", "{n} months"),
+            Unit::Year => tn!(count, "1 year", "{n} years"),
+        }
     }
 }
 
@@ -146,7 +189,9 @@ impl FromStr for Size {
             let size = number.parse::<f64>().ok()? * bytes as f64;
             (1.0..1e18).contains(&size).then(|| Size(size.round() as u64))
         };
-        read().ok_or_else(|| bad(format!("{text:?} is not a size. Write it like 500 KB, 100 MB or 1.5 GB")))
+        read().ok_or_else(|| {
+            bad(t!("{text} is not a size. Write it like 500 KB, 100 MB or 1.5 GB", text = format!("{text:?}")))
+        })
     }
 }
 
@@ -253,7 +298,7 @@ impl Conditions {
         let size = file.fingerprint.size;
         // Without tags, "not tagged Keep" would be true of every file.
         if !platform::HAS_TAGS && (!self.tags.is_empty() || !self.not_tags.is_empty()) {
-            return Some("only a Mac has tags");
+            return Some(t!("only a Mac has tags"));
         }
         // Each of these is `None` if nobody asks, and says otherwise if the file fits and why it doesn't.
         type Answer = Option<(bool, &'static str)>;
@@ -287,37 +332,37 @@ impl Conditions {
             list.iter().any(|words| text.squashed.contains(&squash(words)))
         };
         let asks: [&dyn Fn() -> Answer; 18] = [
-            &|| self.larger_than.map(|limit| (size > limit.0, "too small")),
-            &|| self.smaller_than.map(|limit| (size < limit.0, "too large")),
-            &|| self.extra_copy.then(|| (look.copies.is_extra(&file.rel, deep), "not an extra copy")),
-            &|| self.older_than.map(|age| (past(age), "not old enough yet")),
-            &|| self.newer_than.map(|age| (!past(age), "too old")),
-            &|| self.unused_for.map(|age| (since(age, look.used(file)), "used too recently")),
-            &|| (!self.mostly.is_empty()).then(|| (holds_mostly(&self.mostly), "mostly other files")),
+            &|| self.larger_than.map(|limit| (size > limit.0, t!("too small"))),
+            &|| self.smaller_than.map(|limit| (size < limit.0, t!("too large"))),
+            &|| self.extra_copy.then(|| (look.copies.is_extra(&file.rel, deep), t!("not an extra copy"))),
+            &|| self.older_than.map(|age| (past(age), t!("not old enough yet"))),
+            &|| self.newer_than.map(|age| (!past(age), t!("too old"))),
+            &|| self.unused_for.map(|age| (since(age, look.used(file)), t!("used too recently"))),
+            &|| (!self.mostly.is_empty()).then(|| (holds_mostly(&self.mostly), t!("mostly other files"))),
             &|| {
                 let all = || !names().is_empty() && names().iter().all(|name| ends_in(name, &self.only_has));
-                (!self.only_has.is_empty()).then(|| (all(), "other files inside too"))
+                (!self.only_has.is_empty()).then(|| (all(), t!("other files inside too")))
             },
-            &|| self.empty.then(|| (file.folder.as_ref().is_some_and(|inside| !inside.has_files), "not empty")),
+            &|| self.empty.then(|| (file.folder.as_ref().is_some_and(|inside| !inside.has_files), t!("not empty"))),
             &|| {
                 let has = || names().iter().any(|name| ends_in(name, &self.has_type));
-                (!self.has_type.is_empty()).then(|| (has(), "no file of that type inside"))
+                (!self.has_type.is_empty()).then(|| (has(), t!("no file of that type inside")))
             },
             &|| {
                 let none = || !names().iter().any(|name| ends_in(name, &self.has_no_type));
-                (!self.has_no_type.is_empty()).then(|| (none(), "has a file of a type it leaves out"))
+                (!self.has_no_type.is_empty()).then(|| (none(), t!("has a file of a type it leaves out")))
             },
-            &|| (!self.has_name.is_empty()).then(|| (has_name(&self.has_name), "no file with that name inside")),
-            &|| (!self.tags.is_empty()).then(|| (tagged(&self.tags), "without that tag")),
-            &|| (!self.not_tags.is_empty()).then(|| (!tagged(&self.not_tags), "with a tag it leaves out")),
-            &|| (!self.from.is_empty()).then(|| (came_from(&self.from), "from somewhere else")),
-            &|| (!self.not_from.is_empty()).then(|| (!came_from(&self.not_from), "from a site it leaves out")),
-            &|| (!self.text.is_empty()).then(|| (says(&self.text), "without that text")),
-            &|| (!self.not_text.is_empty()).then(|| (!says(&self.not_text), "with text it leaves out")),
+            &|| (!self.has_name.is_empty()).then(|| (has_name(&self.has_name), t!("no file with that name inside"))),
+            &|| (!self.tags.is_empty()).then(|| (tagged(&self.tags), t!("without that tag"))),
+            &|| (!self.not_tags.is_empty()).then(|| (!tagged(&self.not_tags), t!("with a tag it leaves out"))),
+            &|| (!self.from.is_empty()).then(|| (came_from(&self.from), t!("from somewhere else"))),
+            &|| (!self.not_from.is_empty()).then(|| (!came_from(&self.not_from), t!("from a site it leaves out"))),
+            &|| (!self.text.is_empty()).then(|| (says(&self.text), t!("without that text"))),
+            &|| (!self.not_text.is_empty()).then(|| (!says(&self.not_text), t!("with text it leaves out"))),
         ];
         let mut answers = asks.iter().filter_map(|ask| ask());
         if self.any {
-            return (!self.is_empty() && !answers.any(|(fits, _)| fits)).then_some("none of its conditions fit");
+            return (!self.is_empty() && !answers.any(|(fits, _)| fits)).then_some(t!("none of its conditions fit"));
         }
         answers.find(|(fits, _)| !fits).map(|(_, why)| why)
     }
@@ -325,43 +370,43 @@ impl Conditions {
     /// Each condition the way someone would say it, such as `older than 30 days`.
     pub fn describe(&self) -> Vec<String> {
         let mut out = Vec::new();
-        out.extend(self.extra_copy.then(|| "that are extra copies".to_owned()));
+        out.extend(self.extra_copy.then(|| t!("that are extra copies").to_owned()));
         if !self.only_has.is_empty() {
             let kinds = crate::config::name_types(&self.only_has);
-            out.push(format!("that have only {}", kinds.join(" or ").to_lowercase()));
+            out.push(t!("that have only {types}", types = either(&kinds)));
         }
-        out.extend(self.empty.then(|| "that are empty".to_owned()));
+        out.extend(self.empty.then(|| t!("that are empty").to_owned()));
         if !self.has_type.is_empty() {
             let kinds = crate::config::name_types(&self.has_type);
-            out.push(format!("that have a file of type {}", kinds.join(" or ").to_lowercase()));
+            out.push(t!("that have a file of type {types}", types = either(&kinds)));
         }
         if !self.has_no_type.is_empty() {
             let kinds = crate::config::name_types(&self.has_no_type);
-            out.push(format!("that have no {}", kinds.join(" or ").to_lowercase()));
+            out.push(t!("that have no {types}", types = either(&kinds)));
         }
         if !self.has_name.is_empty() {
-            out.push(format!("that have a file named {}", self.has_name.join(" or ")));
+            out.push(t!("that have a file named {names}", names = or(&self.has_name)));
         }
         if !self.mostly.is_empty() {
             let kinds = crate::config::name_types(&self.mostly);
-            out.push(format!("that hold mostly {}", kinds.join(" or ").to_lowercase()));
+            out.push(t!("that hold mostly {types}", types = either(&kinds)));
         }
-        out.extend(self.older_than.map(|age| format!("older than {age}")));
-        out.extend(self.newer_than.map(|age| format!("newer than {age}")));
-        out.extend(self.unused_for.map(|age| format!("not used for {age}")));
-        out.extend(self.larger_than.map(|size| format!("larger than {size}")));
-        out.extend(self.smaller_than.map(|size| format!("smaller than {size}")));
+        out.extend(self.older_than.map(|age| t!("older than {age}", age = age.words())));
+        out.extend(self.newer_than.map(|age| t!("newer than {age}", age = age.words())));
+        out.extend(self.unused_for.map(|age| t!("not used for {age}", age = age.words())));
+        out.extend(self.larger_than.map(|size| t!("larger than {size}", size = size)));
+        out.extend(self.smaller_than.map(|size| t!("smaller than {size}", size = size)));
         let quoted =
             |list: &[String]| -> Vec<String> { list.iter().map(|words| format!("\u{201c}{words}\u{201d}")).collect() };
-        let mut say = |start: &str, words: Vec<String>, end: &str| {
-            out.extend((!words.is_empty()).then(|| format!("{start} {}{end}", words.join(" or "))));
+        let mut say = |words: Vec<String>, line: &'static str| {
+            out.extend((!words.is_empty()).then(|| crate::i18n::fill(tr(line), &[("words", &or(&words))])));
         };
-        say("from", self.from.clone(), "");
-        say("not from", self.not_from.clone(), "");
-        say("with", quoted(&self.text), " in the text");
-        say("without", quoted(&self.not_text), " in the text");
-        say("tagged", quoted(&self.tags), "");
-        say("not tagged", quoted(&self.not_tags), "");
+        say(self.from.clone(), n!("from {words}"));
+        say(self.not_from.clone(), n!("not from {words}"));
+        say(quoted(&self.text), n!("with {words} in the text"));
+        say(quoted(&self.not_text), n!("without {words} in the text"));
+        say(quoted(&self.tags), n!("tagged {words}"));
+        say(quoted(&self.not_tags), n!("not tagged {words}"));
         out
     }
 }

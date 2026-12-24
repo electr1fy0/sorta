@@ -3,6 +3,7 @@
 //! A record of every intended move is saved before the first one. Files are recognised by identity,
 //! so after a crash the disk itself shows how far the work got and nothing else has to be logged.
 
+use crate::t;
 use std::borrow::Cow;
 use std::collections::{BTreeSet, HashMap, HashSet};
 use std::fs::{File, TryLockError};
@@ -113,19 +114,19 @@ impl Record {
         let files = count_items(self.operations.len() - folders, folders);
         if !self.operations.is_empty() && self.operations.iter().all(|op| op.kind == Kind::Tag) {
             return match self.mode {
-                Mode::Undo => format!("Took the tags off {files}"),
-                _ => format!("Tagged {files}"),
+                Mode::Undo => t!("Took the tags off {files}", files = files),
+                _ => t!("Tagged {files}", files = files),
             };
         }
         match self.mode {
-            Mode::Sort => format!("Moved {files}"),
-            Mode::Rename => format!("Renamed {files}"),
+            Mode::Sort => t!("Moved {files}", files = files),
+            Mode::Rename => t!("Renamed {files}", files = files),
             Mode::Duplicates if self.operations.iter().any(|op| op.kind == Kind::Trash) => {
-                format!("Moved {files} to the Trash")
+                t!("Moved {files} to the Trash", files = files)
             }
-            Mode::Duplicates => format!("Set aside {files}"),
-            Mode::Custom => format!("Changed {files}"),
-            Mode::Undo => format!("Put back {files}"),
+            Mode::Duplicates => t!("Set aside {files}##done", files = files),
+            Mode::Custom => t!("Changed {files}", files = files),
+            Mode::Undo => t!("Put back {files}##done", files = files),
         }
     }
 }
@@ -140,7 +141,7 @@ fn folder_in<'a>(root: &'a str, into: &str) -> Cow<'a, str> {
 
 pub(crate) fn find_in<'a>(records: &'a [Record], id: &str) -> Result<&'a Record> {
     let found = records.iter().find(|record| record.id == id);
-    found.ok_or_else(|| Error::new("not_found", format!("there is no change with the id {id}")))
+    found.ok_or_else(|| Error::new("not_found", t!("there is no change with the id {id}", id = id)))
 }
 
 /// Only one copy of Sorta changes files at a time.
@@ -165,7 +166,7 @@ impl Sorta {
                 Ok(()) => return Ok(Lock(file)),
                 Err(TryLockError::Error(e)) => return Err(failed(e)),
                 Err(TryLockError::WouldBlock) if start.elapsed() > LOCK_WAIT => {
-                    return Err(Error::new("busy", "Sorta is already changing files").recovery("try_again"));
+                    return Err(Error::new("busy", t!("Sorta is already changing files")).recovery("try_again"));
                 }
                 Err(TryLockError::WouldBlock) => {
                     job.check()?;
@@ -214,9 +215,9 @@ impl Sorta {
         let total = commands.clone().count();
         for (n, op) in commands.enumerate() {
             let result = if job.check().is_err() {
-                Err("you stopped before its command".into())
+                Err(t!("you stopped before its command").into())
             } else if !self.command_allowed(&op.run) {
-                Err("its command isn't allowed on this computer yet".into())
+                Err(t!("its command isn't allowed on this computer yet").into())
             } else {
                 job.report(Progress { stage: "running", completed: n, total });
                 run_command(&op.run, &paths::on_disk(Path::new(&record.root), &op.destination), COMMAND_LIMIT)
@@ -246,26 +247,28 @@ impl Sorta {
         let _lock = self.lock(job)?;
         let root = Root::open(Path::new(&plan.root))?;
         if root.text != plan.root || !root.fingerprint.same_object(&plan.root_fingerprint) {
-            return Err(Error::new("stale_plan", "the folder was replaced after the preview").recovery("preview_again"));
+            return Err(
+                Error::new("stale_plan", t!("the folder was replaced after the preview")).recovery("preview_again")
+            );
         }
         let folder = folder_in(&plan.root, &plan.into);
         if let Some(record) = self.records(None)?.into_iter().find(|r| r.is_pending() && r.folder() == folder) {
-            let message = format!("an earlier change to this folder was interrupted ({})", record.id);
+            let message = t!("an earlier change to this folder was interrupted ({id})", id = record.id);
             return Err(Error::new("recovery_required", message).recovery("recover"));
         }
         if let Some(id) = &plan.undo_of
             && !self.find(id)?.can_undo()
         {
-            return Err(Error::new("already_undone", "this change was already undone"));
+            return Err(Error::new("already_undone", t!("this change was already undone")));
         }
         let known: HashSet<&String> = plan.operations.iter().map(|op| &op.id).collect();
         if let Some(id) = selected.into_iter().flatten().find(|id| !known.contains(id)) {
-            return Err(Error::new("invalid_selection", format!("{id} is not in this preview")));
+            return Err(Error::new("invalid_selection", t!("{id} is not in this preview", id = id)));
         }
         let picked = |op: &&Operation| selected.map_or(!op.optional, |ids| ids.contains(&op.id));
         let operations: Vec<_> = plan.operations.iter().filter(picked).cloned().collect();
         if operations.is_empty() {
-            return Err(Error::new("empty_selection", "nothing to change"));
+            return Err(Error::new("empty_selection", t!("nothing to change")));
         }
         for op in &operations {
             validate(&op.source)?;
@@ -337,7 +340,9 @@ impl Sorta {
         let root = PathBuf::from(&record.root);
         let same_root = stat(&root).is_ok_and(|stat| record.root_fingerprint.same_object(&(&stat).into()));
         if !same_root {
-            return Err(Error::new("root_missing", format!("{} is not available", record.root)).recovery("reconnect"));
+            return Err(
+                Error::new("root_missing", t!("{path} is not available", path = record.root)).recovery("reconnect")
+            );
         }
         record.warnings.clear();
         let mut staged = Vec::new();
@@ -358,7 +363,8 @@ impl Sorta {
                 // This is the last step, so few of these have happened. Those files are safe where they are.
                 let from = if op.trashed.is_empty() { &op.source } else { &op.destination };
                 if stat(&paths::on_disk(&root, from)).is_ok() != op.trashed.is_empty() {
-                    let place = if op.trashed.is_empty() { "it is in the Trash" } else { "it is out of the Trash" };
+                    let place =
+                        if op.trashed.is_empty() { t!("it is in the Trash") } else { t!("it is out of the Trash") };
                     record.skipped.push(Skipped { path: from.clone(), reason: place.into() });
                 }
                 continue;
@@ -371,10 +377,15 @@ impl Sorta {
                     // Straight back, without a stop in between that would copy it twice.
                     Place::Destination | Place::Stage => {
                         if let Err(e) = move_file(&root, &op.destination, &op.source) {
-                            record.warnings.push(format!("{} is still at {}: {e}", op.source, op.destination));
+                            record.warnings.push(t!(
+                                "{file} is still at {place}: {error}",
+                                file = op.source,
+                                place = op.destination,
+                                error = e
+                            ));
                         }
                     }
-                    Place::Lost => record.warnings.push(format!("{} could not be found", op.source)),
+                    Place::Lost => record.warnings.push(t!("{file} could not be found", file = op.source)),
                 }
                 continue;
             }
@@ -389,16 +400,26 @@ impl Sorta {
                 Place::Stage => staged.push((op, stage)),
                 Place::Destination => match move_file(&root, &op.destination, &stage) {
                     Ok(()) => staged.push((op, stage)),
-                    Err(e) => record.warnings.push(format!("{} is still at {}: {e}", op.source, op.destination)),
+                    Err(e) => record.warnings.push(t!(
+                        "{file} is still at {place}: {error}",
+                        file = op.source,
+                        place = op.destination,
+                        error = e
+                    )),
                 },
-                Place::Lost => record.warnings.push(format!("{} could not be found", op.source)),
+                Place::Lost => record.warnings.push(t!("{file} could not be found", file = op.source)),
             }
         }
         for (op, stage) in staged {
             if let Err(e) = move_file(&root, &stage, &op.source) {
                 // Leave it somewhere visible instead of a hidden folder.
                 let place = if move_file(&root, &stage, &op.destination).is_ok() { &op.destination } else { &stage };
-                record.warnings.push(format!("{} is still at {place}: {e}", op.source));
+                record.warnings.push(t!(
+                    "{file} is still at {place}: {error}",
+                    file = op.source,
+                    place = place,
+                    error = e
+                ));
             }
         }
         remove_staging(&root, &record.id);
@@ -507,8 +528,9 @@ impl Sorta {
         let records = self.records(None)?;
         let record = find_in(&records, id)?;
         if !record.can_undo() {
-            let reason = if record.undone_by.is_some() { "it was already undone" } else { "it changed nothing" };
-            return Err(Error::new("not_undoable", format!("cannot undo {id}: {reason}")));
+            let reason =
+                if record.undone_by.is_some() { t!("it was already undone") } else { t!("it changed nothing") };
+            return Err(Error::new("not_undoable", t!("cannot undo {id}: {reason}", id = id, reason = reason)));
         }
         let root = Root::open(Path::new(&record.root))?;
         let plan_id = Uuid::new_v4().to_string();
@@ -534,12 +556,12 @@ impl Sorta {
             let mut skip =
                 |reason: &str| skipped.push(Skipped { path: op.destination.clone(), reason: reason.to_owned() });
             match found {
-                None if unplugged => skip("its folder isn't there. Is the disk connected?"),
-                None if hidden => skip("it is in the Trash, and only you can put it back from there"),
-                None if trashed => skip("it is no longer in the Trash"),
-                None => skip("it is no longer there"),
-                Some(_) if other => skip("another file is there now"),
-                Some(_) if taken => skip("another file now has its old name"),
+                None if unplugged => skip(t!("its folder isn't there. Is the disk connected?")),
+                None if hidden => skip(t!("it is in the Trash, and only you can put it back from there")),
+                None if trashed => skip(t!("it is no longer in the Trash")),
+                None => skip(t!("it is no longer there")),
+                Some(_) if other => skip(t!("another file is there now")),
+                Some(_) if taken => skip(t!("another file now has its old name")),
                 // Editing a file after it moved is normal, so its new state is what goes back.
                 Some(stat) => operations.push(Operation {
                     id: operation_id(&plan_id, op.kind, &op.destination, &op.source),
@@ -548,7 +570,7 @@ impl Sorta {
                     destination: op.source.clone(),
                     size: stat.size,
                     fingerprint: (&stat).into(),
-                    reason: "Back to where it was".into(),
+                    reason: t!("Back to where it was").into(),
                     group_id: String::new(),
                     with: op.with.clone(),
                     trashed: op.trashed.clone(),
@@ -650,14 +672,14 @@ fn keep_verified_duplicates(
         if keeper_ok && intact(&op.source, &op.fingerprint)? {
             kept.push(op);
         } else {
-            let reason = "it or the copy to keep changed after the preview".to_owned();
+            let reason = t!("it or the copy to keep changed after the preview").to_owned();
             skipped.push(Skipped { path: op.source, reason });
         }
         done += 1;
         job.report(Progress { stage: "checking", completed: done, total });
     }
     if kept.is_empty() {
-        return Err(Error::new("stale_plan", "the files changed after the preview").recovery("preview_again"));
+        return Err(Error::new("stale_plan", t!("the files changed after the preview")).recovery("preview_again"));
     }
     Ok(kept)
 }
@@ -699,12 +721,12 @@ fn stage_path(id: &str, n: usize) -> String {
 /// Copies the file at `from` to `to`, or to a free name next to it. Nothing is copied if the same file is
 /// already there.
 fn copy_file(root: &Path, from: &str, to: &str) -> std::result::Result<Option<Made>, String> {
-    let failed = |e: io::Error| format!("couldn't copy it: {}", describe(&e));
+    let failed = |e: io::Error| t!("couldn't copy it: {error}", error = describe(&e));
     let source = paths::on_disk(root, from);
     let blocked =
         if is_elsewhere(to) { elsewhere::blocked_parent(to) } else { blocked_parent(root, to, &mut HashMap::new()) };
     if let Some(folder) = blocked {
-        return Err(format!("couldn't copy it: {folder} is not a normal folder"));
+        return Err(t!("couldn't copy it: {folder} is not a normal folder", folder = folder));
     }
     let parent = paths::parent(to);
     let name = paths::name(to);
@@ -733,7 +755,7 @@ fn copy_file(root: &Path, from: &str, to: &str) -> std::result::Result<Option<Ma
             Err(e) => return Err(failed(e)),
         }
     }
-    Err("couldn't copy it: too many files have its name".into())
+    Err(t!("couldn't copy it: too many files have its name").into())
 }
 
 fn move_file(root: &Path, from: &str, to: &str) -> io::Result<()> {
@@ -904,7 +926,7 @@ impl<'a> Mover<'a> {
                     (self.step)("before tag")?;
                     let path = paths::on_disk(&self.root, &op.destination);
                     let (tags, add) = if op.untag.is_empty() { (&op.tags, true) } else { (&op.untag, false) };
-                    let changed = change_tags(&path, tags, add).map_err(|e| format!("couldn't tag it: {e}"));
+                    let changed = change_tags(&path, tags, add).map_err(|e| t!("couldn't tag it: {error}", error = e));
                     (self.step)("after tag")?;
                     changed
                 }
@@ -913,7 +935,7 @@ impl<'a> Mover<'a> {
             };
             match result {
                 Ok(changed) if only && op.untag.is_empty() && changed.is_empty() => {
-                    self.failures[n] = Some("it has the tag already".into());
+                    self.failures[n] = Some(t!("it has the tag already").into());
                 }
                 Ok(changed) if op.untag.is_empty() => _ = self.tagged.insert(n, changed),
                 Ok(_) => {}
@@ -931,7 +953,7 @@ impl<'a> Mover<'a> {
     fn trash(&mut self, job: &Job) -> Result<()> {
         for (n, op) in self.record.operations.iter().enumerate().filter(|(_, op)| op.kind == Kind::Trash) {
             let result = match job.check() {
-                Err(_) => Err(Failure::File("you stopped before its turn".into())),
+                Err(_) => Err(Failure::File(t!("you stopped before its turn").into())),
                 Ok(()) => self.trash_one(n, op),
             };
             match result {
@@ -957,18 +979,18 @@ impl<'a> Mover<'a> {
                 if op.folder { op.fingerprint.inode == found.inode } else { op.fingerprint.same_metadata(found) }
             };
             if !stat(from).is_ok_and(|found| same(&(&found).into())) {
-                return Err(Failure::File("it changed after the preview".into()));
+                return Err(Failure::File(t!("it changed after the preview").into()));
             }
             if let Some(folder) = blocked_parent(&self.root, &op.destination, &mut HashMap::new()) {
-                return Err(Failure::File(format!("{folder} is not a normal folder")));
+                return Err(Failure::File(t!("{folder} is not a normal folder", folder = folder)));
             }
             let to = paths::on_disk(&self.root, &op.destination);
             let back = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| trash::take_back(from, &to));
             back.map_err(|e| {
                 Failure::File(match e.kind() {
-                    io::ErrorKind::AlreadyExists => "another file now has its old name".into(),
+                    io::ErrorKind::AlreadyExists => t!("another file now has its old name").into(),
                     io::ErrorKind::PermissionDenied => {
-                        "it is in the Trash, and only you can put it back from there".into()
+                        t!("it is in the Trash, and only you can put it back from there").into()
                     }
                     _ => describe(&e),
                 })
@@ -1012,7 +1034,7 @@ impl<'a> Mover<'a> {
             }
             let reason = match made.untouched(&path) {
                 Ok(true) => trash::put(&path).err().map(|e| describe(&e)),
-                Ok(false) => Some("it changed, so it stays".into()),
+                Ok(false) => Some(t!("it changed, so it stays").into()),
                 Err(e) => Some(describe(&e)),
             };
             match reason {
@@ -1037,16 +1059,16 @@ impl<'a> Mover<'a> {
                 if self.record.undo_of.is_none() {
                     let inside = folders::survey(&path, &op.source, None, &Job::default()).map_err(Failure::Stop)?;
                     if inside.stays.is_some() || inside.digest != op.fingerprint.sha256 {
-                        return Err(Failure::File("something in it changed after the preview".into()));
+                        return Err(Failure::File(t!("something in it changed after the preview").into()));
                     }
                 }
             }
             Ok(found) if !op.folder && found.is_file() && op.fingerprint.same_metadata(&(&found).into()) => {}
-            Ok(_) => return Err(Failure::File("it changed after the preview".into())),
+            Ok(_) => return Err(Failure::File(t!("it changed after the preview").into())),
             Err(e) => return Err(Failure::File(describe(&e))),
         }
         match blocked_parent(&self.root, &op.source, &mut HashMap::new()) {
-            Some(folder) => Err(Failure::File(format!("{folder} is no longer a normal folder"))),
+            Some(folder) => Err(Failure::File(t!("{folder} is no longer a normal folder", folder = folder))),
             None => Ok(()),
         }
     }
@@ -1054,7 +1076,7 @@ impl<'a> Mover<'a> {
     fn place(&mut self, n: usize, from: &str) -> std::result::Result<(), Failure> {
         let to = &self.record.operations[n].destination;
         if let Some(folder) = blocked_parent(&self.root, to, &mut self.parents) {
-            return Err(Failure::File(format!("{folder} is not a normal folder")));
+            return Err(Failure::File(t!("{folder} is not a normal folder", folder = folder)));
         }
         self.relocate(from, to)
     }
@@ -1063,7 +1085,9 @@ impl<'a> Mover<'a> {
         (self.step)("before move").map_err(Failure::Stop)?;
         match move_file(&self.root, from, to) {
             Ok(()) => (self.step)("after move").map_err(Failure::Stop),
-            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => Err(Failure::File(format!("{to} already exists"))),
+            Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                Err(Failure::File(t!("{path} already exists", path = to)))
+            }
             Err(e) => Err(Failure::File(describe(&e))),
         }
     }
@@ -1104,11 +1128,11 @@ enum Failure {
 fn describe(e: &io::Error) -> String {
     const SHARING_VIOLATION: i32 = 32;
     match e.kind() {
-        io::ErrorKind::NotFound => "it is no longer there".into(),
-        io::ErrorKind::PermissionDenied => "you don't have permission to move it".into(),
-        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => "the disk is full".into(),
-        io::ErrorKind::ReadOnlyFilesystem => "this disk can only be read".into(),
-        _ if cfg!(windows) && e.raw_os_error() == Some(SHARING_VIOLATION) => "it is open in another app".into(),
+        io::ErrorKind::NotFound => t!("it is no longer there").into(),
+        io::ErrorKind::PermissionDenied => t!("you don't have permission to move it").into(),
+        io::ErrorKind::StorageFull | io::ErrorKind::QuotaExceeded => t!("the disk is full").into(),
+        io::ErrorKind::ReadOnlyFilesystem => t!("this disk can only be read").into(),
+        _ if cfg!(windows) && e.raw_os_error() == Some(SHARING_VIOLATION) => t!("it is open in another app").into(),
         _ => e.to_string(),
     }
 }

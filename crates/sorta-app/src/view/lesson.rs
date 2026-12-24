@@ -2,6 +2,7 @@
 
 use rune::{El, Tx, col, row, text};
 use rune_kit::{Button, ButtonVariant, Kit};
+use sorta_core::t;
 
 use super::{ChildIf, divider, intro};
 use crate::lesson::{Arrival, DROP, NEW_FILE, Task};
@@ -13,15 +14,15 @@ const TASKS: [Task; 5] = [Task::Pick, Task::Move, Task::Undo, Task::Keep, Task::
 fn rule_words(app: &App) -> &'static str {
     let rule = &app.rule;
     if !app.is_building() {
-        "Now give invoices a folder of their own. Press New rule."
+        t!("Now give invoices a folder of their own. Press New rule.")
     } else if rule.lines.is_empty() && rule.query.text.trim().is_empty() {
-        "Type invoice in the search box."
+        t!("Type invoice in the search box.")
     } else if rule.lines.is_empty() {
-        "Now click Name contains invoice."
+        t!("Now click Name contains invoice.")
     } else if rule.moves && rule.folder.text.trim().is_empty() {
-        "Type Invoices in the Move to box."
+        t!("Type Invoices in the Move to box.")
     } else {
-        "Last step: press Save as rule."
+        t!("Last step: press Save as rule.")
     }
 }
 
@@ -29,18 +30,18 @@ pub fn strip(app: &App, k: &Kit) -> Option<El> {
     let lesson = app.lesson.as_ref()?;
     // Each one names what to press next, as it is written on the button.
     let words = match (lesson.task, lesson.arrival) {
-        (Task::Pick, _) => "These files are made up. Click one of the ways to sort them.".to_owned(),
-        (Task::Move, _) => format!("Nothing has moved yet. Press {} below.", app.action()),
-        (Task::Undo, _) => "Sorted! Now press Undo to take it all back.".to_owned(),
-        (Task::Keep, Arrival::Not) => "Sorta can also do this by itself. Press Keep it sorted.".to_owned(),
-        (Task::Keep, Arrival::Coming { .. }) => "Watching. A new file is on its way…".to_owned(),
-        (Task::Keep, Arrival::Here) => format!("{NEW_FILE} arrived and went to Documents. Press Next."),
+        (Task::Pick, _) => t!("These files are made up. Click one of the ways to sort them.").to_owned(),
+        (Task::Move, _) => t!("Nothing has moved yet. Press {button} below.", button = app.action()),
+        (Task::Undo, _) => t!("Sorted! Now press Undo to take it all back.").to_owned(),
+        (Task::Keep, Arrival::Not) => t!("Sorta can also do this by itself. Press Keep it sorted.").to_owned(),
+        (Task::Keep, Arrival::Coming { .. }) => t!("Watching. A new file is on its way…").to_owned(),
+        (Task::Keep, Arrival::Here) => t!("{file} arrived and went to Documents. Press Next.", file = NEW_FILE),
         (Task::Rule, _) => rule_words(app).to_owned(),
-        (Task::Done, _) => "You've got it. Press Continue.".to_owned(),
+        (Task::Done, _) => t!("You've got it. Press Continue.").to_owned(),
     };
     let mut dots = row().key("lesson-dots").gap(5.0).role("img").label(match lesson.task {
-        Task::Done => "All done".to_owned(),
-        task => format!("Task {} of {}", task as usize + 1, TASKS.len()),
+        Task::Done => t!("All done").to_owned(),
+        task => t!("Task {n} of {total}", n = task as usize + 1, total = TASKS.len()),
     });
     for task in TASKS {
         let done = (task as usize) < lesson.task as usize;
@@ -52,12 +53,12 @@ pub fn strip(app: &App, k: &Kit) -> Option<El> {
         dots = dots.child(row().w(6.0).h(6.0).radius(3.0).fill(color));
     }
     let undo = lesson.moved.clone().filter(|_| lesson.task == Task::Undo).map(|id| {
-        let undo = Button::new("Undo").variant(ButtonVariant::Contrast);
+        let undo = Button::new(t!("Undo")).variant(ButtonVariant::Contrast);
         undo.on_press(move |app: &mut App| app.undo(&id)).build(k).key("lesson-undo")
     });
     let keep = (lesson.task == Task::Keep).then(|| match lesson.arrival {
         Arrival::Not => Some(
-            Button::new("Keep it sorted")
+            Button::new(t!("Keep it sorted"))
                 .variant(ButtonVariant::Contrast)
                 .on_press(|app: &mut App| {
                     let path = app.folder.path.clone();
@@ -68,7 +69,7 @@ pub fn strip(app: &App, k: &Kit) -> Option<El> {
         ),
         Arrival::Coming { .. } => None,
         Arrival::Here => Some(
-            Button::new("Next")
+            Button::new(t!("Next"))
                 .variant(ButtonVariant::Contrast)
                 .on_press(|app: &mut App| app.did(Task::Keep))
                 .build(k)
@@ -81,7 +82,7 @@ pub fn strip(app: &App, k: &Kit) -> Option<El> {
         _ => None,
     };
     let rule = (lesson.task == Task::Rule && !app.is_building()).then(|| {
-        let new = Button::new("New rule").variant(ButtonVariant::Contrast);
+        let new = Button::new(t!("New rule")).variant(ButtonVariant::Contrast);
         new.on_press(|app: &mut App, tx: &mut Tx| {
             app.new_rule(None);
             tx.focus("rule-search", false);
@@ -90,7 +91,7 @@ pub fn strip(app: &App, k: &Kit) -> Option<El> {
         .key("lesson-rule")
     });
     let done = lesson.task == Task::Done;
-    let go = Button::new(if done { "Continue" } else { "Skip" })
+    let go = Button::new(if done { t!("Continue") } else { t!("Skip") })
         .variant(if done { ButtonVariant::Contrast } else { ButtonVariant::Ghost })
         .disabled(app.is_applying())
         .on_press(|app: &mut App| app.end_lesson())

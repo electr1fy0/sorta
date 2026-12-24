@@ -1,5 +1,7 @@
 //! New names: the pieces that one is made of, and one that someone types by hand.
 
+use sorta_core::i18n::{Lang, language, tr};
+use sorta_core::{n, t};
 use std::ops::Range;
 
 use rune::TextEdit;
@@ -57,17 +59,40 @@ fn capital(word: &str) -> String {
     word.get(..1).map(|first| first.to_uppercase() + &word[1..]).unwrap_or_default()
 }
 
+/// The parts that are called by the word that stands for them in a pattern.
+fn block_name(block: Block) -> String {
+    let word = capital(block.word());
+    let known = [
+        n!("Date"),
+        n!("Time"),
+        n!("Year"),
+        n!("Month"),
+        n!("Day"),
+        n!("Folder"),
+        n!("Number"),
+        n!("Place"),
+        n!("Region"),
+        n!("Country"),
+        n!("Camera"),
+        n!("Artist"),
+        n!("Album"),
+        n!("Track"),
+        n!("Author"),
+    ];
+    known.into_iter().find(|name| *name == word).map_or(word, |name| tr(name).to_owned())
+}
+
 /// What a part is called on screen. A title is something else than the name of the file, so both say which one
 /// they are.
 pub fn part_name(block: Block, kind: Kind) -> String {
     match (block, kind) {
-        (Block::Name, _) => "Current name".into(),
-        (Block::Title, Kind::Music) => "Song title".into(),
-        (Block::Title, Kind::Documents) => "Document title".into(),
-        (Block::Title, _) => "Title inside the file".into(),
-        (Block::FoundDate, _) => "Date in the text".into(),
-        (Block::After(_), _) => "Words in the text".into(),
-        _ => capital(block.word()),
+        (Block::Name, _) => t!("Current name").into(),
+        (Block::Title, Kind::Music) => t!("Song title").into(),
+        (Block::Title, Kind::Documents) => t!("Document title").into(),
+        (Block::Title, _) => t!("Title inside the file").into(),
+        (Block::FoundDate, _) => t!("Date in the text").into(),
+        (Block::After(_), _) => t!("Words in the text").into(),
+        _ => block_name(block),
     }
 }
 
@@ -82,13 +107,13 @@ fn piece_label(block: &str, kind: Kind) -> Option<String> {
     Pattern::parse(block).ok()?;
     let written = block.trim_matches(['{', '}']);
     let inside = written.to_lowercase();
-    if let Some((word, digits)) = inside.split_once(':').filter(|(word, _)| word.trim() == "number") {
+    if let Some((_, digits)) = inside.split_once(':').filter(|(word, _)| word.trim() == "number") {
         let digits = digits.trim().parse().unwrap_or(1);
-        return Some(format!("{} {:0digits$}", capital(word.trim()), 1));
+        return Some(format!("{} {:0digits$}", t!("Number"), 1));
     }
     // The words after `after:` keep their capitals.
     let part = |written: &str| match written.split_once(':') {
-        Some((_, words)) => Some(format!("After \u{201c}{}\u{201d}", words.trim())),
+        Some((_, words)) => Some(t!("After \u{201c}{words}\u{201d}", words = words.trim())),
         None => {
             let word = written.trim().to_lowercase();
             Block::ALL.into_iter().find(|block| block.word() == word).map(|block| part_name(block, kind))
@@ -96,8 +121,15 @@ fn piece_label(block: &str, kind: Kind) -> Option<String> {
     };
     let names: Vec<_> = written.split('|').filter_map(part).collect();
     let (first, others) = names.split_first()?;
-    let small = |name: &String| name[..1].to_lowercase() + &name[1..];
-    Some(others.iter().fold(first.clone(), |all, name| format!("{all} or {}", small(name))))
+    let small = |name: &String| {
+        // German nouns keep their capital.
+        let mut chars = name.chars();
+        match language() {
+            Lang::German => name.clone(),
+            _ => chars.next().map(|first| first.to_lowercase().chain(chars).collect()).unwrap_or_default(),
+        }
+    };
+    Some(others.iter().fold(first.clone(), |all, name| t!("{some} or {last}", some = all, last = small(name))))
 }
 
 fn is_separator(c: char) -> bool {

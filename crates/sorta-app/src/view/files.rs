@@ -2,6 +2,7 @@
 
 use rune::{Color, El, Icon, Key, KeyEvent, Mods, Pixels, PointerPress, SurfaceFit, Tx, col, icon, row, text};
 use rune_kit::{Button, Dialog, Kit, Menu, MenuItem, Spinner, glyphs};
+use sorta_core::t;
 
 use super::{ChildIf, drawings, muted, objects};
 use crate::rows::{file_name, size};
@@ -31,7 +32,7 @@ pub fn thumbnail(app: &App, k: &Kit, file: &str) -> El {
     let path = file.to_owned();
     small_picture(app, k, file)
         .role("button")
-        .label(format!("Preview {name}"))
+        .label(t!("Preview {name}", name = name))
         .on_press(move |app: &mut App, tx: &mut Tx| app.look_at(&path, tx))
         .key(format!("look:{file}"))
         .tab_index(-1)
@@ -159,24 +160,26 @@ pub fn menu(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .at(open.at.x, open.at.y)
         .on_close(|app: &mut App| app.folder.menu = None)
         .item(
-            MenuItem::new("Preview").key("menu:look").icon(&glyphs::EYE).shortcut(Command::Look.label()).on_select_tx(
-                {
+            MenuItem::new(t!("Preview"))
+                .key("menu:look")
+                .icon(&glyphs::EYE)
+                .shortcut(Command::Look.label())
+                .on_select_tx({
                     let file = file.clone();
                     move |app: &mut App, tx| {
                         app.folder.menu = None;
                         app.look_at(&file, tx);
                     }
-                },
-            ),
+                }),
         );
     if !open.folders.is_empty() {
-        menu = menu.separator().group_label("Move to");
+        menu = menu.separator().group_label(t!("Move to"));
         if let Some(next) = app.line_after(&file) {
             menu = menu.focus_return(next);
         }
     }
     for folder in &open.folders {
-        let name = if folder.is_empty() { "This folder".to_owned() } else { folder.clone() };
+        let name = if folder.is_empty() { t!("This folder").to_owned() } else { folder.clone() };
         let (file, to) = (file.clone(), folder.clone());
         menu = menu.item(MenuItem::new(name).key(format!("menu:to:{folder}")).icon(&glyphs::FOLDER).on_select(
             move |app: &mut App| {
@@ -205,14 +208,14 @@ pub fn look(app: &App, k: &Kit, window: f32, layer: &mut Vec<El>) {
             .items_center()
             .gap(8.0)
             .child(icon(kind(app, &look.file), 96.0))
-            .child(muted(k, "There is no preview of this file."))
+            .child(muted(k, t!("There is no preview of this file.")))
             .key("look-kind"),
     };
     let path = app.place_of(&look.file);
-    let open = Button::new("Open")
+    let open = Button::new(t!("Open"))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Err(e) = tx.open_path(&path) {
-                app.notice = Some(format!("Couldn't open the file: {e}"));
+                app.notice = Some(t!("Couldn't open the file: {error}", error = e));
             }
             app.look = None;
         })

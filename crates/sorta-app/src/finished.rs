@@ -1,5 +1,6 @@
 //! What just happened, in words.
 
+use sorta_core::{t, tn};
 use std::collections::BTreeMap;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, Instant};
@@ -43,13 +44,21 @@ pub struct Stayed {
 impl Stayed {
     pub fn sentence(&self) -> String {
         let Stayed { name, others, reason } = self;
-        match others {
-            0 => format!("{name} stayed: {reason}."),
-            _ => format!(
-                "{name} and {} stayed: {reason}.",
-                if *others == 1 { "1 other".into() } else { format!("{others} others") }
-            ),
+        match *others {
+            0 => t!("{names} stayed: {reason}.", names = name, reason = reason),
+            others => {
+                let names = tn!(others, "{first} and {n} other", "{first} and {n} others", first = name);
+                t!("{names} stayed: {reason}.", names = names, reason = reason)
+            }
         }
+    }
+}
+
+/// Such as "to Images" or "into 3 folders".
+fn toward(to: &str, place: &str) -> String {
+    match to {
+        "into" => t!("into {place}", place = place),
+        _ => t!("to {place}", place = place),
     }
 }
 
@@ -103,15 +112,15 @@ impl Finished {
         let set_aside = record.mode == Mode::Duplicates && ops.iter().any(|op| op.kind == Kind::Dedupe);
         let title = match record.mode {
             // Such as on a network drive, which has no Trash.
-            _ if ops.is_empty() => "Nothing changed".to_owned(),
+            _ if ops.is_empty() => t!("Nothing changed").to_owned(),
             Mode::Undo => record.summary(),
             _ if ops.iter().all(|op| matches!(op.kind, Kind::Move | Kind::Trash)) => {
-                format!("Moved {}", crate::rows::items(ops.iter()))
+                t!("Moved {files}", files = crate::rows::items(ops.iter()))
             }
             _ => record.summary(),
         };
         let bytes = ops.iter().filter(|op| op.kind == Kind::Dedupe).map(|op| op.size).sum();
-        let detail = set_aside.then(|| format!("They take up {} until you delete them.", size(bytes)));
+        let detail = set_aside.then(|| t!("They take up {size} until you delete them.", size = size(bytes)));
         let mut done =
             Finished { detail, undo: record.can_undo().then(|| record.id.clone()), ..Finished::of(title, &record) };
         if record.mode == Mode::Undo {
@@ -124,9 +133,9 @@ impl Finished {
     /// Something that watching did.
     pub fn arrival(record: &Record) -> Self {
         let title = match record.operations.as_slice() {
-            [one] => format!("Sorted {}", file_name(&one.destination)),
-            several if record.dropped => format!("Sorted {}", files(several.len())),
-            several => format!("Sorted {}", files(several.len()).replace(" files", " new files")),
+            [one] => t!("Sorted {files}", files = file_name(&one.destination)),
+            several if record.dropped => t!("Sorted {files}", files = files(several.len())),
+            several => t!("Sorted {files}", files = tn!(several.len(), "1 new file", "{n} new files")),
         };
         Finished { undo: record.can_undo().then(|| record.id.clone()), to: "into", ..Finished::of(title, record) }
     }
@@ -146,9 +155,9 @@ impl Finished {
         let detail = record.notes.first().map(|first| {
             let more = match record.notes.len() - 1 {
                 0 => String::new(),
-                others => format!(" And {others} more."),
+                others => format!(" {}", t!("And {n} more.", n = others)),
             };
-            format!("{}: {}.{more}", file_name(&first.path), first.reason)
+            format!("{}{more}", t!("{name}: {reason}.", name = file_name(&first.path), reason = first.reason))
         });
         Finished { places, stayed, detail, ..Finished::new(title) }
     }
@@ -190,11 +199,14 @@ impl Finished {
         let to = self.to;
         Some(match self.places.as_slice() {
             [] => return None,
-            [(Place::Folder(name), _)] => format!("{to} {name}"),
-            [(Place::Trash, _)] => format!("{to} the Trash"),
+            [(Place::Folder(name), _)] => toward(to, name),
+            [(Place::Trash, _)] => toward(to, t!("the Trash")),
             _ => {
-                let folders = if folders == 1 { "1 folder".into() } else { format!("{folders} folders") };
-                format!("{to} {folders}{}", if trash { " and the Trash" } else { "" })
+                let mut folders = tn!(folders, "1 folder", "{n} folders");
+                if trash {
+                    folders = t!("{folders} and the Trash", folders = folders);
+                }
+                toward(to, &folders)
             }
         })
     }

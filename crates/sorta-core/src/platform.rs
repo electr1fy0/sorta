@@ -1,5 +1,6 @@
 //! What each system says about a file. Only this module and `trash` have system-specific code.
 
+use crate::t;
 use std::fs::{File, Metadata};
 use std::io;
 use std::path::Path;
@@ -164,11 +165,11 @@ pub(crate) fn tags(path: &Path) -> Vec<String> {
 /// Puts tags on a file, or takes them off. The others stay, with their colors. Returns those that changed.
 pub(crate) fn change_tags(path: &Path, names: &[String], add: bool) -> io::Result<Vec<String>> {
     if !HAS_TAGS {
-        return Err(io::Error::other("only a Mac has Finder tags"));
+        return Err(io::Error::other(t!("only a Mac has Finder tags")));
     }
     let data = imp::noted_tags(path);
     let mut noted = match &data {
-        Some(data) => texts_in_plist(data).ok_or_else(|| io::Error::other("its tags can't be read"))?,
+        Some(data) => texts_in_plist(data).ok_or_else(|| io::Error::other(t!("its tags can't be read")))?,
         None => Vec::new(),
     };
     let name_of = |tag: &str| tag.split('\n').next().unwrap_or_default().to_lowercase();

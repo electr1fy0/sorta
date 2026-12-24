@@ -2,6 +2,7 @@
 //! The rules sort them at once, because dropping them there asks for that. A folder only opens, because nobody
 //! can see how much is in it.
 
+use sorta_core::{t, tn};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -82,7 +83,7 @@ impl App {
             return;
         }
         let Some((paths, here)) = self.drops.waiting.pop_front() else { return };
-        let (work, cancel) = Work::new(format!("Sorting {}…", count_files(paths.len())));
+        let (work, cancel) = Work::new(t!("Sorting {files}…", files = count_files(paths.len())));
         self.drops.work = Some(work);
         self.drops.note = None;
         self.drops.here = here;
@@ -133,7 +134,7 @@ fn sort(sorta: &Sorta, paths: &[PathBuf], places: &Places, job: &Job) -> Outcome
     }
     let others = folders.len() - outcome.problems.len();
     if others > 1 {
-        outcome.problems.push("Sorta opens one folder at a time. Drop the others again.".into());
+        outcome.problems.push(t!("Sorta opens one folder at a time. Drop the others again.").into());
     }
 
     // The files of a folder in the list stay in it, and the closest one counts.
@@ -152,12 +153,12 @@ fn sort(sorta: &Sorta, paths: &[PathBuf], places: &Places, job: &Job) -> Outcome
     }
     for ((into, _), files) in groups {
         let Some(into) = into else {
-            outcome.problems.push("Add a folder to Sorta first, so it knows where to put these files.".into());
+            outcome.problems.push(t!("Add a folder to Sorta first, so it knows where to put these files.").into());
             continue;
         };
         if let Err(e) = outcome.sort(sorta, &files, into, job) {
             if e.code == "cancelled" {
-                outcome.problems.push("Stopped. The files are back where they were.".into());
+                outcome.problems.push(t!("Stopped. The files are back where they were.").into());
                 break;
             }
             outcome.problems.push(sentence(&e));
@@ -192,22 +193,32 @@ impl Outcome {
     fn note(&self) -> Option<String> {
         let some = |names: &[String]| match names {
             [one] => one.clone(),
-            [one, other] => format!("{one} and {other}"),
-            [first, others @ ..] => format!("{first} and {} others", others.len()),
+            [one, other] => t!("{first} and {second}", first = one, second = other),
+            [first, others @ ..] => tn!(others.len(), "{first} and {n} other", "{first} and {n} others", first = first),
             [] => String::new(),
         };
         let mut parts = self.problems.clone();
         if !self.unmatched.is_empty() {
-            let they = if self.unmatched.len() == 1 { "it" } else { "they" };
-            parts.push(format!("No rule fits {}, so {they} stayed.", some(&self.unmatched)));
+            let names = some(&self.unmatched);
+            parts.push(tn!(
+                self.unmatched.len(),
+                "No rule fits {names}, so it stayed.",
+                "No rule fits {names}, so they stayed.",
+                names = names
+            ));
         }
         // The most important reasons are the most common ones, and there is no room for more.
         let mut reasons: Vec<_> = self.stayed.iter().collect();
         reasons.sort_by_key(|(_, names)| std::cmp::Reverse(names.len()));
-        parts.extend(reasons.iter().take(2).map(|(reason, names)| format!("{} stayed: {reason}.", some(names))));
+        parts.extend(
+            reasons
+                .iter()
+                .take(2)
+                .map(|(reason, names)| t!("{names} stayed: {reason}.", names = some(names), reason = reason)),
+        );
         let more: usize = reasons.iter().skip(2).map(|(_, names)| names.len()).sum();
         if more > 0 {
-            parts.push(format!("{} more stayed for other reasons.", count_files(more)));
+            parts.push(t!("{files} more stayed for other reasons.", files = count_files(more)));
         }
         (!parts.is_empty()).then(|| parts.join(" "))
     }
@@ -228,6 +239,6 @@ impl Drops {
 impl Work {
     fn cancel(&mut self) {
         self.cancel.store(true, Ordering::Relaxed);
-        self.label = "Stopping…".into();
+        self.label = t!("Stopping…").into();
     }
 }

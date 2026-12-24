@@ -1,6 +1,7 @@
 //! What Sorta did, day by day. A line opens to show its files below the folders they went to, and a field
 //! at the top finds a file by its name and says where it is now.
 
+use sorta_core::t;
 use std::borrow::Cow;
 
 use rune::{El, GrowthSpec, Key, KeyEvent, Mods, Tx, col, icon, row, text};
@@ -18,7 +19,7 @@ const LINE: f32 = 36.0;
 const DAY: f32 = 44.0;
 /// The arrow of an entry, or the picture of a file.
 const MARK: f32 = 28.0;
-/// As wide as "Sort again", so that everything before it lines up.
+/// As wide as t!("Sort again"), so that everything before it lines up.
 const SIDE: f32 = 84.0;
 
 pub fn page(app: &App, k: &Kit) -> El {
@@ -27,15 +28,15 @@ pub fn page(app: &App, k: &Kit) -> El {
         return centered_under(
             k,
             drawings::clock(92.0).mb(4.0),
-            "Nothing yet",
-            "Everything Sorta does is listed here, so you can undo it.",
+            t!("Nothing yet"),
+            t!("Everything Sorta does is listed here, so you can undo it."),
         );
     }
     let find = TextInput::new(&app.finding);
     let find = if app.finding.text.is_empty() { find } else { find.clear_button() };
     let find = find
-        .label("Find a file")
-        .placeholder("Find a file")
+        .label(t!("Find a file"))
+        .placeholder(t!("Find a file"))
         .leading_icon(&glyphs::SEARCH)
         .height(SEARCH)
         .width(None)
@@ -53,7 +54,7 @@ pub fn page(app: &App, k: &Kit) -> El {
         .key("find-file");
     let find = row().grow(1.0).min_w(0.0).child(find);
     let work = app.folder.work.as_ref().filter(|work| app.is_applying() && work.is_slow()).map(|work| {
-        let stop = Button::new("Stop").on_press(|app: &mut App| app.cancel()).build(k).key("stop");
+        let stop = Button::new(t!("Stop")).on_press(|app: &mut App| app.cancel()).build(k).key("stop");
         row().gap(12.0).center_y().child(small(k, work.label.clone()).key("working").role("status")).child(stop)
     });
     let top = row().w_full().max_w(720.0).px(24.0).pt(12.0).pb(8.0).gap(16.0).center_y();
@@ -61,9 +62,12 @@ pub fn page(app: &App, k: &Kit) -> El {
     if app.history_lines.is_empty() {
         let words = app.finding.text.trim();
         let (title, detail) = if words.is_empty() {
-            ("Nothing to undo", "What Sorta does from now on is listed here.".to_owned())
+            (t!("Nothing to undo"), t!("What Sorta does from now on is listed here.").to_owned())
         } else {
-            ("Nothing found", format!("Sorta didn't move a file with \u{201c}{words}\u{201d} in its name."))
+            (
+                t!("Nothing found"),
+                t!("Sorta didn't move a file with \u{201c}{words}\u{201d} in its name.", words = words),
+            )
         };
         let drawing = if words.is_empty() { drawings::clock(92.0) } else { drawings::magnifier(92.0) };
         let nothing = centered_under(k, drawing.mb(4.0), title, detail).key("nothing-found").role("status");
@@ -127,7 +131,7 @@ fn draw(app: &App, line: &Line, k: &Kit) -> El {
             file(app, *at, name, Some(format!("{place}  {day}")), 0.0, k)
         }
         Line::More(count) => {
-            let more = format!("And {} more. Type more of the name to find the right one.", files(*count));
+            let more = t!("And {files} more. Type more of the name to find the right one.", files = files(*count));
             base().child(small(k, more).key("more-found"))
         }
     }
@@ -156,11 +160,11 @@ fn entry(app: &App, entry: &Entry, k: &Kit) -> El {
     let when = when(app, entry.state(past), record);
     let ids = entry.ids(past);
     let button = if entry.can_undo(past) {
-        let undo = Button::new("Undo").on_press(move |app: &mut App| app.undo_changes(ids.clone()));
-        Some((undo, "undo", format!("Undo: {title}")))
+        let undo = Button::new(t!("Undo")).on_press(move |app: &mut App| app.undo_changes(ids.clone()));
+        Some((undo, "undo", t!("Undo: {title}", title = title)))
     } else {
-        let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_changes_again(ids.clone()));
-        entry.can_sort(past).then(|| (again, "sort-again", format!("Sort again: {title}")))
+        let again = Button::new(t!("Sort again")).on_press(move |app: &mut App| app.sort_changes_again(ids.clone()));
+        entry.can_sort(past).then(|| (again, "sort-again", t!("Sort again: {title}", title = title)))
     };
     let button = button.map(|(button, what, label)| {
         let button = button.variant(ButtonVariant::GhostMuted).disabled(app.is_applying()).build(k);
@@ -218,11 +222,11 @@ fn line(app: &App, at: At, words: &str, note: String, undone: bool, indent: f32,
     // Until Sorta has looked, there may be nothing to undo.
     let known = past.is_complete || past.files.len() == 1;
     let button = if known && record.can_undo() && now.can_undo() {
-        let undo = Button::new("Undo").on_press(move |app: &mut App| app.undo_file(&id, &destination));
-        Some((undo, "undo", format!("Undo {name}")))
+        let undo = Button::new(t!("Undo")).on_press(move |app: &mut App| app.undo_file(&id, &destination));
+        Some((undo, "undo", t!("Undo {name}", name = name)))
     } else {
-        let again = Button::new("Sort again").on_press(move |app: &mut App| app.sort_file_again(&id, &destination));
-        now.can_sort.then(|| (again, "sort-again", format!("Sort {name} again")))
+        let again = Button::new(t!("Sort again")).on_press(move |app: &mut App| app.sort_file_again(&id, &destination));
+        now.can_sort.then(|| (again, "sort-again", t!("Sort {name} again", name = name)))
     };
     let whole = record.operations.len() == 1 && indent == 0.0 && app.finding.text.trim().is_empty();
     let button = button.map(|(button, what, label)| {
@@ -232,8 +236,8 @@ fn line(app: &App, at: At, words: &str, note: String, undone: bool, indent: f32,
         let button = if whole && what == "undo" { button } else { button.group_opacity(0.0, 1.0) };
         match others(record, op).as_slice() {
             [] => button,
-            [other] => button.help(format!("Together with {other}")),
-            others => button.help(format!("Together with {} that belong to it", files(others.len()))),
+            [other] => button.help(t!("Together with {name}", name = other)),
+            others => button.help(t!("Together with {files} that belong to it", files = files(others.len()))),
         }
     });
     let picture = match &now.path {
@@ -258,12 +262,16 @@ fn line(app: &App, at: At, words: &str, note: String, undone: bool, indent: f32,
         show = show
             .role("button")
             .focusable(true)
-            .label(if note.is_empty() { format!("Show {words}") } else { format!("Show {words}, {note}") })
-            .help("Show this file in its folder")
+            .label(if note.is_empty() {
+                t!("Show {name}", name = words)
+            } else {
+                t!("Show {name}, {note}", name = words, note = note)
+            })
+            .help(t!("Show this file in its folder"))
             .key(format!("show:{}:{}", record.id, op.destination))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Err(e) = tx.reveal_path(&path) {
-                    app.history_note = Some(format!("Couldn't show the file: {e}"));
+                    app.history_note = Some(t!("Couldn't show the file: {error}", error = e));
                 }
             });
     }

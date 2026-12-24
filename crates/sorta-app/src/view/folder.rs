@@ -1,3 +1,4 @@
+use sorta_core::t;
 use std::borrow::Cow;
 
 use rune::{Anim, Cursor, Curve, Easing, El, GrowthSpec, Icon, PointerEvent, ScrollSpec, Tx, col, icon, row, text};
@@ -22,10 +23,10 @@ pub fn reveal_button(app: &App, k: &Kit) -> El {
     let path = app.folder.path.clone();
     IconButton::new(&glyphs::FOLDER_OPEN)
         .variant(IconButtonVariant::GhostMuted)
-        .help("Show this folder")
+        .help(t!("Show this folder"))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             if let Err(e) = tx.open_path(&path) {
-                app.notice = Some(format!("Couldn't open the folder: {e}"));
+                app.notice = Some(t!("Couldn't open the folder: {error}", error = e));
             }
         })
         .build(k)
@@ -35,12 +36,12 @@ pub fn reveal_button(app: &App, k: &Kit) -> El {
 /// To the rules that this folder follows.
 pub fn rules_button(app: &App, k: &Kit) -> El {
     let path = app.folder.path.clone();
-    Button::new("Rules")
+    Button::new(t!("Rules"))
         .variant(ButtonVariant::GhostMuted)
         .on_press(move |app: &mut App| app.open_rules(Some(path.clone())))
         .build(k)
         .key("folder-rules")
-        .help("The rules for this folder")
+        .help(t!("The rules for this folder"))
 }
 
 pub fn page(app: &App, k: &Kit) -> El {
@@ -78,14 +79,14 @@ fn find_bar(k: &Kit) -> El {
         .cursor(Cursor::Text)
         .role("button")
         .focusable(true)
-        .label("Find files to move, rename or clear out")
+        .label(t!("Find files to move, rename or clear out"))
         .on_press(|app: &mut App, tx: &mut Tx| {
             app.start_search();
             tx.focus("rule-search", false);
         })
         .key("find-files")
         .child(icon(&glyphs::SEARCH, 16.0).color(k.c.icon_muted))
-        .child(muted(k, "Find files to move, rename or clear out").truncate().shrink());
+        .child(muted(k, t!("Find files to move, rename or clear out")).truncate().shrink());
     let find = k.elevate(find, k.elevation.input());
     row().w_full().px(24.0).py(12.0).child(find)
 }
@@ -93,10 +94,16 @@ fn find_bar(k: &Kit) -> El {
 fn content(app: &App, k: &Kit) -> El {
     let folder = &app.folder;
     if let Some((reason, can_insist)) = &folder.closed {
-        let insist = Button::new("Sort it anyway").on_press(|app: &mut App| app.sort_anyway()).build(k).key("anyway");
-        return centered_under(k, drawings::padlock(92.0).mb(4.0), "Sorta leaves this folder alone", reason.clone())
-            .child_if(can_insist.then(|| row().mt(12.0).child(insist)))
-            .key("closed");
+        let insist =
+            Button::new(t!("Sort it anyway")).on_press(|app: &mut App| app.sort_anyway()).build(k).key("anyway");
+        return centered_under(
+            k,
+            drawings::padlock(92.0).mb(4.0),
+            t!("Sorta leaves this folder alone"),
+            reason.clone(),
+        )
+        .child_if(can_insist.then(|| row().mt(12.0).child(insist)))
+        .key("closed");
     }
     if let Some(error) = folder.unreadable() {
         return unreadable(app, k, error);
@@ -124,7 +131,7 @@ fn content(app: &App, k: &Kit) -> El {
             _ => {}
         }
         let drawing = drawings::playground(&app.toy)
-            .label("Shake the papers")
+            .label(t!("Shake the papers"))
             .role("button")
             .tab_index(-1)
             .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
@@ -146,7 +153,8 @@ fn content(app: &App, k: &Kit) -> El {
             })
             .key("toy")
             .mb(-20.0);
-        return centered_under(k, drawing, "All sorted", "Every file here is where your rules want it.").key("empty");
+        return centered_under(k, drawing, t!("All sorted"), t!("Every file here is where your rules want it."))
+            .key("empty");
     }
     let kit = k.clone();
     let list = col()
@@ -167,7 +175,7 @@ fn content(app: &App, k: &Kit) -> El {
         .virtual_rows_version(folder.version)
         .drawn_rect_into(&app.list_at);
     let nothing = plan.operations.is_empty().then(|| {
-        let why = "Nothing to move. These files stay where they are.";
+        let why = t!("Nothing to move. These files stay where they are.");
         row().w_full().px(24.0).pb(8.0).child(muted(k, why).key("empty"))
     });
     let scroll =
@@ -182,8 +190,8 @@ fn unreadable(app: &App, k: &Kit, error: &str) -> El {
     let (title, detail, buttons) = match trouble(app, path).filter(|_| known) {
         Some((title, detail)) => (title, detail, messages::trouble_buttons(app, k)),
         None => {
-            let again = Button::new("Try again").on_press(|app: &mut App| app.preview()).build(k).key("try-again");
-            (format!("Sorta can't open {}", file_name(&path.to_string_lossy())), error.to_owned(), again)
+            let again = Button::new(t!("Try again")).on_press(|app: &mut App| app.preview()).build(k).key("try-again");
+            (t!("Sorta can't open {name}", name = file_name(&path.to_string_lossy())), error.to_owned(), again)
         }
     };
     centered_under(k, drawings::lost_folder(92.0).mb(4.0), title, detail)
@@ -232,11 +240,11 @@ pub fn group_name(title: &str, k: &Kit) -> El {
 
 pub fn kept(k: &Kit) -> El {
     let check = icon(&glyphs::CHECK, 14.0).color(k.c.icon_muted);
-    row().gap(4.0).center_y().mr(12.0).child(check).child(small(k, "Kept"))
+    row().gap(4.0).center_y().mr(12.0).child(check).child(small(k, t!("Kept")))
 }
 
 pub fn add_rule() -> Button {
-    Button::new("Add a rule…").variant(ButtonVariant::GhostMuted)
+    Button::new(t!("Add a rule…")).variant(ButtonVariant::GhostMuted)
 }
 
 fn line(app: &App, i: usize, k: &Kit) -> El {
@@ -314,7 +322,7 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
                 .tab_index(-1);
             let name = label(k, names(op)).truncate_middle().shrink();
             let name = if ticked { name } else { name.color(k.c.text_faint) };
-            let chosen = app.is_chosen(op).then(|| small(k, "You chose this folder").key("chosen"));
+            let chosen = app.is_chosen(op).then(|| small(k, t!("You chose this folder")).key("chosen"));
             let content = base()
                 .child(indent())
                 .child(check)
@@ -378,14 +386,14 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
 /// What holds for the folder, whatever is done with its files.
 fn options(app: &App, k: &Kit) -> El {
     let automatic = Checkbox::new(app.is_watched())
-        .label("Watch for new files")
+        .label(t!("Watch for new files"))
         .on_toggle(|app: &mut App| {
             let path = app.folder.path.clone();
             app.set_automatic(&path, !app.is_watched());
         })
         .build(k)
         .key("automatic")
-        .help("New files here are sorted by your rules, also while this window is closed. You can undo each move.");
+        .help(t!("New files here are sorted by your rules, also while this window is closed. You can undo each move."));
     row().gap(16.0).center_y().child(automatic)
 }
 
@@ -408,7 +416,7 @@ pub fn footer(app: &App, k: &Kit) -> Option<El> {
     });
     if let Some(work) = folder.work.as_ref().filter(|_| folder.plan.is_some()).filter(shown) {
         let part = (work.total > 0).then(|| work.completed as f32 / work.total as f32);
-        let stop = Button::new("Stop").on_press(|app: &mut App| app.cancel()).build(k).key("stop");
+        let stop = Button::new(t!("Stop")).on_press(|app: &mut App| app.cancel()).build(k).key("stop");
         let bar = bar
             .child(muted(k, work.label.clone()).key("working").role("status"))
             .child(Progress::new(part).label(work.label.clone()).build(k).grow(1.0))

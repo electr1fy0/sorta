@@ -1,6 +1,8 @@
 //! The small window at the menu bar icon: what arrived today, where it is now, a way back, and a switch
 //! for watching. It has to stay small, so the folders have their switches in the app.
 
+use sorta_core::i18n::tr;
+use sorta_core::{n, t};
 use std::path::Path;
 
 use jiff::tz::TimeZone;
@@ -87,7 +89,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let trouble = app.troubles.keys().next().and_then(|path| {
         let (title, _) = trouble(app, path)?;
         let path = path.clone();
-        let show = button(&k, "Show").on_press(move |app: &mut App, tx: &mut Tx| {
+        let show = button(&k, t!("Show")).on_press(move |app: &mut App, tx: &mut Tx| {
             app.open_folder(path.clone());
             tx.close_window();
             tray::show();
@@ -116,32 +118,35 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 }
 
 /// The items of the menu behind the three dots, each with its name and what it says.
-const FOLDERS: (&str, &str) = ("choose-watched", "Folders…");
-const QUIT: (&str, &str) = ("quit", "Quit");
+const FOLDERS: (&str, &str) = ("choose-watched", n!("Folders…"));
+const QUIT: (&str, &str) = ("quit", n!("Quit"));
 
 /// How far a drop is that takes a while.
 fn sorting(app: &App, k: &Kit) -> Option<El> {
     let work = app.drops.work.as_ref().filter(|work| work.is_slow())?;
     let far = match work.total {
         0 => work.label.clone(),
-        total => format!("{} {} of {total}", work.label, work.completed),
+        total => t!("{label} {done} of {total}", label = work.label, done = work.completed, total = total),
     };
-    let stop = button(k, "Stop").on_press(|app: &mut App| app.stop_dropped()).build(k).key("stop-dropped");
+    let stop = button(k, t!("Stop")).on_press(|app: &mut App| app.stop_dropped()).build(k).key("stop-dropped");
     let line = row().key("sorting").w_full().px(14.0).py(8.0).gap(10.0).center_y();
     Some(line.child(small(k, far).color(k.c.text_base).grow(1.0).min_w(0.0)).child(stop))
 }
 
 fn nothing(app: &App, k: &Kit) -> El {
     let title = if !app.settings.watched().is_empty() {
-        "Nothing new today"
+        t!("Nothing new today")
     } else if app.settings.paused {
-        "Watching is off"
+        t!("Watching is off")
     } else {
-        "No folder is watched"
+        t!("No folder is watched")
     };
     // There is no icon to drop files on there.
-    let title =
-        if cfg!(target_os = "linux") { format!("{title}. Drop files here to sort them.") } else { title.into() };
+    let title = if cfg!(target_os = "linux") {
+        t!("{title}. Drop files here to sort them.", title = title)
+    } else {
+        title.into()
+    };
     col().key("arrivals-empty").w_full().items_center().justify_center().px(14.0).child(muted(k, title).truncate())
 }
 
@@ -153,16 +158,16 @@ fn many(past: &Past, busy: bool, k: &Kit) -> El {
     let place = file_name(&record.folder()).to_owned();
     let undo = past.can_undo().then(|| {
         let id = record.id.clone();
-        let undo = button(k, "Undo").disabled(busy).on_press(move |app: &mut App| app.undo(&id));
+        let undo = button(k, t!("Undo")).disabled(busy).on_press(move |app: &mut App| app.undo(&id));
         let undo = undo.build(k).focus_group_item(false);
-        undo.key(format!("undo:{}", record.id)).label(format!("Undo {name}"))
+        undo.key(format!("undo:{}", record.id)).label(t!("Undo {name}", name = name))
     });
     let picture = picture_box().child(icon(&glyphs::COPY, 16.0).color(k.c.icon_base));
     let show = file_line(k, picture, name.clone())
         .role("button")
         .focusable(true)
-        .label(format!("Show {name}, {place}, {time}"))
-        .help("Show these files in History")
+        .label(t!("Show {name}, {place}, {time}", name = name, place = place, time = time))
+        .help(t!("Show these files in History"))
         .key(format!("show:{}", record.id))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.show_change(&id);
@@ -222,14 +227,15 @@ fn line(app: &App, arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El 
     let (name, became) = whereabouts(arrival.past, arrival.index, folder);
     let width = if became.is_some() { LONG_END } else { END };
     // What it was called before is too much for the line.
-    let was = if became.is_some() || old == name { String::new() } else { format!(", was {old}") };
+    let was =
+        if became.is_some() || old == name { String::new() } else { format!(", {}", t!("was {name}", name = old)) };
     let place = became.unwrap_or_else(|| folder(&op.destination));
     let side = if file.can_undo() {
-        let undo = button(k, "Undo").on_press(move |app: &mut App| app.undo_file(&id, &destination));
-        Some((undo, "undo", format!("Undo {name}")))
+        let undo = button(k, t!("Undo")).on_press(move |app: &mut App| app.undo_file(&id, &destination));
+        Some((undo, "undo", t!("Undo {name}", name = name)))
     } else {
-        let again = button(k, "Sort again").on_press(move |app: &mut App| app.sort_file_again(&id, &destination));
-        file.can_sort.then(|| (again, "sort-again", format!("Sort {name} again")))
+        let again = button(k, t!("Sort again")).on_press(move |app: &mut App| app.sort_file_again(&id, &destination));
+        file.can_sort.then(|| (again, "sort-again", t!("Sort {name} again", name = name)))
     };
     let side = side.map(|(button, key, label)| {
         let button = button.disabled(busy).build(k).focus_group_item(false);
@@ -242,11 +248,11 @@ fn line(app: &App, arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El 
         show = show
             .role("button")
             .focusable(true)
-            .label(format!("Show {name}, {place}{was}, {time}"))
+            .label(t!("Show {name}, {place}, {time}", name = name, place = format!("{place}{was}"), time = time))
             .key(format!("show:{}:{}", record.id, op.destination))
             .on_press(move |app: &mut App, tx: &mut Tx| {
                 if let Err(e) = tx.reveal_path(&path) {
-                    app.history_note = Some(format!("Couldn't show the file: {e}"));
+                    app.history_note = Some(t!("Couldn't show the file: {error}", error = e));
                 }
             });
     }
@@ -260,19 +266,19 @@ fn line(app: &App, arrival: &Arrival, several: bool, busy: bool, k: &Kit) -> El 
 fn bar(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let on = !app.settings.watched().is_empty();
     let switch = Switch::new(on)
-        .label("Watch your folders")
+        .label(t!("Watch your folders"))
         .hide_label()
         .disabled(!app.settings.can_watch())
         .on_toggle(move |app: &mut App| app.set_paused(on))
         .build(k)
         .key("watch");
     let restart = app.updates.is_ready().then(|| {
-        let restart = button(k, "Restart to update").on_press(|app: &mut App| app.restart_to_update());
+        let restart = button(k, t!("Restart to update")).on_press(|app: &mut App| app.restart_to_update());
         restart.build(k).key("restart-to-update")
     });
     // The button for an update needs the room of the word.
-    let word = restart.is_none().then(|| small(k, if on { "Watching" } else { "Not watching" }));
-    let open = button(k, "Open Sorta")
+    let word = restart.is_none().then(|| small(k, if on { t!("Watching") } else { t!("Not watching") }));
+    let open = button(k, t!("Open Sorta"))
         .on_press(|_: &mut App, tx: &mut Tx| {
             tx.close_window();
             tray::show();
@@ -286,10 +292,12 @@ fn bar(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
 
 /// What is rarely needed, behind three dots.
 fn more(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
-    let dots = IconButton::new(&super::MORE).variant(IconButtonVariant::GhostMuted).help("More");
+    let dots = IconButton::new(&super::MORE).variant(IconButtonVariant::GhostMuted).help(t!("More"));
     if GLASS && rune::popup_menu_supported() {
         let dots = dots.on_press(|_: &mut App, tx: &mut Tx| {
-            let menu = PopupMenu::new().item(PopupItem::new(FOLDERS.0, FOLDERS.1)).item(PopupItem::new(QUIT.0, QUIT.1));
+            let menu = PopupMenu::new()
+                .item(PopupItem::new(FOLDERS.0, tr(FOLDERS.1)))
+                .item(PopupItem::new(QUIT.0, tr(QUIT.1)));
             tx.popup_menu(menu, "more", |app: &mut App, picked, tx| match picked {
                 Some(id) if id == FOLDERS.0 => folders(app, tx),
                 Some(id) if id == QUIT.0 => tx.quit(),
@@ -303,8 +311,8 @@ fn more(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .trigger(dots.build(k).key("more"))
         .open(app.menu_bar.more)
         .on_close(|app: &mut App| app.menu_bar.more = false)
-        .item(MenuItem::new(FOLDERS.1).key(FOLDERS.0).on_select_tx(folders))
-        .item(MenuItem::new(QUIT.1).key(QUIT.0).on_select_tx(|_: &mut App, tx| tx.quit()))
+        .item(MenuItem::new(tr(FOLDERS.1)).key(FOLDERS.0).on_select_tx(folders))
+        .item(MenuItem::new(tr(QUIT.1)).key(QUIT.0).on_select_tx(|_: &mut App, tx| tx.quit()))
         .build(k, layer)
 }
 

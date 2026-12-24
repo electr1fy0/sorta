@@ -1,5 +1,6 @@
 //! Running a rule's command on one file.
 
+use crate::t;
 use std::fs::File;
 use std::io::{self, Read, Seek, SeekFrom};
 use std::path::Path;
@@ -11,7 +12,7 @@ use std::time::{Duration, Instant};
 ///
 /// The error says what the command last wrote, to show to people.
 pub fn run_command(command: &str, file: &Path, limit: Duration) -> Result<(), String> {
-    let failed = |e: io::Error| format!("the command didn't run: {e}");
+    let failed = |e: io::Error| t!("the command didn't run: {error}", error = e);
     // A file and not a pipe, which a program that stays behind would keep open.
     let log = std::env::temp_dir().join(format!("sorta-{}.log", uuid::Uuid::new_v4()));
     let errors = File::options().read(true).write(true).create_new(true).open(&log).map_err(failed)?;
@@ -35,10 +36,11 @@ fn wait(mut child: Child, limit: Duration, errors: &File) -> Result<(), String> 
         match child.try_wait() {
             Ok(Some(status)) if status.success() => return Ok(()),
             Ok(Some(status)) => {
-                let code = status.code().map_or_else(|| "stopped".to_owned(), |code| format!("exit {code}"));
+                let code =
+                    status.code().map_or_else(|| t!("stopped").to_owned(), |code| t!("exit {code}", code = code));
                 return Err(match last_line(errors) {
-                    Some(line) => format!("the command failed ({code}): {line}"),
-                    None => format!("the command failed ({code})"),
+                    Some(line) => t!("the command failed ({code}): {line}", code = code, line = line),
+                    None => t!("the command failed ({code})", code = code),
                 });
             }
             Ok(None) if started.elapsed() < limit => {
@@ -47,9 +49,9 @@ fn wait(mut child: Child, limit: Duration, errors: &File) -> Result<(), String> 
             }
             Ok(None) => {
                 stop(&mut child);
-                return Err(format!("the command was stopped after {} seconds", limit.as_secs()));
+                return Err(t!("the command was stopped after {n} seconds", n = limit.as_secs()));
             }
-            Err(e) => return Err(format!("the command didn't run: {e}")),
+            Err(e) => return Err(t!("the command didn't run: {error}", error = e)),
         }
     }
 }

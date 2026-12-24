@@ -1,3 +1,4 @@
+use crate::t;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -104,17 +105,17 @@ impl<'a> Scanner<'a> {
 
     fn folder(&mut self, path: &Path, rel: Option<&str>, stat: &Stat, depth: usize) -> Result<()> {
         if stat.device != self.device {
-            self.skip("on another disk", rel);
+            self.skip(t!("on another disk"), rel);
             return Ok(());
         }
         if !self.seen.insert((stat.device, stat.inode)) {
-            self.skip("already visited", rel);
+            self.skip(t!("already visited"), rel);
             return Ok(());
         }
         let entries = match std::fs::read_dir(path) {
             Ok(entries) => entries,
             Err(e) if rel.is_some() => {
-                self.skip(&format!("cannot open this folder: {e}"), rel);
+                self.skip(&t!("cannot open this folder: {error}", error = e), rel);
                 return Ok(());
             }
             Err(e) => return Err(Error::io(path, &e)),
@@ -129,7 +130,7 @@ impl<'a> Scanner<'a> {
                     found.push(entry);
                 }
                 Err(e) => {
-                    self.skip(&format!("cannot read all of this folder: {e}"), rel);
+                    self.skip(&t!("cannot read all of this folder: {error}", error = e), rel);
                     break;
                 }
             }
@@ -163,7 +164,7 @@ impl<'a> Scanner<'a> {
         let rel = paths::join(parent, &lossy);
         // Plans store paths as text, so a name that can't round-trip can't be moved safely.
         if name.to_str().is_none() || paths::validate(&rel).is_err() {
-            self.skip("unsupported name", Some(&rel));
+            self.skip(t!("unsupported name"), Some(&rel));
             return Ok(());
         }
         let stat = match stat(path) {
@@ -171,32 +172,32 @@ impl<'a> Scanner<'a> {
             // Deleted while scanning.
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => {
-                self.skip(&format!("cannot read: {e}"), Some(&rel));
+                self.skip(&t!("cannot read: {error}", error = e), Some(&rel));
                 return Ok(());
             }
         };
         if stat.kind == FileKind::Symlink {
-            self.skip("symbolic link", Some(&rel));
+            self.skip(t!("symbolic link"), Some(&rel));
             return Ok(());
         }
         if stat.hidden || self.ignore.explain(&rel, stat.is_dir()).is_some() {
             return Ok(());
         }
         if is_placeholder(&lossy) || stat.is_dir() && is_package(&lossy) {
-            self.skip("app, package or cloud placeholder", Some(&rel));
+            self.skip(t!("app, package or cloud placeholder"), Some(&rel));
             return Ok(());
         }
         if siblings.unfinished(&lossy) {
-            self.skip("still downloading", Some(&rel));
+            self.skip(t!("still downloading"), Some(&rel));
             return Ok(());
         }
         if stat.is_dir() && self.max_depth > 0 {
             if is_system(path, self.home.as_deref()) {
-                self.skip("belongs to the system", Some(&rel));
+                self.skip(t!("belongs to the system"), Some(&rel));
                 return Ok(());
             }
             if let Some(page) = siblings.page_of(&lossy).filter(|_| !self.open) {
-                self.skip(&format!("part of the saved page {page}"), Some(&rel));
+                self.skip(&t!("part of the saved page {page}", page = page), Some(&rel));
                 return Ok(());
             }
         }
@@ -208,7 +209,7 @@ impl<'a> Scanner<'a> {
             }
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(()),
             Err(e) => {
-                self.skip(&format!("cannot read: {e}"), Some(&rel));
+                self.skip(&t!("cannot read: {error}", error = e), Some(&rel));
                 return Ok(());
             }
         }
@@ -229,8 +230,8 @@ impl<'a> Scanner<'a> {
                     self.job.report(Progress { stage: "discovery", completed: self.found.files.len(), total: 0 });
                 }
             }
-            FileKind::File => self.skip("on another disk", Some(&rel)),
-            _ => self.skip("unsupported file type", Some(&rel)),
+            FileKind::File => self.skip(t!("on another disk"), Some(&rel)),
+            _ => self.skip(t!("unsupported file type"), Some(&rel)),
         }
         Ok(())
     }

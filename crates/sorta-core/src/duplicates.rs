@@ -1,5 +1,6 @@
 //! Finding files with identical contents.
 
+use crate::t;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
@@ -70,7 +71,7 @@ pub(crate) fn find(
                 destination: holding_path(root, &file.rel),
                 file,
                 kind: Kind::Dedupe,
-                reason: format!("Same content as {keeper}"),
+                reason: t!("Same content as {file}", file = keeper),
                 group_id: id.clone(),
             });
         }
@@ -332,7 +333,7 @@ impl Found {
             Err(e) if e.code == "cancelled" => Err(e),
             Err(e) => {
                 let changed = e.code == "file_changed";
-                let reason = if changed { "it changed while it was being read" } else { "it can't be opened" };
+                let reason = if changed { t!("it changed while it was being read") } else { t!("it can't be opened") };
                 self.skipped.push(Skipped { path: file.rel.clone(), reason: reason.into() });
                 Ok(None)
             }

@@ -1,6 +1,7 @@
 //! Trying Sorta on made-up files: sort them, take it back and make one rule. It has a Sorta of its own, with its
 //! own folder, rules and history, so that nothing of the user's is read or changed.
 
+use sorta_core::t;
 use std::fs;
 use std::path::Path;
 use std::time::{Duration, SystemTime};
@@ -98,7 +99,7 @@ impl App {
             fs::remove_dir_all(old).ok();
         }
         if let Err(e) = write_files(&folder) {
-            self.notice = Some(format!("Couldn't make the files to practice on: {e}"));
+            self.notice = Some(t!("Couldn't make the files to practice on: {error}", error = e));
             return;
         }
         let folder = dunce::canonicalize(&folder).unwrap_or(folder);
@@ -211,7 +212,7 @@ impl App {
             lesson.arrival = Arrival::Here;
         }
         // Counts as work on the folder, so that it is waited for. The next look at the folder takes its place.
-        self.start("Sorting the new file…".into());
+        self.start(t!("Sorting the new file…").into());
         let link = self.link.clone();
         self.run(move |sorta, _| {
             let sorted = fs::write(root.join(NEW_FILE), NEW_FILE).map_err(|e| e.to_string()).and_then(|()| {
@@ -222,7 +223,7 @@ impl App {
             });
             link.send(move |app: &mut App| {
                 if let Err(e) = sorted {
-                    app.notice = Some(format!("Couldn't sort the new file: {e}"));
+                    app.notice = Some(t!("Couldn't sort the new file: {error}", error = e));
                 }
                 app.load_history();
                 app.preview();

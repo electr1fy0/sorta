@@ -23,6 +23,7 @@ mod ways;
 
 pub use sidebar::pick_folder;
 
+use sorta_core::t;
 use std::path::{Path, PathBuf};
 
 use rune::{Color, Cx, El, Family, Icon, Shadow, TextStyle, Tx, col, row, text};
@@ -43,9 +44,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Page::Setup(step) => (String::new(), setup::page(app, step, &k, cx.window_size().1)),
         Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
         Page::Folder => (crate::state::short(&app.folder.path, &app.home), folder::page(app, &k)),
-        Page::Rules => ("Rules".to_owned(), pages::rules(app, &k, cx.window_size().0, &mut layer)),
-        Page::History => ("History".to_owned(), history::page(app, &k)),
-        Page::Settings => ("Settings".to_owned(), pages::settings(app, &k, &mut layer)),
+        Page::Rules => (t!("Rules").to_owned(), pages::rules(app, &k, cx.window_size().0, &mut layer)),
+        Page::History => (t!("History").to_owned(), history::page(app, &k)),
+        Page::Settings => (t!("Settings").to_owned(), pages::settings(app, &k, &mut layer)),
     };
     let standing = messages::standing(app, &k);
     let footer = (app.page == Page::Folder && !app.is_building()).then(|| folder::footer(app, &k)).flatten();
@@ -159,20 +160,19 @@ fn trouble(app: &App, path: &Path) -> Option<(String, String)> {
     let name = file_name(&path.to_string_lossy()).to_owned();
     Some(match app.troubles.get(path)? {
         Trouble::Missing => (
-            format!("{name} isn't there"),
-            "Sorta can't watch it now. It carries on by itself when the folder is back.".into(),
+            t!("{name} isn't there", name = name),
+            t!("Sorta can't watch it now. It carries on by itself when the folder is back.").into(),
         ),
         Trouble::NotAllowed if cfg!(target_os = "macos") => (
-            format!("Your Mac keeps Sorta out of {name}"),
-            "New files stay where they are. Allow Sorta in System Settings, Privacy & Security, Files & Folders. \
-             If it is already on there, turn it off and on again."
+            t!("Your Mac keeps Sorta out of {name}", name = name),
+            t!("New files stay where they are. Allow Sorta in System Settings, Privacy & Security, Files & Folders. If it is already on there, turn it off and on again.")
                 .into(),
         ),
         Trouble::NotAllowed => (
-            format!("Sorta isn't allowed to read {name}"),
-            "New files stay where they are until your account may open this folder.".into(),
+            t!("Sorta isn't allowed to read {name}", name = name),
+            t!("New files stay where they are until your account may open this folder.").into(),
         ),
-        Trouble::Other(why) => (format!("New files in {name} aren't sorted now"), why.clone()),
+        Trouble::Other(why) => (t!("New files in {name} aren't sorted now", name = name), why.clone()),
     })
 }
 

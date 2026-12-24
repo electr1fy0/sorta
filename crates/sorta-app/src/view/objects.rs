@@ -2,6 +2,7 @@
 //! object for each well-known folder. Files have colors of their own, the same in the light and dark looks.
 
 use rune::{Color, Icon};
+use sorta_core::n;
 
 /// One object, 28 points in a square.
 macro_rules! object {
@@ -217,36 +218,36 @@ outline!(
 
 /// What can be picked for a folder: the key that is saved, what it is called, and how it looks.
 pub const CHOICES: &[(&str, &str, &Icon)] = &[
-    ("folder", "Folder", &PLAIN_FOLDER),
-    ("downloads", "Downloads tray", &TRAY),
-    ("desktop", "Screen", &SCREEN),
-    ("documents", "Papers", &PAPERS),
-    ("pictures", "Picture", &PHOTO),
-    ("music", "Record", &DISC),
-    ("videos", "Film", &CLAPPER),
-    ("camera", "Camera", &CAMERA),
-    ("work", "Briefcase", &BRIEFCASE),
-    ("study", "Graduation cap", &CAP),
-    ("book", "Book", &BOOK),
-    ("code", "Terminal", &CONSOLE),
-    ("lab", "Flask", &FLASK),
-    ("money", "Bank note", &NOTE),
-    ("games", "Game controller", &GAMES),
-    ("home", "House", &HOUSE),
-    ("archive", "Box", &BOX),
-    ("web", "Globe", &GLOBE),
-    ("tools", "Wrench", &WRENCH),
-    ("heart", "Heart", &HEART),
-    ("star", "Star", &STAR),
+    ("folder", n!("Folder"), &PLAIN_FOLDER),
+    ("downloads", n!("Downloads tray"), &TRAY),
+    ("desktop", n!("Screen"), &SCREEN),
+    ("documents", n!("Papers"), &PAPERS),
+    ("pictures", n!("Picture"), &PHOTO),
+    ("music", n!("Record"), &DISC),
+    ("videos", n!("Film"), &CLAPPER),
+    ("camera", n!("Camera"), &CAMERA),
+    ("work", n!("Briefcase"), &BRIEFCASE),
+    ("study", n!("Graduation cap"), &CAP),
+    ("book", n!("Book"), &BOOK),
+    ("code", n!("Terminal"), &CONSOLE),
+    ("lab", n!("Flask"), &FLASK),
+    ("money", n!("Bank note"), &NOTE),
+    ("games", n!("Game controller"), &GAMES),
+    ("home", n!("House"), &HOUSE),
+    ("archive", n!("Box"), &BOX),
+    ("web", n!("Globe"), &GLOBE),
+    ("tools", n!("Wrench"), &WRENCH),
+    ("heart", n!("Heart"), &HEART),
+    ("star", n!("Star"), &STAR),
 ];
 
 /// The line colors that can be picked for it. Without one, it is drawn like the other icons of the sidebar.
 pub const COLORS: &[(&str, &str, u32)] = &[
-    ("blue", "Blue", 0x3b8bf0),
-    ("green", "Green", 0x2f9e63),
-    ("orange", "Orange", 0xe08a1e),
-    ("red", "Red", 0xe5484d),
-    ("purple", "Purple", 0x8a6cf5),
+    ("blue", n!("Blue"), 0x3b8bf0),
+    ("green", n!("Green"), 0x2f9e63),
+    ("orange", n!("Orange"), 0xe08a1e),
+    ("red", n!("Red"), 0xe5484d),
+    ("purple", n!("Purple"), 0x8a6cf5),
 ];
 
 /// The picked color, if it is one that there is.

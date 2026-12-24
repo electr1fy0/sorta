@@ -7,6 +7,7 @@ mod found;
 mod pattern;
 mod places;
 
+use crate::t;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::ops::Range;
 use std::path::Path;
@@ -47,7 +48,14 @@ impl Replace {
         Regex::new(&source).map(|regex| Some(Finder(regex))).map_err(|e| {
             let why = e.to_string();
             let why = why.lines().last().unwrap_or_default().trim_start_matches("error: ");
-            Error::new("invalid_regex", format!("{:?} is not a valid regular expression: {why}", self.find))
+            Error::new(
+                "invalid_regex",
+                t!(
+                    "{text} is not a valid regular expression: {reason}",
+                    text = format!("{:?}", self.find),
+                    reason = why
+                ),
+            )
         })
     }
 }
@@ -105,13 +113,13 @@ pub fn split(name: &str) -> (&str, &str) {
 /// Why a file can't have this name.
 fn problem(name: &str) -> Option<&'static str> {
     if split(name).0.trim().is_empty() {
-        Some("nothing would be left of its name")
+        Some(t!("nothing would be left of its name"))
     } else if name.starts_with('.') {
-        Some("a name that starts with a dot would hide it")
+        Some(t!("a name that starts with a dot would hide it"))
     } else if name.len() > 255 {
-        Some("its new name would be too long")
+        Some(t!("its new name would be too long"))
     } else if name.contains('/') || name.contains(char::is_control) || paths::validate(name).is_err() {
-        Some("its new name has something in it that names can't have")
+        Some(t!("its new name has something in it that names can't have"))
     } else {
         None
     }
@@ -409,13 +417,13 @@ fn value(block: Block, item: &Item, labels: &[String]) -> std::result::Result<St
             .map(part)
             .filter(|text| !text.is_empty())
             .cloned()
-            .ok_or("it doesn't say where it was taken")
+            .ok_or(t!("it doesn't say where it was taken"))
     };
     Ok(match block {
         Block::Name => item.name.clone(),
         Block::Number => String::new(),
         Block::Date => when.date.to_string(),
-        Block::Time => when.time.ok_or("it has a date but no time")?.strftime("%H.%M").to_string(),
+        Block::Time => when.time.ok_or(t!("it has a date but no time"))?.strftime("%H.%M").to_string(),
         Block::Year => details.year.unwrap_or(when.date.year()).to_string(),
         Block::Month => format!("{:02}", when.date.month()),
         Block::Day => format!("{:02}", when.date.day()),
@@ -423,18 +431,18 @@ fn value(block: Block, item: &Item, labels: &[String]) -> std::result::Result<St
         Block::Place => place(|place| &place.town)?,
         Block::Region => place(|place| &place.region)?,
         Block::Country => place(|place| &place.country)?,
-        Block::Camera => have(&details.camera, "it doesn't say which camera took it")?,
-        Block::Artist => have(&details.artist, "it doesn't say who the artist is")?,
-        Block::Album => have(&details.album, "it doesn't say which album it is from")?,
-        Block::Title => have(&details.title, "it has no title inside")?,
-        Block::Track => format!("{:02}", details.track.ok_or("it has no track number")?),
-        Block::Author => have(&details.author, "it doesn't say who wrote it")?,
-        Block::FoundDate => found::date(&item.text.written).ok_or("no date was found in it")?,
+        Block::Camera => have(&details.camera, t!("it doesn't say which camera took it"))?,
+        Block::Artist => have(&details.artist, t!("it doesn't say who the artist is"))?,
+        Block::Album => have(&details.album, t!("it doesn't say which album it is from"))?,
+        Block::Title => have(&details.title, t!("it has no title inside"))?,
+        Block::Track => format!("{:02}", details.track.ok_or(t!("it has no track number"))?),
+        Block::Author => have(&details.author, t!("it doesn't say who wrote it"))?,
+        Block::FoundDate => found::date(&item.text.written).ok_or(t!("no date was found in it"))?,
         Block::After(label) => labels
             .get(usize::from(label))
             .and_then(|label| found::after(&item.text.written, label))
             .and_then(|value| details::tidy(&value))
-            .ok_or("the words before the value weren't found in it")?,
+            .ok_or(t!("the words before the value weren't found in it"))?,
     })
 }
 
@@ -452,7 +460,7 @@ fn digits(block: Block) -> Option<&'static str> {
 
 /// The block that a file uses out of `{place|name}`, with its text.
 fn first_value(blocks: &[Block], item: &Item, labels: &[String]) -> std::result::Result<(Block, String), &'static str> {
-    let mut missing = "it has no name";
+    let mut missing = t!("it has no name");
     for block in blocks {
         match value(*block, item, labels) {
             Ok(text) if !text.is_empty() || blocks.len() == 1 => return Ok((*block, text)),

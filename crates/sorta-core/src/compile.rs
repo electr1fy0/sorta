@@ -1,5 +1,6 @@
 //! Turning wishes ("this file should be there") into operations that can all succeed.
 
+use crate::t;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::Path;
 
@@ -123,11 +124,11 @@ pub(crate) fn compile(
             let key = paths::collision_key(&item.destination);
             let taken = || !sources.contains(&key) && stat(&paths::on_disk(root, &item.destination)).is_ok();
             let reason = if destinations.contains(&key) {
-                Some(format!("another file is also going to {}", item.destination))
+                Some(t!("another file is also going to {path}", path = item.destination))
             } else if let Some(blocked) = blocked_parent(root, &item.destination, &mut parents) {
-                Some(format!("{blocked} is not a normal folder"))
+                Some(t!("{folder} is not a normal folder", folder = blocked))
             } else if taken() {
-                Some(format!("{} already exists", item.destination))
+                Some(t!("{path} already exists", path = item.destination))
             } else {
                 None
             };
@@ -143,7 +144,7 @@ pub(crate) fn compile(
             }
         }
         let (stay, kept): (Vec<_>, Vec<_>) = kept.into_iter().partition(|item| broken.contains(item.set()));
-        let reason = "a file that belongs with it can't move";
+        let reason = t!("a file that belongs with it can't move");
         skipped.extend(stay.into_iter().map(|item| Skipped { path: item.file.rel, reason: reason.into() }));
         candidates = kept;
         if candidates.len() == before {

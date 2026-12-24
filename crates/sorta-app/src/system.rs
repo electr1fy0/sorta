@@ -1,6 +1,7 @@
 //! The parts of the system the app touches besides files: opening at login,
 //! the `sorta` command and the threads that look after folders.
 
+use sorta_core::t;
 use std::io::ErrorKind;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -29,7 +30,7 @@ pub fn opens_at_login() -> bool {
 }
 
 pub fn set_open_at_login(on: bool) -> Result<bool, String> {
-    login_item::set_enabled_with(on, &login_options()).map_err(|e| format!("Couldn't change that: {e}"))?;
+    login_item::set_enabled_with(on, &login_options()).map_err(|e| t!("Couldn't change that: {error}", error = e))?;
     Ok(opens_at_login())
 }
 
@@ -63,13 +64,14 @@ pub fn has_command(home: &Path) -> bool {
 
 /// Copies the command to a place where terminals find it.
 pub fn install_command(home: &Path) -> Result<(InstalledCommand, String), String> {
-    let source = bundled_command().ok_or("This copy of the app didn't come with the command.")?;
+    let source = bundled_command().ok_or(t!("This copy of the app didn't come with the command."))?;
     if source.starts_with("/usr/bin") {
-        return Err("It is already installed. Open a terminal and type: sorta guide".into());
+        return Err(t!("It is already installed. Open a terminal and type: sorta guide").into());
     }
     let dir = command_dir(home);
     let command = copy_command(&source, &dir)?;
-    let mut note = format!("Installed. Open a new terminal and type: sorta guide\n{}", command.path.display());
+    let mut note =
+        format!("{}\n{}", t!("Installed. Open a new terminal and type: sorta guide"), command.path.display());
     if cfg!(target_os = "macos") {
         // A Mac doesn't look in this folder until the shell is told to.
         let profile = home.join(".zprofile");
@@ -77,8 +79,10 @@ pub fn install_command(home: &Path) -> Result<(InstalledCommand, String), String
         if !text.contains(".local/bin") {
             let gap = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" };
             let line = format!("{text}{gap}export PATH=\"$HOME/.local/bin:$PATH\"\n");
-            std::fs::write(&profile, line).map_err(|e| format!("Couldn't change {}: {e}", profile.display()))?;
-            note += "\nAdded that folder to your PATH in ~/.zprofile.";
+            std::fs::write(&profile, line)
+                .map_err(|e| t!("Couldn't change {path}: {error}", path = profile.display(), error = e))?;
+            note.push('\n');
+            note += t!("Added that folder to your PATH in ~/.zprofile.");
         }
     }
     Ok((command, note))
@@ -86,7 +90,7 @@ pub fn install_command(home: &Path) -> Result<(InstalledCommand, String), String
 
 fn copy_command(source: &Path, dir: &Path) -> Result<InstalledCommand, String> {
     let path = dir.join(COMMAND);
-    let failed = |e: std::io::Error| format!("Couldn't write {}: {e}", path.display());
+    let failed = |e: std::io::Error| t!("Couldn't write {path}: {error}", path = path.display(), error = e);
     std::fs::create_dir_all(dir).map_err(failed)?;
     let new = dir.join(format!(".{COMMAND}.new"));
     let copy = || {
@@ -143,7 +147,7 @@ impl Trouble {
 pub fn open_privacy_settings() -> Result<(), String> {
     const PAGE: &str = "x-apple.systempreferences:com.apple.preference.security?Privacy_FilesAndFolders";
     let opened = std::process::Command::new("/usr/bin/open").arg(PAGE).spawn();
-    opened.map(drop).map_err(|e| format!("Couldn't open System Settings: {e}"))
+    opened.map(drop).map_err(|e| t!("Couldn't open System Settings: {error}", error = e))
 }
 
 /// One thread for each watched folder, so a folder that is stuck doesn't hold up the others. They run
@@ -219,7 +223,8 @@ impl Watched {
             }
             Err(e) => {
                 if let Some((_, link)) = &self.tools {
-                    let (path, trouble) = (path.to_owned(), Trouble::Other(format!("Couldn't start watching: {e}")));
+                    let (path, trouble) =
+                        (path.to_owned(), Trouble::Other(t!("Couldn't start watching: {error}", error = e)));
                     link.send(move |app| app.watching_went(path, Some(trouble)));
                 }
             }
@@ -254,7 +259,7 @@ fn look_after(sorta: &Sorta, path: &Path, watcher: &Watcher, link: &Link) {
             }
             Ok(Err(e)) if e.code == "cancelled" => continue,
             Ok(Err(e)) => Some(Trouble::of(path, &e)),
-            Err(_) => Some(Trouble::Other("Sorta stumbled over a file here. It keeps trying.".into())),
+            Err(_) => Some(Trouble::Other(t!("Sorta stumbled over a file here. It keeps trying.").into())),
         };
         if trouble != told {
             let (path, trouble) = (path.to_owned(), trouble.clone());

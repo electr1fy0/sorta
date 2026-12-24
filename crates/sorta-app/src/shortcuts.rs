@@ -1,6 +1,7 @@
 //! What the keyboard does. The menus, the hints on buttons and the list in Settings all come from here.
 
 use rune::{KeyEvent, MenuItem, PointerPress, Shortcut, Tx};
+use sorta_core::t;
 
 use crate::state::{App, Page};
 use crate::tray;
@@ -64,19 +65,19 @@ impl Command {
 
     pub fn name(self) -> &'static str {
         match self {
-            Command::Open => "Open a folder",
-            Command::Apply => "Move or rename the checked files",
-            Command::Undo => "Undo the change you just made",
-            Command::Look => "Preview the selected file",
-            Command::MoveTo => "Choose another folder for the selected file",
-            Command::Files => "The files of the folder",
-            Command::Rules => "Rules",
-            Command::History => "History",
-            Command::Find => "Find a file in History",
-            Command::NewRule => "Add a rule",
-            Command::Settings => "Settings",
-            Command::Sidebar => "Show or hide the sidebar",
-            Command::Close => "Close the window and keep running",
+            Command::Open => t!("Open a folder"),
+            Command::Apply => t!("Move or rename the checked files"),
+            Command::Undo => t!("Undo the change you just made"),
+            Command::Look => t!("Preview the selected file"),
+            Command::MoveTo => t!("Choose another folder for the selected file"),
+            Command::Files => t!("The files of the folder"),
+            Command::Rules => t!("Rules"),
+            Command::History => t!("History"),
+            Command::Find => t!("Find a file in History"),
+            Command::NewRule => t!("Add a rule"),
+            Command::Settings => t!("Settings"),
+            Command::Sidebar => t!("Show or hide the sidebar"),
+            Command::Close => t!("Close the window and keep running"),
         }
     }
 
@@ -206,11 +207,11 @@ pub fn menu() -> Vec<MenuItem<App>> {
         // So that `on_key` decides, as it does where there are no menus.
         .keys_first()
     };
-    let settings = item(Command::Settings, "Settings…");
-    let close = if cfg!(target_os = "macos") { "Close to Menu Bar" } else { "Close to System Tray" };
+    let settings = item(Command::Settings, t!("Settings…"));
+    let close = if cfg!(target_os = "macos") { t!("Close to Menu Bar") } else { t!("Close to System Tray") };
     let close = item(Command::Close, close);
     // Only a Mac has the menu with the app's name, where this is looked for. Others leave it out.
-    let updates = MenuItem::with_action("Check for Updates…", |app: &mut App, tx: &mut Tx| {
+    let updates = MenuItem::with_action(t!("Check for Updates…"), |app: &mut App, tx: &mut Tx| {
         // Settings says what there is, at its end.
         app.open_settings();
         app.check_for_updates();
@@ -219,17 +220,17 @@ pub fn menu() -> Vec<MenuItem<App>> {
     });
     vec![
         updates,
-        item(Command::Open, "Open Folder…").menu("File"),
-        item(Command::NewRule, "New Rule…").menu("File"),
-        item(Command::Find, "Find in History…").menu("File"),
+        item(Command::Open, t!("Open Folder…")).menu(t!("File")),
+        item(Command::NewRule, t!("New Rule…")).menu(t!("File")),
+        item(Command::Find, t!("Find in History…")).menu(t!("File")),
         // A Mac has it in the menu with the app's name.
-        if cfg!(target_os = "macos") { settings } else { settings.menu("File") },
+        if cfg!(target_os = "macos") { settings } else { settings.menu(t!("File")) },
         // There it takes the keys of the system's own Quit, which stays below it and really quits.
-        if cfg!(target_os = "macos") { close } else { close.menu("File") },
-        item(Command::Files, "Files").menu("View"),
-        item(Command::Rules, "Rules").menu("View"),
-        item(Command::History, "History").menu("View"),
-        MenuItem::separator().menu("View"),
-        item(Command::Sidebar, "Show or Hide Sidebar").menu("View"),
+        if cfg!(target_os = "macos") { close } else { close.menu(t!("File")) },
+        item(Command::Files, t!("Files")).menu(t!("View")),
+        item(Command::Rules, t!("Rules")).menu(t!("View")),
+        item(Command::History, t!("History")).menu(t!("View")),
+        MenuItem::separator().menu(t!("View")),
+        item(Command::Sidebar, t!("Show or Hide Sidebar")).menu(t!("View")),
     ]
 }

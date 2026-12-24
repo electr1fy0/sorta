@@ -1,6 +1,8 @@
 use rune::{Cursor, El, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, Tx, col, icon, row, text};
 use rune_kit::shell::{RowStatus, Sidebar, SidebarRow};
 use rune_kit::{Button, ButtonVariant, Kit, Popover, glyphs};
+use sorta_core::i18n::tr;
+use sorta_core::{n, t};
 
 use super::{ChildIf, objects};
 use crate::rows::file_name;
@@ -19,16 +21,16 @@ static UPDATE: Icon = Icon {
 };
 
 pub fn pick_folder(_: &mut App, tx: &mut Tx) {
-    let options = FileDialogOptions { title: "Choose a folder to sort".into(), ..Default::default() };
+    let options = FileDialogOptions { title: t!("Choose a folder to sort").into(), ..Default::default() };
     tx.open_folder(options, |app: &mut App, answer, _| match answer {
         Ok(Some(path)) => app.open_folder(path),
         Ok(None) => {}
-        Err(e) => app.notice = Some(format!("Couldn't open the folder picker: {e}")),
+        Err(e) => app.notice = Some(t!("Couldn't open the folder picker: {error}", error = e)),
     });
 }
 
 pub fn view(app: &App, k: &Kit) -> El {
-    let mut sidebar = Sidebar::new().label("Folders");
+    let mut sidebar = Sidebar::new().label(t!("Folders"));
     let count = app.settings.folders.len();
     for (at, folder) in app.settings.folders.iter().enumerate() {
         let shown = app.page == Page::Folder && app.folder.path == folder.path;
@@ -49,9 +51,9 @@ pub fn view(app: &App, k: &Kit) -> El {
             .reorder(&app.sidebar_order, at, count, |app: &mut App| &mut app.sidebar_order, App::move_folder);
         if folder.automatic {
             row = row.detail(match app.settings.paused {
-                true => "Paused",
-                false if app.troubles.contains_key(&folder.path) => "Can't watch",
-                false => "Watching",
+                true => t!("Paused"),
+                false if app.troubles.contains_key(&folder.path) => t!("Can't watch"),
+                false => t!("Watching"),
             });
         }
         if app.folder.path == folder.path && app.folder.work.is_some() {
@@ -80,38 +82,39 @@ pub fn view(app: &App, k: &Kit) -> El {
         });
         sidebar = sidebar.child(row);
     }
-    let add = SidebarRow::new("Add folder…").icon(&glyphs::PLUS).on_select(pick_folder);
+    let add = SidebarRow::new(t!("Add folder…")).icon(&glyphs::PLUS).on_select(pick_folder);
     sidebar = sidebar.child(add.build(k).key("add-folder"));
 
     let page =
         |name: &str, symbol, page: Page| SidebarRow::new(name.to_owned()).icon(symbol).selected(app.page == page);
     if app.updates.is_ready() {
-        let restart =
-            SidebarRow::new("Restart to update").icon(&UPDATE).on_select(|app: &mut App, _| app.restart_to_update());
+        let restart = SidebarRow::new(t!("Restart to update"))
+            .icon(&UPDATE)
+            .on_select(|app: &mut App, _| app.restart_to_update());
         sidebar = sidebar.footer(restart.build(k).key("restart-to-update"));
     } else if let Some(part) = app.updates.progress() {
         let words = match part {
-            Some(part) => format!("Updating… {:.0}%", part * 100.0),
-            None => "Updating…".to_owned(),
+            Some(part) => t!("Updating… {percent}%", percent = format!("{:.0}", part * 100.0)),
+            None => t!("Updating…").to_owned(),
         };
         let row = SidebarRow::new(words).icon(&UPDATE).on_select(|app: &mut App, _| app.open_settings());
         sidebar = sidebar.footer(row.build(k).key("updating"));
     }
     sidebar
         .footer(
-            page("Rules", &glyphs::FILE_TEXT, Page::Rules)
+            page(t!("Rules"), &glyphs::FILE_TEXT, Page::Rules)
                 .on_select(|app: &mut App, _| app.open_rules(None))
                 .build(k)
                 .key("rules"),
         )
         .footer(
-            page("History", &glyphs::CLOCK, Page::History)
+            page(t!("History"), &glyphs::CLOCK, Page::History)
                 .on_select(|app: &mut App, _| app.open_history())
                 .build(k)
                 .key("history"),
         )
         .footer(
-            page("Settings", &SLIDERS, Page::Settings)
+            page(t!("Settings"), &SLIDERS, Page::Settings)
                 .on_select(|app: &mut App, _| app.open_settings())
                 .build(k)
                 .key("settings"),
@@ -136,7 +139,7 @@ pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
             let cell = cell
                 .cursor(Cursor::Pointer)
                 .role("button")
-                .label(called)
+                .label(tr(called))
                 .focusable(true)
                 .on_press(move |app: &mut App| app.set_folder_icon(&path, key))
                 .child(icon(symbol, 16.0).color(tint).a11y_hidden());
@@ -145,7 +148,7 @@ pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
         grid = grid.child(cells);
     }
     let dots =
-        [(None, "Neutral")].into_iter().chain(objects::COLORS.iter().map(|&(key, called, _)| (Some(key), called)));
+        [(None, n!("Neutral"))].into_iter().chain(objects::COLORS.iter().map(|&(key, called, _)| (Some(key), called)));
     let mut colors = row().gap(2.0).pt(4.0);
     for (key, called) in dots {
         let path = path.clone();
@@ -156,22 +159,22 @@ pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
         let cell = cell
             .cursor(Cursor::Pointer)
             .role("button")
-            .label(format!("{called} lines"))
+            .label(t!("{color} lines", color = tr(called)))
             .focusable(true)
             .on_press(move |app: &mut App| app.set_folder_color(&path, key))
             .child(dot);
         colors = colors.child(cell.key(format!("color:{}", key.unwrap_or("plain"))));
     }
-    let title = text(format!("Icon for {name}")).font(k.ty.ui_medium).color(k.c.text_base).truncate().shrink();
+    let title = text(t!("Icon for {name}", name = name)).font(k.ty.ui_medium).color(k.c.text_base).truncate().shrink();
     let back = (folder.icon.is_some() || folder.color.is_some()).then(|| {
         let path = path.clone();
-        let back = Button::new("Use the usual one").variant(ButtonVariant::GhostMuted);
+        let back = Button::new(t!("Use the usual one")).variant(ButtonVariant::GhostMuted);
         back.on_press(move |app: &mut App| app.usual_folder_icon(&path)).build(k).key("usual-icon")
     });
     let head = row().w_full().min_h(28.0).pl(6.0).gap(8.0).center_y().child(title.grow(1.0).min_w(0.0));
     let body = col().gap(6.0).child(head.child_if(back)).child(grid).child(colors);
     Popover::new("folder-icon")
-        .label(format!("Icon for {name}"))
+        .label(t!("Icon for {name}", name = name))
         .at(at.x, at.y)
         .open(true)
         .padding(8.0)

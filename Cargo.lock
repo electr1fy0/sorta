@@ -2483,6 +2483,7 @@ dependencies = [
  "sorta-core",
  "sorta-thumbnail",
  "sorta-update",
+ "sys-locale",
  "tempfile",
  "windows-registry",
 ]
@@ -2618,6 +2619,15 @@ dependencies = [
  "proc-macro2",
  "quote",
  "unicode-ident",
+]
+
+[[package]]
+name = "sys-locale"
+version = "0.3.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8eab9a99a024a169fe8a903cf9d4a3b3601109bcc13bd9e3c6fff259138626c4"
+dependencies = [
+ "libc",
 ]
 
 [[package]]

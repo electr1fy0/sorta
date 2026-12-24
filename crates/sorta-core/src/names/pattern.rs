@@ -1,5 +1,6 @@
 //! Patterns such as `{date} {place|name}`.
 
+use crate::t;
 use std::fmt;
 
 use crate::{Error, Result};
@@ -118,21 +119,21 @@ impl Pattern {
         while !rest.is_empty() {
             let (plain, after) = rest.split_once('{').map_or((rest, None), |(plain, after)| (plain, Some(after)));
             if plain.contains('}') {
-                return Err(bad("there is a } without a { before it".into()));
+                return Err(bad(t!("there is a } without a { before it").into()));
             }
             if let Some(c) = plain.chars().find(|c| c.is_control() || "/\\:*?\"<>|".contains(*c)) {
-                return Err(bad(format!("a file name can't have {c:?} in it")));
+                return Err(bad(t!("a file name can't have {character} in it", character = format!("{c:?}"))));
             }
             if !plain.is_empty() {
                 parts.push(Part::Text(plain.to_owned()));
             }
             let Some(after) = after else { break };
-            let (inside, after) = after.split_once('}').ok_or_else(|| bad("a { needs a } after it".into()))?;
+            let (inside, after) = after.split_once('}').ok_or_else(|| bad(t!("a { needs a } after it").into()))?;
             parts.push(parse_block(inside, &mut labels).map_err(bad)?);
             rest = after;
         }
         if parts.is_empty() {
-            return Err(bad("the pattern is empty".into()));
+            return Err(bad(t!("the pattern is empty").into()));
         }
         Ok(Pattern { text: text.to_owned(), parts, labels })
     }
@@ -190,7 +191,9 @@ fn parse_block(inside: &str, labels: &mut Vec<String>) -> std::result::Result<Pa
             None if digits.trim().is_empty() => Some(3),
             None => None,
         };
-        return digits.map(Part::Number).ok_or_else(|| "write a number as {number}, or {number:2} for 01".to_owned());
+        return digits
+            .map(Part::Number)
+            .ok_or_else(|| t!("write a number as {number}, or {number:2} for 01").to_owned());
     }
     let mut block = |written: &str| {
         let written = written.trim();
@@ -200,15 +203,19 @@ fn parse_block(inside: &str, labels: &mut Vec<String>) -> std::result::Result<Pa
         {
             let label = label.trim();
             if label.is_empty() || label.contains('{') {
-                return Err("write the words that come before the value, as in {after:Invoice No}".to_owned());
+                return Err(t!("write the words that come before the value, as in {after:Invoice No}").to_owned());
             }
-            let number = u8::try_from(labels.len()).map_err(|_| "there are too many {after:} blocks".to_owned())?;
+            let number = u8::try_from(labels.len()).map_err(|_| t!("there are too many {after:} blocks").to_owned())?;
             labels.push(label.to_owned());
             return Ok(Block::After(number));
         }
         Block::ALL.into_iter().find(|block| block.word() == word && *block != Block::Number).ok_or_else(|| {
             let words: Vec<_> = Block::ALL.iter().map(|block| block.word()).collect();
-            format!("there is no {{{word}}}. You can use {} and after:WORDS", words.join(", "))
+            t!(
+                "there is no {block}. You can use {blocks} and after:WORDS",
+                block = format!("{{{word}}}"),
+                blocks = words.join(", ")
+            )
         })
     };
     inside.split('|').map(&mut block).collect::<std::result::Result<_, _>>().map(Part::Blocks)

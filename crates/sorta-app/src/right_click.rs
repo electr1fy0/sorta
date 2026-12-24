@@ -3,6 +3,7 @@
 //! On a Mac it is a Service that `scripts/package.sh` puts into the app, so it comes and goes with it.
 //! Elsewhere the app adds an entry that starts it with [`SORT`] and the folder.
 
+use sorta_core::t;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
@@ -65,7 +66,7 @@ impl App {
         self.settings.no_right_click = !on;
         self.save_settings();
         if let Err(e) = if on { add() } else { remove() } {
-            self.settings_note = Some(format!("Couldn't change the right-click menu: {e}"));
+            self.settings_note = Some(t!("Couldn't change the right-click menu: {error}", error = e));
         }
     }
 }
@@ -98,6 +99,7 @@ mod windows {
 
     use super::SORT;
     use crate::system::APP_ID;
+    use sorta_core::t;
 
     /// A folder, and the empty space in an open one.
     const PLACES: [&str; 2] = [r"Software\Classes\Directory\shell", r"Software\Classes\Directory\Background\shell"];
@@ -122,7 +124,7 @@ mod windows {
     pub fn add_to(place: &str, program: &Path) -> Result<()> {
         let program = program.display();
         let entry = CURRENT_USER.create(format!(r"{place}\{APP_ID}")).map_err(Error::from)?;
-        entry.set_string("", "Sort with Sorta").map_err(Error::from)?;
+        entry.set_string("", t!("Sort with Sorta")).map_err(Error::from)?;
         entry.set_string("Icon", format!("\"{program}\"")).map_err(Error::from)?;
         // Not for several folders at once, which would start one program for each.
         entry.set_string("MultiSelectModel", "Single").map_err(Error::from)?;
@@ -168,8 +170,14 @@ mod linux {
 
     use super::SORT;
     use crate::system::APP_ID;
+    use sorta_core::t;
 
     const NAME: &str = "Sort with Sorta";
+
+    /// What the file managers that read a name from the file show.
+    fn title() -> &'static str {
+        t!("Sort with Sorta")
+    }
 
     /// The file that adds the entry to one file manager.
     struct Entry {
@@ -204,12 +212,13 @@ mod linux {
         );
         let nemo = format!(
             "[Nemo Action]\n\
-             Name={NAME}\n\
+             Name={title}\n\
              Exec=\"{program}\" {SORT} %F\n\
              Icon-Name={APP_ID}\n\
              Selection=s\n\
              Extensions=dir;\n\
-             Dependencies={program};\n"
+             Dependencies={program};\n",
+            title = title()
         );
         let dolphin = format!(
             "[Desktop Entry]\n\
@@ -221,9 +230,10 @@ mod linux {
              X-KDE-MaxNumberOfUrls=1\n\
              \n\
              [Desktop Action sort]\n\
-             Name={NAME}\n\
+             Name={title}\n\
              Icon={APP_ID}\n\
-             Exec=\"{program}\" {SORT} %f\n"
+             Exec=\"{program}\" {SORT} %f\n",
+            title = title()
         );
         [
             Entry { manager: "nautilus", path: data.join("nautilus/scripts").join(NAME), text: script.clone() },

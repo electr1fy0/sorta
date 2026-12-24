@@ -1,6 +1,8 @@
 //! What the window shows and what every button does. Slow work runs on other threads and comes
 //! back as messages, so nothing here waits for a disk.
 
+use sorta_core::i18n::set_language;
+use sorta_core::t;
 use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
@@ -265,6 +267,7 @@ pub struct App {
     pub has_fonts: bool,
     pub settings_note: Option<String>,
     pub inbox_picker: SelectState,
+    pub language_picker: SelectState,
     pub open_at_login: Option<bool>,
     /// The folders of agents that have the Sorta skill.
     pub skills: Vec<PathBuf>,
@@ -287,7 +290,7 @@ pub struct App {
 /// Makes every rule of a folder look into subfolders.
 fn include_subfolders(sorta: &Sorta, folder: &Path) -> Result<()> {
     if !folder.is_dir() {
-        return Err(Error::new("invalid_root", "the folder isn't there now"));
+        return Err(Error::new("invalid_root", t!("the folder isn't there now")));
     }
     let document = sorta.config(Some(folder), &Rules::Automatic)?;
     let mut config = document.config.clone();
@@ -299,7 +302,7 @@ fn include_subfolders(sorta: &Sorta, folder: &Path) -> Result<()> {
 /// that already, and one that takes files that fit any condition would take more with another one.
 fn ask_to_wait(sorta: &Sorta, folder: &Path, wait: Age) -> Result<()> {
     if !folder.is_dir() {
-        return Err(Error::new("invalid_root", "the folder isn't there now"));
+        return Err(Error::new("invalid_root", t!("the folder isn't there now")));
     }
     let document = sorta.config(Some(folder), &Rules::Automatic)?;
     let mut config = document.config.clone();
@@ -363,6 +366,7 @@ impl App {
             has_fonts: false,
             settings_note: None,
             inbox_picker: SelectState::default(),
+            language_picker: SelectState::default(),
             open_at_login: None,
             skills: Vec::new(),
             changing_skill: false,
@@ -477,7 +481,7 @@ impl App {
                 app.folder.request = 0;
                 app.drops.work = None;
                 app.changing_skill = false;
-                app.folder.error = Some("This computer is too busy to start that.".into());
+                app.folder.error = Some(t!("This computer is too busy to start that.").into());
             });
         }
     }
@@ -520,12 +524,13 @@ impl App {
     pub fn copy_skill_prompt(&mut self, tx: &mut Tx) {
         tx.copy(skill::prompt());
         self.change_skill(|home| {
-            let mut note = "Copied. Paste it into your agent.".to_owned();
+            let mut note = t!("Copied. Paste it into your agent.").to_owned();
             let command = if system::has_command(home) {
                 None
             } else {
-                let command = system::install_command(home).map_err(|e| format!("Copied the prompt. {e}"))?.0;
-                note += &format!(" The sorta command, which it needs, is now in {}.", short(&command.path, home));
+                let command = system::install_command(home).map_err(|e| t!("Copied the prompt. {error}", error = e))?.0;
+                note.push(' ');
+                note += &t!("The sorta command, which it needs, is now in {path}.", path = short(&command.path, home));
                 Some(command)
             };
             Ok((command, note))
@@ -533,7 +538,7 @@ impl App {
     }
 
     pub fn remove_skill(&mut self) {
-        self.change_skill(|home| skill::remove(home).map(|()| (None, "Removed the skill.".into())));
+        self.change_skill(|home| skill::remove(home).map(|()| (None, t!("Removed the skill.").into())));
     }
 
     fn change_skill(
@@ -599,6 +604,20 @@ impl App {
         if let Some(folder) = self.settings.folder_mut(path) {
             folder.color = color.map(str::to_owned);
             self.save_settings();
+        }
+    }
+
+    /// Speaks another language from now on. Empty is the system's.
+    pub fn set_app_language(&mut self, code: String) {
+        self.settings.language = Some(code).filter(|code| !code.is_empty());
+        set_language(self.settings.language());
+        self.save_settings();
+        // What is on screen was worded in the old one.
+        (self.notice, self.history_note, self.rules.note, self.folder.finished) = (None, None, None, None);
+        self.history_version += 1;
+        self.preview();
+        if self.lesson.is_none() {
+            self.load_templates();
         }
     }
 
@@ -737,7 +756,7 @@ impl App {
         let request_number = next_request();
         self.folder.request = request_number;
         let name = file_name(&self.folder.path.to_string_lossy()).to_owned();
-        let label = format!("Looking through {name}…");
+        let label = t!("Looking through {name}…", name = name);
         let request = Request {
             root: self.folder.path.clone(),
             rules: Rules::Automatic,
@@ -785,7 +804,7 @@ impl App {
                     Err(e) => {
                         app.show(None);
                         app.folder.error = Some(match app.folder.path.try_exists() {
-                            Ok(false) => "It was moved, renamed or deleted, or its disk isn't connected.".into(),
+                            Ok(false) => t!("It was moved, renamed or deleted, or its disk isn't connected.").into(),
                             _ => sentence(&e),
                         });
                     }
@@ -801,7 +820,7 @@ impl App {
             return;
         }
         let waiting = plan.pending.len();
-        work.label = format!("Reading inside {}…", files(waiting));
+        work.label = t!("Reading inside {files}…", files = files(waiting));
         self.show(Some(plan));
     }
 
@@ -889,8 +908,10 @@ impl App {
     fn cannot_go(&mut self, plan: &Plan) -> bool {
         let Some((file, to)) = self.folder.trying.take() else { return false };
         let Some(skipped) = plan.skipped.iter().find(|skipped| skipped.path == file) else { return false };
-        let to = if to.is_empty() { "this folder" } else { &to };
-        self.notice = Some(format!("{} can't go to {to}: {}.", file_name(&file), skipped.reason));
+        let to = if to.is_empty() { t!("this folder") } else { &to };
+        let name = file_name(&file);
+        self.notice =
+            Some(t!("{name} can't go to {folder}: {reason}.", name = name, folder = to, reason = skipped.reason));
         self.folder.chosen = self.folder.chosen_before.pop().unwrap_or_default();
         true
     }
@@ -970,8 +991,8 @@ impl App {
         }
         if !sorta_core::is_here(&path) {
             self.notice = Some(match path.try_exists() {
-                Ok(true) => format!("{} isn't on this computer, only in the cloud.", file_name(file)),
-                _ => format!("{} isn't there any more.", file_name(file)),
+                Ok(true) => t!("{name} isn't on this computer, only in the cloud.", name = file_name(file)),
+                _ => t!("{name} isn't there any more.", name = file_name(file)),
             });
             return;
         }
@@ -1026,11 +1047,11 @@ impl App {
         let count = self.selected();
         let Some(plan) = &self.folder.plan else { return String::new() };
         match plan.mode {
-            Mode::Rename => format!("Rename {}", files(count)),
+            Mode::Rename => t!("Rename {files}", files = files(count)),
             _ => {
                 // Folders that rules move are counted as folders.
                 let ticked = plan.operations.iter().filter(|op| !self.folder.unchecked.contains(&op.id));
-                format!("Move {}", crate::rows::items(ticked))
+                t!("Move {files}", files = crate::rows::items(ticked))
             }
         }
     }
@@ -1055,7 +1076,7 @@ impl App {
         let Some(plan) = self.folder.plan.clone() else { return };
         let ids = plan.operations.iter().map(|op| op.id.clone()).filter(|id| !self.folder.unchecked.contains(id));
         let ids: HashSet<String> = ids.collect();
-        let label = if plan.mode == Mode::Rename { "Renaming…" } else { "Moving…" };
+        let label = if plan.mode == Mode::Rename { t!("Renaming…") } else { t!("Moving…") };
         self.change(label, move |sorta, job| sorta.apply(&plan, Some(&ids), job));
     }
 
@@ -1079,7 +1100,7 @@ impl App {
     /// Puts back what is left of these changes, newest first.
     pub fn undo_changes(&mut self, ids: Vec<String>) {
         if !self.is_applying() {
-            self.change("Putting files back…", move |sorta, job| each(&ids, |id| put_back(sorta, id, None, job)));
+            self.change(t!("Putting files back…"), move |sorta, job| each(&ids, |id| put_back(sorta, id, None, job)));
         }
     }
 
@@ -1087,14 +1108,14 @@ impl App {
     pub fn undo_file(&mut self, id: &str, file: &str) {
         if !self.is_applying() {
             let (id, file) = (id.to_owned(), file.to_owned());
-            self.change("Putting files back…", move |sorta, job| put_back(sorta, &id, Some(&file), job));
+            self.change(t!("Putting files back…"), move |sorta, job| put_back(sorta, &id, Some(&file), job));
         }
     }
 
     /// Hands files back to the rules that were put back or that the user moved.
     pub fn sort_changes_again(&mut self, ids: Vec<String>) {
         if !self.is_applying() {
-            self.change("Sorting again…", move |sorta, job| each(&ids, |id| sorta.sort_again(id, None, job)));
+            self.change(t!("Sorting again…"), move |sorta, job| each(&ids, |id| sorta.sort_again(id, None, job)));
         }
     }
 
@@ -1102,7 +1123,7 @@ impl App {
     pub fn sort_file_again(&mut self, id: &str, file: &str) {
         if !self.is_applying() {
             let (id, file) = (id.to_owned(), file.to_owned());
-            self.change("Sorting again…", move |sorta, job| sorta.sort_again(&id, Some(&file), job));
+            self.change(t!("Sorting again…"), move |sorta, job| sorta.sort_again(&id, Some(&file), job));
         }
     }
 
@@ -1127,7 +1148,7 @@ impl App {
         self.folder.work = None;
         self.folder.request = 0;
         self.history_note = result.as_ref().err().map(|e| match e.code == "cancelled" {
-            true => "Stopped. Every file is back where it was.".to_owned(),
+            true => t!("Stopped. Every file is back where it was.").to_owned(),
             false => sentence(e),
         });
         if let Ok(record) = &result
@@ -1441,7 +1462,7 @@ impl App {
             let result = sorta.delete_set_aside(&record, &Job::default());
             link.send(move |app| match result {
                 Ok(freed) => {
-                    let text = format!("Deleted for good. {} freed.", size(freed));
+                    let text = t!("Deleted for good. {size} freed.", size = size(freed));
                     app.history_note = Some(text.clone());
                     app.folder.finished = Some(Finished::new(text));
                 }
@@ -1617,7 +1638,7 @@ impl App {
             Ok(kept) => {
                 self.open_rules(Some(root));
                 self.rules.note =
-                    kept.map(|kept| format!("The rules it had are kept in {}.", short(&kept, &self.home)));
+                    kept.map(|kept| t!("The rules it had are kept in {path}.", path = short(&kept, &self.home)));
                 self.preview_rules();
             }
             Err(e) => self.rules.error = Some(sentence(&e)),
@@ -1642,12 +1663,12 @@ impl App {
 
     /// Whose rules these are, to show to people.
     pub fn rules_owner(&self) -> &str {
-        self.rules.root.as_ref().and_then(|root| root.to_str()).map_or("a folder", file_name)
+        self.rules.root.as_ref().and_then(|root| root.to_str()).map_or(t!("a folder"), file_name)
     }
 
     pub fn save_rules(&mut self, change: impl FnOnce(&mut Config)) -> Result<()> {
         let Some(document) = &self.rules.document else {
-            return Err(Error::new("no_rules", "The rules could not be read"));
+            return Err(Error::new("no_rules", t!("The rules could not be read")));
         };
         let mut config = document.config.clone();
         change(&mut config);
@@ -1668,8 +1689,8 @@ impl App {
         let mut added = 0;
         let result = from.and_then(|from| self.save_rules(|config| added = config.import(from.config)));
         self.notice = Some(match result {
-            Ok(()) if added == 0 => "You already have everything in that file.".into(),
-            Ok(()) => format!("Added {added} from that file, on top of yours."),
+            Ok(()) if added == 0 => t!("You already have everything in that file.").into(),
+            Ok(()) => t!("Added {n} from that file, on top of yours.", n = added),
             Err(e) => sentence(&e),
         });
     }
@@ -1852,8 +1873,8 @@ fn put_back(sorta: &Sorta, id: &str, file: Option<&str>, job: &Job) -> Result<Re
     if chosen.is_empty() {
         let skipped: Vec<_> = plan.skipped.iter().filter(|skipped| wanted(&skipped.path)).collect();
         let message = match skipped.as_slice() {
-            [one] => format!("{} can't be put back: {}", file_name(&one.path), one.reason),
-            _ => "None of these files are where Sorta left them".into(),
+            [one] => t!("{name} can't be put back: {reason}", name = file_name(&one.path), reason = one.reason),
+            _ => t!("None of these files are where Sorta left them").into(),
         };
         return Err(Error::new("nothing_to_undo", message));
     }
@@ -1884,7 +1905,7 @@ fn each(ids: &[String], work: impl Fn(&str) -> Result<Record>) -> Result<Record>
             (Err(e), _) => return Err(e),
         }
     }
-    all.ok_or_else(|| nothing.unwrap_or_else(|| Error::new("nothing_to_undo", "There is nothing to put back")))
+    all.ok_or_else(|| nothing.unwrap_or_else(|| Error::new("nothing_to_undo", t!("There is nothing to put back"))))
 }
 
 /// Whether there are copies in the holding folder to delete.
@@ -1893,8 +1914,8 @@ pub fn sentence(error: &Error) -> String {
     let text = error.to_string();
     let mut chars = text.chars();
     let mut text: String = chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default();
-    if !text.ends_with(['.', '!', '?']) {
-        text.push('.');
+    if !text.ends_with(['.', '!', '?', '。', '！', '？', '।']) {
+        text.push_str(t!("."));
     }
     text
 }

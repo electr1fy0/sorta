@@ -1,6 +1,7 @@
 //! Folders whose files belong together, such as a code project. Taking a file out would break them, so
 //! Sorta treats each one as a single thing.
 
+use crate::t;
 use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
@@ -223,7 +224,7 @@ impl Names {
 /// has to be `certain`.
 pub(crate) fn whole(path: &Path, names: &Names, certain: bool) -> Option<&'static str> {
     if names.any(&PROJECT) {
-        return Some("a project");
+        return Some(t!("a project"));
     }
     let name = path.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default();
     if PERSONAL.contains(&name.as_str()) {
@@ -236,15 +237,15 @@ pub(crate) fn whole(path: &Path, names: &Names, certain: bool) -> Option<&'stati
         || names.count(&PROJECT_ENDINGS) > 0
         || names.any(&["requirements.txt", "makefile", ".gitignore"]) && names.count(&CODE) > 0;
     if project {
-        return Some("a project");
+        return Some(t!("a project"));
     }
     if names.count(&[".vmx", ".vbox"]) > 0 {
-        return Some("a virtual machine");
+        return Some(t!("a virtual machine"));
     }
     let program = names.any(&["pyvenv.cfg", "conda-meta", "steamapps", "steam_appid.txt", "cachedir.tag"])
         || names.count(&[".exe"]) > 0 && names.count(&[".dll"]) >= if certain { 3 } else { 1 }
         || names.any(&["contents"]) && path.join("Contents").join("Info.plist").exists();
-    program.then_some("a program's own folder")
+    program.then_some(t!("a program's own folder"))
 }
 
 /// Fails for a folder that nobody means to tidy, or that needs a deliberate yes.
@@ -255,15 +256,25 @@ pub(crate) fn check(root: &Path) -> Result<()> {
 
 fn check_from(root: &Path, home: Option<&Path>) -> Result<()> {
     if is_system(root, home) || root.parent().is_none() && cfg!(unix) {
-        return Err(Error::new("system_folder", "this folder belongs to the system, so Sorta never moves its files"));
+        return Err(Error::new(
+            "system_folder",
+            t!("this folder belongs to the system, so Sorta never moves its files"),
+        ));
     }
     // A home folder can have its settings in git, and that doesn't make everything in it a project.
     for folder in root.ancestors().take_while(|folder| Some(*folder) != home && folder.parent().is_some()) {
         let name = folder.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
-        let kind = if is_package(&name) { Some("an app or a library") } else { None };
+        let kind = if is_package(&name) { Some(t!("an app or a library")) } else { None };
         if let Some(kind) = kind.or_else(|| whole(folder, &Names::read(folder), true)) {
-            let is = if folder == root { "is" } else { "holds this folder and is" };
-            let message = format!("“{name}” {is} {kind}. Moving files out of it could break it");
+            let message = if folder == root {
+                t!("“{name}” is {kind}. Moving files out of it could break it", name = name, kind = kind)
+            } else {
+                t!(
+                    "“{name}” holds this folder and is {kind}. Moving files out of it could break it",
+                    name = name,
+                    kind = kind
+                )
+            };
             return Err(Error::new("protected_folder", message).recovery("anyway"));
         }
     }
@@ -313,7 +324,7 @@ pub(crate) fn closed_above<'a>(root: &Path, rel: &'a str, certain: bool) -> Opti
     crate::paths::ancestors(rel).find_map(|folder| {
         let path = crate::paths::on_disk(root, folder);
         let is_dir = stat(&path).is_ok_and(|stat| stat.is_dir());
-        let package = is_package(crate::paths::name(folder)).then_some("an app or a library");
+        let package = is_package(crate::paths::name(folder)).then_some(t!("an app or a library"));
         let kind = is_dir.then(|| package.or_else(|| whole(&path, &Names::read(&path), certain)))??;
         Some((folder, kind))
     })

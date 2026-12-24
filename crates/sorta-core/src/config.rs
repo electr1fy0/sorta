@@ -1,5 +1,7 @@
 //! Sorting rules, read from YAML or from the one-line-per-folder format v0.7.0 used.
 
+use crate::i18n::tr;
+use crate::{n, t};
 use std::str::FromStr;
 use std::sync::LazyLock;
 
@@ -111,14 +113,24 @@ impl Matcher {
         for word in split_words(text) {
             let plain = word.trim_start_matches('*').to_lowercase();
             let plain = plain.strip_prefix('.').unwrap_or(&plain);
-            if plain.is_empty() || plain.contains(|c: char| !c.is_alphanumeric() && !"._-+~".contains(c)) {
-                return Err(Error::new("invalid_config", format!("{word:?} is not a type of file, such as .pdf")));
-            }
-            let new = kind(plain).map_or_else(|| vec![format!(".{plain}")], <[_]>::to_vec);
-            for ending in new {
-                if !endings.contains(&ending) {
-                    endings.push(ending);
+            // A kind, also as the app's language says it.
+            if let Some(known) = kind(plain) {
+                for ending in known {
+                    if !endings.contains(ending) {
+                        endings.push(ending.clone());
+                    }
                 }
+                continue;
+            }
+            if plain.is_empty() || plain.contains(|c: char| !c.is_alphanumeric() && !"._-+~".contains(c)) {
+                return Err(Error::new(
+                    "invalid_config",
+                    t!("{word} is not a type of file, such as .pdf", word = format!("{word:?}")),
+                ));
+            }
+            let ending = format!(".{plain}");
+            if !endings.contains(&ending) {
+                endings.push(ending);
             }
         }
         Ok(endings.into_iter().map(|ending| Matcher::new(Pattern::Extension(ending))).collect())
@@ -235,10 +247,29 @@ pub fn is_known_type(ending: &str) -> bool {
     KINDS.iter().flat_map(|(_, endings)| endings).any(|known| known.eq_ignore_ascii_case(ending))
 }
 
-/// The endings that a word such as `images` stands for.
+/// The words for the kinds in a sentence, by the English name of their folder.
+const KIND_WORDS: [(&str, &str); 6] = [
+    ("Images", n!("images##kind")),
+    ("Documents", n!("documents##kind")),
+    ("Videos", n!("videos##kind")),
+    ("Music", n!("music##kind")),
+    ("Archives", n!("archives##kind")),
+    ("Installers", n!("installers##kind")),
+];
+
+/// A kind such as `Images`, the way the app's language writes it in the middle of a sentence.
+pub fn kind_word(name: &str) -> String {
+    let found = KIND_WORDS.iter().find(|(english, _)| *english == name);
+    found.map_or_else(|| name.to_lowercase(), |(_, word)| tr(word).to_owned())
+}
+
+/// The endings that a word such as `images` stands for, in English or in the app's language.
 pub fn kind(name: &str) -> Option<&'static [String]> {
     let plain = |name: &str| name.to_lowercase().trim_end_matches('s').to_owned();
-    KINDS.iter().find(|(kind, _)| plain(kind) == plain(name)).map(|(_, endings)| endings.as_slice())
+    let said = name.to_lowercase();
+    let english =
+        KIND_WORDS.iter().find(|(_, word)| tr(word).to_lowercase() == said).map_or(name, |(english, _)| english);
+    KINDS.iter().find(|(kind, _)| plain(kind) == plain(english)).map(|(_, endings)| endings.as_slice())
 }
 
 /// Says `Images` instead of the endings of images, but only if every one of them is there. The others stay as
@@ -252,7 +283,7 @@ pub fn name_types(endings: &[String]) -> Vec<String> {
 }
 
 fn compile(source: &str) -> std::result::Result<Regex, String> {
-    Regex::new(source).map_err(|e| format!("invalid regex {source:?}: {e}"))
+    Regex::new(source).map_err(|e| t!("invalid regex {pattern}: {error}", pattern = format!("{source:?}"), error = e))
 }
 
 impl Rule {
@@ -288,21 +319,21 @@ impl Rule {
             self.also.copy_to = Some(folder);
         }
         if self.stay && (self.trash || self.names.changes_nothing() && self.also.tags.is_empty()) {
-            return Err(Error::new("invalid_config", "a rule for files that stay needs to change their names"));
+            return Err(Error::new("invalid_config", t!("a rule for files that stay needs to change their names")));
         }
         if self.stay && (self.also.copy_to.is_some() || self.also.run.is_some()) {
-            let message = "a rule that copies or runs a command also has to move its files";
+            let message = t!("a rule that copies or runs a command also has to move its files");
             return Err(Error::new("invalid_config", message));
         }
         if let Some(replace) = &self.names.replace {
             replace.finder()?;
         }
         if self.trash && self.also.run.is_some() {
-            return Err(Error::new("invalid_config", "a rule for the Trash can't run a command"));
+            return Err(Error::new("invalid_config", t!("a rule for the Trash can't run a command")));
         }
         if self.words.is_empty() && self.only_if.is_empty() {
             let name = self.title();
-            return Err(Error::new("invalid_config", format!("{name} needs at least one word or condition")));
+            return Err(Error::new("invalid_config", t!("{name} needs at least one word or condition", name = name)));
         }
         Ok(self)
     }
@@ -317,11 +348,11 @@ impl Rule {
                 || !only_if.has_type.is_empty()
                 || !only_if.has_no_type.is_empty()
                 || !only_if.has_name.is_empty();
-            return inside.then_some("only a rule for folders can ask what is in them");
+            return inside.then_some(t!("only a rule for folders can ask what is in them"));
         }
         let types = self.words.iter().flatten().any(|word| matches!(word.pattern, Pattern::Extension(_)));
         if types {
-            return Some("folders have no type. Ask what they hold mostly instead");
+            return Some(t!("folders have no type. Ask what they hold mostly instead"));
         }
         let about_files = only_if.unused_for.is_some()
             || !only_if.from.is_empty()
@@ -329,10 +360,10 @@ impl Rule {
             || only_if.reads_text()
             || only_if.extra_copy;
         if about_files {
-            return Some("a rule for folders can ask their name, size, age, tags and what they hold");
+            return Some(t!("a rule for folders can ask their name, size, age, tags and what they hold"));
         }
         let extras = self.also.copy_to.is_some() || self.also.run.is_some();
-        extras.then_some("a rule for folders can't copy them or run a command")
+        extras.then_some(t!("a rule for folders can't copy them or run a command"))
     }
 
     /// Whether it does the same. One of the two can be off, and they can have other names.
@@ -349,8 +380,8 @@ impl Rule {
     /// Where its files go, to show to people.
     pub fn place(&self) -> &str {
         match self {
-            Rule { trash: true, .. } => TRASH,
-            Rule { stay: true, .. } => STAY,
+            Rule { trash: true, .. } => tr(TRASH),
+            Rule { stay: true, .. } => tr(STAY),
             _ => &self.folder,
         }
     }
@@ -449,17 +480,20 @@ impl Rule {
     /// Why a name doesn't fit, or `None` if it does.
     pub(crate) fn why_not(&self, filename: &str) -> Option<String> {
         if self.only_if.any {
-            return (!self.has_one(filename, &filename.to_lowercase())).then(|| "none of its conditions fit".into());
+            return (!self.has_one(filename, &filename.to_lowercase()))
+                .then(|| t!("none of its conditions fit").into());
         }
         let words = self.missing(filename, &filename.to_lowercase())?;
         let quoted = |word: &Matcher| format!("\u{201c}{}\u{201d}", word.text().trim_start_matches('!'));
         Some(match words {
-            [one] if one.is_type() => format!("not {}", one.text()),
-            [one] if one.negate => format!("{} is in its name", quoted(one)),
-            [one] => format!("no {} in its name", quoted(one)),
-            words if words.iter().all(Matcher::is_type) => "another type of file".into(),
-            [one, two] if !one.negate && !two.negate => format!("no {} or {} in its name", quoted(one), quoted(two)),
-            _ => "none of the words in its name".into(),
+            [one] if one.is_type() => t!("not {kind}", kind = one.text()),
+            [one] if one.negate => t!("{word} is in its name", word = quoted(one)),
+            [one] => t!("no {word} in its name", word = quoted(one)),
+            words if words.iter().all(Matcher::is_type) => t!("another type of file").into(),
+            [one, two] if !one.negate && !two.negate => {
+                t!("no {first} or {second} in its name", first = quoted(one), second = quoted(two))
+            }
+            _ => t!("none of the words in its name").into(),
         })
     }
 
@@ -746,10 +780,10 @@ fn dated(folder: &str, date: Date) -> String {
 const TOP_RULE_WINS: &str = "top_rule_wins";
 
 /// How the Trash is called, on every system.
-pub(crate) const TRASH: &str = "Trash";
+pub(crate) const TRASH: &str = n!("Trash");
 
 /// The same for the folder that files are in anyway.
-const STAY: &str = "Same folder";
+const STAY: &str = n!("Same folder");
 
 /// Checks the dates in a folder such as `Archive/{year}-{month}`.
 fn check_dates(folder: &str) -> std::result::Result<(), String> {

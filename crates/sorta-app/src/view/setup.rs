@@ -3,6 +3,7 @@
 
 use rune::{Align, El, Icon, ScrollSpec, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, Spinner, glyphs};
+use sorta_core::t;
 
 use super::sidebar::pick_folder;
 use super::{ChildIf, divider, heading, intro, label, muted, objects, small};
@@ -20,7 +21,8 @@ pub fn page(app: &App, step: Step, k: &Kit, window: f32) -> El {
         Step::Agents => agents(app, k),
         Step::Folder => folder(app, k, low),
     };
-    let mut dots = row().gap(6.0).role("img").label(format!("Step {} of {}", step as usize + 1, Step::ALL.len()));
+    let mut dots =
+        row().gap(6.0).role("img").label(t!("Step {n} of {total}", n = step as usize + 1, total = Step::ALL.len()));
     for other in Step::ALL {
         let color = if other == step { k.c.text_base } else { k.c.text_muted.alpha(0.3) };
         dots = dots.child(row().w(6.0).h(6.0).radius(3.0).fill(color));
@@ -72,61 +74,65 @@ fn card(k: &Kit) -> El {
 
 fn hello(app: &App, k: &Kit) -> El {
     let skip = if app.repeats_setup() {
-        later(k, "Back to Settings", |app| app.end_setup())
+        later(k, t!("Back to Settings"), |app| app.end_setup())
     } else {
-        later(k, "Skip", |app| app.set_step(Step::Agents))
+        later(k, t!("Skip"), |app| app.set_step(Step::Agents))
     };
-    let detail = "Sorta files them, renames them and clears out copies. You can undo any of it.";
+    let detail = t!("Sorta files them, renames them and clears out copies. You can undo any of it.");
     col()
         .w_full()
         .items_center()
         .gap(20.0)
         .child(intro::flying(if app.still.get() { intro::RESTING } else { app.elapsed }, k))
-        .child(title(k, "Files that put themselves away", detail))
-        .child(buttons().child(skip).child(next(k, "Show me", App::start_lesson)))
+        .child(title(k, t!("Files that put themselves away"), detail))
+        .child(buttons().child(skip).child(next(k, t!("Show me"), App::start_lesson)))
 }
 
 /// What the practice didn't show, each as a file before and after.
 fn more(app: &App, k: &Kit, low: bool) -> El {
     let t = if app.still.get() { 10.0 } else { app.elapsed };
     let shows = [
-        ("Reads inside files, even scans", "scan0042.pdf", "Receipts/2026-03-12.pdf"),
-        ("Renames a whole pile at once", "IMG_2041.jpg", "Goa trip 2026-10-20.jpg"),
-        ("Clears out extra copies", "beach (1).jpg", "Trash"),
+        (t!("Reads inside files, even scans"), "scan0042.pdf", "Receipts/2026-03-12.pdf"),
+        (t!("Renames a whole pile at once"), "IMG_2041.jpg", "Goa trip 2026-10-20.jpg"),
+        (t!("Clears out extra copies"), "beach (1).jpg", "Trash"),
     ];
     let mut list = col().w_full().gap(if low { 6.0 } else { 10.0 });
     for (i, (name, from, to)) in shows.into_iter().enumerate() {
         list = list.child(intro::before_after(k, name, from, to, t - 0.2 - i as f64 * 0.6));
     }
-    let hint = "To try one, use the search box above any folder.";
+    let hint = t!("To try one, use the search box above any folder.");
     col()
         .w_full()
         .items_center()
         .gap(if low { 10.0 } else { 20.0 })
-        .child(title(k, "That's not all", "It can do these too."))
+        .child(title(k, t!("That's not all"), t!("It can do these too.")))
         .child(list)
         .child(small(k, hint).wrap().align(Align::Center))
-        .child(buttons().child(next(k, "Continue", |app| app.set_step(Step::Agents))))
+        .child(buttons().child(next(k, t!("Continue"), |app| app.set_step(Step::Agents))))
 }
 
 fn agents(app: &App, k: &Kit) -> El {
     let on = |app: &mut App| app.set_step(Step::Folder);
-    let detail = "Use an AI agent on this computer? Paste this prompt into it once, then just ask. \
-                  You can also copy it later in Settings.";
-    let page =
-        col().w_full().items_center().gap(20.0).child(intro::chat(k)).child(title(k, "Set up your AI agent", detail));
+    let detail = t!(
+        "Use an AI agent on this computer? Paste this prompt into it once, then just ask. You can also copy it later in Settings."
+    );
+    let page = col().w_full().items_center().gap(20.0).child(intro::chat(k)).child(title(
+        k,
+        t!("Set up your AI agent"),
+        detail,
+    ));
     if app.changing_skill {
         return page.child(Spinner::new().build(k));
     }
-    let copy = Button::new("Copy setup prompt").on_press(App::copy_skill_prompt);
+    let copy = Button::new(t!("Copy setup prompt")).on_press(App::copy_skill_prompt);
     // Once copied, going on is the next thing to do.
     let Some(note) = app.settings_note.as_ref() else {
         let copy = copy.variant(ButtonVariant::Contrast).build(k).key("copy-prompt");
-        return page.child(buttons().child(later(k, "Not now", on)).child(copy));
+        return page.child(buttons().child(later(k, t!("Not now"), on)).child(copy));
     };
     let note = small(k, note.clone()).wrap().align(Align::Center).key("skill-note").role("status");
     let copy = copy.variant(ButtonVariant::Ghost).build(k).key("copy-prompt");
-    page.child(note).child(buttons().child(copy).child(next(k, "Continue", on)))
+    page.child(note).child(buttons().child(copy).child(next(k, t!("Continue"), on)))
 }
 
 fn folder(app: &App, k: &Kit, low: bool) -> El {
@@ -166,14 +172,18 @@ fn folder(app: &App, k: &Kit, low: bool) -> El {
         .max_h(if low { 159.0 } else { 247.0 })
         .scroll(ScrollSpec { stick_bottom: false })
         .child(list);
-    let pick = line("Choose another folder…".into(), &glyphs::PLUS).key("setup-pick").on_press(pick_folder);
+    let pick = line(t!("Choose another folder…").into(), &glyphs::PLUS).key("setup-pick").on_press(pick_folder);
     let list = card(k).clip_rounded(k.radius.lg).child(list).child_if(any.then(|| divider(k))).child(pick);
-    let done = if app.repeats_setup() { "Back to Settings" } else { "Not now" };
+    let done = if app.repeats_setup() { t!("Back to Settings") } else { t!("Not now") };
     col()
         .w_full()
         .items_center()
         .gap(if low { 16.0 } else { 24.0 })
-        .child(title(k, "Which folder needs sorting?", "Click one to see what would change. Nothing moves yet."))
+        .child(title(
+            k,
+            t!("Which folder needs sorting?"),
+            t!("Click one to see what would change. Nothing moves yet."),
+        ))
         .child(list)
         .child(buttons().child(later(k, done, |app| app.end_setup())))
 }

@@ -1,6 +1,7 @@
 //! Templates are rules to pick from, one or several under a name. They do nothing by themselves: a folder gets a
 //! copy of their rules, which is then its own.
 
+use crate::t;
 use serde::Deserialize;
 use serde_json::Value;
 
@@ -17,7 +18,7 @@ pub struct Template {
 
 impl Template {
     pub fn title(&self) -> &str {
-        self.name.as_deref().or_else(|| self.rules.first().map(Rule::title)).unwrap_or("Template")
+        self.name.as_deref().or_else(|| self.rules.first().map(Rule::title)).unwrap_or_else(|| t!("Template"))
     }
 }
 
@@ -30,7 +31,7 @@ pub(crate) fn usual() -> Result<Vec<Template>> {
     let mut by_type = Config::parse(config::DEFAULT)?.rules;
     // Too particular to start with.
     by_type.retain(|rule| rule.folder != "Installers");
-    Ok(vec![named("By type", by_type), named("By month", Config::parse(BY_MONTH)?.rules)])
+    Ok(vec![named(t!("By type"), by_type), named(t!("By month"), Config::parse(BY_MONTH)?.rules)])
 }
 
 #[derive(Deserialize)]

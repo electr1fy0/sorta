@@ -1,6 +1,7 @@
 //! What became of the files that Sorta moved. People move, rename, edit and delete them, and Sorta only
 //! finds out by looking.
 
+use crate::t;
 use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
@@ -368,17 +369,19 @@ impl Sorta {
         let away: Vec<_> = wanted.filter(|op| index.look(r, op).is_away()).map(|op| Away { record, op }).collect();
         let nothing = |why: &str| Error::new("nothing_to_sort", why.to_owned());
         if away.is_empty() {
-            return Err(nothing("it is where Sorta put it"));
+            return Err(nothing(t!("it is where Sorta put it")));
         }
         if !record.into.is_empty() {
-            return Err(nothing("it came from another folder. Drop it on Sorta again"));
+            return Err(nothing(t!("it came from another folder. Drop it on Sorta again")));
         }
         let (found, mut plan) = self.plan_again(&record.root, &records, &away, usize::MAX, job)?;
         if plan.operations.is_empty() {
             return Err(match plan.skipped.first() {
-                Some(skipped) => nothing(&format!("{} stays: {}", paths::name(&skipped.path), skipped.reason)),
-                None if found.iter().all(Option::is_none) => nothing("it is no longer in this folder"),
-                None => nothing("your rules leave it where it is"),
+                Some(skipped) => {
+                    nothing(&t!("{file} stays: {reason}", file = paths::name(&skipped.path), reason = skipped.reason))
+                }
+                None if found.iter().all(Option::is_none) => nothing(t!("it is no longer in this folder")),
+                None => nothing(t!("your rules leave it where it is")),
             });
         }
         plan.dropped = record.dropped;
@@ -386,7 +389,7 @@ impl Sorta {
         self.forget(&again);
         match again.skipped.first() {
             Some(skipped) if again.operations.is_empty() => {
-                Err(nothing(&format!("{} stays: {}", paths::name(&skipped.path), skipped.reason)))
+                Err(nothing(&t!("{file} stays: {reason}", file = paths::name(&skipped.path), reason = skipped.reason)))
             }
             _ => Ok(again),
         }

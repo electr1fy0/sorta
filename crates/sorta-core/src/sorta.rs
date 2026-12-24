@@ -1,3 +1,5 @@
+use crate::i18n::{fill, language, number, tr};
+use crate::{n, t, tn};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
@@ -189,17 +191,18 @@ impl Root {
     pub fn open(path: &Path) -> Result<Self> {
         let bad = |message: String| Error::new("invalid_root", message);
         if path.as_os_str().is_empty() {
-            return Err(bad("choose a folder".into()));
+            return Err(bad(t!("choose a folder").into()));
         }
         let path = dunce::canonicalize(path).map_err(|e| bad(format!("{}: {e}", path.display())))?;
         let found = stat(&path).map_err(|e| Error::io(&path, &e))?;
         if !found.is_dir() {
-            return Err(bad(format!("{} is not a folder", path.display())));
+            return Err(bad(t!("{path} is not a folder", path = path.display())));
         }
         if path.components().any(|part| part.as_os_str().to_str().is_some_and(paths::is_reserved)) {
-            return Err(Error::new("reserved_root", "this is Sorta's own folder"));
+            return Err(Error::new("reserved_root", t!("this is Sorta's own folder")));
         }
-        let text = path.to_str().ok_or_else(|| bad(format!("{} has an unsupported name", path.display())))?.to_owned();
+        let text =
+            path.to_str().ok_or_else(|| bad(t!("{path} has an unsupported name", path = path.display())))?.to_owned();
         Ok(Root { path, text, fingerprint: (&found).into() })
     }
 }
@@ -263,7 +266,7 @@ impl Sorta {
     /// Gives a folder a copy of `rules`, or of the ones that it goes by now.
     pub fn give_own_rules(&self, root: &Path, rules: &Rules) -> Result<ConfigDocument> {
         if let Some(path) = self.rules_file(root) {
-            return Err(Error::new("already_exists", format!("{} already exists", path.display())));
+            return Err(Error::new("already_exists", t!("{path} already exists", path = path.display())));
         }
         self.save_own_rules(root, &self.config(None, rules)?.text)
     }
@@ -296,7 +299,7 @@ impl Sorta {
                 Err(e) => return Err(failed(e)),
             };
             if meta.len() > MAX_CONFIG_BYTES {
-                return Err(Error::new("invalid_config", format!("{} is larger than 1 MB", path.display())));
+                return Err(Error::new("invalid_config", t!("{path} is larger than 1 MB", path = path.display())));
             }
             std::fs::read_to_string(path).map(Some).map_err(failed)
         };
@@ -310,8 +313,9 @@ impl Sorta {
         match rules {
             Rules::Text(text) => return document(None, text.clone()),
             Rules::File(path) => {
-                let text = read(path)?
-                    .ok_or_else(|| Error::new("config_not_found", format!("{} does not exist", path.display())))?;
+                let text = read(path)?.ok_or_else(|| {
+                    Error::new("config_not_found", t!("{path} does not exist", path = path.display()))
+                })?;
                 return document(Some(path.clone()), text);
             }
             Rules::Automatic => {}
@@ -667,11 +671,11 @@ impl Sorta {
     pub fn try_rules(&self, path: &Path, config: &Config) -> Result<Trial> {
         let stat = stat(path).map_err(|e| Error::io(path, &e))?;
         let (Some(root), Some(name)) = (path.parent(), path.file_name().and_then(|name| name.to_str())) else {
-            return Err(Error::new("invalid_path", "this is not a file"));
+            return Err(Error::new("invalid_path", t!("this is not a file")));
         };
         let folders = stat.is_dir();
         if !stat.is_file() && !(folders && config.rules.iter().any(|rule| rule.folders)) {
-            return Err(Error::new("invalid_path", format!("{name} is not a file")));
+            return Err(Error::new("invalid_path", t!("{name} is not a file", name = name)));
         }
         let ignore = Ignore::load(root, &config.ignore, &self.data_dir, false)?;
         let file = if folders {
@@ -696,7 +700,7 @@ impl Sorta {
             let why = if rule.off {
                 Some("off".to_owned())
             } else if rule.folders != folders {
-                Some(if folders { "only for files" } else { "only for folders" }.to_owned())
+                Some(if folders { t!("only for files") } else { t!("only for folders") }.to_owned())
             } else {
                 rule.why_not(name)
             };
@@ -757,8 +761,8 @@ impl Sorta {
             let Some(file) = files.get(from.as_str()) else {
                 if !draft.skipped.iter().any(|skipped| skipped.path == *from) {
                     let reason = match guard::closed_above(&draft.root.path, from, false) {
-                        Some((folder, kind)) => format!("inside {folder}, {kind}"),
-                        None => "not a file here, or one that is left alone".into(),
+                        Some((folder, kind)) => t!("inside {folder}, {kind}", folder = folder, kind = kind),
+                        None => t!("not a file here, or one that is left alone").into(),
                     };
                     draft.skipped.push(Skipped { path: from.clone(), reason });
                 }
@@ -813,15 +817,19 @@ impl Sorta {
 pub(crate) fn rule_folder(folder: &str) -> Result<String> {
     let found = if crate::is_elsewhere(folder) { elsewhere::tidy(folder) } else { inside(folder) };
     found.ok_or_else(|| {
-        let message =
-            format!("a rule points to {folder:?}. Name a folder inside this one, or one in full, as in ~/Pictures");
+        let message = t!(
+            "a rule points to {folder}. Name a folder inside this one, or one in full, as in ~/Pictures",
+            folder = format!("{folder:?}")
+        );
         Error::new("invalid_rule_folder", message)
     })
 }
 
 /// Checks a folder that someone chose for one file.
 fn checked_folder(folder: &str) -> Result<String> {
-    inside(folder).ok_or_else(|| Error::new("invalid_folder", format!("{folder:?} is not a folder inside this one")))
+    inside(folder).ok_or_else(|| {
+        Error::new("invalid_folder", t!("{folder} is not a folder inside this one", folder = format!("{folder:?}")))
+    })
 }
 
 fn inside(folder: &str) -> Option<String> {
@@ -863,7 +871,7 @@ fn cant_read() -> Option<String> {
 }
 
 /// Why a saved web page stays.
-const PAGE: &str = "the folder next to it belongs with it";
+const PAGE: &str = n!("the folder next to it belongs with it");
 
 impl Draft {
     pub fn new(sorta: &Sorta, request: &Request, mode: Mode, job: &Job) -> Result<Self> {
@@ -887,7 +895,7 @@ impl Draft {
                 && !(rule.also.tags.is_empty() && rule.only_if.tags.is_empty() && rule.only_if.not_tags.is_empty())
         };
         if mode == Mode::Sort && !crate::HAS_TAGS && document.config.rules.iter().any(tagging) {
-            warnings.push("Only a Mac has Finder tags, so rules about them don't work here".into());
+            warnings.push(t!("Only a Mac has Finder tags, so rules about them don't work here").into());
         }
         Ok(Draft {
             together,
@@ -1113,7 +1121,7 @@ impl Draft {
         let no_rule: HashSet<String> = self.unmatched.iter().cloned().collect();
         for (file, leader) in self.following.extract_if(.., |(_, leader)| no_rule.contains(leader)) {
             if with_rule.contains(&file.rel) {
-                let reason = format!("it stays with {}, which no rule wants", paths::name(&leader));
+                let reason = t!("it stays with {file}, which no rule wants", file = paths::name(&leader));
                 self.skipped.push(Skipped { path: file.rel, reason });
             } else {
                 self.unmatched.push(file.rel);
@@ -1153,7 +1161,7 @@ impl Draft {
                 file,
                 destination,
                 kind: Kind::Move,
-                reason: "You chose this folder".into(),
+                reason: t!("You chose this folder").into(),
                 group_id: String::new(),
                 rule,
                 with: String::new(),
@@ -1165,7 +1173,7 @@ impl Draft {
             let group = copies.group(&file.rel, rule.subfolders).filter(|_| rule.only_if.extra_copy);
             if let Some(group) = group {
                 if thrown.contains_key(&group.keeper) {
-                    let reason = format!("{}, which has the same content, goes to the Trash", group.keeper);
+                    let reason = t!("{file}, which has the same content, goes to the Trash", file = group.keeper);
                     self.skipped.push(Skipped { path: file.rel.clone(), reason });
                     stay.insert(file.rel);
                     continue;
@@ -1183,14 +1191,18 @@ impl Draft {
             let name = paths::name(&file.rel);
             let date = date_of(&file);
             let placed = if rule.trash {
-                Ok((trash::plan_path(&file.rel, &mut trashed), Kind::Trash, format!("Matches your {TRASH} rule")))
+                Ok((
+                    trash::plan_path(&file.rel, &mut trashed),
+                    Kind::Trash,
+                    t!("Matches your {folder} rule", folder = tr(TRASH)),
+                ))
             } else if rule.stay {
                 let named = rule.names.changes_nothing() || rule.has_named(&file.rel);
                 if named && !request.names.contains_key(&file.rel) {
-                    Ok((file.rel.clone(), Kind::Tag, "Matches a rule for tags".to_owned()))
+                    Ok((file.rel.clone(), Kind::Tag, t!("Matches a rule for tags").to_owned()))
                 } else {
                     // It gets its new name later. Without one it is taken out again.
-                    Ok((file.rel.clone(), Kind::Rename, "Matches a rule for names".to_owned()))
+                    Ok((file.rel.clone(), Kind::Rename, t!("Matches a rule for names").to_owned()))
                 }
             } else {
                 rule_folder(&rule.folder)?;
@@ -1202,7 +1214,7 @@ impl Draft {
                     } else {
                         format!("{}/{name}", place.trim_end_matches('/'))
                     };
-                    (destination, Kind::Move, format!("Matches your {folder} rule"))
+                    (destination, Kind::Move, t!("Matches your {folder} rule", folder = folder))
                 })
             };
             // On most disks `images` and `Images` are the same folder, and on others one of them is enough.
@@ -1216,7 +1228,7 @@ impl Draft {
             if let Ok((destination, kind, reason)) = &mut placed {
                 if there {
                     (*destination, *kind) = (file.rel.clone(), Kind::Tag);
-                    *reason = "Matches a rule for tags".to_owned();
+                    *reason = t!("Matches a rule for tags").to_owned();
                 } else if *kind == Kind::Tag && !tagging {
                     continue;
                 }
@@ -1242,7 +1254,7 @@ impl Draft {
             }
         }
         for (file, _) in self.following.extract_if(.., |(_, leader)| stay.contains(leader)) {
-            let reason = "a file that belongs with it can't move".to_owned();
+            let reason = t!("a file that belongs with it can't move").to_owned();
             self.skipped.push(Skipped { path: file.rel, reason });
         }
         Ok(candidates)
@@ -1357,15 +1369,15 @@ impl Draft {
                 } else {
                     format!("{}/{name}", folder.trim_end_matches('/'))
                 };
-                op.reason += ", with a copy";
+                op.reason = t!("{reason}, with a copy", reason = op.reason);
             }
             if !op.tags.is_empty() && op.kind != Kind::Tag {
-                op.reason = format!("{}, and gets the tag {}", op.reason, op.tags.join(", "));
+                op.reason = t!("{reason}, and gets the tag {tags}", reason = op.reason, tags = op.tags.join(", "));
             }
             let Some(also) = also.get(&op.source) else { continue };
             if let Some(command) = also.run.as_ref().filter(|_| op.kind != Kind::Trash) {
                 op.run.clone_from(command);
-                op.reason += ", then your command runs";
+                op.reason = t!("{reason}, then your command runs", reason = op.reason);
             }
         }
         self.operations = operations;
@@ -1402,32 +1414,26 @@ impl Draft {
                 dropped: false,
             })
         } else {
-            Err(Error::new("stale_plan", "the folder was replaced while it was being read").recovery("preview_again"))
+            Err(Error::new("stale_plan", t!("the folder was replaced while it was being read"))
+                .recovery("preview_again"))
         }
     }
 }
 
 /// Such as "2 files", "1 folder" or "2 files and 1 folder".
 pub fn count_items(files: usize, folders: usize) -> String {
-    let word = if folders == 1 { "folder" } else { "folders" };
+    let word = || tn!(folders, "1 folder", "{n} folders");
     match (files, folders) {
         (_, 0) => count_files(files),
-        (0, _) => format!("{folders} {word}"),
-        _ => format!("{} and {folders} {word}", count_files(files)),
+        (0, _) => word(),
+        _ => t!("{files} and {folders}", files = count_files(files), folders = word()),
     }
 }
 
 /// Such as "1 file" or "1,000 files".
 pub fn count_files(count: usize) -> String {
-    let digits = count.to_string();
-    let mut text = String::new();
-    for (i, digit) in digits.chars().enumerate() {
-        if i > 0 && (digits.len() - i).is_multiple_of(3) {
-            text.push(',');
-        }
-        text.push(digit);
-    }
-    text + if count == 1 { " file" } else { " files" }
+    let line = language().say_count(count, "1 file", n!("{n} files"));
+    fill(line, &[("n", &number(count))])
 }
 
 pub(crate) fn summary(mode: Mode, operations: &[Operation]) -> String {
@@ -1437,17 +1443,21 @@ pub(crate) fn summary(mode: Mode, operations: &[Operation]) -> String {
     let files = count_items(count - folders, folders);
     if count > 0 && operations.iter().all(|op| op.kind == Kind::Tag) {
         return match mode {
-            Mode::Undo => format!("Take the tags off {files}"),
-            _ => format!("Tag {files}"),
+            Mode::Undo => t!("Take the tags off {files}", files = files),
+            _ => t!("Tag {files}", files = files),
         };
     }
     match mode {
-        Mode::Duplicates if operations.iter().any(|op| op.kind == Kind::Trash) => format!("Move {files} to the Trash"),
-        Mode::Sort if count > 0 && operations.iter().all(|op| op.kind == Kind::Rename) => format!("Rename {files}"),
-        Mode::Sort => format!("Move {files}"),
-        Mode::Rename => format!("Rename {files}"),
-        Mode::Duplicates => format!("Set aside {files}"),
-        Mode::Custom => format!("Change {files}"),
-        Mode::Undo => format!("Put back {files}"),
+        Mode::Duplicates if operations.iter().any(|op| op.kind == Kind::Trash) => {
+            t!("Move {files} to the Trash", files = files)
+        }
+        Mode::Sort if count > 0 && operations.iter().all(|op| op.kind == Kind::Rename) => {
+            t!("Rename {files}", files = files)
+        }
+        Mode::Sort => t!("Move {files}", files = files),
+        Mode::Rename => t!("Rename {files}", files = files),
+        Mode::Duplicates => t!("Set aside {files}", files = files),
+        Mode::Custom => t!("Change {files}", files = files),
+        Mode::Undo => t!("Put back {files}", files = files),
     }
 }

@@ -3,6 +3,7 @@
 //! A file is only ever moved there. Where the system can't do that, such as on most network drives,
 //! the file stays and the error says why.
 
+use crate::t;
 use std::collections::BTreeSet;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -150,7 +151,7 @@ mod imp {
             DirBuilder::new().recursive(true).mode(0o700).create(trash.join(dir))?;
         }
         if !stat(&trash)?.is_dir() {
-            return Err(io::Error::other("the Trash is not a normal folder"));
+            return Err(io::Error::other(t!("the Trash is not a normal folder")));
         }
         let name = path.file_name().ok_or(io::ErrorKind::InvalidInput)?.to_string_lossy();
         let (stem, ending) = crate::names::split(&name);

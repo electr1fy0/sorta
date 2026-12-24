@@ -3,6 +3,7 @@
 use rune::{Align, El, ScrollSpec, col, row, text};
 use rune_kit::{Button, ButtonVariant, Kit};
 use sorta_core::Template;
+use sorta_core::t;
 
 use super::{ChildIf, drawings, heading, muted, small};
 use crate::rows::file_name;
@@ -21,7 +22,7 @@ fn about(template: &Template) -> String {
     if let [rule] = template.rules.as_slice()
         && rule.has_dates()
     {
-        return "A folder for each month".into();
+        return t!("A folder for each month").into();
     }
     let folders: Vec<&str> = template.rules.iter().map(|rule| rule.title()).collect();
     folders.join(", ")
@@ -42,7 +43,7 @@ fn card(k: &Kit, name: &str, detail: String, drawing: El) -> El {
         .hover_fill(k.c.hover)
         .role("button")
         .focusable(true)
-        .label(format!("{name}: {detail}"))
+        .label(t!("{name}: {reason}.", name = name, reason = detail))
         .child(drawing)
         .child(text(name.to_owned()).font(k.ty.ui_medium).color(k.c.text_base))
         .child(small(k, detail).wrap().align(Align::Center))
@@ -66,7 +67,7 @@ pub fn question(app: &App, k: &Kit) -> El {
         let card = card(k, way, about(template), folders(template));
         cards = cards.child(card.on_press(move |app: &mut App| app.pick_way(Some(i))).key(format!("pick:{i}")));
     }
-    let empty = card(k, "Start empty", "You make your own rules".into(), drawings::open_folder(60.0));
+    let empty = card(k, t!("Start empty"), t!("You make your own rules").into(), drawings::open_folder(60.0));
     cards = cards.child(empty.on_press(|app: &mut App| app.pick_way(None)).key("pick-empty"));
     let content = col()
         .w_full()
@@ -74,14 +75,14 @@ pub fn question(app: &App, k: &Kit) -> El {
         .gap(6.0)
         .padding(32.0)
         .child(
-            text(format!("How should {name} be sorted?"))
+            text(t!("How should {name} be sorted?", name = name))
                 .font(heading(k))
                 .color(k.c.text_base)
                 .wrap()
                 .align(Align::Center)
                 .role("heading"),
         )
-        .child(muted(k, "You see every move first. Nothing happens yet.").wrap().align(Align::Center))
+        .child(muted(k, t!("You see every move first. Nothing happens yet.")).wrap().align(Align::Center))
         .child(cards.mt(18.0));
     col()
         .key("question")
@@ -95,15 +96,15 @@ pub fn question(app: &App, k: &Kit) -> El {
 pub fn picked(app: &App, k: &Kit) -> Option<El> {
     let picked = app.folder.picked?;
     let name = |i: usize| app.templates.list.get(i).and_then(|template| template.name.clone());
-    let now = picked.map_or_else(|| Some("Start empty".to_owned()), name)?;
+    let now = picked.map_or_else(|| Some(t!("Start empty").to_owned()), name)?;
     let other = |name: String, key: String, way: Option<usize>| {
         let button = Button::new(name).variant(ButtonVariant::GhostMuted);
         button.on_press(move |app: &mut App| app.pick_way(way)).build(k).key(key)
     };
     let others = ways(app).filter(|(i, ..)| Some(*i) != picked);
     let others = others.map(|(i, way, _)| other(way.to_owned(), format!("other:{i}"), Some(i)));
-    let empty = picked.is_some().then(|| other("Start empty".into(), "other-empty".into(), None));
+    let empty = picked.is_some().then(|| other(t!("Start empty").into(), "other-empty".into(), None));
     let line = row().key("picked").w_full().px(24.0).pb(8.0).gap(4.0).center_y().flex_wrap();
-    let said = text(format!("{now}. Or try")).font(k.ty.ui).color(k.c.text_muted).mr(4.0);
+    let said = text(t!("{way}. Or try", way = now)).font(k.ty.ui).color(k.c.text_muted).mr(4.0);
     Some(line.child(said).children(others).child_if(empty))
 }

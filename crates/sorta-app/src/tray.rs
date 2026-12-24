@@ -2,6 +2,7 @@
 //! A click with either button opens a window with today's files and a switch for watching. On a Mac, files that
 //! are dropped on it are sorted.
 
+use sorta_core::t;
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
@@ -64,18 +65,23 @@ fn menu() -> Vec<TrayItem> {
         return Vec::new();
     }
     let action = |id: &str, label: &str| TrayItem::Action { id: id.into(), label: label.into(), enabled: true };
-    vec![action(TODAY, "Today's Files"), action(OPEN, "Open Sorta"), TrayItem::Separator, action(QUIT, "Quit Sorta")]
+    vec![
+        action(TODAY, t!("Today's Files")),
+        action(OPEN, t!("Open Sorta")),
+        TrayItem::Separator,
+        action(QUIT, t!("Quit Sorta")),
+    ]
 }
 
 fn tooltip(app: &App) -> String {
     if app.drops.progress().is_some() {
-        return "Sorta is sorting your files".into();
+        return t!("Sorta is sorting your files").into();
     }
     if let Some(path) = app.troubles.keys().next() {
-        return format!("Sorta can't watch {}", file_name(&path.to_string_lossy()));
+        return t!("Sorta can't watch {folder}", folder = file_name(&path.to_string_lossy()));
     }
     let watched = app.settings.watched();
-    if watched.is_empty() { "Sorta".into() } else { format!("Sorta is watching {}", folders(&watched)) }
+    if watched.is_empty() { "Sorta".into() } else { t!("Sorta is watching {folders}", folders = folders(&watched)) }
 }
 
 /// Makes the icon match the settings. It must run on the window's thread.
@@ -239,7 +245,7 @@ fn show_today(app: &mut App) {
 
 /// The window with today's files. Linux doesn't say where the icon is, so there it is a normal one.
 pub fn today(size: (f32, f32), position: Option<(i32, i32)>) -> SharedWindowSpec<App> {
-    let spec = SharedWindowSpec::new("today", "Today in Sorta", size, arrivals::view)
+    let spec = SharedWindowSpec::new("today", t!("Today in Sorta"), size, arrivals::view)
         .on_key(|app: &mut App, key: &KeyEvent, tx: &mut Tx| {
             // With the menu open, it closes first.
             let escape = key.key == Key::Escape && !app.menu_bar.more;

@@ -7,6 +7,7 @@ use rune_kit::{
 };
 use sorta_core::Template;
 use sorta_core::config::Rule;
+use sorta_core::{t, tn};
 
 use super::pages::{ARROW, FOLDER, mark, summary, takes, two_lines, when_near};
 use super::{ChildIf, divider, drawings, small};
@@ -34,14 +35,14 @@ fn set_mark(k: &Kit, rules: &[Rule], open: bool) -> El {
 fn add_button(app: &App, k: &Kit, key: String, what: &str, here: bool, add: impl Fn(&mut App) + 'static) -> El {
     let owner = app.rules_owner();
     if here {
-        let label = format!("{owner} has {what}");
+        let label = t!("{folder} has {what}", folder = owner, what = what);
         let tick = icon(&glyphs::CHECK, 16.0).color(k.c.icon_muted);
         let end = row().w(28.0).min_w(28.0).h(28.0).center_y().justify_center().role("img").label(label.clone());
         return end.help(label).child(tick).key(format!("has-{key}"));
     }
     IconButton::new(&glyphs::PLUS)
         .variant(IconButtonVariant::GhostMuted)
-        .help(format!("Add {what} to {owner}"))
+        .help(t!("Add {what} to {folder}", what = what, folder = owner))
         .on_press(add)
         .build(k)
         .key(format!("use-{key}"))
@@ -50,7 +51,7 @@ fn add_button(app: &App, k: &Kit, key: String, what: &str, here: bool, add: impl
 fn menu_button(app: &App, k: &Kit, i: usize, name: &str, layer: &mut Vec<El>) -> El {
     let button = IconButton::new(&super::MORE)
         .variant(IconButtonVariant::GhostMuted)
-        .help(format!("Rename, duplicate or delete {name}"))
+        .help(t!("Rename, duplicate or delete {name}", name = name))
         .on_press(move |app: &mut App| app.templates.menu = (app.templates.menu != Some(i)).then_some(i))
         .build(k)
         .key(format!("template-menu:{i}-trigger"));
@@ -64,19 +65,19 @@ fn menu_button(app: &App, k: &Kit, i: usize, name: &str, layer: &mut Vec<El>) ->
         })
     };
     Menu::new(format!("template-menu:{i}"))
-        .label("Template")
+        .label(t!("Template"))
         .placement(Placement::BottomEnd)
         .open(true)
         .on_close(|app: &mut App| app.templates.menu = None)
-        .item(item("Rename", "rename-template", |app, i, tx| {
+        .item(item(t!("Rename"), "rename-template", |app, i, tx| {
             if app.templates.open != Some(i) {
                 app.open_template(i);
             }
             tx.focus("template-name", true);
         }))
-        .item(item("Duplicate", "duplicate-template", |app, i, _| app.duplicate_template(i)))
+        .item(item(t!("Duplicate"), "duplicate-template", |app, i, _| app.duplicate_template(i)))
         .separator()
-        .item(item("Delete template", "delete-template", |app, i, _| app.delete_template(i)))
+        .item(item(t!("Delete template"), "delete-template", |app, i, _| app.delete_template(i)))
         .build_overlay(k, layer);
     row().child(button)
 }
@@ -90,7 +91,7 @@ fn inner_rule(app: &App, k: &Kit, i: usize, at: usize, rule: &Rule, grip: Option
     let used = if folders.is_empty() {
         String::new()
     } else {
-        format!(". {} {} it", rows::folders(folders), if folders.len() == 1 { "has" } else { "have" })
+        format!(". {}", tn!(folders.len(), "{folders} has it", "{folders} have it", folders = rows::folders(folders)))
     };
     let detail = small(k, words.clone()).truncate().shrink().min_w(0.0);
     let drawing = grip.unwrap_or_else(|| mark(k, rule));
@@ -102,8 +103,8 @@ fn inner_rule(app: &App, k: &Kit, i: usize, at: usize, rule: &Rule, grip: Option
         .py(7.0)
         .role("button")
         .focusable(true)
-        .label(format!("Change the {name} rule of this template: {words}"))
-        .help(format!("Change this rule{used}"))
+        .label(t!("Change the {rule} rule of this template: {words}", rule = name, words = words))
+        .help(format!("{}{used}", t!("Change this rule")))
         .key(format!("change-template-rule:{at}"))
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.change_template_rule(i, at);
@@ -112,11 +113,11 @@ fn inner_rule(app: &App, k: &Kit, i: usize, at: usize, rule: &Rule, grip: Option
         .child(two_lines(k, name.clone(), detail));
     let remove = IconButton::new(&glyphs::CLOSE)
         .variant(IconButtonVariant::GhostMuted)
-        .help(format!("Take {name} out of the template. Folders keep it"))
+        .help(t!("Take {name} out of the template. Folders keep it", name = name))
         .on_press(move |app: &mut App| app.delete_template_rule(i, at))
         .build(k)
         .key(format!("delete-template-rule:{at}"));
-    let what = format!("the {name} rule");
+    let what = t!("the {name} rule", name = name);
     let add = add_button(app, k, format!("template-rule:{at}"), &what, here, move |app| app.use_template_rule(i, at));
     let line = row().w_full().pl(4.0).pr(4.0).gap(6.0).center_y().radius(k.radius.md).hover_fill(k.c.hover);
     line.hover_group().child(drawing).child(open).child(when_near(remove)).child(add)
@@ -125,8 +126,8 @@ fn inner_rule(app: &App, k: &Kit, i: usize, at: usize, rule: &Rule, grip: Option
 /// The name, the rules and what can be done with them.
 fn inside(app: &App, k: &Kit, i: usize, template: &Template) -> El {
     let name = TextInput::new(&app.templates.name)
-        .label("Name of this template")
-        .placeholder("Name it")
+        .label(t!("Name of this template"))
+        .placeholder(t!("Name it"))
         .width(None)
         .on_edit(|app: &mut App| &mut app.templates.name)
         .on_submit(|app: &mut App, _| app.rename_template())
@@ -148,7 +149,7 @@ fn inside(app: &App, k: &Kit, i: usize, template: &Template) -> El {
             })
         });
         SortableList::new(RULES)
-            .label("Rules of this template, the one that wins first")
+            .label(t!("Rules of this template, the one that wins first"))
             .gap(0.0)
             .state(&app.templates.sorting, |app: &mut App| &mut app.templates.sorting)
             .on_move_tx(move |app: &mut App, moved, tx| {
@@ -160,7 +161,7 @@ fn inside(app: &App, k: &Kit, i: usize, template: &Template) -> El {
     } else {
         col().w_full().children(rules)
     };
-    let add = Button::new("Add a rule")
+    let add = Button::new(t!("Add a rule"))
         .icon(&glyphs::PLUS)
         .variant(ButtonVariant::GhostMuted)
         .on_press(move |app: &mut App, tx: &mut Tx| {
@@ -188,16 +189,16 @@ fn template(app: &App, k: &Kit, i: usize, template: &Template, layer: &mut Vec<E
     let here = has == template.rules.len();
     let name = template.title().to_owned();
     let (drawing, words, what) = match template.rules.as_slice() {
-        [rule] => (mark(k, rule), summary(rule, true), format!("the {name} rule")),
+        [rule] => (mark(k, rule), summary(rule, true), t!("the {name} rule", name = name)),
         rules => {
-            let count = format!("{} rules", rules.len());
+            let count = tn!(rules.len(), "1 rule", "{n} rules");
             let count = match has {
                 0 => count,
                 _ if here => count,
-                has => format!("{count}, {has} here"),
+                has => t!("{rules}, {n} here", rules = count, n = has),
             };
             let titles: Vec<String> = rules.iter().map(title_of).collect();
-            (set_mark(k, rules, shown), format!("{count}: {}", titles.join(", ")), format!("the {name} rules"))
+            (set_mark(k, rules, shown), format!("{count}: {}", titles.join(", ")), t!("the {name} rules", name = name))
         }
     };
     let detail = small(k, words.clone()).truncate().shrink().min_w(0.0);
@@ -209,7 +210,10 @@ fn template(app: &App, k: &Kit, i: usize, template: &Template, layer: &mut Vec<E
         .py(9.0)
         .role("button")
         .focusable(true)
-        .label(format!("{} the {name} template: {words}", if shown { "Close" } else { "Open" }))
+        .label(match shown {
+            true => t!("Close the {name} template: {words}", name = name, words = words),
+            false => t!("Open the {name} template: {words}", name = name, words = words),
+        })
         .key(format!("open-template:{i}"))
         .on_press(move |app: &mut App| app.open_template(i))
         .child(drawing)
@@ -231,13 +235,13 @@ fn error(app: &App, k: &Kit) -> Option<El> {
 
 /// The templates, to pick from for the folder on the page.
 pub fn panel(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
-    let title = text("Templates").font(k.ty.ui_medium).color(k.c.text_base).role("heading");
-    let about = format!("Rules you keep for any folder. {} gets its own copy.", app.rules_owner());
+    let title = text(t!("Templates")).font(k.ty.ui_medium).color(k.c.text_base).role("heading");
+    let about = t!("Rules you keep for any folder. {folder} gets its own copy.", folder = app.rules_owner());
     let head = col().w_full().px(8.0).gap(4.0).child(title).child(small(k, about).wrap());
     let templates: Vec<El> =
         app.templates.list.iter().enumerate().map(|(i, one)| template(app, k, i, one, layer)).collect();
-    let none = templates.is_empty().then(|| small(k, "No templates yet.").px(8.0));
-    let new = Button::new("New template")
+    let none = templates.is_empty().then(|| small(k, t!("No templates yet.")).px(8.0));
+    let new = Button::new(t!("New template"))
         .icon(&glyphs::PLUS)
         .variant(ButtonVariant::GhostMuted)
         .on_press(|app: &mut App, tx: &mut Tx| {
@@ -268,7 +272,7 @@ fn naming(app: &App, k: &Kit, layer: &mut Vec<El>) {
         app.templates.error = None;
     };
     let field = TextInput::new(name)
-        .label("Name of the template")
+        .label(t!("Name of the template"))
         .width(None)
         .select_all_on_focus(true)
         .on_edit_opt(|app: &mut App| app.templates.naming.as_mut())
@@ -276,17 +280,22 @@ fn naming(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .build(k)
         .key("template-new-name")
         .w_full();
-    let cancel = Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k).key("cancel-name");
-    let save = Button::new("Save template")
+    let cancel = Button::new(t!("Cancel")).variant(ButtonVariant::Ghost).on_press(close).build(k).key("cancel-name");
+    let save = Button::new(t!("Save template"))
         .variant(ButtonVariant::Contrast)
         .disabled(name.text.trim().is_empty())
         .on_press(|app: &mut App| app.save_folder_template())
         .build(k)
         .key("save-named-template");
-    Dialog::new("name-template", "Save as a template")
+    Dialog::new("name-template", t!("Save as a template"))
         .open(true)
         .fit()
-        .description(format!("The {count} rules of {}, to add to any folder.", app.rules_owner()))
+        .description(tn!(
+            count,
+            "The rule of {folder}, to add to any folder.",
+            "The {n} rules of {folder}, to add to any folder.",
+            folder = app.rules_owner()
+        ))
         .child(col().w_full().px(16.0).pb(16.0).gap(8.0).child(field).child_if(error(app, k)))
         .footer(row().w_full().gap(8.0).justify_end().child(cancel).child(save))
         .on_close(close)
@@ -317,30 +326,28 @@ fn question(app: &App, k: &Kit, layer: &mut Vec<El>) {
     });
     let folders: Vec<El> = folders.collect();
     let none = !changed.folders.iter().any(|(_, ticked)| *ticked);
-    let keep = Button::new("Only the template")
+    let keep = Button::new(t!("Only the template"))
         .variant(ButtonVariant::Ghost)
         .on_press(|app: &mut App| app.update_folders(false))
         .build(k)
         .key("only-template");
-    let update = Button::new(if count == 1 { "Change it too" } else { "Change them too" })
+    let update = Button::new(tn!(count, "Change it too", "Change them too"))
         .variant(ButtonVariant::Contrast)
         .disabled(none)
         .on_press(|app: &mut App| app.update_folders(true))
         .build(k)
         .key("update-folders");
-    Dialog::alert(
-        "template-changed",
-        if count == 1 { "Change it in this folder too?" } else { "Change it in these folders too?" },
-    )
-    .open(true)
-    .fit()
-    .description(format!(
-        "{} the {} rule as it was before.",
-        if count == 1 { "This one has" } else { "They have" },
-        title_of(&changed.old)
-    ))
-    .child(col().w_full().px(16.0).pb(16.0).gap(10.0).children(folders))
-    .footer(row().w_full().gap(8.0).justify_end().child(keep).child(update))
-    .on_close(|app: &mut App| app.update_folders(false))
-    .build(k, layer);
+    Dialog::alert("template-changed", tn!(count, "Change it in this folder too?", "Change it in these folders too?"))
+        .open(true)
+        .fit()
+        .description(tn!(
+            count,
+            "This one has the {rule} rule as it was before.",
+            "They have the {rule} rule as it was before.",
+            rule = title_of(&changed.old)
+        ))
+        .child(col().w_full().px(16.0).pb(16.0).gap(10.0).children(folders))
+        .footer(row().w_full().gap(8.0).justify_end().child(keep).child(update))
+        .on_close(|app: &mut App| app.update_folders(false))
+        .build(k, layer);
 }

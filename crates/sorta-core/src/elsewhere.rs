@@ -1,6 +1,7 @@
 //! The folders that rules send files to. Most are inside the folder being sorted. One elsewhere is written in
 //! full, such as `~/Pictures` or `/Volumes/Backup`, and the operations that go there have full paths too.
 
+use crate::t;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Component, Path, PathBuf};
@@ -78,11 +79,11 @@ fn written(path: &Path) -> Option<String> {
 /// The answer is from `sorted` if the folder is inside it, and a full path if not. It fails with the reason for
 /// the file to stay.
 pub(crate) fn find(sorted: &Path, data_dir: &Path, template: &str, folder: &str) -> Result<String, String> {
-    let gone = |what: &str| format!("{what} isn't there. Make the folder, or connect its disk");
+    let gone = |what: &str| t!("{folder} isn't there. Make the folder, or connect its disk", folder = what);
     let fixed: Vec<&str> = template.split('/').take_while(|part| !part.contains('{')).collect();
     let base = fixed.join("/");
     let base = if base.is_empty() { "/".to_owned() } else { base };
-    let wanted = expand(folder).ok_or_else(|| "cannot find your home folder".to_owned())?;
+    let wanted = expand(folder).ok_or_else(|| t!("cannot find your home folder").to_owned())?;
     let at_home = |path: &Path| home().is_some_and(|home| path.starts_with(home));
     if !expand(&base).is_some_and(|path| path.is_dir() || at_home(&path)) {
         return Err(gone(&base));
@@ -105,14 +106,14 @@ pub(crate) fn find(sorted: &Path, data_dir: &Path, template: &str, folder: &str)
         }
     };
     if !stat(&real).is_ok_and(|found| found.is_dir()) {
-        return Err(format!("{} is not a folder", there.display()));
+        return Err(t!("{path} is not a folder", path = there.display()));
     }
     let real = missing.iter().rev().fold(real, |path, name| path.join(name));
 
     if let Ok(inside) = real.strip_prefix(sorted) {
-        let inside = written(inside).ok_or_else(|| format!("{folder} has an unsupported name"))?;
+        let inside = written(inside).ok_or_else(|| t!("{path} has an unsupported name", path = folder))?;
         if paths::is_reserved(&inside) {
-            return Err(format!("{folder} is Sorta's own folder"));
+            return Err(t!("{folder} is Sorta's own folder", folder = folder));
         }
         return Ok(inside);
     }
@@ -124,13 +125,13 @@ pub(crate) fn find(sorted: &Path, data_dir: &Path, template: &str, folder: &str)
         })
     };
     if real.starts_with(&data_dir) || names().any(|name| paths::is_reserved(&name)) {
-        Err(format!("{folder} is Sorta's own folder"))
+        Err(t!("{folder} is Sorta's own folder", folder = folder))
     } else if guard::is_system(&real, home().as_deref()) {
-        Err(format!("{folder} belongs to the system"))
+        Err(t!("{folder} belongs to the system", folder = folder))
     } else if names().any(|name| guard::is_package(&name.to_lowercase())) {
-        Err(format!("{folder} is inside an app or a library"))
+        Err(t!("{folder} is inside an app or a library", folder = folder))
     } else {
-        written(&real).ok_or_else(|| format!("{folder} has an unsupported name"))
+        written(&real).ok_or_else(|| t!("{path} has an unsupported name", path = folder))
     }
 }
 
@@ -164,7 +165,7 @@ pub(crate) fn move_across(from: &Path, to: &Path) -> io::Result<()> {
 pub(crate) fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
     let before = stat(from)?;
     if !before.is_file() {
-        return Err(io::Error::other("it is not a file"));
+        return Err(io::Error::other(t!("it is not a file")));
     }
     if stat(to).is_ok() {
         return Err(io::ErrorKind::AlreadyExists.into());
@@ -176,7 +177,7 @@ pub(crate) fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
         keep_times(from, &part)?;
         let now = stat(from)?;
         if (now.size, now.mod_time) != (before.size, before.mod_time) || stat(&part)?.size != before.size {
-            return Err(io::Error::other("it changed while it was being copied"));
+            return Err(io::Error::other(t!("it changed while it was being copied")));
         }
         rename_new(&part, to)
     };

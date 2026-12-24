@@ -1,6 +1,8 @@
 //! Rules for whole folders. Such a rule takes a folder directly inside the sorted one, and moves it as one piece
 //! with all that is in it. A mistake here costs someone a whole folder, so anything doubtful keeps it where it is.
 
+use crate::i18n::tr;
+use crate::t;
 use std::collections::{BTreeSet, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -69,7 +71,7 @@ fn is_litter(name: &str) -> bool {
 pub(crate) fn survey(path: &Path, rel: &str, ignore: Option<&Ignore>, job: &Job) -> Result<Inside> {
     let mut inside = Inside::default();
     let Ok(top) = stat(path) else {
-        inside.stays = Some("it can't be read".into());
+        inside.stays = Some(t!("it can't be read").into());
         return Ok(inside);
     };
     inside.changed = platform::arrived(path, top.mod_time);
@@ -80,14 +82,18 @@ pub(crate) fn survey(path: &Path, rel: &str, ignore: Option<&Ignore>, job: &Job)
         job.check()?;
         let entries = std::fs::read_dir(&folder).and_then(|entries| entries.collect::<std::io::Result<Vec<_>>>());
         let Ok(entries) = entries else {
-            inside.stays = Some(format!("{rel} can't be read"));
+            inside.stays = Some(t!("{path} can't be read", path = rel));
             break;
         };
         let mut names = Names::default();
         entries.iter().for_each(|entry| names.add(&entry.file_name().to_string_lossy()));
         if let Some(kind) = whole(&folder, &names, false) {
             let is_top = folder == path;
-            inside.stays = Some(if is_top { format!("it is {kind}") } else { format!("{rel} is {kind}") });
+            inside.stays = Some(if is_top {
+                t!("it is {kind}", kind = kind)
+            } else {
+                t!("{path} is {kind}", path = rel, kind = kind)
+            });
             break;
         }
         for entry in entries {
@@ -95,12 +101,12 @@ pub(crate) fn survey(path: &Path, rel: &str, ignore: Option<&Ignore>, job: &Job)
             let child = format!("{rel}/{name}");
             let at = entry.path();
             let Some(left_now) = left.checked_sub(1) else {
-                inside.stays = Some("there is too much in it to check".into());
+                inside.stays = Some(t!("there is too much in it to check").into());
                 break;
             };
             left = left_now;
             let Ok(found) = stat(&at) else {
-                inside.stays = Some(format!("{child} can't be read"));
+                inside.stays = Some(t!("{path} can't be read", path = child));
                 break;
             };
             if is_litter(&name) {
@@ -111,19 +117,23 @@ pub(crate) fn survey(path: &Path, rel: &str, ignore: Option<&Ignore>, job: &Job)
             let unfinished = UNFINISHED.iter().any(|end| *end != ".tmp" && lower.ends_with(end));
             let kept = || ignore.and_then(|ignore| ignore.explain(&child, is_dir)).filter(|by| by.source != "builtin");
             let why = if name == paths::RESERVED {
-                Some(if folder == path { "it has its own rules".into() } else { format!("{rel} has its own rules") })
+                Some(if folder == path {
+                    t!("it has its own rules").into()
+                } else {
+                    t!("{path} has its own rules", path = rel)
+                })
             } else if unfinished || names.unfinished(&name) {
-                Some(format!("{child} is still downloading"))
+                Some(t!("{path} is still downloading", path = child))
             } else if name.starts_with("~$") {
-                Some("a document in it is open".into())
+                Some(t!("a document in it is open").into())
             } else if is_dir && is_package(&name) {
-                Some(format!("{child} is an app or a library"))
+                Some(t!("{path} is an app or a library", path = child))
             } else if is_dir && found.device != top.device {
-                Some(format!("{child} is on another disk"))
+                Some(t!("{path} is on another disk", path = child))
             } else if kept().is_some() {
-                Some(format!("you told Sorta to never touch {child}"))
+                Some(t!("you told Sorta to never touch {path}", path = child))
             } else if !is_dir && matches!(unsupported(&at), Ok(Some("cloud placeholder"))) {
-                Some("some of its files are only in the cloud".into())
+                Some(t!("some of its files are only in the cloud").into())
             } else {
                 None
             };
@@ -164,21 +174,21 @@ pub(crate) fn survey(path: &Path, rel: &str, ignore: Option<&Ignore>, job: &Job)
 pub(crate) fn special(path: &Path, home: Option<&Path>) -> Option<&'static str> {
     let name = path.file_name().map(|name| name.to_string_lossy().to_lowercase()).unwrap_or_default();
     if is_system(path, home) {
-        return Some("it belongs to the system");
+        return Some(t!("it belongs to the system"));
     }
     if is_package(&name) {
-        return Some("it is an app or a library");
+        return Some(t!("it is an app or a library"));
     }
     let home = home?;
     if home.starts_with(path) {
-        return Some("it holds your home folder");
+        return Some(t!("it holds your home folder"));
     }
     if path.parent() == home.parent() {
-        return Some("it is someone's home folder");
+        return Some(t!("it is someone's home folder"));
     }
     let cloud = name.starts_with("onedrive - ") || name.starts_with("creative cloud");
     (path.parent() == Some(home) && (cloud || AT_HOME.contains(&name.as_str())))
-        .then_some("it is one of your home folder's own folders")
+        .then_some(t!("it is one of your home folder's own folders"))
 }
 
 /// The folders directly inside `root` that rules may look at. Hidden ones, links and ignored ones are not among them.
@@ -209,23 +219,23 @@ impl Sorta {
             return Some(why.into());
         }
         if config.rules.iter().any(|rule| fills(rule, root, name)) {
-            return Some("rules fill it".into());
+            return Some(t!("rules fill it").into());
         }
         if self.has_own_rules(path) {
-            return Some("it has its own rules".into());
+            return Some(t!("it has its own rules").into());
         }
         if self.is_watched(path) {
-            return Some("Sorta watches it".into());
+            return Some(t!("Sorta watches it").into());
         }
         let mut names = Names::default();
         for entry in std::fs::read_dir(root).into_iter().flatten().flatten() {
             names.add(&entry.file_name().to_string_lossy());
         }
         if let Some(page) = names.page_of(name) {
-            return Some(format!("part of the saved page {page}"));
+            return Some(t!("part of the saved page {page}", page = page));
         }
         let data = dunce::canonicalize(self.data_dir()).unwrap_or_else(|_| self.data_dir().to_owned());
-        data.starts_with(path).then(|| "it holds Sorta's own data".into())
+        data.starts_with(path).then(|| t!("it holds Sorta's own data").into())
     }
 
     /// A folder as rules see it, with what is in it.
@@ -325,7 +335,7 @@ impl Draft {
             self.skipped.retain(|skipped| skipped.path != name);
             let stays = sorta
                 .folder_stays(&path, &name, &self.root.path, &self.config)
-                .or_else(|| into.contains(&paths::collision_key(&name)).then(|| "files go into it".into()));
+                .or_else(|| into.contains(&paths::collision_key(&name)).then(|| t!("files go into it").into()));
             if let Some(reason) = stays {
                 self.skipped.push(Skipped { path: name, reason });
                 continue;
@@ -339,10 +349,14 @@ impl Draft {
             let rule = &self.config.rules[index];
             let missing = || missing_tags(&item.path, &rule.also.tags);
             let placed: std::result::Result<(String, Kind, String), String> = if rule.trash {
-                Ok((trash::plan_path(&name, &mut trashed), Kind::Trash, format!("Matches your {TRASH} rule")))
+                Ok((
+                    trash::plan_path(&name, &mut trashed),
+                    Kind::Trash,
+                    t!("Matches your {folder} rule", folder = tr(TRASH)),
+                ))
             } else if rule.stay {
                 let kind = if rule.names.changes_nothing() || rule.has_named(&name) { Kind::Tag } else { Kind::Rename };
-                Ok((name.clone(), kind, "Matches a rule for folders".to_owned()))
+                Ok((name.clone(), kind, t!("Matches a rule for folders").to_owned()))
             } else {
                 let date = names::date_of_time(item.fingerprint.mod_time);
                 let folder = if rule.has_dates() { rule.folder_on(date) } else { rule.folder.clone() };
@@ -353,9 +367,9 @@ impl Draft {
                         place => format!("{place}/{name}"),
                     };
                     if crate::is_elsewhere(&destination) && !same_disk(Path::new(&destination), found.device) {
-                        return Err("Sorta only moves whole folders within one disk".into());
+                        return Err(t!("Sorta only moves whole folders within one disk").into());
                     }
-                    Ok((destination, Kind::Move, format!("Matches your {folder} rule")))
+                    Ok((destination, Kind::Move, t!("Matches your {folder} rule", folder = folder)))
                 })
             };
             let (destination, mut kind, reason) = match placed {
@@ -396,7 +410,7 @@ impl Draft {
             if !thrown.iter().any(|folder| paths::inside(folder, &group.keeper).is_some()) {
                 continue;
             }
-            let reason = format!("{}, which has the same content, goes to the Trash", group.keeper);
+            let reason = t!("{file}, which has the same content, goes to the Trash", file = group.keeper);
             for item in candidates.extract_if(.., |item| item.group_id == group.id) {
                 self.skipped.push(Skipped { path: item.file.rel, reason: reason.clone() });
             }

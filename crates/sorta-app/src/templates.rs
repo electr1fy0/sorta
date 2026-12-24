@@ -1,6 +1,7 @@
 //! Rules to pick from, one or several under a name. A template does nothing by itself: a folder gets a copy of its
 //! rules, which are then its own.
 
+use sorta_core::t;
 use std::path::PathBuf;
 
 use rune::TextEdit;
@@ -65,17 +66,17 @@ fn free_name(list: &[Template], wanted: &str) -> String {
 }
 
 fn kept(into: Option<usize>) -> &'static str {
-    if into.is_some() { "Added to the template." } else { "Saved as a template." }
+    if into.is_some() { t!("Added to the template.") } else { t!("Saved as a template.") }
 }
 
 fn gone() -> Error {
-    Error::new("template_not_found", "This template is gone")
+    Error::new("template_not_found", t!("This template is gone"))
 }
 
 /// Adds a rule to a template, where it wins over the others. Several rules go by a name.
 fn put(template: &mut Template, rule: Rule) -> Result<()> {
     if template.rules.iter().any(|own| own.same_as(&rule)) {
-        return Err(Error::new("template_exists", "It is in that template already"));
+        return Err(Error::new("template_exists", t!("It is in that template already")));
     }
     if template.name.is_none() {
         template.name = Some(template.title().to_owned());
@@ -178,7 +179,10 @@ impl App {
             let others = list.iter().enumerate().filter(|(i, _)| *i != index);
             let others: Vec<Template> = others.map(|(_, template)| template.clone()).collect();
             if !name.is_empty() && free_name(&others, &name) != name {
-                return Err(Error::new("template_exists", format!("You have a template called {name} already")));
+                return Err(Error::new(
+                    "template_exists",
+                    t!("You have a template called {name} already", name = name),
+                ));
             }
             list.get_mut(index).ok_or_else(gone)?.name = Some(name).filter(|name| !name.is_empty());
             Ok(())
@@ -188,7 +192,7 @@ impl App {
     pub fn duplicate_template(&mut self, index: usize) {
         self.try_templates(|list| {
             let mut copy = list.get(index).ok_or_else(gone)?.clone();
-            copy.name = Some(free_name(list, &format!("{} copy", copy.title())));
+            copy.name = Some(free_name(list, &t!("{name} copy", name = copy.title())));
             list.insert(index + 1, copy);
             Ok(())
         });
@@ -243,7 +247,7 @@ impl App {
                 }
                 None => {
                     if list.iter().any(|one| matches!(one.rules.as_slice(), [only] if only.same_as(&rule))) {
-                        return Err(Error::new("template_exists", "It already is a template"));
+                        return Err(Error::new("template_exists", t!("It already is a template")));
                     }
                     list.push(Template { name: None, rules: vec![rule] });
                 }
@@ -277,7 +281,10 @@ impl App {
         }
         self.try_templates(|list| {
             if free_name(list, &name) != name {
-                return Err(Error::new("template_exists", format!("You have a template called {name} already")));
+                return Err(Error::new(
+                    "template_exists",
+                    t!("You have a template called {name} already", name = name),
+                ));
             }
             list.push(Template { name: Some(name.clone()), rules });
             Ok(())
@@ -357,7 +364,7 @@ impl App {
             });
             if let Err(e) = updated {
                 let name = file_name(&folder.to_string_lossy()).to_owned();
-                self.templates.error = Some(format!("{name} keeps its rule. {}", sentence(&e)));
+                self.templates.error = Some(format!("{} {}", t!("{name} keeps its rule.", name = name), sentence(&e)));
             }
         }
         self.load_rules(self.rules.root.clone());

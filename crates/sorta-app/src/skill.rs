@@ -1,6 +1,7 @@
 //! The skill that teaches the user's AI agents to use the `sorta` command. The agent saves it itself, from
 //! what `sorta skill` prints, so Sorta writes nothing into an agent's folders.
 
+use sorta_core::t;
 use std::path::{Path, PathBuf};
 
 /// What someone pastes into an agent, which then adds the skill itself.
@@ -26,7 +27,8 @@ pub fn find(home: &Path) -> Vec<PathBuf> {
 pub fn remove(home: &Path) -> Result<(), String> {
     for folder in find(home) {
         let path = folder.join("SKILL.md");
-        std::fs::remove_file(&path).map_err(|e| format!("Couldn't delete {}: {e}", path.display()))?;
+        std::fs::remove_file(&path)
+            .map_err(|e| t!("Couldn't delete {path}: {error}", path = path.display(), error = e))?;
         // Stays if the user keeps something else in it.
         std::fs::remove_dir(folder).ok();
     }

@@ -424,6 +424,19 @@ layout stays as calm as it was: buttons, settings and the rule builder are plain
 - Large titles are in Fraunces, the serif of the website (`assets/fraunces.ttf`, with its license next to it). The
   font is added at the first frame, so that the kit's own stays for everything else.
 
+## Languages
+
+The app speaks English, Spanish, German, French, Portuguese, Hindi, Japanese and Simplified Chinese. The English
+line in the code is the key (`t!`, `tn!` and `n!` in `sorta-core/src/i18n.rs`), and `sorta-core/lang/<code>.json`
+says what it becomes. A new or changed line needs all seven files: `sorta-core/tests/languages.rs` fails
+otherwise. What follows `##` in a key only tells two meanings apart.
+
+The language is the computer's, unless one is picked in Settings. Only the app picks one, so the `sorta` command,
+rules files and warnings about them stay in English. So do the names of the folders that rules make. History
+keeps a line in the language it was written in. The search box and ages such as "30 days" also understand the
+picked language. `SORTA_LANG=de` shows a picture of the app in German. Spanish, German, French and Portuguese
+give the rule builder a wider panel, for their longer words.
+
 ## Looking at files
 
 `crates/sorta-app/src/pictures.rs` makes the small pictures. Only lines that are drawn ask for one, three

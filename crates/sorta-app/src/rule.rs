@@ -3,9 +3,11 @@
 use std::path::PathBuf;
 
 use jiff::Zoned;
+use sorta_core::config::kind_word;
 use sorta_core::config::{Config, Matcher, Pattern as Word, Place, Rule, kind, name_types};
+use sorta_core::i18n::{Lang, language};
 use sorta_core::names::{Block, Pattern, Recipe};
-use sorta_core::{Trial, Verdict};
+use sorta_core::{Trial, Verdict, t, tn};
 
 use crate::builder::Split;
 use crate::rename::{Kind, part_name};
@@ -67,40 +69,68 @@ fn quoted(word: &Matcher) -> String {
     let text = text.trim_start_matches('!');
     if let Some((place, word)) = word.placed() {
         return match place {
-            Place::Start => format!("\u{201c}{word}\u{201d} at the start"),
-            Place::End => format!("\u{201c}{word}\u{201d} at the end"),
-            Place::Whole => format!("only \u{201c}{word}\u{201d}"),
+            Place::Start => t!("\u{201c}{word}\u{201d} at the start", word = word),
+            Place::End => t!("\u{201c}{word}\u{201d} at the end", word = word),
+            Place::Whole => t!("only \u{201c}{word}\u{201d}", word = word),
         };
     }
     match &word.pattern {
-        Word::Regex(regex) => format!("a match for {regex}"),
-        Word::Extension(_) => format!("{text} at the end"),
+        Word::Regex(regex) => t!("a match for {pattern}", pattern = regex),
+        Word::Extension(_) => t!("{kind} at the end", kind = text),
         _ => format!("\u{201c}{text}\u{201d}"),
     }
 }
 
-fn join(words: &[String], last: &str) -> String {
+/// Words in a list, the last one after "or" or "and".
+fn join(words: &[String], and: bool) -> String {
     match words {
-        [some @ .., one] if !some.is_empty() => format!("{} {last} {one}", some.join(", ")),
+        [some @ .., one] if !some.is_empty() => {
+            let some = some.join(t!(", "));
+            if and {
+                t!("{some} and {last}", some = some, last = one)
+            } else {
+                t!("{some} or {last}", some = some, last = one)
+            }
+        }
         _ => words.concat(),
     }
 }
 
+/// The start of a text in small letters, to go in the middle of a sentence. German nouns keep their capital.
+fn lower_first(text: &str) -> String {
+    if language() == Lang::German {
+        return text.to_owned();
+    }
+    let mut chars = text.chars();
+    chars.next().map(|first| first.to_lowercase().chain(chars).collect()).unwrap_or_default()
+}
+
+fn upper_first(text: &str) -> String {
+    let mut chars = text.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
+}
+
 /// Which files a rule is for, such as `.pdf files with “invoice” in the name, older than 30 days`.
 fn files_of(rule: &Rule) -> String {
-    describe(rule, |kind| kind.to_lowercase())
+    describe(rule, kind_word)
 }
 
 /// The same for the list of rules, where a kind says that it stands for a number of types.
 pub fn files_in_list(rule: &Rule) -> String {
     let count = |name: &str| {
-        let one = name.to_lowercase();
-        format!("{} {} types", kind(name).map_or(0, <[_]>::len), one.trim_end_matches('s'))
+        let count = kind(name).map_or(0, <[_]>::len);
+        let kind = kind_word(name);
+        // The word for the kind has no plural to strip in other languages.
+        let kind = if language() == Lang::English { kind.trim_end_matches('s') } else { &kind };
+        tn!(count, "{n} {kind} type", "{n} {kind} types", kind = kind)
     };
     let text = describe(rule, count);
     // The other words are enough there.
-    let text = text.strip_prefix("Files with ").map(str::to_owned).unwrap_or(text);
-    text.get(..1).map(|first| first.to_uppercase() + &text[1..]).unwrap_or(text)
+    let text = match language() {
+        Lang::English => text.strip_prefix("Files with ").map(str::to_owned).unwrap_or(text),
+        _ => text,
+    };
+    upper_first(&text)
 }
 
 /// Every type and word of a rule.
@@ -112,9 +142,9 @@ pub fn exact_words(rule: &Rule) -> String {
 
 fn describe(rule: &Rule, say_kind: impl Fn(&str) -> String) -> String {
     if rule.is_fallback() {
-        return if rule.folders { "Every other folder" } else { "Everything else" }.into();
+        return if rule.folders { t!("Every other folder") } else { t!("Everything else") }.into();
     }
-    let subject = if rule.folders { "Folders" } else { "Files" };
+    let subject = if rule.folders { t!("Folders") } else { t!("Files") };
     let mut types = None;
     let (mut with, mut without, mut other) = (Vec::new(), Vec::new(), Vec::new());
     for words in &rule.words {
@@ -125,61 +155,75 @@ fn describe(rule: &Rule, say_kind: impl Fn(&str) -> String) -> String {
             }
             [one] if one.negate => without.push(quoted(one)),
             words if types.is_none() && words.iter().all(Matcher::is_type) => types = Some(words),
-            words => with.push(join(&words.iter().map(quoted).collect::<Vec<_>>(), "or")),
+            words => with.push(join(&words.iter().map(quoted).collect::<Vec<_>>(), false)),
         }
     }
+    let other: Vec<String> = name_types(&other)
+        .iter()
+        .map(|name| if name.starts_with('.') { name.clone() } else { kind_word(name) })
+        .collect();
     let mut text = match types {
         Some(types) => {
             let types = name_types(&types.iter().map(Matcher::text).collect::<Vec<_>>());
             let is_kind = |name: &&String| !name.starts_with('.');
             let kinds: Vec<_> = types.iter().filter(is_kind).map(|name| say_kind(name)).collect();
             let endings: Vec<_> = types.iter().filter(|name| !is_kind(name)).cloned().collect();
-            let endings = (!endings.is_empty()).then(|| join(&endings, "or") + " files");
-            join(&kinds.into_iter().chain(endings).collect::<Vec<_>>(), "and")
+            let endings = (!endings.is_empty()).then(|| t!("{types} files", types = join(&endings, false)));
+            join(&kinds.into_iter().chain(endings).collect::<Vec<_>>(), true)
         }
         None => subject.into(),
     };
     if rule.only_if.any {
         let mut parts = Vec::new();
         parts.extend(types.is_some().then_some(text));
-        parts.extend(with.iter().map(|words| format!("{words} in the name")));
-        parts.extend((!without.is_empty()).then(|| format!("no {} in the name", join(&without, "or"))));
-        parts.extend((!other.is_empty()).then(|| format!("not {}", join(&other, "or"))));
+        parts.extend(with.iter().map(|words| t!("{words} in the name", words = words)));
+        parts.extend((!without.is_empty()).then(|| t!("no {words} in the name", words = join(&without, false))));
+        parts.extend((!other.is_empty()).then(|| t!("not {words}", words = join(&other, false))));
         parts.extend(rule.only_if.describe());
-        return format!("{subject} with any of these: {}", parts.join("; "));
+        return t!("{files} with any of these: {conditions}", files = subject, conditions = parts.join(t!("; ")));
     }
     if !other.is_empty() {
-        text += &format!(" that aren't {}", join(&name_types(&other), "or"));
+        text = t!("{files} that aren't {types}", files = text, types = join(&other, false));
     }
     if !with.is_empty() {
-        text += &format!(" with {} in the name", with[0]);
-        text += &with[1..].iter().map(|words| format!(", and also {words}")).collect::<String>();
+        let mut words = t!("{words} in the name", words = with[0]);
+        for more in &with[1..] {
+            words = t!("{words}, and also {more}", words = words, more = more);
+        }
+        text = t!("{files} with {words}", files = text, words = words);
     }
     if !without.is_empty() {
-        let but = if with.is_empty() { " without" } else { ", but not" };
-        text += &format!("{but} {}", join(&without, "or"));
-        text += if with.is_empty() { " in the name" } else { "" };
+        let words = join(&without, false);
+        text = match with.is_empty() {
+            true => t!("{files} without {words} in the name", files = text, words = words),
+            false => t!("{files}, but not {words}", files = text, words = words),
+        };
     }
     let only_if = rule.only_if.describe();
     if !only_if.is_empty() {
-        let plain = text == subject;
-        text += if plain { " " } else { ", " };
-        text += &only_if.join(", ");
+        let conditions = only_if.join(t!(", "));
+        text = match text == subject {
+            true => t!("{files} {conditions}", files = text, conditions = conditions),
+            false => t!("{files}, {conditions}", files = text, conditions = conditions),
+        };
     }
     text
 }
 
 /// Where a rule puts files, such as `Archive by month`.
 pub fn place_of(rule: &Rule) -> String {
-    if rule.trash || rule.stay {
-        return rule.place().to_owned();
+    if rule.trash {
+        return t!("Trash").to_owned();
+    }
+    if rule.stay {
+        return t!("Same folder").to_owned();
     }
     let (folder, split) = Split::of(&rule.folder);
     match split {
         Split::None => folder.replace(['{', '}'], ""),
-        Split::Year => format!("{folder} by year"),
-        Split::Month => format!("{folder} by month"),
-        Split::Day => format!("{folder} by day"),
+        Split::Year => t!("{folder} by year", folder = folder),
+        Split::Month => t!("{folder} by month", folder = folder),
+        Split::Day => t!("{folder} by day", folder = folder),
     }
 }
 
@@ -187,9 +231,9 @@ pub fn place_of(rule: &Rule) -> String {
 pub fn title_of(rule: &Rule) -> String {
     rule.name.clone().unwrap_or_else(|| match rule.stay {
         true if rule.names.changes_nothing() && !rule.also.tags.is_empty() => {
-            format!("Tag {}", rule.also.tags.join(", "))
+            t!("Tag {tags}", tags = rule.also.tags.join(", "))
         }
-        true => "New names".to_owned(),
+        true => t!("New names").to_owned(),
         false => place_of(rule),
     })
 }
@@ -198,49 +242,56 @@ pub fn title_of(rule: &Rule) -> String {
 pub fn also_words(rule: &Rule) -> Vec<String> {
     let replace = rule.names.replace.as_ref();
     let also = [
-        replace.filter(|replace| !replace.with.is_empty()).map(|r| format!("{} becomes {}", r.find, r.with)),
-        replace.filter(|replace| replace.with.is_empty()).map(|r| format!("Without {}", r.find)),
-        rule.names.case.map(|case| format!("In {} case", case.as_str())),
-        rule.subfolders.then(|| "Includes subfolders".to_owned()),
-        rule.also.copy_to.as_ref().map(|folder| format!("Copy in {folder}")),
-        rule.also.run.as_ref().map(|_| "Runs a command".to_owned()),
+        replace
+            .filter(|replace| !replace.with.is_empty())
+            .map(|r| t!("{old} becomes {new}", old = r.find, new = r.with)),
+        replace.filter(|replace| replace.with.is_empty()).map(|r| t!("Without {words}", words = r.find)),
+        rule.names.case.map(|case| t!("In {case} case", case = case.as_str())),
+        rule.subfolders.then(|| t!("Includes subfolders").to_owned()),
+        rule.also.copy_to.as_ref().map(|folder| t!("Copy in {folder}", folder = folder)),
+        rule.also.run.as_ref().map(|_| t!("Runs a command").to_owned()),
         // A rule that only tags says so in its title.
-        (!rule.also.tags.is_empty() && !rule.stay).then(|| format!("Tag {}", rule.also.tags.join(", "))),
+        (!rule.also.tags.is_empty() && !rule.stay).then(|| t!("Tag {tags}", tags = rule.also.tags.join(", "))),
     ];
     also.into_iter().flatten().collect()
 }
 
 /// The whole rule in one sentence.
 pub fn rule_sentence(rule: &Rule) -> String {
-    let files = files_of(rule);
     // It is in the middle of the sentence here.
-    let files = files.get(..1).map(|first| first.to_lowercase() + &files[1..]).unwrap_or(files);
+    let files = lower_first(&files_of(rule));
     let tags = rule.also.tags.join(", ");
     if rule.stay {
         if rule.names.changes_nothing() && !tags.is_empty() {
-            return format!("Add the tag {tags} to {files}.");
+            return t!("Add the tag {tags} to {files}.", tags = tags, files = files);
         }
-        return format!("Rename {files}.");
+        return t!("Rename {files}.", files = files);
     }
-    let to = if rule.trash { "the Trash".to_owned() } else { Split::of(&rule.folder).0.replace(['{', '}'], "") };
+    let to = match rule.trash {
+        true => t!("the Trash").to_owned(),
+        false => Split::of(&rule.folder).0.replace(['{', '}'], ""),
+    };
     let each = match Split::of(&rule.folder).1 {
         Split::None => "",
         _ if rule.trash => "",
-        Split::Year => ", in a folder for each year",
-        Split::Month => ", in a folder for each month",
-        Split::Day => ", in a folder for each day",
+        Split::Year => t!(", in a folder for each year"),
+        Split::Month => t!(", in a folder for each month"),
+        Split::Day => t!(", in a folder for each day"),
     };
     let names = match &rule.names {
-        Recipe { pattern: Some(_), .. } => ", with a new name",
-        Recipe { clean: true, .. } => ", with a clean name",
-        names if !names.changes_nothing() => ", with a new name",
+        Recipe { pattern: Some(_), .. } => t!(", with a new name"),
+        Recipe { clean: true, .. } => t!(", with a clean name"),
+        names if !names.changes_nothing() => t!(", with a new name"),
         _ => "",
     };
     let comma = if files.contains(',') { "," } else { "" };
-    let copy = rule.also.copy_to.as_ref().map(|folder| format!(", with a copy in {folder}")).unwrap_or_default();
-    let then = if rule.also.run.is_some() { ", then run a command on them" } else { "" };
-    let tag = if tags.is_empty() { String::new() } else { format!(", with the tag {tags}") };
-    format!("Move {files}{comma} to {to}{each}{names}{copy}{tag}{then}.")
+    let copy = rule.also.copy_to.as_ref().map(|folder| t!(", with a copy in {folder}", folder = folder));
+    let copy = copy.unwrap_or_default();
+    let then = if rule.also.run.is_some() { t!(", then run a command on them") } else { "" };
+    let tag = if tags.is_empty() { String::new() } else { t!(", with the tag {tags}", tags = tags) };
+    // Where a language writes the comma differently, it leaves `{comma}` out of its line.
+    let extras = format!("{each}{names}{copy}{tag}{then}");
+    t!("Move {files}{comma} to {to}{extras}.", files = files, comma = comma, to = to, extras = extras)
 }
 
 /// The words that a name must have, as someone could write them.
@@ -287,38 +338,38 @@ pub fn names_like(rule: &Rule) -> Option<String> {
 pub fn trial_sentence(trial: &Trial, config: &Config) -> String {
     let name = &trial.name;
     if let Some(pattern) = &trial.ignored {
-        return format!("{name} stays where it is, because Sorta never touches {pattern}");
+        return t!("{name} stays where it is, because Sorta never touches {pattern}", name = name, pattern = pattern);
     }
     if let Some(why) = &trial.blocked {
-        return format!("{name} stays where it is: {why}");
+        return t!("{name} stays where it is: {reason}", name = name, reason = why);
     }
     let rule = trial.verdicts.iter().position(|verdict| *verdict == Verdict::Takes).map(|i| &config.rules[i]);
     match (&trial.place, rule) {
-        (Some(_), Some(rule)) if rule.trash => format!("{name} goes to the Trash"),
+        (Some(_), Some(rule)) if rule.trash => t!("{name} goes to the Trash", name = name),
         (Some(place), Some(rule)) if rule.stay && place == name && !rule.also.tags.is_empty() => {
-            format!("{name} gets the tag {}", rule.also.tags.join(", "))
+            t!("{name} gets the tag {tags}", name = name, tags = rule.also.tags.join(", "))
         }
         (Some(place), Some(rule)) if rule.stay => {
-            format!("{name} becomes {}", place.rsplit_once('/').map_or(place.as_str(), |(_, new)| new))
+            let new = place.rsplit_once('/').map_or(place.as_str(), |(_, new)| new);
+            t!("{old} becomes {new}", old = name, new = new)
         }
         (Some(place), _) => {
             let (folder, new) = place.rsplit_once('/').unwrap_or(("", place));
-            let named = if new == name { String::new() } else { format!(" as {new}") };
-            format!("{name} goes to {folder}{named}")
+            match new == name {
+                true => t!("{name} goes to {folder}", name = name, folder = folder),
+                false => t!("{name} goes to {folder} as {new}", name = name, folder = folder, new = new),
+            }
         }
-        _ => format!("{name} stays where it is, because no rule fits it"),
+        _ => t!("{name} stays where it is, because no rule fits it", name = name),
     }
 }
 
 /// Why, next to the rule.
 pub fn verdict_words(verdict: &Verdict) -> String {
     match verdict {
-        Verdict::Takes => "Takes it".into(),
-        Verdict::TooLate => "Fits too, but a rule above takes it".into(),
-        Verdict::No(why) => {
-            let mut why = why.chars();
-            why.next().map(|first| first.to_uppercase().chain(why).collect()).unwrap_or_default()
-        }
+        Verdict::Takes => t!("Takes it").into(),
+        Verdict::TooLate => t!("Fits too, but a rule above takes it").into(),
+        Verdict::No(why) => upper_first(why),
     }
 }
 

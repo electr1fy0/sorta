@@ -1,6 +1,7 @@
 //! Keeps the app up to date. A new version is downloaded in the background, and takes over the next
 //! time the app starts.
 
+use sorta_core::t;
 use std::sync::OnceLock;
 use std::sync::mpsc::{RecvTimeoutError, Sender, channel};
 use std::time::Duration;
@@ -65,16 +66,21 @@ impl Updates {
 
     pub fn describe(&self) -> String {
         match &self.status {
-            Status::Unknown => "See if there is a new version.".into(),
-            Status::Checking => "Checking…".into(),
-            Status::Downloading(version, Some(percent)) => format!("Downloading Sorta {version}… {percent}%"),
-            Status::Downloading(version, None) => format!("Downloading Sorta {version}…"),
-            Status::Preparing(version) => format!("Getting Sorta {version} ready…"),
-            Status::Latest => "This is the latest version.".into(),
-            Status::Out(version) => {
-                format!("Sorta {version} is out. This copy can't update itself, so update it the way you installed it.")
+            Status::Unknown => t!("See if there is a new version.").into(),
+            Status::Checking => t!("Checking…").into(),
+            Status::Downloading(version, Some(percent)) => {
+                t!("Downloading Sorta {version}… {percent}%", version = version, percent = percent)
             }
-            Status::Ready(version) => format!("Sorta {version} is ready."),
+            Status::Downloading(version, None) => t!("Downloading Sorta {version}…", version = version),
+            Status::Preparing(version) => t!("Getting Sorta {version} ready…", version = version),
+            Status::Latest => t!("This is the latest version.").into(),
+            Status::Out(version) => {
+                t!(
+                    "Sorta {version} is out. This copy can't update itself, so update it the way you installed it.",
+                    version = version
+                )
+            }
+            Status::Ready(version) => t!("Sorta {version} is ready.", version = version),
             Status::Failed(why) => why.clone(),
         }
     }
@@ -101,7 +107,7 @@ impl App {
     pub fn restart_to_update(&mut self) {
         let Some(handle) = HANDLE.get().filter(|_| self.updates.is_ready()) else { return };
         if self.is_applying() {
-            self.notice = Some("Sorta is still moving files. Restart it when that is done.".into());
+            self.notice = Some(t!("Sorta is still moving files. Restart it when that is done.").into());
         } else if updater().is_some_and(Updater::restarts_after_exit) {
             handle.quit();
         } else {
@@ -151,7 +157,7 @@ pub fn look_for_updates(app: &mut App) {
 fn look(by_hand: bool, show: &impl Fn(Status)) -> bool {
     let Ok(release) = sorta_update::latest() else {
         if by_hand {
-            show(Status::Failed("Couldn't reach GitHub. Try again later.".into()));
+            show(Status::Failed(t!("Couldn't reach GitHub. Try again later.").into()));
         }
         return false;
     };
@@ -167,7 +173,11 @@ fn get(release: &Release, by_hand: bool, show: &impl Fn(Status)) -> Status {
     let Some(updater) = updater() else { return Status::Out(version) };
     let failed = || {
         let how = sorta_update::INSTALL;
-        Status::Failed(format!("Sorta {version} is out, but couldn't be installed. Install it from a terminal: {how}"))
+        Status::Failed(t!(
+            "Sorta {version} is out, but couldn't be installed. Install it from a terminal: {command}",
+            version = version,
+            command = how
+        ))
     };
     if !by_hand && updater.has_failed(&release.version) {
         return failed();

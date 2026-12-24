@@ -1,5 +1,7 @@
 //! The rule builder: the search, the files that fit, and the rule as a few lines next to them.
 
+use sorta_core::i18n::{Lang, language, tr};
+use sorta_core::{t, tn};
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -22,6 +24,14 @@ use crate::state::App;
 /// A line of the rule, and the room for what it is about.
 const LINE: f32 = 36.0;
 const FIELD: f32 = 74.0;
+
+/// Room for longer words. What a condition is about, and the rule's panel, are this much wider for them.
+fn longer() -> (f32, f32) {
+    match language() {
+        Lang::Spanish | Lang::German | Lang::French | Lang::Portuguese => (34.0, 56.0),
+        Lang::English | Lang::Hindi | Lang::Japanese | Lang::Chinese => (0.0, 0.0),
+    }
+}
 /// How wide the rule is next to the files.
 const PANEL: f32 = 400.0;
 const NARROW: f32 = 360.0;
@@ -92,15 +102,16 @@ fn act_icon(act: Act) -> &'static Icon {
 
 fn idea_words(idea: &Idea) -> String {
     match idea.ask {
-        ask if !ask.takes_text() => ask.field().to_owned(),
-        Ask::Unused => format!("{} {}", Ask::Unused.field(), idea.text),
-        ask if ask.field() == "Age" || ask.field() == "Size" => format!("{} {}", capital(ask.words()), idea.text),
-        ask => format!("{} {} {}", ask.field(), ask.words(), idea.text),
+        ask if !ask.takes_text() => tr(ask.field()).to_owned(),
+        Ask::Unused => format!("{} {}", tr(Ask::Unused.field()), idea.text),
+        ask if ask.field() == "Age" || ask.field() == "Size" => format!("{} {}", capital(tr(ask.words())), idea.text),
+        ask => format!("{} {} {}", tr(ask.field()), tr(ask.words()), idea.text),
     }
 }
 
 fn capital(words: &str) -> String {
-    words.get(..1).map(|first| first.to_uppercase() + &words[1..]).unwrap_or_default()
+    let mut chars = words.chars();
+    chars.next().map(|first| first.to_uppercase().chain(chars).collect()).unwrap_or_default()
 }
 
 fn idea_line(k: &Kit, i: usize, idea: &Idea, picked: bool) -> El {
@@ -132,11 +143,11 @@ fn idea_line(k: &Kit, i: usize, idea: &Idea, picked: bool) -> El {
 fn search(app: &App, k: &Kit) -> El {
     let rule = &app.rule;
     let field = TextInput::new(&rule.query)
-        .label("Search for files")
+        .label(t!("Search for files"))
         .placeholder(if rule.is_blank() {
-            "Find files: invoice, pdf, older than 30 days\u{2026}"
+            t!("Find files: invoice, pdf, older than 30 days\u{2026}")
         } else {
-            "Add another condition\u{2026}"
+            t!("Add another condition\u{2026}")
         })
         .leading_icon(&glyphs::SEARCH)
         .height(SEARCH)
@@ -173,7 +184,7 @@ fn search(app: &App, k: &Kit) -> El {
     let field = field.build(k).key("rule-search");
     let ideas = rule.ideas.iter().enumerate().map(|(i, idea)| idea_line(k, i, idea, i == rule.picked));
     let ideas = (!rule.ideas.is_empty()).then(|| {
-        let list = col().w_full().key("ideas").role("listbox").label("What it can mean").children(ideas);
+        let list = col().w_full().key("ideas").role("listbox").label(t!("What it can mean")).children(ideas);
         list.padding(4.0).radius(k.radius.lg).border(1.0, k.c.border_muted)
     });
     col().w_full().gap(8.0).child(field).child_if(ideas)
@@ -197,8 +208,8 @@ enum Look<'a> {
 fn typed_name(app: &App, k: &Kit, file: &str) -> Option<El> {
     let typed = app.rule.typing.as_ref().filter(|typed| typed.path == file)?;
     let input = TextInput::new(&typed.text)
-        .label(format!("New name for {}", file_name(file)))
-        .placeholder("The proposed name")
+        .label(t!("New name for {name}", name = file_name(file)))
+        .placeholder(t!("The proposed name"))
         .width(None)
         .select_all_on_focus(true)
         .on_edit_opt(|app: &mut App| app.rule.typing.as_mut().map(|typed| &mut typed.text))
@@ -223,7 +234,7 @@ fn hit(app: &App, k: &Kit, hit: &Hit, look: Look) -> El {
     let check = (hit.changes && !rule.template).then(|| {
         let file = hit.file.clone();
         Checkbox::new(ticked)
-            .label(format!("Do it to {}", hit.file))
+            .label(t!("Do it to {name}", name = hit.file))
             .hide_label()
             .on_toggle(move |app: &mut App| app.tick_file(&file))
             .build(k)
@@ -241,7 +252,7 @@ fn hit(app: &App, k: &Kit, hit: &Hit, look: Look) -> El {
         let arrow = icon(&glyphs::ARROW_RIGHT, 12.0).color(if ticked { k.c.icon_accent } else { k.c.icon_muted });
         let ink = if ticked { k.c.text_muted } else { k.c.text_faint };
         let to = text(to.clone()).font(k.ty.small).color(ink).truncate_middle().shrink().min_w(0.0);
-        let typed = rule.names.contains_key(&hit.file).then(|| small(k, "Typed").color(k.c.text_faint));
+        let typed = rule.names.contains_key(&hit.file).then(|| small(k, t!("Typed")).color(k.c.text_faint));
         Some(row().w_full().gap(5.0).center_y().child(arrow).child(to).child_if(typed))
     });
     let note = hit.note.as_ref().map(|note| small(k, note.clone()).color(k.c.text_faint).truncate().shrink());
@@ -250,15 +261,15 @@ fn hit(app: &App, k: &Kit, hit: &Hit, look: Look) -> El {
         Look::Kept => Some(folder::kept(k)),
         Look::Copy(group) => {
             let (group, file) = (group.to_owned(), hit.file.clone());
-            let keep = Button::new("Keep").variant(ButtonVariant::GhostMuted);
+            let keep = Button::new(t!("Keep")).variant(ButtonVariant::GhostMuted);
             let keep = keep.on_press(move |app: &mut App| app.keep_copy(&group, &file)).build(k);
-            Some(keep.help("Keep this one instead").key(format!("keep:{}", hit.file)))
+            Some(keep.help(t!("Keep this one instead")).key(format!("keep:{}", hit.file)))
         }
         Look::Plain | Look::Quiet => rule.can_type().then(|| {
             let file = hit.file.clone();
             IconButton::new(&super::PENCIL)
                 .variant(IconButtonVariant::GhostMuted)
-                .help("Type a name for this file")
+                .help(t!("Type a name for this file"))
                 .on_press(move |app: &mut App, tx: &mut Tx| app.type_name(&file, tx))
                 .build(k)
                 .key(format!("type:{}", hit.file))
@@ -286,7 +297,8 @@ fn hit(app: &App, k: &Kit, hit: &Hit, look: Look) -> El {
 fn group(k: &Kit, title: El, lines: Vec<El>, count: usize) -> El {
     let more = count.saturating_sub(lines.len());
     let more = (more > 0).then(|| {
-        let more = Button::new(format!("Show {} more", rows::files(more.min(PAGE)))).variant(ButtonVariant::GhostMuted);
+        let more = Button::new(t!("Show {files} more", files = rows::files(more.min(PAGE))))
+            .variant(ButtonVariant::GhostMuted);
         row().child(more.on_press(|app: &mut App| app.rule.shown += PAGE).build(k).key("rule-more"))
     });
     col().w_full().child(title.pb(4.0)).children(lines).child_if(more)
@@ -333,7 +345,7 @@ fn copied_folder(app: &App, k: &Kit, preview: &Preview, copy: &FolderCopy) -> El
         let files = copy.files.clone();
         Checkbox::new(ticked == files.len())
             .indeterminate(ticked > 0 && ticked < files.len())
-            .label(format!("Do it to {}", copy.folder))
+            .label(t!("Do it to {name}", name = copy.folder))
             .hide_label()
             .on_toggle(move |app: &mut App| app.tick_these(&files))
             .build(k)
@@ -380,7 +392,7 @@ fn copied_folder(app: &App, k: &Kit, preview: &Preview, copy: &FolderCopy) -> El
         let gone = preview.hits.iter().filter(|one| copy.files.contains(&one.file));
         let gone = gone.map(|one| hit(app, k, one, Look::Plain));
         let stay = copy.differ.iter().map(|file| {
-            let note = Some("Different, so it stays".to_owned());
+            let note = Some(t!("Different, so it stays").to_owned());
             let stays = Hit { file: file.clone(), to: None, note, changes: false, optional: false };
             hit(app, k, &stays, Look::Quiet)
         });
@@ -399,16 +411,18 @@ fn same_files(app: &App, k: &Kit, preview: &Preview, head: El) -> El {
     let shown = app.rule.shown;
     let more = sure_count.max(also_count).saturating_sub(shown);
     let more = (more > 0).then(|| {
-        let more = Button::new(format!("Show {} more", more.min(PAGE))).variant(ButtonVariant::GhostMuted);
+        let more = Button::new(t!("Show {files} more", files = more.min(PAGE))).variant(ButtonVariant::GhostMuted);
         row().child(more.on_press(|app: &mut App| app.rule.shown += PAGE).build(k).key("rule-more"))
     });
     let also = (also_count > 0).then(|| {
-        let why = "Not picked, as they may be needed where they are. A saved rule leaves them.";
+        let why = t!("Not picked, as they may be needed where they are. A saved rule leaves them.");
         col()
             .w_full()
             .pt(12.0)
             .key("rule-also")
-            .child(col().w_full().px(8.0).pb(4.0).child(label(k, "Also in other folders")).child(muted(k, why).wrap()))
+            .child(
+                col().w_full().px(8.0).pb(4.0).child(label(k, t!("Also in other folders"))).child(muted(k, why).wrap()),
+            )
             .children(also)
     });
     col().w_full().child(head.pb(4.0)).children(folders).children(sure).child_if(also).child_if(more)
@@ -422,21 +436,20 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
     let sure = preview.hits.iter().filter(|hit| !hit.optional).count();
     let asks_copies = rule.lines.iter().any(|line| line.ask == Ask::ExtraCopy);
     let title = match count {
-        _ if preview.everything && rule.folders => format!("{} in {name}", rows::count_items(0, count)),
-        _ if preview.everything => format!("{} in {name}", rows::files(count)),
+        _ if preview.everything && rule.folders => {
+            t!("{files} in {folder}", files = rows::count_items(0, count), folder = name)
+        }
+        _ if preview.everything => t!("{files} in {folder}", files = rows::files(count), folder = name),
         0 => String::new(),
         _ if !groups.is_empty() => {
             let bytes = preview.plan.operations.iter().filter(|op| !op.optional).map(|op| op.size).sum();
             match sure {
-                0 => "Nothing here is clearly an extra copy".to_owned(),
-                1 => format!("1 extra copy, {}", rows::size(bytes)),
-                _ => format!("{sure} extra copies, {}", rows::size(bytes)),
+                0 => t!("Nothing here is clearly an extra copy").to_owned(),
+                _ => tn!(sure, "1 extra copy, {size}", "{n} extra copies, {size}", size = rows::size(bytes)),
             }
         }
-        1 if rule.folders => "1 folder fits".to_owned(),
-        _ if rule.folders => format!("{count} folders fit"),
-        1 => "1 file fits".to_owned(),
-        _ => format!("{} fit", rows::files(count)),
+        _ if rule.folders => tn!(count, "1 folder fits", "{n} folders fit"),
+        _ => tn!(count, "1 file fits", "{n} files fit"),
     };
     let mut list = col().w_full().gap(16.0);
     if count > 0 {
@@ -448,7 +461,7 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
         .then(|| {
             Checkbox::new(rule.unticked.is_empty())
                 .indeterminate(!rule.unticked.is_empty() && chosen > 0 && chosen < changing)
-                .label("All of them")
+                .label(t!("All of them"))
                 .hide_label()
                 .on_toggle(App::tick_files)
                 .build(k)
@@ -464,17 +477,24 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
         };
         list = list.child(list_of_files.key("rule-matches"));
     } else if asks_copies && preview.settled.is_empty() {
-        let nothing =
-            centered_under(k, drawings::twins(92.0).mb(4.0), "No extra copies", "Every file here is different.");
+        let nothing = centered_under(
+            k,
+            drawings::twins(92.0).mb(4.0),
+            t!("No extra copies"),
+            t!("Every file here is different."),
+        );
         list = list.child(nothing.pt(48.0).key("rule-nothing"));
     } else {
         let why = if preview.settled.is_empty() {
-            format!("Nothing in {name} fits now. The rule can still wait for new files.")
+            t!("Nothing in {folder} fits now. The rule can still wait for new files.", folder = name)
         } else if !rule.stays() {
-            let what = if rule.folders { "folder" } else { "file" };
-            format!("Nothing left to do. Every {what} that fits is in its place.")
+            let done = match rule.folders {
+                true => t!("Nothing left to do. Every folder that fits is in its place."),
+                false => t!("Nothing left to do. Every file that fits is in its place."),
+            };
+            done.to_owned()
         } else {
-            "Nothing to rename. Every name already looks like that.".to_owned()
+            t!("Nothing to rename. Every name already looks like that.").to_owned()
         };
         list = list.child(muted(k, why).wrap().px(8.0).key("rule-nothing"));
     }
@@ -485,7 +505,10 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
         };
         let count = preview.settled.len();
         let open = rule.settled_open;
-        let words = if !rule.stays() { "already in place, left alone" } else { "won't change" };
+        let said = match rule.stays() {
+            false => t!("{files} already in place, left alone", files = rows::files(count)),
+            true => t!("{files} won't change", files = rows::files(count)),
+        };
         let arrow = if open { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT };
         let head = row()
             .w_full()
@@ -497,12 +520,12 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
             .hover_fill(k.c.hover)
             .role("button")
             .focusable(true)
-            .label(format!("{} {words}", rows::files(count)))
+            .label(said.clone())
             .expanded(open)
             .on_press(|app: &mut App| app.rule.settled_open = !app.rule.settled_open)
             .key("rule-settled")
             .child(icon(arrow, 16.0).color(k.c.icon_muted))
-            .child(small(k, format!("{} {words}", rows::files(count))));
+            .child(small(k, said));
         let lines: Vec<El> =
             if open { preview.settled.iter().take(rule.shown).map(quiet).collect() } else { Vec::new() };
         list = list.child(if open { group(k, head, lines, count) } else { head });
@@ -515,12 +538,12 @@ fn results(app: &App, k: &Kit) -> El {
     let tried = rule.tried.as_ref().filter(|_| !rule.is_blank() && rule.is_fresh).map(|path| {
         let name = file_name(&path.to_string_lossy()).to_owned();
         let words = match &rule.misfit {
-            Some(why) => format!("{name} doesn't fit: {why}."),
-            None => format!("{name} fits."),
+            Some(why) => t!("{name} doesn't fit: {reason}.", name = name, reason = why),
+            None => t!("{name} fits.", name = name),
         };
         let stop = IconButton::new(&glyphs::CLOSE)
             .variant(IconButtonVariant::GhostMuted)
-            .help("Stop trying this file")
+            .help(t!("Stop trying this file"))
             .on_press(|app: &mut App| app.stop_trying())
             .build(k)
             .key("stop-trying");
@@ -563,7 +586,7 @@ fn line(k: &Kit, symbol: &'static Icon, content: El, remove: Option<El>) -> El {
 fn remover(k: &Kit, what: &str, key: String, act: impl Fn(&mut App) + 'static) -> El {
     IconButton::new(&glyphs::CLOSE)
         .variant(IconButtonVariant::GhostMuted)
-        .help(format!("Remove \u{201c}{what}\u{201d}"))
+        .help(t!("Remove \u{201c}{what}\u{201d}", what = what))
         .on_press(act)
         .build(k)
         .key(key)
@@ -589,10 +612,10 @@ fn opens(app: &App, k: &Kit, name: &str, key: &str, menu: Open) -> El {
 fn words_select(line: &Line) -> Select {
     let key = line.key.clone();
     let chosen = line.key.clone();
-    let options: Vec<_> = line.ask.others().map(|ask| SelectOption::new(ask.words(), ask.words())).collect();
+    let options: Vec<_> = line.ask.others().map(|ask| SelectOption::new(ask.words(), tr(ask.words()))).collect();
     let ask = line.ask;
     Select::options(format!("how-{}", line.key), options)
-        .label(format!("{}: how to compare", line.ask.field()))
+        .label(t!("{field}: how to compare", field = tr(line.ask.field())))
         .placement(Placement::BottomStart)
         .current(Some(line.ask.words()))
         .open_state(&line.menu, move |app: &mut App| app.rule.line_menu(&key))
@@ -605,14 +628,14 @@ fn words_select(line: &Line) -> Select {
 
 fn condition(k: &Kit, asked: &Line, folders: bool) -> El {
     let (ask, key) = (asked.ask, asked.key.clone());
-    let field = text(ask.field()).font(k.ty.ui_medium).color(k.c.text_base);
+    let field = text(tr(ask.field())).font(k.ty.ui_medium).color(k.c.text_base);
     let removes = key.clone();
-    let remove = remover(k, ask.field(), format!("remove-{key}"), move |app| app.remove_line(&removes));
+    let remove = remover(k, tr(ask.field()), format!("remove-{key}"), move |app| app.remove_line(&removes));
     if !ask.takes_text() {
         return line(k, ask_icon(ask), field, Some(remove)).key(format!("line:{key}"));
     }
     let input = TextInput::new(&asked.edit)
-        .label(format!("{} {}", ask.field(), ask.words()))
+        .label(format!("{} {}", tr(ask.field()), tr(ask.words())))
         .placeholder(ask.placeholder())
         .plain()
         .width(None)
@@ -629,7 +652,7 @@ fn condition(k: &Kit, asked: &Line, folders: bool) -> El {
     let content = row()
         .gap(2.0)
         .center_y()
-        .child(row().w(FIELD).min_w(FIELD).child(field))
+        .child(row().w(FIELD + longer().0).min_w(FIELD + longer().0).child(field))
         .child_if(how)
         .child(input.grow(1.0).min_w(0.0));
     let line = line(k, ask_icon(ask), content, Some(remove)).key(format!("line:{key}"));
@@ -639,11 +662,11 @@ fn condition(k: &Kit, asked: &Line, folders: bool) -> El {
     }
     // Only a Mac notes every file that someone opens.
     let counts = if age {
-        "Counted from when anything inside was last added or changed."
+        t!("Counted from when anything inside was last added or changed.")
     } else if cfg!(target_os = "macos") {
-        "Since it came, changed or was opened."
+        t!("Since it came, changed or was opened.")
     } else {
-        "Since the last change. Opening may not count."
+        t!("Since the last change. Opening may not count.")
     };
     col().w_full().gap(4.0).key(format!("line:{key}:note")).child(line).child(small(k, counts).wrap().px(10.0))
 }
@@ -653,8 +676,8 @@ fn name(app: &App, k: &Kit) -> El {
     let usual = app.rule.place().map(|_| app.rule.usual_title());
     let field = TextInput::new(&app.rule.title)
         .plain()
-        .label("Name of the rule")
-        .placeholder(usual.unwrap_or_else(|| "Name this rule".to_owned()))
+        .label(t!("Name of the rule"))
+        .placeholder(usual.unwrap_or_else(|| t!("Name this rule").to_owned()))
         .width(None)
         .on_edit(|app: &mut App| &mut app.rule.title)
         .on_change(|app: &mut App, _| app.rule.note = None)
@@ -680,7 +703,7 @@ fn pick(k: &Kit, name: &str, on: bool, key: &str, act: impl Fn(&mut App) + 'stat
 fn which_files(app: &App, k: &Kit) -> El {
     let rule = &app.rule;
     let empty = rule.lines.is_empty().then(|| {
-        let hint = "Search on the left, or add a condition.";
+        let hint = t!("Search on the left, or add a condition.");
         row().w_full().h(LINE).px(10.0).center_y().child(small(k, hint))
     });
     let set_any = |any| {
@@ -691,33 +714,34 @@ fn which_files(app: &App, k: &Kit) -> El {
     };
     // One condition has nothing to choose between.
     let fit = (rule.lines.len() > 1 || rule.any).then(|| {
-        row().gap(2.0).child(pick(k, "All fit", !rule.any, "fit-all", set_any(false))).child(pick(
+        row().gap(2.0).child(pick(k, t!("All fit"), !rule.any, "fit-all", set_any(false))).child(pick(
             k,
-            "Any fits",
+            t!("Any fits"),
             rule.any,
             "fit-any",
             set_any(true),
         ))
     });
     let deep = Checkbox::new(rule.subfolders)
-        .label("Include subfolders")
+        .label(t!("Include subfolders"))
         .on_toggle(App::toggle_rule_subfolders)
         .build(k)
         .key("rule-subfolders")
         .help(if !rule.stays() {
-            "Projects and the folders that your rules fill are left alone."
+            t!("Projects and the folders that your rules fill are left alone.")
         } else {
-            "Projects are left alone."
+            t!("Projects are left alone.")
         });
     let about = |folders| move |app: &mut App| app.set_rule_folders(folders);
     let what = row()
         .gap(2.0)
         .center_y()
-        .child(title(k, "Which").pr(6.0))
-        .child(pick(k, "Files", !rule.folders, "about-files", about(false)))
-        .child(pick(k, "Folders", rule.folders, "about-folders", about(true)));
+        .child(title(k, t!("Which")).pr(6.0))
+        .child(pick(k, t!("Files"), !rule.folders, "about-files", about(false)))
+        .child(pick(k, t!("Folders"), rule.folders, "about-folders", about(true)));
     let head = row().w_full().h(26.0).center_y().child(what).child(row().grow(1.0)).child_if(fit);
-    let foot = row().w_full().gap(8.0).center_y().child(opens(app, k, "Condition", "add-condition", Open::Conditions));
+    let foot =
+        row().w_full().gap(8.0).center_y().child(opens(app, k, t!("Condition"), "add-condition", Open::Conditions));
     col()
         .w_full()
         .gap(6.0)
@@ -726,16 +750,15 @@ fn which_files(app: &App, k: &Kit) -> El {
         .children(rule.lines.iter().map(|line| condition(k, line, rule.folders)))
         .child(foot.child(row().grow(1.0)).child_if((!rule.folders).then_some(deep)))
         .child_if(rule.folders.then(|| {
-            let note = "Each folder moves as one piece. Projects, apps and your own home folders stay. \
-                        Watching doesn't move folders.";
+            let note = t!("Each folder moves as one piece. Projects, apps and your own home folders stay. Watching doesn't move folders.");
             small(k, note).wrap().px(10.0).key("rule-folders-note")
         }))
 }
 
 fn split_select(app: &App) -> Select {
-    let options = Split::ALL.map(|split| SelectOption::new(split.label(), split.label()));
+    let options = Split::ALL.map(|split| SelectOption::new(split.label(), tr(split.label())));
     Select::options("rule-split", options)
-        .label("Split by")
+        .label(t!("Split by"))
         .current(Some(app.rule.split.label()))
         .open_state(&app.rule.split_menu, |app: &mut App| &mut app.rule.split_menu)
         .on_choose(|app: &mut App, id, _| {
@@ -747,7 +770,7 @@ fn split_select(app: &App) -> Select {
 fn case_select(app: &App) -> Select {
     let options = rename::CASES.map(|(case, example)| SelectOption::new(case.as_str(), example));
     Select::options("rule-case", options)
-        .label("Letter case")
+        .label(t!("Letter case"))
         .placement(Placement::BottomStart)
         .current(app.rule.case.map(Case::as_str))
         .open_state(&app.rule.case_menu, |app: &mut App| &mut app.rule.case_menu)
@@ -780,89 +803,93 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
     let content = match act {
         Act::Move => {
             let folder = TextInput::new(&rule.folder)
-                .label("Folder")
-                .placeholder(if rule.stays() { "the same folder" } else { "Folder name" })
+                .label(t!("Folder"))
+                .placeholder(if rule.stays() { t!("the same folder") } else { t!("Folder name") })
                 .on_edit(|app: &mut App| &mut app.rule.folder);
             let choose = IconButton::new(&glyphs::FOLDER_OPEN)
                 .variant(IconButtonVariant::GhostMuted)
-                .help("Choose a folder, here or anywhere else")
+                .help(t!("Choose a folder, here or anywhere else"))
                 .on_press(|_: &mut App, tx: &mut Tx| {
-                    let options = FileDialogOptions { title: "Choose where the files go".into(), ..Default::default() };
+                    let options =
+                        FileDialogOptions { title: t!("Choose where the files go").into(), ..Default::default() };
                     tx.open_folder(options, |app: &mut App, answer, _| match answer {
                         Ok(Some(path)) => app.choose_place(&path),
                         Ok(None) => {}
-                        Err(e) => app.notice = Some(format!("Couldn't open the folder picker: {e}")),
+                        Err(e) => app.notice = Some(t!("Couldn't open the folder picker: {error}", error = e)),
                     });
                 })
                 .build(k)
                 .key("choose-place");
             // Next to the folder there would be no room for a longer path.
             below = Some(row().child(split_select(app).build_trigger(k)));
-            content.child(verb("Move to")).child(part(k, folder, "rule-folder")).child(choose)
+            content.child(verb(t!("Move to"))).child(part(k, folder, "rule-folder")).child(choose)
         }
         Act::Rename => {
             let name = rename::pieces(k, &rule.name)
-                .placeholder("Press + for a part, or type")
+                .placeholder(t!("Press + for a part, or type"))
                 .on_edit(|app: &mut App| &mut app.rule.name.edit);
             let parts = IconButton::new(&glyphs::PLUS)
                 .variant(IconButtonVariant::GhostMuted)
-                .help("Add a part, such as the date")
+                .help(t!("Add a part, such as the date"))
                 .on_press(|app: &mut App| app.rule.toggle_menu(Open::Parts))
                 .build(k)
                 .key("add-part-trigger");
-            content.child(verb("Rename to")).child(part(k, name, "rule-pattern")).child(parts)
+            content.child(verb(t!("Rename to"))).child(part(k, name, "rule-pattern")).child(parts)
         }
         Act::Replace => {
             let Some(swap) = &rule.replace else { return row() };
-            let find = TextInput::new(&swap.find).label("Text to replace").placeholder("IMG_");
+            let find = TextInput::new(&swap.find).label(t!("Text to replace")).placeholder("IMG_");
             let find = find.on_edit(|app: &mut App| &mut app.rule.replace.get_or_insert_default().find);
-            let with = TextInput::new(&swap.with).label("Replace with").placeholder("nothing");
+            let with = TextInput::new(&swap.with).label(t!("Replace with")).placeholder(t!("nothing"));
             let with = with.on_edit(|app: &mut App| &mut app.rule.replace.get_or_insert_default().with);
-            let regex = Checkbox::new(swap.regex).label(rename::REGEX).on_toggle(|app: &mut App| {
+            let regex = Checkbox::new(swap.regex).label(tr(rename::REGEX)).on_toggle(|app: &mut App| {
                 if let Some(swap) = &mut app.rule.replace {
                     swap.regex = !swap.regex;
                 }
                 app.try_rule();
             });
-            let regex = regex.build(k).key("rule-regex").help(rename::REGEX_HELP);
+            let regex = regex.build(k).key("rule-regex").help(tr(rename::REGEX_HELP));
             below = Some(row().pl(10.0).py(2.0).child(regex));
-            content.child(verb("Replace")).child(part(k, find, "rule-find")).child(muted(k, "with")).child(part(
-                k,
-                with,
-                "rule-with",
-            ))
+            content
+                .child(verb(t!("Replace")))
+                .child(part(k, find, "rule-find"))
+                .child(muted(k, t!("with")))
+                .child(part(k, with, "rule-with"))
         }
         Act::CleanUp => {
-            below = Some(note("\u{201c}Report copy (1)\u{201d} becomes \u{201c}Report\u{201d}."));
-            content.child(verb(act.label()))
+            below = Some(note(t!("\u{201c}Report copy (1)\u{201d} becomes \u{201c}Report\u{201d}.")));
+            content.child(verb(tr(act.label())))
         }
-        Act::Case => content.child(verb(act.label())).child(case_select(app).build_trigger(k)),
-        Act::Trash => content.child(verb(act.label())),
+        Act::Case => content.child(verb(tr(act.label()))).child(case_select(app).build_trigger(k)),
+        Act::Trash => content.child(verb(tr(act.label()))),
         Act::Tag => {
             let empty = TextEdit::default();
-            let tags = TextInput::new(rule.tags.as_ref().unwrap_or(&empty)).label("Tag").placeholder("Red, Work");
+            let tags =
+                TextInput::new(rule.tags.as_ref().unwrap_or(&empty)).label(t!("Tag")).placeholder(t!("Red, Work"));
             let tags = tags.on_edit(|app: &mut App| app.rule.tags.get_or_insert_default());
-            content.child(verb("Add the tag")).child(part(k, tags, "rule-tag"))
+            content.child(verb(t!("Add the tag"))).child(part(k, tags, "rule-tag"))
         }
         Act::Copy => {
-            let folder =
-                TextInput::new(rule.copy_to.as_ref().unwrap_or(&rule.folder)).label("Copy to").placeholder("~/Backup");
+            let folder = TextInput::new(rule.copy_to.as_ref().unwrap_or(&rule.folder))
+                .label(t!("Copy to"))
+                .placeholder(t!("~/Backup"));
             let folder = folder.on_edit(|app: &mut App| app.rule.copy_to.get_or_insert_default());
-            content.child(verb("Keep a copy in")).child(part(k, folder, "rule-copy"))
+            content.child(verb(t!("Keep a copy in"))).child(part(k, folder, "rule-copy"))
         }
         Act::Run => {
             let hint = if cfg!(windows) { "magick $env:SORTA_FILE out.png" } else { "ocrmypdf \"$1\" \"$1\"" };
             below = Some(note(if cfg!(windows) {
-                "$env:SORTA_FILE is the file. Undo can't take back what a command did."
+                t!("$env:SORTA_FILE is the file. Undo can't take back what a command did.")
             } else {
-                "$1 is the file. Undo can't take back what a command did."
+                t!("$1 is the file. Undo can't take back what a command did.")
             }));
-            let command = TextInput::new(rule.run.as_ref().unwrap_or(&rule.folder)).label("Command").placeholder(hint);
+            let command =
+                TextInput::new(rule.run.as_ref().unwrap_or(&rule.folder)).label(t!("Command")).placeholder(hint);
             let command = command.on_edit(|app: &mut App| app.rule.run.get_or_insert_default());
-            content.child(verb("Run")).child(part(k, command, "rule-command"))
+            content.child(verb(t!("Run"))).child(part(k, command, "rule-command"))
         }
     };
-    let remove = remover(k, act.label(), format!("remove-act:{}", act.key()), move |app| app.set_act(act, false));
+    let remove = remover(k, tr(act.label()), format!("remove-act:{}", act.key()), move |app| app.set_act(act, false));
     col()
         .w_full()
         .gap(4.0)
@@ -876,9 +903,9 @@ fn what_happens(app: &App, k: &Kit) -> El {
     col()
         .w_full()
         .gap(6.0)
-        .child(title(k, "What happens").pb(2.0))
+        .child(title(k, t!("What happens")).pb(2.0))
         .children(Act::ALL.into_iter().filter(|one| rule.has(*one)).map(|one| act(app, k, one)))
-        .child(row().child(opens(app, k, "Action", "add-act", Open::Acts)))
+        .child(row().child(opens(app, k, t!("Action"), "add-act", Open::Acts)))
 }
 
 fn footer(app: &App, k: &Kit) -> El {
@@ -895,23 +922,23 @@ fn footer(app: &App, k: &Kit) -> El {
         Button::new(rule.once_label())
             .variant(if now { ButtonVariant::Contrast } else { ButtonVariant::default() })
             .disabled(ready == 0 || app.is_applying())
-            .help("Does this to the files that are here now, and keeps no rule. You can undo it.")
+            .help(t!("Does this to the files that are here now, and keeps no rule. You can undo it."))
             .on_press(|app: &mut App| app.do_once())
             .build(k)
             .key("rule-once")
     });
     let save = match (rule.template, rule.index) {
-        (true, None) if rule.into.is_some() => "Add to template",
-        (true, _) => "Save template",
-        (_, Some(_)) => "Save",
-        _ => "Save as rule",
+        (true, None) if rule.into.is_some() => t!("Add to template"),
+        (true, _) => t!("Save template"),
+        (_, Some(_)) => t!("Save"),
+        _ => t!("Save as rule"),
     };
     let kind = if now { ButtonVariant::default() } else { ButtonVariant::Contrast };
     let save = button(save.into(), kind, "rule-save", App::save_rule);
     let more = (!rule.template).then(|| {
         IconButton::new(&super::MORE)
             .variant(IconButtonVariant::GhostMuted)
-            .help("Keep as a template")
+            .help(t!("Keep as a template"))
             .on_press(|app: &mut App| app.rule.toggle_menu(Open::More))
             .build(k)
             .key("rule-more-trigger")
@@ -924,7 +951,7 @@ fn footer(app: &App, k: &Kit) -> El {
         .py(10.0)
         .gap(8.0)
         .center_y()
-        .child(button("Cancel".into(), ButtonVariant::Ghost, "rule-cancel", App::close_rule))
+        .child(button(t!("Cancel").into(), ButtonVariant::Ghost, "rule-cancel", App::close_rule))
         .child(row().grow(1.0).min_w(0.0).justify_end().child_if(error).child_if(note))
         .child_if(more)
         .children(if now { [Some(save), once] } else { [once, Some(save)] }.into_iter().flatten())
@@ -936,12 +963,12 @@ pub fn heading(app: &App) -> String {
     match app.rule.index {
         None if app.rule.template => {
             let template = app.rule.into.and_then(|into| app.templates.list.get(into));
-            template.map_or_else(|| "New template".to_owned(), |one| format!("Add a rule to {}", one.title()))
+            template.map_or_else(|| t!("New template").to_owned(), |one| t!("Add a rule to {name}", name = one.title()))
         }
-        _ if app.rule.template => "Change template".to_owned(),
-        Some(_) => format!("Change rule for {owner}"),
+        _ if app.rule.template => t!("Change template").to_owned(),
+        Some(_) => t!("Change rule for {folder}", folder = owner),
         None if app.rule.for_now => owner,
-        None => format!("New rule for {owner}"),
+        None => t!("New rule for {folder}", folder = owner),
     }
 }
 
@@ -954,7 +981,7 @@ pub fn page(app: &App, k: &Kit, width: f32) -> El {
         .child(which_files(app, k))
         .child(what_happens(app, k))
         .role("group")
-        .label(app.rule.rule(false).map_or_else(|_| "The rule".to_owned(), |rule| rule_sentence(&rule)));
+        .label(app.rule.rule(false).map_or_else(|_| t!("The rule").to_owned(), |rule| rule_sentence(&rule)));
     let tint = k.c.text_base.alpha(0.03);
     let body = if width >= WIDE {
         // As high as its files, or there would be nothing to scroll.
@@ -962,7 +989,7 @@ pub fn page(app: &App, k: &Kit, width: f32) -> El {
         let files = col().key("rule-files").w_full().grow(1.0).min_h(0.0).scroll(ScrollSpec { stick_bottom: false });
         let left = col().grow(1.0).flex_basis(0.0).min_w(0.0).h_full().px(16.0).pt(12.0).gap(12.0);
         // The names of files need the room more than the rule does.
-        let panel = (width * 0.36).clamp(NARROW, PANEL);
+        let panel = (width * 0.36).clamp(NARROW, PANEL) + longer().1;
         let side = col().key("rule-form").w(panel).min_w(panel).h_full().fill(tint);
         let side = side.border_sides([0.0, 0.0, 0.0, 1.0], k.c.border_muted).scroll(ScrollSpec { stick_bottom: false });
         row()
@@ -1006,19 +1033,19 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
     };
     match open {
         Open::Conditions => {
-            let mut menu = menu("add-condition", "Add a condition");
+            let mut menu = menu("add-condition", t!("Add a condition"));
             for ask in Ask::FIRST.into_iter().filter(|ask| ask.fits(rule.folders)) {
                 let add = move |app: &mut App, tx: &mut Tx| {
                     let key = app.add_ask(ask);
                     tx.focus(key, true);
                 };
-                let item = MenuItem::new(ask.field()).key(format!("ask-{}", ask.field())).icon(ask_icon(ask));
+                let item = MenuItem::new(tr(ask.field())).key(format!("ask-{}", ask.field())).icon(ask_icon(ask));
                 menu = menu.item(item.on_select_tx(add));
             }
             menu.build_overlay(k, layer);
         }
         Open::Acts => {
-            let mut menu = menu("add-act", "Add an action");
+            let mut menu = menu("add-act", t!("Add an action"));
             for (i, acts) in [&Act::USUAL[..], &Act::RARE[..]].into_iter().enumerate() {
                 let offered: Vec<Act> =
                     acts.iter().copied().filter(|act| !rule.has(*act) && rule.allows(*act)).collect();
@@ -1032,14 +1059,14 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
                             tx.focus(field, true);
                         }
                     };
-                    let item = MenuItem::new(act.label()).key(format!("add-{}", act.key())).icon(act_icon(act));
+                    let item = MenuItem::new(tr(act.label())).key(format!("add-{}", act.key())).icon(act_icon(act));
                     menu = menu.item(item.on_select_tx(add));
                 }
             }
             menu.build_overlay(k, layer);
         }
         Open::Parts => {
-            let mut menu = menu("add-part", "Parts of the name").placement(Placement::BottomEnd);
+            let mut menu = menu("add-part", t!("Parts of the name")).placement(Placement::BottomEnd);
             for block in rule.name.kind.blocks().iter().copied() {
                 let name = crate::rename::part_name(block, rule.name.kind);
                 let item = MenuItem::new(name).key(format!("part:{}", block.word())).checked(rule.name.has(block));
@@ -1052,7 +1079,7 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
             menu.build_overlay(k, layer);
         }
         Open::More => {
-            let more = menu("rule-more", "Keep as a template").placement(Placement::TopEnd);
+            let more = menu("rule-more", t!("Keep as a template")).placement(Placement::TopEnd);
             super::pages::template_items(more, app, "save-as-template", |app, into| {
                 app.rule.menu = None;
                 app.save_as_template(into);
@@ -1064,11 +1091,11 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
 
 /// Asks for a file, to see what the rules do with it.
 pub fn pick_try(_: &mut App, tx: &mut Tx) {
-    let options = FileDialogOptions { title: "Choose a file to try".into(), ..Default::default() };
+    let options = FileDialogOptions { title: t!("Choose a file to try").into(), ..Default::default() };
     tx.open_file(options, |app: &mut App, answer, _| match answer {
         Ok(Some(path)) => app.try_file(path),
         Ok(None) => {}
-        Err(e) => app.notice = Some(format!("Couldn't open the file picker: {e}")),
+        Err(e) => app.notice = Some(t!("Couldn't open the file picker: {error}", error = e)),
     });
 }
 
@@ -1078,7 +1105,7 @@ pub fn trial(app: &App, k: &Kit, trial: &Trial, config: &Config) -> El {
     let words = text(trial_sentence(trial, config)).font(k.ty.ui_medium).color(k.c.text_base).wrap();
     let close = IconButton::new(&glyphs::CLOSE)
         .variant(IconButtonVariant::GhostMuted)
-        .help("Stop trying this file")
+        .help(t!("Stop trying this file"))
         .on_press(|app: &mut App| app.stop_trying())
         .build(k)
         .key("stop-trying");

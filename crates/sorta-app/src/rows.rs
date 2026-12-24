@@ -1,5 +1,7 @@
 //! Turns a preview into the lines of a list.
 
+use sorta_core::i18n::{Lang, language};
+use sorta_core::{t, tn};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
@@ -11,8 +13,10 @@ pub fn folders(paths: &[PathBuf]) -> String {
     match paths {
         [] => String::new(),
         [one] => name(one),
-        [one, two] => format!("{} and {}", name(one), name(two)),
-        [one, two, others @ ..] => format!("{}, {} and {} more", name(one), name(two), others.len()),
+        [one, two] => t!("{first} and {second}", first = name(one), second = name(two)),
+        [one, two, others @ ..] => {
+            t!("{first}, {second} and {n} more", first = name(one), second = name(two), n = others.len())
+        }
     }
 }
 
@@ -92,18 +96,26 @@ pub fn items<'a>(operations: impl Iterator<Item = &'a Operation>) -> String {
     count_items(files.len(), folders.len())
 }
 
+/// A number with a point, as the language writes it.
+fn decimal(number: String) -> String {
+    match language() {
+        Lang::Spanish | Lang::German | Lang::French | Lang::Portuguese => number.replace('.', ","),
+        _ => number,
+    }
+}
+
 pub fn size(bytes: u64) -> String {
-    const UNITS: [&str; 5] = ["bytes", "KB", "MB", "GB", "TB"];
+    let units: [&str; 5] = [t!("bytes"), "KB", "MB", "GB", "TB"];
     let mut value = bytes as f64;
     let mut unit = 0;
-    while value >= 1000.0 && unit < UNITS.len() - 1 {
+    while value >= 1000.0 && unit < units.len() - 1 {
         value /= 1000.0;
         unit += 1;
     }
     if unit == 0 || value >= 100.0 {
-        format!("{value:.0} {}", UNITS[unit])
+        format!("{value:.0} {}", units[unit])
     } else {
-        format!("{value:.1} {}", UNITS[unit])
+        format!("{} {}", decimal(format!("{value:.1}")), units[unit])
     }
 }
 
@@ -123,16 +135,21 @@ pub fn folder_key(folder: &str) -> String {
 }
 
 pub fn copied_folder_title(copy: &FolderCopy) -> String {
-    let relation = if copy.differ.is_empty() { "is the same as" } else { "is a copy of" };
-    format!("{} {relation} {}", sorta_core::shown(&copy.folder), sorta_core::shown(&copy.original))
+    let (folder, original) = (sorta_core::shown(&copy.folder), sorta_core::shown(&copy.original));
+    if copy.differ.is_empty() {
+        t!("{folder} is the same as {original}", folder = folder, original = original)
+    } else {
+        t!("{folder} is a copy of {original}", folder = folder, original = original)
+    }
 }
 
 /// How many of its files go, and how many stay as they are different.
 pub fn copied_folder_detail(copy: &FolderCopy, going: usize) -> String {
     match copy.differ.len() {
         0 => files(going),
-        1 => format!("{}, 1 different file stays", files(going)),
-        differ => format!("{}, {differ} different files stay", files(going)),
+        differ => {
+            tn!(differ, "{files}, 1 different file stays", "{files}, {n} different files stay", files = files(going))
+        }
     }
 }
 
@@ -191,9 +208,9 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
         }
         for ((kind, folder), operations) in groups {
             let (key, title, icon) = match (kind, folder) {
-                (0, "") => (folder_key(folder), "This folder".to_owned(), GroupIcon::Folder),
+                (0, "") => (folder_key(folder), t!("This folder").to_owned(), GroupIcon::Folder),
                 (0, folder) => (folder_key(folder), sorta_core::shown(folder), GroupIcon::Folder),
-                (2, _) => ("trash:".to_owned(), "Trash".to_owned(), GroupIcon::Trash),
+                (2, _) => ("trash:".to_owned(), t!("Trash").to_owned(), GroupIcon::Trash),
                 (3, _) => {
                     let mut tags: Vec<&str> = operations
                         .iter()
@@ -202,9 +219,9 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
                         .collect();
                     tags.sort_unstable();
                     tags.dedup();
-                    ("tagged:".to_owned(), format!("Tag {}", tags.join(", ")), GroupIcon::Rename)
+                    ("tagged:".to_owned(), t!("Tag {tags}", tags = tags.join(", ")), GroupIcon::Rename)
                 }
-                _ => ("renamed:".to_owned(), "New names".to_owned(), GroupIcon::Rename),
+                _ => ("renamed:".to_owned(), t!("New names").to_owned(), GroupIcon::Rename),
             };
             let open = toggled.contains(&key);
             rows.push(Row::Group {
@@ -232,7 +249,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
         rows.push(Row::Group {
             key,
             title: file_name(&group.keeper).to_owned(),
-            detail: format!("{} copies, {} each", group.members.len(), size(group.size)),
+            detail: t!("{n} copies, {size} each", n = group.members.len(), size = size(group.size)),
             operations,
             hint: String::new(),
             icon: GroupIcon::Copies,
@@ -251,21 +268,21 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
         icon: GroupIcon::Stays,
     };
     if !plan.pending.is_empty() {
-        rows.push(stays("pending", "Not read yet", plan.pending.iter().map(String::as_str).collect()));
+        rows.push(stays("pending", t!("Not read yet"), plan.pending.iter().map(String::as_str).collect()));
         if toggled.contains("pending") {
             rows.extend((0..plan.pending.len()).map(Row::Pending));
         }
     }
     if !plan.unmatched.is_empty() {
         let renaming = plan.mode == Mode::Rename;
-        let (key, title) = if renaming { ("unchanged", "Won't change") } else { ("unmatched", "No rule yet") };
+        let (key, title) = if renaming { ("unchanged", t!("Won't change")) } else { ("unmatched", t!("No rule yet")) };
         rows.push(stays(key, title, plan.unmatched.iter().map(String::as_str).collect()));
         if toggled.contains(key) {
             rows.extend((0..plan.unmatched.len()).map(Row::Unmatched));
         }
     }
     if !plan.skipped.is_empty() {
-        rows.push(stays("skipped", "Left alone", plan.skipped.iter().map(|s| s.path.as_str()).collect()));
+        rows.push(stays("skipped", t!("Left alone"), plan.skipped.iter().map(|s| s.path.as_str()).collect()));
         if toggled.contains("skipped") {
             rows.extend((0..plan.skipped.len()).map(Row::Skipped));
         }
@@ -296,12 +313,14 @@ pub fn whereabouts(past: &Past, file: usize, folder: impl Fn(&str) -> String) ->
         Some(folder(&rel.to_string_lossy().replace('\\', "/")))
     });
     match now.place {
-        Place::MovedOn => (new, Some("Moved again later".to_owned())),
-        Place::PutBack if now.is_old_news => (new, Some("Moved again later".to_owned())),
-        Place::PutBack => (old, Some(format!("Put back in {}", now_in.unwrap_or_else(|| folder(&op.source))))),
+        Place::MovedOn => (new, Some(t!("Moved again later").to_owned())),
+        Place::PutBack if now.is_old_news => (new, Some(t!("Moved again later").to_owned())),
+        Place::PutBack => {
+            (old, Some(t!("Put back in {folder}", folder = now_in.unwrap_or_else(|| folder(&op.source)))))
+        }
         Place::Moved => match (found, now_in) {
-            (Some((name, _)), Some(folder)) => (name, Some(format!("You moved this to {folder}"))),
-            _ => (new, Some("You moved or deleted this".to_owned())),
+            (Some((name, _)), Some(folder)) => (name, Some(t!("You moved this to {folder}", folder = folder))),
+            _ => (new, Some(tn!(1, "You moved or deleted this", "You moved or deleted these"))),
         },
         Place::Here | Place::Unknown => (new, None),
     }

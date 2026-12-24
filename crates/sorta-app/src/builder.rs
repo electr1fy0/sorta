@@ -1,5 +1,8 @@
 //! The rule builder: a search that adds conditions, what happens to the files, and what that does right now.
 
+use sorta_core::config::kind_word;
+use sorta_core::i18n::tr;
+use sorta_core::{n, t};
 use std::collections::{BTreeMap, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
@@ -112,40 +115,40 @@ impl Ask {
 
     pub fn field(self) -> &'static str {
         match self {
-            Ask::Name | Ask::NotName | Ask::Starts | Ask::Ends | Ask::Is | Ask::Pattern => "Name",
-            Ask::Type | Ask::NotType => "Type",
-            Ask::OlderThan | Ask::NewerThan => "Age",
-            Ask::Unused => "Not used for",
-            Ask::LargerThan | Ask::SmallerThan => "Size",
-            Ask::From | Ask::NotFrom => "Website",
-            Ask::Text | Ask::NotText => "Text inside",
-            Ask::ExtraCopy => "Is an extra copy",
-            Ask::Every => "Every file",
-            Ask::Mostly | Ask::OnlyHas | Ask::HasType | Ask::HasNoType | Ask::HasName => "Files inside",
-            Ask::Empty => "Is empty",
-            Ask::Tagged | Ask::NotTagged => "Tag",
+            Ask::Name | Ask::NotName | Ask::Starts | Ask::Ends | Ask::Is | Ask::Pattern => n!("Name"),
+            Ask::Type | Ask::NotType => n!("Type"),
+            Ask::OlderThan | Ask::NewerThan => n!("Age"),
+            Ask::Unused => n!("Not used for"),
+            Ask::LargerThan | Ask::SmallerThan => n!("Size"),
+            Ask::From | Ask::NotFrom => n!("Website"),
+            Ask::Text | Ask::NotText => n!("Text inside"),
+            Ask::ExtraCopy => n!("Is an extra copy"),
+            Ask::Every => n!("Every file"),
+            Ask::Mostly | Ask::OnlyHas | Ask::HasType | Ask::HasNoType | Ask::HasName => n!("Files inside"),
+            Ask::Empty => n!("Is empty"),
+            Ask::Tagged | Ask::NotTagged => n!("Tag"),
         }
     }
 
     /// What it says about the field.
     pub fn words(self) -> &'static str {
         match self {
-            Ask::Name | Ask::Text => "contains",
-            Ask::NotName | Ask::NotText => "doesn't contain",
-            Ask::Starts => "starts with",
-            Ask::Ends => "ends with",
-            Ask::Is | Ask::Type | Ask::From | Ask::Tagged => "is",
-            Ask::Pattern => "matches pattern",
-            Ask::NotType | Ask::NotFrom | Ask::NotTagged => "is not",
-            Ask::OlderThan => "older than",
-            Ask::NewerThan => "newer than",
-            Ask::LargerThan => "larger than",
-            Ask::SmallerThan => "smaller than",
-            Ask::Mostly => "mostly",
-            Ask::OnlyHas => "all",
-            Ask::HasType => "some",
-            Ask::HasNoType => "none",
-            Ask::HasName => "named",
+            Ask::Name | Ask::Text => n!("contains"),
+            Ask::NotName | Ask::NotText => n!("doesn't contain"),
+            Ask::Starts => n!("starts with"),
+            Ask::Ends => n!("ends with"),
+            Ask::Is | Ask::Type | Ask::From | Ask::Tagged => n!("is"),
+            Ask::Pattern => n!("matches pattern"),
+            Ask::NotType | Ask::NotFrom | Ask::NotTagged => n!("is not"),
+            Ask::OlderThan => n!("older than"),
+            Ask::NewerThan => n!("newer than"),
+            Ask::LargerThan => n!("larger than"),
+            Ask::SmallerThan => n!("smaller than"),
+            Ask::Mostly => n!("mostly"),
+            Ask::OnlyHas => n!("all"),
+            Ask::HasType => n!("some"),
+            Ask::HasNoType => n!("none"),
+            Ask::HasName => n!("named"),
             Ask::Unused | Ask::ExtraCopy | Ask::Every | Ask::Empty => "",
         }
     }
@@ -157,23 +160,23 @@ impl Ask {
 
     pub fn placeholder(self) -> &'static str {
         match self {
-            Ask::Name | Ask::Starts | Ask::Ends | Ask::Is => "invoice, receipt",
-            Ask::NotName => "draft",
+            Ask::Name | Ask::Starts | Ask::Ends | Ask::Is => t!("invoice, receipt"),
+            Ask::NotName => t!("draft"),
             Ask::Pattern => r"^IMG_\d+",
-            Ask::Type | Ask::NotType => ".pdf, images",
-            Ask::OlderThan | Ask::NewerThan => "30 days",
-            Ask::Unused => "2 days",
+            Ask::Type | Ask::NotType => t!(".pdf, images"),
+            Ask::OlderThan | Ask::NewerThan => t!("30 days"),
+            Ask::Unused => t!("2 days"),
             Ask::LargerThan => "100 MB",
             Ask::SmallerThan => "1 MB",
             Ask::From | Ask::NotFrom => "example.com",
-            Ask::Text | Ask::NotText => "account statement",
+            Ask::Text | Ask::NotText => t!("account statement"),
             Ask::ExtraCopy | Ask::Every | Ask::Empty => "",
-            Ask::OnlyHas => "images",
-            Ask::HasType => ".psd, videos",
-            Ask::HasNoType => "documents",
-            Ask::HasName => "invoice",
-            Ask::Mostly => "images, videos",
-            Ask::Tagged | Ask::NotTagged => "Red, Work",
+            Ask::OnlyHas => tr(n!("images##kind")),
+            Ask::HasType => t!(".psd, videos"),
+            Ask::HasNoType => tr(n!("documents##kind")),
+            Ask::HasName => t!("invoice"),
+            Ask::Mostly => t!("images, videos"),
+            Ask::Tagged | Ask::NotTagged => t!("Red, Work"),
         }
     }
 
@@ -221,10 +224,10 @@ impl Split {
 
     pub fn label(self) -> &'static str {
         match self {
-            Split::None => "All in one folder",
-            Split::Year => "A folder for each year",
-            Split::Month => "A folder for each month",
-            Split::Day => "A folder for each day",
+            Split::None => n!("All in one folder"),
+            Split::Year => n!("A folder for each year"),
+            Split::Month => n!("A folder for each month"),
+            Split::Day => n!("A folder for each day"),
         }
     }
 
@@ -270,15 +273,15 @@ impl Act {
 
     pub fn label(self) -> &'static str {
         match self {
-            Act::CleanUp => "Clean up the name",
-            Act::Replace => "Replace text",
-            Act::Rename => "Rename",
-            Act::Case => "Letter case",
-            Act::Move => "Move to a folder",
-            Act::Trash => "Move to Trash",
-            Act::Copy => "Keep a copy",
-            Act::Run => "Run a command",
-            Act::Tag => "Add a Finder tag",
+            Act::CleanUp => n!("Clean up the name"),
+            Act::Replace => n!("Replace text"),
+            Act::Rename => n!("Rename"),
+            Act::Case => n!("Letter case"),
+            Act::Move => n!("Move to a folder"),
+            Act::Trash => n!("Move to Trash"),
+            Act::Copy => n!("Keep a copy"),
+            Act::Run => n!("Run a command"),
+            Act::Tag => n!("Add a Finder tag"),
         }
     }
 
@@ -512,7 +515,7 @@ fn line_of(words: &[Matcher]) -> (Ask, String) {
     if words.iter().all(Matcher::is_type) {
         let named: Vec<String> = name_types(&texts)
             .into_iter()
-            .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+            .map(|name| if name.starts_with('.') { name } else { kind_word(&name) })
             .collect();
         let same = |types: Vec<Matcher>| {
             let has = |list: &[String], one: &str| list.iter().any(|other| other.eq_ignore_ascii_case(one));
@@ -537,7 +540,7 @@ fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Vec<Ve
     let bad = |message: String| Error::new("invalid_condition", message);
     fn once<T>(slot: &mut Option<T>, value: T, ask: Ask) -> Result<()> {
         if slot.replace(value).is_some() {
-            let message = format!("there are two lines for \u{201c}{}\u{201d}", ask.words());
+            let message = t!("there are two lines for \u{201c}{name}\u{201d}", name = tr(ask.words()));
             return Err(Error::new("invalid_condition", message));
         }
         Ok(())
@@ -560,8 +563,8 @@ fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Vec<Ve
         }
         if text.is_empty() {
             if finished {
-                let name = format!("{} {}", ask.field(), ask.words());
-                return Err(bad(format!("fill in \u{201c}{name}\u{201d}, or remove it")));
+                let name = format!("{} {}", tr(ask.field()), tr(ask.words()));
+                return Err(bad(t!("fill in \u{201c}{name}\u{201d}, or remove it", name = name)));
             }
             continue;
         }
@@ -572,7 +575,7 @@ fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Vec<Ve
             Ask::NotName | Ask::NotType => {
                 let not = if ask == Ask::NotName { Matcher::list(text)? } else { Matcher::types(text)? };
                 if any && not.len() > 1 {
-                    let message = "with \u{201c}Any of them\u{201d}, a line can only rule out one word or type";
+                    let message = t!("with \u{201c}Any of them\u{201d}, a line can only rule out one word or type");
                     return Err(bad(message.to_owned()));
                 }
                 words.extend(not.into_iter().map(|word| vec![Matcher { negate: true, ..word }]));
@@ -595,14 +598,14 @@ fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Vec<Ve
                     _ => (&mut only_if.not_text, !any),
                 };
                 if !words.is_empty() && !joins {
-                    let name = format!("{} {}", ask.field(), ask.words());
-                    return Err(bad(format!("put the words for \u{201c}{name}\u{201d} in one line")));
+                    let name = format!("{} {}", tr(ask.field()), tr(ask.words()));
+                    return Err(bad(t!("put the words for \u{201c}{name}\u{201d} in one line", name = name)));
                 }
                 words.extend(list());
             }
             Ask::Mostly => {
                 if !only_if.mostly.is_empty() {
-                    return Err(bad("put the types for \u{201c}Mostly\u{201d} in one line".to_owned()));
+                    return Err(bad(t!("put the types for \u{201c}Mostly\u{201d} in one line").to_owned()));
                 }
                 only_if.mostly = Matcher::types(text)?.iter().map(Matcher::text).collect();
             }
@@ -662,15 +665,15 @@ impl RuleEditor {
         }
         let not_types: Vec<String> = name_types(&not_types)
             .into_iter()
-            .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+            .map(|name| if name.starts_with('.') { name } else { kind_word(&name) })
             .collect();
         let only_if = &rule.only_if;
         let asks = [
             (Ask::NotType, not_types.join(", ")),
             (Ask::NotName, not.join(", ")),
-            (Ask::OlderThan, only_if.older_than.map(|age| age.to_string()).unwrap_or_default()),
-            (Ask::NewerThan, only_if.newer_than.map(|age| age.to_string()).unwrap_or_default()),
-            (Ask::Unused, only_if.unused_for.map(|age| age.to_string()).unwrap_or_default()),
+            (Ask::OlderThan, only_if.older_than.map(|age| age.words()).unwrap_or_default()),
+            (Ask::NewerThan, only_if.newer_than.map(|age| age.words()).unwrap_or_default()),
+            (Ask::Unused, only_if.unused_for.map(|age| age.words()).unwrap_or_default()),
             (Ask::LargerThan, only_if.larger_than.map(|size| size.to_string()).unwrap_or_default()),
             (Ask::SmallerThan, only_if.smaller_than.map(|size| size.to_string()).unwrap_or_default()),
             (Ask::From, only_if.from.join(", ")),
@@ -681,7 +684,7 @@ impl RuleEditor {
                 Ask::Mostly,
                 name_types(&only_if.mostly)
                     .into_iter()
-                    .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+                    .map(|name| if name.starts_with('.') { name } else { kind_word(&name) })
                     .collect::<Vec<_>>()
                     .join(", "),
             ),
@@ -689,7 +692,7 @@ impl RuleEditor {
                 Ask::HasType,
                 name_types(&only_if.has_type)
                     .into_iter()
-                    .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+                    .map(|name| if name.starts_with('.') { name } else { kind_word(&name) })
                     .collect::<Vec<_>>()
                     .join(", "),
             ),
@@ -697,7 +700,7 @@ impl RuleEditor {
                 Ask::OnlyHas,
                 name_types(&only_if.only_has)
                     .into_iter()
-                    .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+                    .map(|name| if name.starts_with('.') { name } else { kind_word(&name) })
                     .collect::<Vec<_>>()
                     .join(", "),
             ),
@@ -705,7 +708,7 @@ impl RuleEditor {
                 Ask::HasNoType,
                 name_types(&only_if.has_no_type)
                     .into_iter()
-                    .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+                    .map(|name| if name.starts_with('.') { name } else { kind_word(&name) })
                     .collect::<Vec<_>>()
                     .join(", "),
             ),
@@ -904,23 +907,23 @@ impl RuleEditor {
         };
         if !finished && !self.does_something() {
             // Until it says what happens, this shows which files it is about.
-            (rule.stay, rule.folder, rule.also) = (false, NEW_FOLDER.to_owned(), Extras::default());
+            (rule.stay, rule.folder, rule.also) = (false, tr(NEW_FOLDER).to_owned(), Extras::default());
         }
         if finished {
             if rule.words.is_empty() && rule.only_if.is_empty() {
-                return Err(Error::new("invalid_config", "say which files it is for"));
+                return Err(Error::new("invalid_config", t!("say which files it is for")));
             }
             if !rule.stay && !rule.trash && rule.folder.is_empty() {
-                return Err(Error::new("invalid_config", "choose a folder for these files"));
+                return Err(Error::new("invalid_config", t!("choose a folder for these files")));
             }
             if rule.stay && rule.names.changes_nothing() && rule.also.tags.is_empty() {
-                return Err(Error::new("invalid_config", "add what happens to these files"));
+                return Err(Error::new("invalid_config", t!("add what happens to these files")));
             }
             if self.tags.is_some() && !self.trash && !self.adds_tags() {
-                return Err(Error::new("invalid_config", "name the tag to add, or remove that line"));
+                return Err(Error::new("invalid_config", t!("name the tag to add, or remove that line")));
             }
             if self.replace.as_ref().is_some_and(|swap| swap.find.text.is_empty()) {
-                return Err(Error::new("invalid_config", "fill in the text to replace, or remove that line"));
+                return Err(Error::new("invalid_config", t!("fill in the text to replace, or remove that line")));
             }
         }
         rule.checked()
@@ -959,11 +962,11 @@ impl RuleEditor {
         let folders = if self.folders { self.ready() } else { 0 };
         let count = count_items(self.ready() - folders, folders);
         match self.changes().next().map(|op| op.kind) {
-            None => "Do it once".to_owned(),
-            Some(Change::Tag) => format!("Tag {count}"),
-            Some(Change::Trash) => format!("Move {count} to Trash"),
-            Some(Change::Rename) => format!("Rename {count}"),
-            Some(_) => format!("Move {count} once"),
+            None => t!("Do it once").to_owned(),
+            Some(Change::Tag) => t!("Tag {files}", files = count),
+            Some(Change::Trash) => t!("Move {files} to Trash", files = count),
+            Some(Change::Rename) => t!("Rename {files}", files = count),
+            Some(_) => t!("Move {files} once", files = count),
         }
     }
 
@@ -984,7 +987,7 @@ impl RuleEditor {
 }
 
 /// Stands for a folder that has no name yet.
-const NEW_FOLDER: &str = "New folder";
+const NEW_FOLDER: &str = n!("New folder");
 
 impl App {
     /// Whether the rule builder is on screen. It waits on its page while someone looks at another one.
@@ -1406,7 +1409,7 @@ impl App {
             });
             let first = |file: &str| {
                 let by = result.as_ref().ok()?.taken.iter().find(|(taken, _)| taken == file)?.1;
-                Some(format!("The {} rule takes it first", titles.get(by)?))
+                Some(t!("The {rule} rule takes it first", rule = titles.get(by)?))
             };
             let result = result.as_ref().map(|trying| {
                 let mut hits: Vec<Hit> = trying
@@ -1415,15 +1418,15 @@ impl App {
                     .iter()
                     .map(|op| {
                         let to = says.then(|| match op.kind {
-                            Change::Trash => "Trash".to_owned(),
-                            Change::Tag => format!("Tag {}", op.tags.join(", ")),
+                            Change::Trash => t!("Trash").to_owned(),
+                            Change::Tag => t!("Tag {tags}", tags = op.tags.join(", ")),
                             _ => shown(&op.destination),
                         });
                         let extras = [
-                            (!op.copy.is_empty()).then(|| "a copy".to_owned()),
-                            (!op.run.is_empty()).then(|| "your command".to_owned()),
+                            (!op.copy.is_empty()).then(|| t!("a copy").to_owned()),
+                            (!op.run.is_empty()).then(|| t!("your command").to_owned()),
                             (!op.tags.is_empty() && op.kind != Change::Tag)
-                                .then(|| format!("tag {}", op.tags.join(", "))),
+                                .then(|| t!("tag {tags}", tags = op.tags.join(", "))),
                         ];
                         let extras: Vec<String> = extras.into_iter().flatten().filter(|_| says).collect();
                         let extras = (!extras.is_empty()).then(|| format!("+ {}", extras.join(", ")));
@@ -1437,7 +1440,7 @@ impl App {
                     })
                     .collect();
                 let stays = |skipped: &sorta_core::Skipped| {
-                    let note = Some(format!("Stays: {}", skipped.reason));
+                    let note = Some(t!("Stays: {reason}", reason = skipped.reason));
                     Hit { file: skipped.path.clone(), to: None, note, changes: false, optional: false }
                 };
                 if !everything {
@@ -1472,7 +1475,7 @@ impl App {
             }
             if files.is_empty() && !guesses.is_empty() {
                 let Ok((words, _)) = question(&[(Ask::Every, String::new())], false, false) else { return };
-                let every = Rule { folder: NEW_FOLDER.into(), words, ..Rule::default() };
+                let every = Rule { folder: tr(NEW_FOLDER).into(), words, ..Rule::default() };
                 let Ok(all) = sorta.try_rule(&request, &every, &Config::default(), 0, &job) else { return };
                 files = Arc::new(all.plan.operations.iter().map(|op| op.source.clone()).collect());
             }
@@ -1483,7 +1486,7 @@ impl App {
                     continue;
                 }
                 let Ok((words, only_if)) = question(&asks, any, false) else { continue };
-                let rule = Rule { folder: NEW_FOLDER.into(), words, only_if, ..Rule::default() };
+                let rule = Rule { folder: tr(NEW_FOLDER).into(), words, only_if, ..Rule::default() };
                 let Ok(found) = sorta.matches(&root, &files, &rule, &job) else { return };
                 let token = search.clone();
                 link.send(move |app| {
