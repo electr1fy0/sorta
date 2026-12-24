@@ -438,6 +438,11 @@ fn list(
     value["rules"] = json!(rules);
     value["ignore"] = json!(ignore);
     output.result(value, || {
+        if rules.is_empty() {
+            return format!(
+                "{heading}\nThere are no rules. To start with some: sorta templates use \"By type\" --in DIR"
+            );
+        }
         let width = rules.iter().map(|rule| rule.title.chars().count()).max().unwrap_or(0);
         let mut text = format!("{heading}\n");
         for rule in &rules {
