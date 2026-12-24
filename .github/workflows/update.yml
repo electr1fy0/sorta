@@ -11,6 +11,7 @@ on:
       - crates/sorta-app/src/main.rs
       - crates/sorta-cli/src/update.rs
       - scripts/package.sh
+      - scripts/sign-mac.sh
       - scripts/try-update.sh
       - .github/workflows/update.yml
 
@@ -29,7 +30,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-22.04, macos-latest, windows-latest]
+        include:
+          - { os: ubuntu-22.04, target: x86_64-unknown-linux-gnu }
+          - { os: macos-latest, target: aarch64-apple-darwin }
+          - { os: windows-latest, target: x86_64-pc-windows-msvc }
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -40,7 +44,12 @@ jobs:
       SORTA_RELEASES: http://127.0.0.1:8765
     steps:
       - uses: actions/checkout@v6
+      # It builds what a package job builds, so it starts from that cache and saves none of its own.
+      # GitHub drops caches beyond 10 GB, and the Mac ones kept going missing.
       - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ${{ matrix.target }}-package
+          save-if: false
       - name: Restore Rune's command line tool
         id: rune
         uses: actions/cache@v4

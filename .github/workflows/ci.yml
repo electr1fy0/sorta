@@ -28,6 +28,8 @@ jobs:
     steps:
       - uses: actions/checkout@v6
       - uses: Swatinem/rust-cache@v2
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       # For reading text in pictures and scans. Mac and Windows can do that themselves.
       - name: Install Tesseract
         if: runner.os == 'Linux'
@@ -59,3 +61,6 @@ jobs:
   package:
     if: github.event_name == 'push'
     uses: ./.github/workflows/package.yml
+    secrets:
+      MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+      MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
