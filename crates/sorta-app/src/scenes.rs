@@ -740,6 +740,28 @@ fn rule_sentence_unsure(app: &mut App) {
     say(app, "old pdfs and images to Ima");
 }
 
+/// The ⌘K bar with these words typed into it.
+fn type_in_bar(app: &mut App, words: &str) {
+    open(app);
+    app.open_jump();
+    app.jump.query = TextEdit::new(words);
+    app.jump_typed();
+    app.settle();
+    draw_pictures(app);
+}
+
+fn jump(app: &mut App) {
+    type_in_bar(app, "move PDFs to Work");
+}
+
+fn jump_trash(app: &mut App) {
+    type_in_bar(app, "trash screenshots");
+}
+
+fn jump_unknown(app: &mut App) {
+    type_in_bar(app, "move PDFs gently to Work");
+}
+
 /// Two rules are off.
 fn switched_off(app: &mut App) {
     rules(app);
@@ -1198,6 +1220,9 @@ pub const ALL: &[Scene] = &[
     ("rule-tags", rule_tags),
     ("rule-more", rule_more),
     ("rule-search", rule_search),
+    ("jump", jump),
+    ("jump-trash", jump_trash),
+    ("jump-unknown", jump_unknown),
     ("rule-sentence", rule_sentence),
     ("rule-sentence-unsure", rule_sentence_unsure),
     ("switched-off", switched_off),

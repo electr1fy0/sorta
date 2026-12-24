@@ -2864,3 +2864,64 @@ fn a_sentence_stays_in_the_box_whatever_its_files_are() {
         assert!(!ui.app().rule.lines.is_empty());
     }
 }
+
+/// Opens the bar with its keys and types into it.
+fn typed_in_bar(words: &str) -> Ui {
+    let mut ui = Ui::open();
+    ui.shortcut(Key::Text("k".into()));
+    ui.type_keys(words);
+    ui
+}
+
+#[test]
+fn a_typed_sort_happens_once_on_return_and_can_be_undone() {
+    let mut ui = typed_in_bar("move PDFs to Work");
+    let (first, work) = (ui.downloads.join("Invoice April.pdf"), ui.downloads.join("Work/Invoice April.pdf"));
+    assert!(ui.sees("jump-hit:Invoice April.pdf") && first.exists(), "nothing moves before Return");
+    let rules = ui.app().sorta.config(Some(&ui.downloads), &sorta_core::Rules::Automatic).unwrap().config.rules.len();
+    ui.press(Key::Enter);
+    assert!(!ui.app().jump.open && work.exists() && !first.exists());
+    let after = ui.app().sorta.config(Some(&ui.downloads), &sorta_core::Rules::Automatic).unwrap().config.rules.len();
+    assert_eq!(after, rules, "no rule is saved");
+    ui.shortcut(Key::Text("z".into()));
+    assert!(first.exists() && !work.exists());
+}
+
+#[test]
+fn a_file_that_is_left_out_of_a_typed_sort_stays() {
+    let mut ui = typed_in_bar("move PDFs to Work");
+    ui.click("jump-tick:Invoice April.pdf");
+    ui.click("jump-go");
+    assert!(ui.downloads.join("Invoice April.pdf").exists());
+    assert!(ui.downloads.join("Work/Invoice March.pdf").exists());
+}
+
+#[test]
+fn return_does_nothing_until_every_word_is_understood() {
+    for words in ["move PDFs gently to Work", "PDFs", "move to Work", "move PDFs to Work and trash"] {
+        let mut ui = typed_in_bar(words);
+        ui.press(Key::Enter);
+        assert!(ui.app().jump.open && ui.app().jump.plan.is_none(), "{words}");
+        assert!(ui.sees("jump-note") && !ui.sees("jump-go") && !ui.downloads.join("Work").exists(), "{words}");
+    }
+}
+
+#[test]
+fn escape_closes_the_bar_and_nothing_else_listens_while_it_is_open() {
+    let mut ui = typed_in_bar("move PDFs to Work");
+    ui.shortcut(Key::Text("2".into()));
+    assert!(ui.app().jump.open && ui.app().page == Page::Folder);
+    ui.press(Key::Escape);
+    assert!(!ui.app().jump.open && !ui.downloads.join("Work").exists());
+    ui.shortcut(Key::Text("k".into()));
+    assert!(ui.app().jump.open && ui.app().jump.query.text.is_empty(), "it starts empty again");
+}
+
+#[test]
+fn a_typed_sort_can_be_kept_as_a_rule() {
+    let mut ui = typed_in_bar("move PDFs to Work");
+    ui.click("jump-keep");
+    assert!(!ui.app().jump.open && ui.app().is_building() && !ui.downloads.join("Work").exists());
+    let rule = ui.app().rule.rule(false).unwrap();
+    assert_eq!(rule.folder, "Work");
+}

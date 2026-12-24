@@ -1175,6 +1175,14 @@ impl App {
         self.rule.for_now = self.rule.open;
     }
 
+    /// Opens the builder on the folder's page with a new rule that says this much already.
+    pub fn build_rule(&mut self, editor: RuleEditor) {
+        self.load_rules(Some(self.folder.path.clone()));
+        if self.rules.document.is_some() {
+            self.open_builder(editor);
+        }
+    }
+
     pub fn change_rule(&mut self, index: usize) {
         let Some(rule) = self.rules.document.as_ref().and_then(|doc| doc.config.rules.get(index)) else { return };
         let editor = RuleEditor { index: Some(index), at: index, ..RuleEditor::of(rule) };

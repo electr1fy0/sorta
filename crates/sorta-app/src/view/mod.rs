@@ -8,6 +8,7 @@ mod files;
 mod folder;
 mod history;
 mod intro;
+pub mod jump;
 #[cfg(any(test, debug_assertions))]
 pub use intro::RESTING;
 mod lesson;
@@ -101,6 +102,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     sidebar::icon_picker(app, &k, &mut layer);
     files::menu(app, &k, &mut layer);
     files::look(app, &k, cx.window_size().1, &mut layer);
+    jump::overlay(app, &k, cx.window_size().1, &mut layer);
     rune_kit::root(body, layer).on_drop_files(dropped)
 }
 

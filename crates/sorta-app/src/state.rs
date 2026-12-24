@@ -30,6 +30,7 @@ use crate::builder::RuleEditor;
 use crate::dropped::Drops;
 use crate::finished::Finished;
 use crate::history::{self, Entry, Line};
+use crate::jump::Jump;
 use crate::lesson::Lesson;
 use crate::pictures::{self, Pictures};
 use crate::rows::{GroupIcon, Row, file_name, files, names, rows, target};
@@ -254,6 +255,8 @@ pub struct App {
     pub next_folder: Option<PathBuf>,
     pub rules: RulesPage,
     pub rule: RuleEditor,
+    /// The ⌘K bar.
+    pub jump: Jump,
     pub templates: Templates,
     /// The folder as it was, while someone looks.
     pub back: Option<Back>,
@@ -371,6 +374,7 @@ impl App {
                 sorting: SortableState::default(),
             },
             rule: RuleEditor::default(),
+            jump: Jump::default(),
             templates: Templates::default(),
             back: None,
             timeline_width: 0.0,
@@ -506,7 +510,7 @@ impl App {
     /// Waits for running work, for tests and pictures.
     #[cfg(any(test, debug_assertions))]
     pub fn settle(&mut self) {
-        while self.folder.work.is_some() || self.changing_skill || self.drops.is_busy() {
+        while self.folder.work.is_some() || self.changing_skill || self.drops.is_busy() || self.jump.working {
             match self.inbox.recv_timeout(Duration::from_secs(20)) {
                 Ok(message) => message(self),
                 Err(_) => panic!("the work never finished"),

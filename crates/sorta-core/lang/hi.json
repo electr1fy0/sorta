@@ -1061,5 +1061,12 @@
  ],
   "Not used: {words}": "इस्तेमाल नहीं हुआ: {words}",
   "Sorta didn’t understand “{words}”. Change or clear it first.": "Sorta को “{words}” समझ नहीं आया। पहले इसे बदलें या मिटाएँ।",
-  "Drag to change the number": "संख्या बदलने के लिए खींचें"
+  "Drag to change the number": "संख्या बदलने के लिए खींचें",
+  "And {n} more": "और {n}",
+  "Keep as a rule": "नियम के रूप में रखें",
+  "Move last week’s PDFs to Work…": "पिछले हफ़्ते की PDF Work में ले जाएँ…",
+  "Nothing in {folder} fits.": "{folder} में कुछ भी मेल नहीं खाता।",
+  "Sort by Typing…": "लिखकर सॉर्ट करें…",
+  "Sorta doesn't understand “{words}”": "Sorta को “{words}” समझ नहीं आया",
+  "Type what to sort": "लिखें कि क्या सॉर्ट करना है"
 }

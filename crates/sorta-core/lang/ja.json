@@ -1061,5 +1061,12 @@
  ],
   "Not used: {words}": "使われていません: {words}",
   "Sorta didn’t understand “{words}”. Change or clear it first.": "「{words}」は理解できませんでした。先に直すか消してください。",
-  "Drag to change the number": "ドラッグで数値を変更"
+  "Drag to change the number": "ドラッグで数値を変更",
+  "And {n} more": "ほか{n}件",
+  "Keep as a rule": "ルールとして残す",
+  "Move last week’s PDFs to Work…": "先週のPDFをWorkに移動…",
+  "Nothing in {folder} fits.": "{folder}に当てはまるものはありません。",
+  "Sort by Typing…": "入力して整理…",
+  "Sorta doesn't understand “{words}”": "Sortaは「{words}」を理解できません",
+  "Type what to sort": "整理する内容を入力"
 }

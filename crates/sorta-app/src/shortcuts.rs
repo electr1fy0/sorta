@@ -9,6 +9,7 @@ use crate::view::pick_folder;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Command {
+    Jump,
     Open,
     Apply,
     Undo,
@@ -27,7 +28,8 @@ pub enum Command {
 
 impl Command {
     /// In the order Settings lists them.
-    pub const ALL: [Command; 14] = [
+    pub const ALL: [Command; 15] = [
+        Command::Jump,
         Command::Open,
         Command::Apply,
         Command::Undo,
@@ -47,6 +49,7 @@ impl Command {
     /// `mod` is Command on a Mac and Ctrl elsewhere.
     pub fn keys(self) -> &'static str {
         match self {
+            Command::Jump => "mod+k",
             Command::Open => "mod+o",
             Command::Apply => "mod+enter",
             Command::Undo => "mod+z",
@@ -68,6 +71,7 @@ impl Command {
 
     pub fn name(self) -> &'static str {
         match self {
+            Command::Jump => t!("Type what to sort"),
             Command::Open => t!("Open a folder"),
             Command::Apply => t!("Move or rename the checked files"),
             Command::Undo => t!("Undo the change you just made"),
@@ -98,6 +102,13 @@ impl Command {
     fn is_available(self, app: &App) -> bool {
         if self == Command::Close {
             return true;
+        }
+        // The bar is over everything else.
+        if app.jump.open {
+            return matches!(self, Command::Jump | Command::Apply);
+        }
+        if self == Command::Jump {
+            return app.can_jump();
         }
         if self == Command::Apply && app.is_building() {
             return app.rule.for_now && app.rule.ready() > 0;
@@ -152,7 +163,9 @@ impl Command {
             app.save_ignore();
         }
         match self {
+            Command::Jump => app.toggle_jump(tx),
             Command::Open => pick_folder(app, tx),
+            Command::Apply if app.jump.open => app.jump_go(),
             Command::Apply if app.is_building() => app.do_once(),
             Command::Apply if app.page == Page::All => app.apply_all(),
             Command::Apply if app.looking_back().is_some() => app.put_back_to_then(),
@@ -267,6 +280,7 @@ pub fn menu() -> Vec<MenuItem<App>> {
     });
     vec![
         updates,
+        item(Command::Jump, t!("Sort by Typing…")).menu(t!("File")),
         item(Command::Open, t!("Open Folder…")).menu(t!("File")),
         item(Command::NewRule, t!("New Rule…")).menu(t!("File")),
         item(Command::Find, t!("Find in History…")).menu(t!("File")),

@@ -1061,5 +1061,12 @@
  ],
   "Not used: {words}": "未使用：{words}",
   "Sorta didn’t understand “{words}”. Change or clear it first.": "Sorta 看不懂“{words}”。请先修改或清除。",
-  "Drag to change the number": "拖动以更改数字"
+  "Drag to change the number": "拖动以更改数字",
+  "And {n} more": "另外 {n} 项",
+  "Keep as a rule": "保存为规则",
+  "Move last week’s PDFs to Work…": "把上周的 PDF 移到 Work…",
+  "Nothing in {folder} fits.": "{folder} 中没有符合的项目。",
+  "Sort by Typing…": "输入以整理…",
+  "Sorta doesn't understand “{words}”": "Sorta 无法理解“{words}”",
+  "Type what to sort": "输入要整理的内容"
 }

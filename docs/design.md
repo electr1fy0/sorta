@@ -606,6 +606,17 @@ and ⇧⌘M opens the menu of the file.
 the system's **Quit Sorta** without keys, but it still quits, as do logging out, the Dock and the **Quit**
 at the menu bar icon. If there is no icon to come back from, ⌘Q quits too.
 
+## Sorting by typing
+
+⌘K (Ctrl+K) opens a bar over the window, on the folder that is open. What is typed there is read by the same
+`sentence.rs` as the search of the rule builder, so there is no second way to read words and no model. The bar
+turns it into a rule that is never saved, shows what `Sorta::plan_once` would do, and Return applies that plan
+like any other change, so it is in History and can be undone.
+
+Nothing is guessed. Return does nothing while a word isn't understood, while the words don't say which files
+and what happens to them, or while the plan is still on its way. A command is never run from the bar.
+**Keep as a rule** opens the rule in the builder, where it is saved or not.
+
 ## The command
 
 Everything is a rule here too. `do`, `rules add`, `rules edit` and `templates add` take the same flags (`rule.rs`),

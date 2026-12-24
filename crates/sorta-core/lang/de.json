@@ -1061,5 +1061,12 @@
  ],
   "Not used: {words}": "Nicht verwendet: {words}",
   "Sorta didn’t understand “{words}”. Change or clear it first.": "Sorta hat „{words}“ nicht verstanden. Ändere oder lösche es zuerst.",
-  "Drag to change the number": "Ziehen, um die Zahl zu ändern"
+  "Drag to change the number": "Ziehen, um die Zahl zu ändern",
+  "And {n} more": "Und {n} weitere",
+  "Keep as a rule": "Als Regel behalten",
+  "Move last week’s PDFs to Work…": "PDFs der letzten Woche nach Arbeit verschieben…",
+  "Nothing in {folder} fits.": "In {folder} passt nichts.",
+  "Sort by Typing…": "Per Eingabe sortieren…",
+  "Sorta doesn't understand “{words}”": "Sorta versteht „{words}“ nicht",
+  "Type what to sort": "Eintippen, was sortiert werden soll"
 }

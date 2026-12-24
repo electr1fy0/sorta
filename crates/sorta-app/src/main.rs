@@ -13,6 +13,7 @@ mod dropped;
 mod finished;
 mod history;
 mod ideas;
+mod jump;
 mod lesson;
 mod pictures;
 mod rename;
