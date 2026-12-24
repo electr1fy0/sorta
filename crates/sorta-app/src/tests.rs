@@ -674,14 +674,8 @@ fn folders_are_watched_from_their_page_and_all_of_them_from_the_menu_bar() {
     assert!(watched(&bar).is_empty(), "there is nothing to turn on yet");
     assert!(!bar.sees("quit"), "it is in the menu");
     bar.click("more");
-    // A Mac draws this menu itself.
-    if cfg!(target_os = "macos") {
-        bar.rt.resolve_popup(None).expect("the menu");
-        bar.wait();
-    } else {
-        assert!(bar.sees("quit"));
-        bar.press(Key::Escape);
-    }
+    assert!(bar.sees("quit"));
+    bar.press(Key::Escape);
 
     let mut ui = Ui::open();
     let downloads = ui.downloads.clone();
