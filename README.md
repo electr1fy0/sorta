@@ -66,14 +66,15 @@ The main actions have keyboard shortcuts, such as <kbd>⌘</kbd><kbd>2</kbd> to 
 
 ```bash
 sorta sort ~/Downloads                          # preview, then ask
-sorta duplicates ~/Photos                       # --trash moves the copies to the Trash
-sorta rename ~/Downloads --clean                # no more "(1)", "copy" and "final_v3"
-sorta rename ~/Photos --pattern "{date} {place|name}"
+sorta do ~/Downloads --type dmg --older-than "30 days" --trash
+sorta do ~/Photos --extra-copy --trash --subfolders
+sorta do ~/Downloads --every --clean            # no more "(1)", "copy" and "final_v3"
+sorta watch ~/Downloads                         # sort new files as they arrive
 sorta undo ~/Downloads
 ```
 
-Only files directly in the folder are touched, unless you add `--recursive`. `sorta --help` lists
-everything.
+`do` takes the same conditions and actions as a rule in the app, and does them once. Only files
+directly in the folder are touched, unless you add `--subfolders`. `sorta --help` lists everything.
 
 ### For scripts and agents
 
@@ -101,7 +102,7 @@ echo '{"IMG_2041.jpg": "Lisbon/Tram.jpg", "scan3.pdf": "Taxes/"}' | sorta move ~
 
 A rule is a folder and what belongs in it: file endings, or words in the name. When two rules
 fit a file, the top one wins. Drag them into the order you want in the app, or change them with
-`sorta config`. Every folder has its own rules, in `.sorta/config` inside it.
+`sorta rules`. Every folder has its own rules, in `.sorta/config` inside it.
 
 ```text
 Invoices = invoice, receipt
@@ -116,7 +117,7 @@ A rule's folder can also be anywhere else, such as `~/Pictures` or an external d
 Undo brings the files back.
 
 Changing the rules of one folder never changes another. Choose the folder at the top of **Rules**, or add
-`--in DIR` to `sorta config`. Without it, that is the folder you are in.
+`--in DIR` to `sorta rules`. Without it, that is the folder you are in.
 
 Sorta never takes files out of a code project, an app or a photo library.
 
@@ -124,16 +125,16 @@ A rule can also name the files it moves, so an invoice arrives in Invoices as `2
 it in the app, or add it on the command line:
 
 ```bash
-sorta config add "Invoices = invoice" --rename "{year}-{month} {name}" --clean
+sorta rules add --name invoice --move Invoices --rename "{year}-{month} {name}" --clean
 ```
 
 It can ask for more than a name: a file's age, its size, the website it came from, or text inside it,
 also in a scan or a photo of a receipt. Files can go to the Trash, or to a folder for each month:
 
 ```bash
-sorta config add ".dmg, .pkg" --older-than "30 days" --trash
-sorta config add "Archive/{year}-{month} = Screenshot" --older-than "1 month"
-sorta config add "Bank =" --text "account statement"
+sorta rules add --type dmg,pkg --older-than "30 days" --trash
+sorta rules add --name screenshot --older-than "1 month" --move "Archive/{year}-{month}"
+sorta rules add --text "account statement" --move Bank
 ```
 
 Text is read on your computer. On Linux, pictures and scans need Tesseract (`tesseract-ocr`), and

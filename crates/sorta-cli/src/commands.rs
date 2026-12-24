@@ -4,70 +4,57 @@ use std::path::{Path, PathBuf};
 
 use jiff::tz::TimeZone;
 use serde_json::json;
-use sorta_core::names::{FileType, Recipe, Replace};
-use sorta_core::{Error, Job, Record, Request, Result, Rules, Sorta, Status};
+use sorta_core::{Error, Job, Record, Request, Result, Rules, Sorta, Status, Verdict};
 
 use crate::output::{Output, print_line, size};
 use crate::run::{apply, review};
-use crate::{Command, Global, Names, Preset, config, update};
+use crate::{Command, Global, rules, update, watch};
 
 pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
     let sorta = Sorta::from_env()?;
     let job = Job::default();
-    let request = |dir: PathBuf, look_deep: bool| Request {
-        root: dir,
-        rules: rules(global),
-        max_depth: global.recurse_level.unwrap_or(if global.recursive || look_deep { usize::MAX } else { 0 }),
-        anyway: global.anyway,
-        ..Request::default()
-    };
+    let request = |dir: PathBuf| Request { root: dir, anyway: global.anyway, ..Request::default() };
     match command {
-        Command::Sort { dir, inline } => {
-            let mut request = request(dir, false);
-            if let Some(text) = inline {
-                // Lets one line hold several rules.
-                let text = text.replace("\\n", "\n");
-                let is_yaml = text.lines().any(|line| line.trim_start().starts_with("rules:"));
-                request.rules = Rules::Text(if is_yaml { text } else { text.replace(';', "\n") });
-            }
+        Command::Sort { dir, rules } => {
+            let request = Request { rules: rules.map_or(Rules::Automatic, Rules::File), ..request(dir) };
             review(&sorta, &sorta.plan_sort(&request, &job)?, global, output)?;
         }
-        Command::Duplicates { dir, keep, trash, nuke } => {
-            let mut request = request(dir, true);
+        Command::Do { dir, flags, keep } => {
+            let rule = flags.rule(None)?;
+            rules::allow_typed(&rule, &sorta, global, output)?;
+            if let Some(command) = &rule.also.run
+                && !output.can_ask()
+                && !sorta.command_allowed(command)
+            {
+                let message = "this command isn't allowed on this computer yet. Show it to the person, and if they \
+                               agree: sorta rules allow --command 'THE COMMAND' --yes";
+                return Err(Error::new("command_not_allowed", message));
+            }
+            let mut request = request(dir);
             for choice in keep {
                 let (group, path) = choice
                     .split_once('=')
                     .ok_or_else(|| Error::new("usage", format!("--keep needs GROUP=PATH, not {choice:?}")))?;
                 request.keepers.insert(group.to_owned(), path.to_owned());
             }
-            let plan = sorta.plan_duplicates(&request, &job)?;
-            let plan = if trash { plan.with_copies_in_trash() } else { plan };
-            if nuke && !global.yes && !global.dry_run && !output.can_ask() {
-                return Err(Error::new(
-                    "confirmation_required",
-                    "--nuke deletes files for good. Add --yes to go ahead",
-                ));
-            }
-            if nuke && global.yes && !plan.operations.is_empty() {
-                // Report only the deletion.
-                let record = sorta.apply(&plan, None, &job)?;
-                return delete(&sorta, &record, output);
-            }
-            if let Some(record) = review(&sorta, &plan, global, output)?
-                && nuke
-            {
-                delete(&sorta, &record, output)?;
-            }
-        }
-        Command::Rename { dir, names } => {
-            let mut plan = sorta.plan_rename(&request(dir, false), &recipe(names)?, &job)?;
+            let config = sorta.config(Some(&request.root), &Rules::Automatic)?.config;
+            let mut plan = sorta.plan_once(&request, &rule, &config, &job)?;
             // Only what changes is news here, and a folder can have thousands of other files.
             plan.unmatched.clear();
             review(&sorta, &plan, global, output)?;
         }
+        Command::Rules { within, command } => {
+            rules::run(command.unwrap_or(rules::Command::List), &within, &sorta, global, output)?;
+        }
+        Command::Templates { command } => {
+            rules::templates(command.unwrap_or(rules::TemplateCommand::List), &sorta, global, output)?;
+        }
+        Command::Watch { dir: None } => watch::list(&sorta, output),
+        Command::Watch { dir: Some(dir) } => watch::set(&dir, true, &sorta, global, output)?,
+        Command::Unwatch { dir } => watch::set(&dir, false, &sorta, global, output)?,
         Command::Move { dir, list } => {
             let moves = read_moves(list.as_deref())?;
-            review(&sorta, &sorta.plan_moves(&request(dir, true), &moves, &job)?, global, output)?;
+            review(&sorta, &sorta.plan_moves(&request(dir), &moves, &job)?, global, output)?;
         }
         Command::Apply { token, only } => {
             let plan = sorta.load_preview(&token)?;
@@ -85,16 +72,16 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
             };
             review(&sorta, &sorta.undo_plan(&record.id)?, global, output)?;
         }
-        Command::History { dir, oneline } => history(&sorta, dir.as_deref(), oneline, output)?,
+        Command::History { dir } => history(&sorta, dir.as_deref(), output)?,
         Command::Recover { dismiss } => recover(&sorta, dismiss, output)?,
-        Command::Config { within, command } => config::run(command, &within, &sorta, &rules(global), global, output)?,
         Command::Large { dir, count } => {
-            let files = sorta.largest(&request(dir, true), count, &job)?;
+            let request = Request { max_depth: usize::MAX, ..request(dir) };
+            let files = sorta.largest(&request, count, &job)?;
             let value = files.iter().map(|(path, size)| json!({"path": path, "size": size})).collect();
             output
                 .result(value, || files.iter().map(|(path, bytes)| format!("{:>8}  {path}\n", size(*bytes))).collect());
         }
-        Command::CheckIgnore { paths } => check_ignore(&sorta, &paths, &rules(global), output)?,
+        Command::Why { file, within } => why(&sorta, &file, within.as_deref(), output)?,
         Command::Guide => print_line(include_str!("guide.txt").trim_end()),
         Command::Skill => print_line(include_str!("skill.txt").trim_end()),
         Command::Update => update::run(output)?,
@@ -107,29 +94,6 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
         }
     }
     Ok(())
-}
-
-fn recipe(names: Names) -> Result<Recipe> {
-    let preset = names.preset.map(|preset| match preset {
-        Preset::Photos => FileType::Photos,
-        Preset::Music => FileType::Music,
-        Preset::Documents => FileType::Documents,
-    });
-    let recipe = Recipe {
-        files: names.files.or(preset),
-        clean: names.clean,
-        replace: names.find.map(|find| Replace { find, with: names.replace.unwrap_or_default(), regex: names.regex }),
-        pattern: names.pattern.or_else(|| preset.map(FileType::pattern)),
-        case: names.case,
-    };
-    if recipe.changes_nothing() {
-        return Err(Error::new("usage", "say how to rename: --clean, --find, --pattern, --preset or --case"));
-    }
-    Ok(recipe)
-}
-
-fn rules(global: &Global) -> Rules {
-    global.config_path.clone().map_or(Rules::Automatic, Rules::File)
 }
 
 fn read_moves(list: Option<&Path>) -> Result<BTreeMap<String, String>> {
@@ -145,15 +109,7 @@ fn read_moves(list: Option<&Path>) -> Result<BTreeMap<String, String>> {
     })
 }
 
-fn delete(sorta: &Sorta, record: &Record, output: &Output) -> Result<()> {
-    let freed = sorta.delete_set_aside(record, &Job::default())?;
-    let count = record.operations.len();
-    let value = json!({"status": "deleted", "root": record.root, "count": count, "freed": freed});
-    output.result(value, || format!("Deleted {count} extra copies and freed {}.", size(freed)));
-    Ok(())
-}
-
-fn history(sorta: &Sorta, dir: Option<&Path>, oneline: bool, output: &Output) -> Result<()> {
+fn history(sorta: &Sorta, dir: Option<&Path>, output: &Output) -> Result<()> {
     let records = sorta.records(dir)?;
     let value = records
         .iter()
@@ -170,10 +126,6 @@ fn history(sorta: &Sorta, dir: Option<&Path>, oneline: bool, output: &Output) ->
             return "No changes yet.".into();
         }
         let line = |record: &Record| {
-            if oneline {
-                let count = record.operations.len();
-                return format!("{} {} {count} {}\n", record.id, record.mode.as_str(), record.root);
-            }
             let time = record.created_at.to_zoned(TimeZone::system()).strftime("%Y-%m-%d %H:%M");
             let state = match record.status {
                 Status::Done if record.undone_by.is_some() => "  (undone)",
@@ -219,30 +171,68 @@ fn recover(sorta: &Sorta, dismiss: bool, output: &Output) -> Result<()> {
     Ok(())
 }
 
-fn check_ignore(sorta: &Sorta, given: &[PathBuf], rules: &Rules, output: &Output) -> Result<()> {
-    let (dir, path) = match given {
-        [dir, path] => (dir.clone(), path.clone()),
-        [path, ..] => (PathBuf::from("."), path.clone()),
-        [] => return Err(Error::new("usage", "a path is required")),
-    };
+fn why(sorta: &Sorta, file: &Path, within: Option<&Path>, output: &Output) -> Result<()> {
     let absolute = |path: &Path| std::path::absolute(path).map_err(|e| Error::io(path, &e));
-    let dir = absolute(&dir)?;
-    let path = if path.is_absolute() { path } else { dir.join(path) };
-    let outside = || Error::new("invalid_path", format!("{} is not inside {}", path.display(), dir.display()));
-    let rel = path.strip_prefix(&dir).ok().and_then(Path::to_str).ok_or_else(outside)?.replace('\\', "/");
-    let rel = rel.strip_prefix("./").unwrap_or(&rel);
-    sorta_core::paths::validate(rel)?;
-    let rule = sorta.explain_ignore(&dir, rel, rules)?;
+    let file = absolute(file)?;
+    let folder = match within {
+        Some(dir) => absolute(dir)?,
+        None => file.parent().map(Path::to_path_buf).unwrap_or_default(),
+    };
+    let outside = || Error::new("invalid_path", format!("{} is not inside {}", file.display(), folder.display()));
+    let rel = file.strip_prefix(&folder).ok().and_then(Path::to_str).ok_or_else(outside)?.replace('\\', "/");
+    sorta_core::paths::validate(&rel)?;
+    if let Some(ignore) = sorta.explain_ignore(&folder, &rel, &Rules::Automatic)? {
+        let value = json!({"path": rel, "ignored": true, "pattern": ignore.pattern, "source": ignore.source});
+        output.result(value, || {
+            if ignore.source.starts_with("a ") || ignore.source.starts_with("an ") {
+                format!("{rel} is left alone: {} is {}", ignore.pattern, ignore.source)
+            } else {
+                format!("{rel} is ignored by {:?} from {}", ignore.pattern, ignore.source)
+            }
+        });
+        return Ok(());
+    }
+    let config = sorta.config(Some(&folder), &Rules::Automatic)?.config;
+    let trial = sorta.try_rules(&file, &config)?;
+    let takes = trial.verdicts.iter().position(|verdict| *verdict == Verdict::Takes);
+    let rules: Vec<_> = config
+        .rules
+        .iter()
+        .zip(&trial.verdicts)
+        .enumerate()
+        .map(|(i, (rule, verdict))| {
+            let (fits, why) = match verdict {
+                Verdict::Takes | Verdict::TooLate => (true, None),
+                Verdict::No(why) => (false, Some(why.clone())),
+            };
+            json!({"number": i + 1, "title": rule.title(), "fits": fits, "why_not": why})
+        })
+        .collect();
     let value = json!({
-        "path": rel, "ignored": rule.is_some(),
-        "pattern": rule.as_ref().map(|rule| &rule.pattern), "source": rule.as_ref().map(|rule| &rule.source),
+        "path": rel, "ignored": false, "taken_by": takes.map(|i| i + 1), "goes_to": trial.place,
+        "blocked": trial.blocked, "rules": rules,
     });
-    output.result(value, || match &rule {
-        Some(rule) if rule.source.starts_with("a ") || rule.source.starts_with("an ") => {
-            format!("{rel} is left alone: {} is {}", rule.pattern, rule.source)
+    output.result(value, || {
+        let mut text = match (takes, &trial.place) {
+            (Some(i), Some(place)) => {
+                let rule = &config.rules[i];
+                let to = if rule.trash { "the Trash".to_owned() } else { place.clone() };
+                format!("Rule {} ({}) takes it, to {to}\n", i + 1, rule.title())
+            }
+            _ => "No rule moves it.\n".to_owned(),
+        };
+        if let Some(blocked) = &trial.blocked {
+            text += &format!("It can't go there: {blocked}\n");
         }
-        Some(rule) => format!("{rel} is ignored by {:?} from {}", rule.pattern, rule.source),
-        None => format!("{rel} is not ignored"),
+        for (i, (rule, verdict)) in config.rules.iter().zip(&trial.verdicts).enumerate() {
+            let says = match verdict {
+                Verdict::Takes => "takes it",
+                Verdict::TooLate => "fits, but a rule above takes it",
+                Verdict::No(why) => why,
+            };
+            text += &format!("{:>3}. {}: {says}\n", i + 1, rule.title());
+        }
+        text
     });
     Ok(())
 }

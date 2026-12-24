@@ -1,11 +1,10 @@
-sorta: sort a folder by rule. Notes for scripts and AI agents.
+sorta: sort, rename and clean up folders by rule. Notes for scripts and AI agents.
 
 If you are an AI agent
 Use sorta instead of mv, rm or a script of your own: every change can be previewed first and undone
 later, and nothing is overwritten. Preview with --json and tell the user in a few words what would
 change. Apply it once they agree, or right away if they already told you to go ahead. Then say how
-many files changed, and that you can undo it. "duplicates --nuke" can't be undone, so only use it
-if they asked to delete the copies for good.
+many files changed, and that you can undo it.
 
 Nothing changes until you apply a preview:
 
@@ -14,137 +13,111 @@ Nothing changes until you apply a preview:
   sorta apply TOKEN --only ID,ID   do some of it
   sorta undo DIR --yes --json      put the files back
 
-Add --yes to any of the commands below to preview and apply in one step. Without --yes, and without
-a terminal to ask in, they only preview. A preview lasts a day. Files that changed since are skipped,
-never overwritten.
+Add --yes to preview and apply in one step. Without --yes, and without a terminal to ask in, sort,
+do, move and undo only preview. A preview lasts a day. Files that changed since are skipped, never
+overwritten. Changes to rules, templates and watching happen right away; --dry-run shows them only.
 
 Commands
-  sort DIR            Move files into folders by rule. --recursive also looks into subfolders.
-                      --inline "Images = .jpg, .png; Docs = .pdf" uses these rules instead.
-  duplicates DIR      Set aside extra copies in DIR/.sorta/duplicates. Keeps the oldest file whose name
-                      and folders don't say "copy" or "(1)". --keep GROUP=PATH picks another.
-                      --trash moves the extras to the system's Trash instead,
-                      and --nuke deletes them for good.
-  rename DIR          Give files new names. See below.
-  move DIR [FILE]     Move and rename the files you choose. See below.
-  apply TOKEN         Apply a preview.
-  undo [DIR]          Undo the last change to DIR, or --id ID.
-  history [DIR]       Past changes, newest first.
-  recover             Finish after a crash by putting files back.
-  config              list, add "Folder = word, .ext", remove FOLDER, check FILE, path, init DIR.
-                      add --rename "{year}-{month} {name}" --clean also names the files it moves.
-                      add, remove, on and off change the user's rules, so ask first. See below.
-                      Every folder has its own rules: --in DIR says which, or else the current folder.
-  large DIR           The largest files.
-  check-ignore PATH   Why a file is left alone.
+  sort DIR              Sort the folder by its rules.
+  do DIR FLAGS          Do something once: say which files and what happens to them.
+  move DIR [FILE]       Move and rename the files you choose. See below.
+  apply TOKEN           Apply a preview.
+  undo [DIR]            Undo the last change to DIR, or --id ID.
+  history [DIR]         Past changes, newest first.
+  rules                 The rules of a folder. See below.
+  templates             Rules to pick from, for any folder.
+  watch [DIR]           Sort new files in DIR as they arrive. Without DIR, what is watched.
+  unwatch DIR           Stop that.
+  large DIR             The largest files.
+  why FILE              Which rule takes a file and why the others don't, or why it is left alone.
+  recover               Finish after a crash by putting files back.
 
-Projects
-Sorta never looks inside a code project (.git, package.json with code and so on), an app, a virtual
-machine or a saved web page's folder, also with --recursive. Asked to change one itself, it fails with
-the code "protected_folder". --anyway goes ahead in that folder, though not in projects inside it.
-Moving files there can break it, so ask the person first. System folders are always refused.
+A rule, or doing something once
+"do", "rules add", "rules edit" and "templates add" take the same flags.
 
-Files that belong together
-A Live Photo's video, a RAW photo, subtitles and .xmp or .aae files go where the photo, JPEG or film with
-the same name goes, and are renamed with it. "move" does only what your list says, so list all of them.
+  sorta do ~/Downloads --type dmg,pkg --older-than "30 days" --trash --json
+  sorta rules add --in ~/Downloads --name invoice,receipt --type pdf --move "Bills/{year}"
+
+Which files. All of them have to fit, or with --any one of them.
+  --type pdf,images            Endings, or kinds: documents, images, videos, music, archives, installers.
+  --name invoice,receipt       One of these words is in the name. Use --name again to ask for another too.
+  --not-name draft             --not-type too.
+  --starts-with IMG_           Also --ends-with, --named (the whole name) and --name-regex.
+  --older-than "30 days"       Since it arrived or last changed: minutes, hours, days, weeks, months, years.
+  --newer-than "7 days"        Arrived or changed in this time.
+  --not-used-for "2 days"      Like --older-than, but opening it starts the time again. See below.
+  --larger-than "100 MB"       Also --smaller-than.
+  --from example.com           Downloaded from this site. Several with commas. Also --not-from.
+  --text "account statement"   This is in the file's text. Also --not-text.
+  --extra-copy                 The same as another file. One of them is always kept.
+  --every                      Every file.
+  --subfolders                 Also files in the folders inside, but not in projects or folders that rules fill.
+
+What happens
+  --move FOLDER                Inside the sorted folder, or a full path such as "~/Archive" (quoted).
+                               {year}, {month}, {day} and {date} make folders by the file's date.
+  --trash                      To the system's Trash.
+  --clean                      Remove "(1)", "copy" and "final_v3" from names. Write dates as 2026-12-22.
+  --find TEXT --replace TEXT   Ignores case. With --regex, --replace may use ${1}.
+  --rename "{date} {name}"     Build names from blocks. See below.
+  --case CASE                  snake, kebab, camel, pascal, upper, lower or title.
+  --copy-to FOLDER             Also put a copy there.
+  --run 'COMMAND'              Then run it on each file. See below.
+
+With new names and no --move or --trash, files stay where they are and are only renamed. A file's
+ending never changes.
+
+Extra copies
+  sorta do DIR --extra-copy --trash --subfolders
+
+The oldest file whose name and folders don't say "copy" or "(1)" stays. The preview has
+"duplicate_groups"; --keep GROUP=PATH picks another one to stay. Without --subfolders only files next
+to each other are compared. Use --move FOLDER instead of --trash to set the copies aside.
+
+Sorting by itself
+Saving a rule moves nothing. "sort DIR" sorts what is there, and "watch DIR" sorts what arrives from
+then on. When the user asks for files to be sorted "automatically", "from now on" or "always", do
+both steps and check that "watching" is true before you say so:
+
+  Put the rule on the folder where the files arrive, which is often Downloads, not where they should
+  end up. Name that place with a full path:
+    sorta rules add --in ~/Downloads --type pdf --text "BITE401L" --move ~/Documents/sem-6/networks
+    sorta watch ~/Downloads
+
+A folder that gets rules or watching shows up in the Sorta app, where the user can see and change them.
+Watching takes every rule of the folder, not just yours, so look at "rules --in DIR" first.
 
 Rules
-A rule is a folder and words from file names. Any one of the words is enough. For PDFs that also have
-"invoice" in the name, ask for more with --and: config add "Bills = .pdf" --and "invoice, bill" --and acme
-In a rules file that is "all_of: [[.pdf], [invoice, bill], [acme]]". "!draft" fits names without that word.
+Every folder has its own rules: --in DIR says which folder, or else the current one. A new folder
+starts with rules by type. These change the user's rules, so ask first.
 
-When two rules fit, the top one wins. "config list" shows them from the top. "config add" puts a new rule there, and one for * at the bottom. It takes conditions
-too, and a file must meet them all:
+  rules                         List them, numbered, from the one that wins.
+  rules add FLAGS               Add one at the top. One with --every goes to the bottom. --title names it.
+  rules edit RULE FLAGS         Each flag replaces that part. --without older-than,copy-to takes parts out.
+  rules move RULE NUMBER        The top rule wins when several fit a file.
+  rules off RULE / on RULE      A rule that is off keeps its place and takes no files.
+  rules remove RULE
+  rules ignore PATTERN          Leave files such as "*.iso" alone. Also unignore.
+  rules export FILE             Also import FILE, which adds its rules on top.
 
-  --older-than "30 days"       Since it arrived or last changed: minutes, hours, days, weeks, months or years.
-  --not-used-for "2 days"      The same, and opening it starts the time again. See below.
-  --larger-than "100 MB"       Also --smaller-than.
-  --from example.com           Downloaded from this site. Repeat it for any of several.
-  --text "account statement"   This is in the file's text. Repeat it for any of several.
-  --extra-copy                 The same as another file here. One of them is always kept.
-  --trash                      To the system's Trash instead of a folder: config add ".dmg" --trash
+RULE is its number in the list, its title, or the folder it moves to. In --json a rule has a key for
+each flag: "type", "older_than", "move" and so on. "name", "starts_with", "ends_with" and "named" are
+lists of lists: one word of each list has to fit. "title" is what the rule is called. "rules" prints
+{"rules": [...], "ignore": [...], "path": ...}, and after a change also "saved" and "watching".
 
-A Mac notes when someone opens a file. Windows and Linux only note some openings, so there --not-used-for
-may count from the last change. Reading a file, as scripts and search indexes do, never counts.
+Templates
+A template is one rule or several, to give to any folder. "By type" and "By month" come with Sorta.
 
-Text is read from PDFs, Word, Excel, PowerPoint, OpenDocument, EPUB, web pages and text files, and on
-this computer from pictures and scans. A Mac and Windows do that themselves. Linux needs Tesseract
-(tesseract-ocr), and pdftoppm (poppler-utils) for scanned PDFs. Only the first 3 pages of a scan are
-read.
+  templates                     List them with their rules.
+  templates use T --in DIR      Give the folder the rules of T that it lacks, on top. T is a number or title.
+  templates add FLAGS           A new one with that rule. --into T adds the rule to a template instead.
+  templates save --in DIR --title School      Keep all rules of a folder, or name some: "save 1 3".
+  templates remove T
 
-"Archive =" has no words, so with a condition it takes files with any name. "Archive/{year}-{month}"
-makes a folder for each month.
-
-A rule's folder is inside the sorted one, or written in full to send files elsewhere: "~/Pictures =
-screenshot" or "/Volumes/Backup/Scans = .pdf" (quote it, so that the shell leaves ~ to Sorta). Outside
-your home folder it has to exist already, so files stay while a disk isn't connected. Paths to other
-folders are full ones in "from" and "to", and undo brings the files back. A change with the kind "trash" can be undone, unless a Mac keeps Sorta
-out of the Trash. A rule about days or longer also looks at files that are already in the folders of other rules.
-
-In a rules file in YAML, the top rule wins if it says "top_rule_wins: true", as the files that Sorta
-writes do. Without that line the lower one wins, as it did up to 0.9.1. A rule with a higher "priority"
-goes above the others.
-
-A folder keeps its rules in DIR/.sorta/config, or in Sorta's data folder if DIR can't be written to. One without
-rules goes by ~/.sorta/config if someone made that, or by the built-in rules, and the first change gives it a copy.
-
-"config add --name" gives a rule a name, which is "name" in a file and changes nothing about what it does. Without
-one it goes by its folder. "config remove", "off" and "on" take a name or a folder, and look for the name first.
-
-"config off Bills" turns off the rules for a folder, and "config on Bills" turns them on again. A rule
-that is off keeps its place and takes no files, so the next one that fits does. In a file it has "priority: -1".
-
-More for rules
-  --newer-than "7 days"        Arrived or changed in this time.
-  --not-from, --not-text       Not from this site, or without this in the text. Words in a name can start with "!".
-  --any                        One word or condition is enough, instead of all.
-  --subfolders                 Also files from the folders inside, but not from projects or the folders that rules fill.
-  --stay                       Only new names, files stay in their folder: config add "IMG_" --stay --find IMG_ --replace Goa
-  --find, --replace, --regex, --case   As in "sorta rename", also when files move.
-
-In a rules file these are "older_than: not(7 days)", "older_than: unused(2 days)" for --not-used-for, "from: [not(x.com)]", "text: [not(draft)]", "fit: any", "subfolders: true",
-"stay: true", "replace", "replace_with", "replace_regex: true" and "case". Versions before 0.11.0 skip a rule with
-"stay", and don't know the others.
-
-Besides moving
-A rule can also do these. In a rules file they are "copy_to: ..." and "run: ...".
-
-  --copy-to FOLDER             Also put a copy there. Written like the rule's folder, such as ~/Backup.
-  --run 'COMMAND'              Then run it on each file: /bin/sh, or PowerShell on Windows. The file is in
-                               $SORTA_FILE ($env:SORTA_FILE), and in $1 except on Windows. Not with --trash.
-
-Undo takes copies back if they haven't changed. It can't undo what a command did, so say
-that before you add one. A command only runs once it is allowed on this computer, in exactly this text.
-"config allow" asks the person about each. Never run "config allow --yes" for a command that the person
-hasn't read and agreed to. What didn't work is in "notes" of the result.
-
-"config export FILE" saves the rules, and "config import FILE" adds those from a file on top.
-
-Renaming
-Use one or more of these. They happen in this order, and the file's ending never changes:
-
-  --clean                      Remove "(1)", "copy", "final_v3". Write dates as 2026-12-22.
-  --find TEXT --replace TEXT   Ignores case. With --regex, --replace may use ${1}.
-  --pattern "{date} {name}"    Build the name from blocks.
-  --case CASE                  snake, kebab, camel, pascal, upper, lower or title.
-  --type TYPE                  Only photos (with videos), music or documents.
-  --preset TYPE                Only those files, with a pattern that suits them.
-
-Blocks in a pattern
-  name        The name now, after --clean and --find.
-  number      Counts 001, 002. {number:2} counts 01, 02. Goes on from numbers that are there.
-  date time   When a photo or video was taken. Otherwise the date in the name, then the date inside a
-              PDF, then when the file last changed. Also year, month and day.
-  folder      The folder the file is in, or that a rule moves it to.
-  place region country camera          From photos and videos. Places are looked up on this computer.
-  artist album title track             From music. PDFs can have a title and author too.
-  found date  The first date written in the file's text.
-  after:WORDS What follows these words in the text: a number or code, a date, or the rest of the line.
-              "{found date} Invoice {after:Invoice No}" gives "2026-03-14 Invoice INV-204.pdf".
-
-{place|name} uses the first one a file has. A file that lacks a block is skipped, with the reason.
-When two files would get the same name, the second gets a 2. Doing the same rename again changes
-nothing. For names that only you can think of, use move.
+Watching
+"watch DIR" asks the Sorta app to sort files as they arrive, by the folder's rules, without asking.
+Files that are there already stay: "sort" moves those. It needs the app, which keeps running in the
+menu bar or tray. It moves files later without a preview, so ask before you turn it on.
 
 When you decide where files go
 Sorta has no AI of its own: you are it. For "put my trip photos together" or "give these clearer
@@ -157,6 +130,52 @@ names", look at the files, decide, and send the whole list as JSON, from old pat
 A new path that ends with "/" is a folder, and the file keeps its name. Folders are made for you.
 Nothing is overwritten: a file whose place is taken is skipped. This works in subfolders too.
 Prefer it to mv, because it can be previewed and undone.
+
+Blocks in a name
+  name        The name now, after --clean and --find.
+  number      Counts 001, 002. {number:2} counts 01, 02. Goes on from numbers that are there.
+  date time   When a photo or video was taken. Otherwise the date in the name, then the date inside a
+              PDF, then when the file last changed. Also year, month and day.
+  folder      The folder the file is in, or that it moves to.
+  place region country camera          From photos and videos. Places are looked up on this computer.
+  artist album title track             From music. PDFs can have a title and author too.
+  found date  The first date written in the file's text.
+  after:WORDS What follows these words in the text: a number or code, a date, or the rest of the line.
+              "{found date} Invoice {after:Invoice No}" gives "2026-03-14 Invoice INV-204.pdf".
+
+{place|name} uses the first one a file has. A file that lacks a block keeps its name; if it isn't
+moving either, it is skipped, with the reason. When two files would get the same name, the second gets
+a 2. Doing the same rename again changes nothing.
+
+Text and use
+Text is read from PDFs, Word, Excel, PowerPoint, OpenDocument, EPUB, web pages and text files, and on
+this computer from pictures and scans. A Mac and Windows do that themselves. Linux needs Tesseract
+(tesseract-ocr), and pdftoppm (poppler-utils) for scanned PDFs. Only the first 3 pages of a scan are
+read.
+
+A Mac notes when someone opens a file. Windows and Linux only note some openings, so there
+--not-used-for may count from the last change. Reading a file, as scripts do, never counts.
+
+Commands in rules
+--run uses /bin/sh, or PowerShell on Windows. The file is in $SORTA_FILE ($env:SORTA_FILE), and in $1
+except on Windows. Undo can't take back what a command did, so say that before you add one. A command
+only runs once it is allowed on this computer, in exactly this text: "rules allow" asks the person
+about each, and "rules allow --command 'TEXT'" allows one for "do". Never add --yes to these for a
+command that the person hasn't read and agreed to. What didn't work is in "notes" of the result.
+
+Projects
+Sorta never looks inside a code project (.git, package.json with code and so on), an app, a virtual
+machine or a saved web page's folder. Asked to change one itself, it fails with the code
+"protected_folder". --anyway goes ahead in that folder, though not in projects inside it. Moving files
+there can break it, so ask the person first. System folders are always refused.
+
+Files that belong together
+A Live Photo's video, a RAW photo, subtitles and .xmp or .aae files go where the photo, JPEG or film with
+the same name goes, and are renamed with it. "move" does only what your list says, so list all of them.
+
+Rules files
+Rules are YAML in DIR/.sorta/config, or in Sorta's data folder if DIR can't be written to. Change them
+with the commands above. "sort --rules FILE" sorts by another file.
 
 Output with --json is one line on stdout:
   {"ok":true,"result":{...}}

@@ -13,6 +13,8 @@ pub struct Settings {
     pub paused: bool,
     /// Where the `sorta` command was installed from this app, and which version.
     pub command: Option<InstalledCommand>,
+    /// The app that ran last, so that `sorta watch` can find it.
+    pub program: Option<PathBuf>,
     /// How many seconds new files stayed put up to v0.11.1. Rules ask for it now, and then this is 0.
     pub wait: u64,
     /// Don't look for new versions.

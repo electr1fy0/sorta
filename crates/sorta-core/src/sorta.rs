@@ -580,14 +580,13 @@ impl Sorta {
         Ok(places.collect())
     }
 
-    /// What a rule would do in a folder, before anyone saves it. `config` has the rules of the folder, of which
-    /// `above` come before this one. Its command isn't in the plan unless it is allowed.
-    pub fn try_rule(&self, request: &Request, rule: &Rule, config: &Config, above: usize, job: &Job) -> Result<Trying> {
-        let rule = Rule { off: false, ..rule.clone() };
-        let only = Config { rules: vec![rule.clone()], ignore: config.ignore.clone(), warnings: Vec::new() };
+    /// Proposes doing what one rule says, once, whether or not it is saved. `config` has the rules of the folder,
+    /// which only say what to leave alone and which folders they fill.
+    pub fn plan_once(&self, request: &Request, rule: &Rule, config: &Config, job: &Job) -> Result<Plan> {
         // The others don't take anything now, but it matters which folders they fill.
-        let mut with_others = only.clone();
-        with_others.rules.extend(config.rules.iter().map(|rule| Rule { off: true, ..rule.clone() }));
+        let mut rules = vec![Rule { off: false, ..rule.clone() }];
+        rules.extend(config.rules.iter().map(|rule| Rule { off: true, ..rule.clone() }));
+        let with_others = Config { rules, ignore: config.ignore.clone(), warnings: Vec::new() };
         let request = Request { rules: Rules::Text(with_others.to_yaml()), ..request.clone() };
         let mut plan = self.plan_sort(&request, job)?;
         // So that the list and the history say what this is.
@@ -599,6 +598,15 @@ impl Sorta {
             }
             plan.summary = summary(plan.mode, &plan.operations);
         }
+        Ok(plan)
+    }
+
+    /// What a rule would do in a folder, before anyone saves it. `config` has the rules of the folder, of which
+    /// `above` come before this one. Its command isn't in the plan unless it is allowed.
+    pub fn try_rule(&self, request: &Request, rule: &Rule, config: &Config, above: usize, job: &Job) -> Result<Trying> {
+        let rule = Rule { off: false, ..rule.clone() };
+        let plan = self.plan_once(request, &rule, config, job)?;
+        let only = Config { rules: vec![rule.clone()], ignore: config.ignore.clone(), warnings: Vec::new() };
         let root = Root::open(&request.root)?;
         let ignore = self.ignore(&root, &only, false)?;
         let changing: HashSet<&str> = plan
@@ -1181,7 +1189,10 @@ impl Draft {
                         let destination = paths::join(paths::parent(&candidates[i].destination), &name);
                         candidates[i].destination = destination;
                     }
-                    Some(Err(reason)) if typed.contains_key(&candidates[i].file.rel) => {
+                    // A file that moves does so without the new name. One that doesn't has nothing else to do.
+                    Some(Err(reason))
+                        if candidates[i].kind == Kind::Rename || typed.contains_key(&candidates[i].file.rel) =>
+                    {
                         let path = candidates[i].file.rel.clone();
                         refused.insert(path.clone());
                         self.skipped.push(Skipped { path, reason });

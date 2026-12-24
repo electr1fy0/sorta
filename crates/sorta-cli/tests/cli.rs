@@ -54,17 +54,36 @@ impl Bench {
         String::from_utf8(out.stdout).unwrap()
     }
 
+    /// Where each change of a preview would put a file.
+    fn goes(&self, args: &[&str]) -> Vec<String> {
+        let preview = self.ok(args);
+        let changes = preview["changes"].as_array().unwrap().iter();
+        changes.map(|op| op["to"].as_str().unwrap().to_owned()).collect()
+    }
+
+    fn write(&self, rel: &str, text: &str) {
+        std::fs::write(self.dir.join(rel), text).unwrap();
+    }
+
+    /// Makes these the folder's only rules.
+    fn rules(&self, yaml: &str) {
+        std::fs::create_dir_all(self.dir.join(".sorta")).unwrap();
+        self.write(".sorta/config", yaml);
+    }
+
     fn has(&self, rel: &str) -> bool {
         Path::new(&self.dir).join(rel).exists()
     }
 }
 
-const RULES: &str = "Docs = .txt; Pics = .png, .jpg";
+const RULES: &str =
+    "top_rule_wins: true\nrules:\n  - {folder: Docs, keywords: [.txt]}\n  - {folder: Pics, keywords: [.png, .jpg]}\n";
 
 #[test]
 fn preview_apply_undo() {
     let bench = Bench::new(&[("a.txt", "a"), ("b.png", "b"), ("c.zip", "c"), ("deep/d.txt", "d")]);
-    let preview = bench.ok(&["sort", ".", "--inline", RULES]);
+    bench.rules(RULES);
+    let preview = bench.ok(&["sort", "."]);
     assert_eq!(preview["status"], "preview");
     assert_eq!(preview["changes"].as_array().unwrap().len(), 2, "subfolders are left alone");
     assert!(bench.has("a.txt"));
@@ -90,11 +109,12 @@ fn preview_apply_undo() {
 #[test]
 fn nothing_changes_without_a_yes() {
     let bench = Bench::new(&[("a.txt", "a")]);
-    let text = bench.text(&["sort", ".", "--inline", RULES]);
+    bench.rules(RULES);
+    let text = bench.text(&["sort", "."]);
     assert!(text.contains("Docs (1)\n  a.txt\n") && text.contains("sorta apply "), "{text}");
-    bench.text(&["sort", ".", "--inline", RULES, "--dry-run"]);
+    bench.text(&["sort", ".", "--dry-run"]);
     assert!(bench.has("a.txt"));
-    let text = bench.text(&["s", ".", "--inline", RULES, "-y"]);
+    let text = bench.text(&["sort", ".", "-y"]);
     assert!(text.starts_with("Moved 1 file.\nTo put them back: sorta undo \""), "{text}");
     assert!(bench.has("Docs/a.txt"));
 }
@@ -102,80 +122,138 @@ fn nothing_changes_without_a_yes() {
 #[test]
 fn a_project_needs_a_deliberate_yes() {
     let bench = Bench::new(&[(".git/HEAD", "x"), ("a.txt", "a"), ("inner/go.mod", "x"), ("inner/b.txt", "b")]);
-    let sort = ["sort", ".", "-r", "--inline", RULES];
+    let sort = ["do", ".", "--type", "txt", "--subfolders", "--move", "Docs"];
     assert_eq!(bench.error(&sort), (1, "protected_folder".into()));
     let out = bench.command(&sort).output().unwrap();
     assert!(String::from_utf8_lossy(&out.stderr).contains("--anyway"));
     let preview = bench.ok(&[&sort[..], &["--anyway"]].concat());
     assert_eq!(preview["changes"].as_array().unwrap().len(), 1);
-    assert_eq!(preview["skipped"][0]["path"], "inner");
     bench.ok(&["apply", preview["token"].as_str().unwrap()]);
     bench.ok(&["undo", ".", "--yes"]);
     assert!(bench.has("a.txt"));
-    assert_eq!(bench.text(&["check-ignore", "inner/b.txt"]).trim(), "inner/b.txt is left alone: inner is a project");
+    assert_eq!(
+        bench.text(&["why", "inner/b.txt", "--in", "."]).trim(),
+        "inner/b.txt is left alone: inner is a project"
+    );
 }
 
 #[test]
-fn a_recursive_sort_looks_into_subfolders() {
-    let bench = Bench::new(&[("one/a.txt", "a"), ("one/two/b.txt", "b")]);
-    let count = |args: &[&str]| {
-        let args = [&["sort", ".", "--inline", RULES], args].concat();
-        bench.ok(&args)["changes"].as_array().unwrap().len()
-    };
-    assert_eq!((count(&[]), count(&["--recurse-level", "1"]), count(&["-r"])), (0, 1, 2));
-}
-
-#[test]
-fn duplicates_are_set_aside_or_deleted() {
-    let files = [("a.txt", "same"), ("b/c.txt", "same"), ("d.txt", "diff")];
+fn something_can_be_done_once() {
+    let files = [("acme invoice.pdf", "1"), ("draft invoice.pdf", "2"), ("notes.txt", "3"), ("deep/invoice.pdf", "4")];
     let bench = Bench::new(&files);
-    let preview = bench.ok(&["duplicates", "."]);
-    let group = &preview["duplicate_groups"][0];
-    assert_eq!(group["keep"], "a.txt");
-    let keep = format!("{}=b/c.txt", group["id"].as_str().unwrap());
-    bench.ok(&["duplicates", ".", "--keep", &keep, "--yes"]);
-    assert!(bench.has("b/c.txt") && bench.has(".sorta/duplicates/a.txt") && !bench.has("a.txt"));
+    let once = ["do", ".", "--type", "pdf", "--name", "invoice", "--not-name", "draft", "--move", "Bills"];
+    assert_eq!(bench.goes(&once), ["Bills/acme invoice.pdf"]);
+    assert_eq!(bench.goes(&[&once[..], &["--subfolders"]].concat()).len(), 2);
+    assert_eq!(bench.goes(&["do", ".", "--every", "--move", "All"]).len(), 3);
+    assert_eq!(bench.goes(&["do", ".", "--named", "notes", "--find", "no", "--replace", "foot"]), ["foottes.txt"]);
+    bench.ok(&[&once[..], &["--yes"]].concat());
+    assert!(bench.has("Bills/acme invoice.pdf") && !bench.has(".sorta/config"), "no rule is saved");
+    bench.ok(&["undo", ".", "--yes"]);
+    assert!(bench.has("acme invoice.pdf"));
 
-    let bench = Bench::new(&files);
-    assert_eq!(bench.error(&["duplicates", ".", "--nuke"]), (1, "confirmation_required".into()));
-    let deleted = bench.ok(&["dupl", ".", "--nuke", "--yes"]);
-    assert_eq!((&deleted["count"], &deleted["freed"]), (&1.into(), &4.into()));
-    assert!(bench.has("a.txt") && !bench.has("b/c.txt") && !bench.has(".sorta"));
+    for incomplete in [&["--move", "x"][..], &["--name", "a"], &["--name", "a", "--replace", "b"]] {
+        assert_eq!(bench.error(&[&["do", "."], incomplete].concat()), (1, "usage".into()), "{incomplete:?}");
+    }
+    assert_eq!(bench.json(&["do", ".", "--every", "--older-than", "soon"]).0, 2);
+    assert_eq!(bench.json(&["do", ".", "--every", "--move", "x", "--trash"]).0, 2);
+    let run = ["do", ".", "--every", "--move", "x", "--run", "echo"];
+    assert_eq!(bench.error(&run), (1, "command_not_allowed".into()));
+    assert_eq!(bench.error(&["rules", "allow", "--command", "echo"]), (1, "not_interactive".into()));
+    bench.ok(&["rules", "allow", "--command", "echo", "--yes"]);
+    bench.ok(&run);
 }
 
 #[test]
 fn rules_can_be_changed_from_the_command_line() {
     let bench = Bench::new(&[("a.epub", "a"), ("b.log", "b")]);
-    assert_eq!(bench.ok(&["config", "path"])["exists"], false);
-    bench.ok(&["config", "add", "Books = .epub, novel"]);
-    bench.ok(&["config", "add", "!*.log"]);
-    let rules = bench.ok(&["config", "list"]);
-    assert_eq!(rules["rules"][0]["words"], serde_json::json!([".epub", "novel"]));
-    assert_eq!(bench.ok(&["sort", "."])["changes"][0]["to"], "Books/a.epub");
-    assert_eq!(bench.ok(&["check-ignore", "b.log"])["pattern"], "*.log");
-    bench.ok(&["config", "remove", "Books"]);
-    bench.ok(&["config", "add", "Sagas = .epub, .pdf", "--and", "a, z", "--and", "!draft"]);
-    let rules = bench.ok(&["config", "list"]);
-    assert_eq!(rules["rules"][0]["all_of"], serde_json::json!([[".epub", ".pdf"], ["a", "z"], ["!draft"]]));
-    assert_eq!(bench.ok(&["sort", "."])["changes"][0]["to"], "Sagas/a.epub");
-    bench.ok(&["config", "off", "Sagas"]);
-    assert_eq!(bench.ok(&["config", "list"])["rules"][0]["off"], true);
-    assert_ne!(bench.ok(&["sort", "."])["changes"][0]["to"], "Sagas/a.epub");
-    bench.ok(&["config", "on", "Sagas"]);
-    assert_eq!(bench.ok(&["sort", "."])["changes"][0]["to"], "Sagas/a.epub");
-    assert_eq!(bench.error(&["config", "off", "Books"]), (1, "rule_not_found".into()));
-    bench.ok(&["config", "add", "Later = .mobi", "--name", "Sagas"]);
-    bench.ok(&["config", "remove", "Sagas"]);
-    let rules = bench.ok(&["config", "list"]);
-    assert_eq!((&rules["rules"][0]["folder"], &rules["rules"][0]["name"]), (&"Sagas".into(), &().into()));
-    bench.ok(&["config", "remove", "Sagas"]);
-    assert_eq!(bench.error(&["config", "remove", "Books"]), (1, "rule_not_found".into()));
+    assert_eq!(bench.ok(&["rules", "path"])["exists"], false);
+    bench.ok(&["rules", "add", "--type", "epub", "--name", "a, z", "--not-name", "draft", "--move", "Books"]);
+    bench.ok(&["rules", "ignore", "*.log"]);
     assert!(bench.has(".sorta/config"), "they are for this folder");
-    assert_eq!(bench.error(&["config", "init", "."]), (1, "already_exists".into()));
+    let first = || bench.ok(&["rules"])["rules"][0].clone();
+    let rule = first();
+    assert_eq!((&rule["number"], &rule["move"]), (&1.into(), &"Books".into()));
+    assert_eq!((&rule["type"], &rule["name"]), (&serde_json::json!(["epub"]), &serde_json::json!([["a", "z"]])));
+    assert_eq!(rule["not_name"], serde_json::json!(["draft"]));
+    assert_eq!(bench.goes(&["sort", "."]), ["Books/a.epub"]);
+    assert_eq!(bench.ok(&["why", "b.log"])["pattern"], "*.log");
+    assert_eq!(bench.ok(&["why", "a.epub"])["taken_by"], 1);
+
+    // Each flag replaces its own part.
+    bench.ok(&["rules", "edit", "Books", "--title", "Sagas", "--older-than", "1 day", "--without", "not-name"]);
+    let rule = first();
+    assert_eq!((&rule["title"], &rule["older_than"]), (&"Sagas".into(), &"1 day".into()));
+    assert_eq!((&rule["name"], &rule["not_name"]), (&serde_json::json!([["a", "z"]]), &().into()));
+    bench.ok(&["rules", "edit", "Sagas", "--without", "older-than,name,title", "--trash"]);
+    let rule = first();
+    assert_eq!((&rule["trash"], &rule["move"], &rule["title"]), (&true.into(), &().into(), &"Trash".into()));
+    bench.ok(&["rules", "edit", "1", "--move", "Books"]);
+    assert_eq!(first()["trash"], serde_json::Value::Null);
+
+    bench.ok(&["rules", "off", "Books"]);
+    assert_eq!(first()["off"], true);
+    assert_ne!(bench.goes(&["sort", "."]), ["Books/a.epub"]);
+    bench.ok(&["rules", "on", "1"]);
+    bench.ok(&["rules", "move", "Books", "2"]);
+    assert_eq!(first()["title"], "Documents");
+    assert_eq!(bench.goes(&["sort", "."]), ["Documents/a.epub"]);
+    bench.ok(&["rules", "add", "--every", "--move", "Rest"]);
+    let rules = bench.ok(&["rules"]);
+    let count = rules["rules"].as_array().unwrap().len();
+    assert_eq!(rules["rules"][count - 1]["every"], true);
+    assert_eq!(bench.error(&["rules", "move", "Rest", "1"]), (1, "usage".into()));
+
+    bench.ok(&["rules", "add", "--type", "mobi", "--move", "Books"]);
+    assert_eq!(bench.error(&["rules", "edit", "Books", "--clean"]), (1, "rule_ambiguous".into()));
+    bench.ok(&["rules", "remove", "Books"]);
+    assert_eq!(bench.error(&["rules", "remove", "Books"]), (1, "rule_not_found".into()));
+    let dry = bench.ok(&["rules", "remove", "Documents", "--dry-run"]);
+    assert_eq!(dry["saved"], false);
+    assert_eq!(first()["title"], "Documents");
+
     std::fs::create_dir(bench.dir.join("other")).unwrap();
-    bench.ok(&["config", "add", "Films = .mkv", "--in", "other"]);
-    assert_eq!(bench.ok(&["config", "--in", "other", "list"])["rules"][0]["folder"], "Films");
-    assert_ne!(bench.ok(&["config", "list"])["rules"][0]["folder"], "Films");
+    bench.ok(&["rules", "add", "--type", "mkv", "--move", "Films", "--in", "other"]);
+    assert_eq!(bench.ok(&["rules", "--in", "other"])["rules"][0]["move"], "Films");
+    assert_ne!(first()["move"], "Films");
+}
+
+#[test]
+fn saving_a_rule_says_that_nothing_watches_and_shows_the_folder_to_the_app() {
+    let bench = Bench::new(&[("a", "1")]);
+    let added = bench.temp.path().join("data/added");
+    let saved = bench.ok(&["rules", "add", "--every", "--move", "All"]);
+    assert_eq!(saved["watching"], false);
+    let folder = bench.dir.canonicalize().unwrap();
+    assert!(std::fs::read_to_string(&added).unwrap().trim().ends_with(folder.file_name().unwrap().to_str().unwrap()));
+    assert!(bench.text(&["rules", "off", "All"]).contains("sorta watch"));
+    assert_eq!(bench.ok(&["large", "."])[0]["path"], "a");
+}
+
+#[test]
+fn templates_go_into_folders() {
+    let bench = Bench::new(&[("a.log", "a"), ("b.bak", "b")]);
+    let titles = |value: serde_json::Value| -> Vec<String> {
+        let list = value["templates"].as_array().unwrap().iter();
+        list.map(|one| one["title"].as_str().unwrap().to_owned()).collect()
+    };
+    assert_eq!(titles(bench.ok(&["templates"])), ["By type", "By month"]);
+    bench.ok(&["templates", "add", "--type", "log", "--move", "Logs", "--title", "Leftovers"]);
+    bench.ok(&["templates", "add", "--type", "bak", "--move", "Old", "--into", "leftovers"]);
+    let taken = ["templates", "add", "--every", "--move", "x", "--title", "by type"];
+    assert_eq!(bench.error(&taken), (1, "template_exists".into()));
+    bench.ok(&["templates", "use", "Leftovers", "--in", "."]);
+    bench.ok(&["templates", "use", "3", "--in", "."]);
+    let rules = bench.ok(&["rules"]);
+    assert_eq!((&rules["rules"][0]["move"], &rules["rules"][1]["move"]), (&"Old".into(), &"Logs".into()));
+    assert_eq!(rules["rules"].as_array().unwrap().iter().filter(|rule| rule["move"] == "Logs").count(), 1);
+    assert_eq!(bench.goes(&["sort", "."]), ["Logs/a.log", "Old/b.bak"]);
+
+    bench.ok(&["templates", "remove", "Leftovers"]);
+    assert_eq!(bench.error(&["templates", "save", "1", "2"]), (1, "usage".into()));
+    bench.ok(&["templates", "save", "2", "1", "--title", "Mine"]);
+    let mine = bench.ok(&["templates"])["templates"][2].clone();
+    assert_eq!((&mine["title"], &mine["rules"][0]["move"]), (&"Mine".into(), &"Old".into()));
+    assert_eq!(bench.error(&["templates", "remove", "Leftovers"]), (1, "template_not_found".into()));
 }
 
 #[test]
@@ -193,51 +271,41 @@ fn a_rules_file_from_before_sorts_the_same_after_a_change() {
     let before = places();
     assert_eq!(before.len(), 4);
     assert!(["Tax/tax.pdf", "Papers/b.pdf", "Rest/c.txt"].iter().all(|to| before.iter().any(|other| other == to)));
-    bench.ok(&["config", "add", "Notes = .md, .pdf"]);
+    bench.ok(&["rules", "add", "--type", "md,pdf", "--move", "Notes"]);
     let after = places();
     assert!(after.contains(&"Notes/tax.pdf".to_owned()), "the new rule is on top: {after:?}");
-    bench.ok(&["config", "remove", "Notes"]);
+    bench.ok(&["rules", "remove", "Notes"]);
     assert_eq!(places(), before);
 }
 
 #[test]
-fn renaming_and_looking() {
-    let bench = Bench::new(&[("My File.TXT", "12345"), ("b", "1")]);
-    let preview = bench.ok(&["rename", ".", "--case", "kebab"]);
-    assert_eq!(preview["changes"][0]["to"], "my-file.TXT");
-    assert_eq!(bench.ok(&["large", ".", "-n", "1"]), serde_json::json!([{"path": "My File.TXT", "size": 5}]));
-    assert_eq!(bench.error(&["rename", "."]), (2, "usage".into()));
+fn looking_changes_nothing() {
+    let bench = Bench::new(&[("a", "1")]);
     assert_eq!(bench.ok(&["recover"]), serde_json::json!([]));
+    assert_eq!(bench.ok(&["watch"])["folders"], serde_json::json!([]));
     assert!(bench.text(&["guide"]).contains("sorta apply TOKEN"));
 }
 
 #[test]
 fn names_can_be_built_cleaned_and_replaced() {
     let bench = Bench::new(&[("Beach 2026-05-04 at 09.14 (1).txt", "1"), ("Lamp_final_v2.png", "2")]);
-    let to = |args: &[&str]| {
-        let preview = bench.ok(&[&["rename", "."], args].concat());
-        let changes = preview["changes"].as_array().unwrap().clone();
-        changes.iter().map(|change| change["to"].as_str().unwrap().to_owned()).collect::<Vec<_>>()
-    };
+    let to = |args: &[&str]| bench.goes(&[&["do", ".", "--every"], args].concat());
     assert_eq!(to(&["--clean"]), ["Beach 2026-05-04 09.14.txt", "Lamp.png"]);
-    assert_eq!(to(&["--clean", "--pattern", "{folder} {number:2}"]), ["my files 01.txt", "my files 02.png"]);
+    assert_eq!(to(&["--clean", "--rename", "{folder} {number:2}"]), ["my files 01.txt", "my files 02.png"]);
     assert_eq!(to(&["--find", "LAMP", "--replace", "Light"]), ["Light_final_v2.png"]);
     assert_eq!(to(&["--find", r"_v(\d)", "--replace", " ${1}", "--regex"]), ["Lamp_final 2.png"]);
-    assert_eq!(to(&["--preset", "documents", "--clean", "--case", "kebab"]), ["2026-05-04-beach-09.14.txt"]);
-    let skipped = bench.ok(&["rename", ".", "--pattern", "{artist}"]);
+    assert_eq!(to(&["--case", "kebab", "--clean"]), ["beach-2026-05-04-09.14.txt", "lamp.png"]);
+    let skipped = bench.ok(&["do", ".", "--every", "--rename", "{artist}"]);
     assert_eq!(skipped["skipped"].as_array().unwrap().len(), 2);
-    assert_eq!(bench.error(&["rename", ".", "--find", "(", "--regex"]), (1, "invalid_regex".into()));
-    for bad in [&["--pattern", "{nam}"][..], &["--type", "photos"], &["--regex"], &["--replace", "x"]] {
-        assert_eq!(bench.error(&[&["rename", "."], bad].concat()).1, "usage", "{bad:?}");
-    }
+    assert_eq!(bench.error(&["do", ".", "--every", "--find", "(", "--regex"]), (1, "invalid_regex".into()));
+    assert_eq!(bench.json(&["do", ".", "--every", "--rename", "{nam}"]).0, 2);
 }
 
 #[test]
 fn a_rule_can_also_name_files() {
     let bench = Bench::new(&[("Acme invoice 2026-03-01 (1).pdf", "a")]);
-    bench.ok(&["config", "add", "Bills = invoice", "--rename", "{date} {name}", "--clean"]);
-    let rules = bench.ok(&["config", "list"]);
-    assert_eq!(rules["rules"][0]["rename"], "{date} {name}");
+    bench.ok(&["rules", "add", "--name", "invoice", "--move", "Bills", "--rename", "{date} {name}", "--clean"]);
+    assert_eq!(bench.ok(&["rules"])["rules"][0]["rename"], "{date} {name}");
     assert!(bench.text(&["sort", "."]).contains("Acme invoice 2026-03-01 (1).pdf → 2026-03-01 Acme invoice.pdf"));
     bench.ok(&["sort", ".", "--yes"]);
     assert!(bench.has("Bills/2026-03-01 Acme invoice.pdf"));
@@ -250,42 +318,66 @@ fn a_rule_can_also_name_files() {
 fn a_rule_can_ask_for_more_than_a_name_and_use_the_trash() {
     let big = "x".repeat(3000);
     let bench = Bench::new(&[("sorta-test.dmg", &big), ("small.dmg", "x"), ("2025-03-04 note.xyz", "n")]);
-    bench.ok(&["config", "add", "Archive/{year}-{month} =", "--smaller-than", "1MB", "--text", " "]);
-    bench.ok(&["config", "add", ".dmg", "--trash", "--larger-than", "2 KB"]);
-    assert_eq!(bench.error(&["config", "add", "Archive ="]), (1, "invalid_config".into()));
-    assert_eq!(bench.error(&["config", "add", "A = .x", "--trash"]), (1, "usage".into()));
-    assert_eq!(bench.json(&["config", "add", "A = .x", "--older-than", "soon"]).0, 2);
-    let rules = bench.ok(&["config", "list"]);
-    let rules = rules["rules"].as_array().unwrap();
-    let trash = &rules[0];
-    assert_eq!((&trash["trash"], &trash["only_if"]), (&true.into(), &serde_json::json!(["larger than 2 KB"])));
-    assert!(bench.text(&["config", "list"]).contains(".dmg, larger than 2 KB"));
+    bench.ok(&["rules", "add", "--smaller-than", "1MB", "--move", "Archive/{year}-{month}"]);
+    bench.ok(&["rules", "add", "--type", "dmg", "--larger-than", "2 KB", "--trash"]);
+    let trash = bench.ok(&["rules"])["rules"][0].clone();
+    assert_eq!((&trash["trash"], &trash["larger_than"]), (&true.into(), &"2 KB".into()));
+    assert!(bench.text(&["rules"]).contains("--type dmg --larger-than \"2 KB\" --trash"));
 
-    let preview = bench.ok(&["sort", "."]);
-    let to: Vec<_> = preview["changes"].as_array().unwrap().iter().map(|op| op["to"].as_str().unwrap()).collect();
-    assert_eq!((to[0], to[2]), ("Archive/2025-03/2025-03-04 note.xyz", "Trash/sorta-test.dmg"));
+    let to = bench.goes(&["sort", "."]);
+    assert_eq!((to[0].as_str(), to[2].as_str()), ("Archive/2025-03/2025-03-04 note.xyz", "Trash/sorta-test.dmg"));
     assert!(to[1].starts_with("Archive/20") && to[1].ends_with("/small.dmg"), "it is from today: {}", to[1]);
     bench.ok(&["sort", ".", "--yes"]);
     assert!(!bench.has("sorta-test.dmg") && !bench.has("Trash"));
     bench.ok(&["undo", ".", "--yes"]);
     assert!(bench.has("sorta-test.dmg") && bench.has("small.dmg"));
-    bench.ok(&["config", "remove", "Trash"]);
 }
 
 /// So does this one.
 #[test]
 fn extra_copies_can_go_to_the_trash() {
     let bench = Bench::new(&[("sorta-a.txt", "same"), ("b/sorta-copy.txt", "same")]);
-    assert_eq!(bench.json(&["duplicates", ".", "--trash", "--nuke"]).0, 2);
-    let preview = bench.ok(&["duplicates", ".", "--trash"]);
+    let copies = ["do", ".", "--extra-copy", "--trash", "--subfolders"];
+    let preview = bench.ok(&copies);
     assert_eq!(
         (&preview["changes"][0]["kind"], &preview["changes"][0]["from"]),
         (&"trash".into(), &"b/sorta-copy.txt".into())
     );
+    let group = &preview["duplicate_groups"][0];
+    assert_eq!(group["keep"], "sorta-a.txt");
+    let keep = format!("{}=b/sorta-copy.txt", group["id"].as_str().unwrap());
+    assert_eq!(bench.ok(&[&copies[..], &["--keep", &keep]].concat())["changes"][0]["from"], "sorta-a.txt");
     bench.ok(&["apply", preview["token"].as_str().unwrap()]);
     assert!(bench.has("sorta-a.txt") && !bench.has("b/sorta-copy.txt") && !bench.has(".sorta"));
     bench.ok(&["undo", ".", "--yes"]);
     assert!(bench.has("b/sorta-copy.txt"));
+}
+
+/// A stand-in for the app: it notes what it was asked and changes its settings the way the app does.
+#[cfg(all(unix, not(target_os = "macos")))]
+#[test]
+fn watching_is_up_to_the_app() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let bench = Bench::new(&[("a", "1")]);
+    let data = bench.temp.path().join("data");
+    std::fs::create_dir(&data).unwrap();
+    let app = bench.temp.path().join("app");
+    let settings = data.join("app.json");
+    let script = format!(
+        "#!/bin/sh\n\
+         [ \"$2\" = --watch ] && on=true || on=false\n\
+         printf '{{\"program\":\"%s\",\"folders\":[{{\"path\":\"%s\",\"automatic\":%s}}]}}' \"$0\" \"$3\" $on > '{}'\n",
+        settings.display()
+    );
+    std::fs::write(&app, script).unwrap();
+    std::fs::set_permissions(&app, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(&settings, serde_json::json!({"program": app}).to_string()).unwrap();
+
+    assert_eq!(bench.ok(&["watch", "."])["watching"], true);
+    assert_eq!(bench.ok(&["watch"])["folders"][0]["watching"], true);
+    bench.ok(&["unwatch", "."]);
+    assert_eq!(bench.ok(&["watch"])["folders"][0]["watching"], false);
 }
 
 #[test]
@@ -325,7 +417,7 @@ fn an_agent_can_choose_every_move() {
 fn a_list_can_come_from_standard_input() {
     use std::io::Write;
     let bench = Bench::new(&[("a", "1")]);
-    let mut command = bench.command(&["mv", ".", "--yes"]);
+    let mut command = bench.command(&["move", ".", "--yes"]);
     let mut child = command.stdin(std::process::Stdio::piped()).stdout(std::process::Stdio::null()).spawn().unwrap();
     child.stdin.take().unwrap().write_all(br#"{"a": "b/c"}"#).unwrap();
     assert!(child.wait().unwrap().success());
@@ -338,7 +430,7 @@ fn mistakes_are_json_too() {
     assert_eq!(bench.error(&["sort"]), (2, "usage".into()));
     assert_eq!(bench.error(&["sort", "missing"]), (1, "invalid_root".into()));
     assert_eq!(bench.error(&["apply", "../../x"]), (1, "preview_not_found".into()));
-    assert_eq!(bench.error(&["sort", ".", "--config-path", "nope"]), (1, "config_not_found".into()));
+    assert_eq!(bench.error(&["sort", ".", "--rules", "nope"]), (1, "config_not_found".into()));
     let out = bench.command(&["nonsense"]).output().unwrap();
     assert_eq!(out.status.code(), Some(2));
 }

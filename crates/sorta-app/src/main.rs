@@ -31,6 +31,7 @@ mod toy;
 mod tray;
 mod update;
 mod view;
+mod watch_command;
 
 use std::sync::Arc;
 
@@ -64,6 +65,8 @@ fn setup(app: &mut App, waker: rune::Waker) {
         }
     }));
     app.load_history();
+    app.note_program();
+    app.show_added();
     system::refresh_command(app.settings.command.clone(), app.link.clone());
     update::look_for_updates(app);
     app.watched.start(app.sorta.clone(), app.link.clone());
@@ -72,9 +75,11 @@ fn setup(app: &mut App, waker: rune::Waker) {
         right_click::add().ok();
     }
     let args: Vec<_> = std::env::args_os().skip(1).collect();
-    if let Some(folder) = right_click::wanted(&args, std::env::current_dir().ok().as_deref()) {
+    let cwd = std::env::current_dir().ok();
+    if let Some(folder) = right_click::wanted(&args, cwd.as_deref()) {
         app.sort_from_outside(&[folder]);
     }
+    watch_command::run(app, &args, cwd.as_deref());
 }
 
 /// The serif of the website, for the large titles. The rest keeps the font of the kit.
@@ -135,9 +140,15 @@ fn main() {
             }
         })
         // Another start of the app, with its arguments. Only one stays open.
-        .on_open_args(|app: &mut App, launch, _| match right_click::wanted(&launch.args, launch.cwd.as_deref()) {
-            Some(folder) => right_click::open(app, &[folder]),
-            None => tray::show(),
+        .on_open_args(|app: &mut App, launch, _| {
+            // `sorta watch` works in the background.
+            if watch_command::run(app, &launch.args, launch.cwd.as_deref()) {
+                return;
+            }
+            match right_click::wanted(&launch.args, launch.cwd.as_deref()) {
+                Some(folder) => right_click::open(app, &[folder]),
+                None => tray::show(),
+            }
         })
         .on_service(right_click::SERVICE, |app: &mut App, input, _| right_click::open(app, &input.files));
     for item in shortcuts::menu() {

@@ -2497,6 +2497,7 @@ dependencies = [
  "jiff",
  "self-replace",
  "semver",
+ "serde",
  "serde_json",
  "sorta-core",
  "sorta-update",

@@ -15,8 +15,8 @@ results to its window.
 ## Plans
 
 Sorting, setting duplicates aside, renaming, a list of moves from an agent and undo all make the same
-thing: a plan, which is a list of file moves. Nothing else changes files, except `sorta duplicates --nuke`, which
-deletes.
+thing: a plan, which is a list of file moves. Nothing else changes files, except that the app can delete copies
+that were set aside.
 
 1. A plan is shown before it is applied, except for folders the user chose to watch.
 2. Each file is checked again just before it moves. If it changed, it is skipped, with a reason.
@@ -44,13 +44,13 @@ History from v0.7.0 can still be read and undone.
 ## Names
 
 `sorta-core/src/names` makes new names. A recipe cleans up, replaces text, fills in a pattern and
-changes the letter case, in that order. `sorta rename` and rules share it.
+changes the letter case, in that order.
 
 - Doing the same rename twice changes nothing: a pattern recognises the names it made before.
 - Two files never get the same name. The second one gets a 2.
 - Details come from inside the file. A broken file has no details, and is never an error.
 - The app shows a pattern as text with pieces. The id of a piece is its block as it is written, so
-  the pattern itself is the same as in rules and `sorta rename`.
+  the pattern itself is the same as in rules.
 - A photo's place comes from `places.bin`, made from GeoNames by `scripts/places.py`. Nothing is sent
   anywhere.
 
@@ -144,13 +144,12 @@ The builder (`builder.rs`, `ideas.rs` and `view/rule.rs` in the app) replaces th
   ones that Sorta comes with, and a file without it means what it did. Watching never looks inside.
 - Up to v0.10.0 a folder could include subfolders for all of its rules (`subfolders` in `app.json`). The app turns it on
   in each of its rules when it starts (`App::update_rules`). 
-  `sorta sort --recursive` still looks everywhere.
 - `stay: true` only renames. A name that has what the rule adds is left alone, so watching never adds it twice. For a
   pattern, only dates, times and words can tell that (`Recipe::surely_made`), as any two words look like
   `{place} {name}`. Older versions skip such a rule.
 - `extra_copy: true` takes every file of a group of same ones but the one that is kept (`Copies` in `duplicates.rs`). If
-  another rule throws that one away, the copies stay, so one is always left. The app offers the Trash or a folder. Only
-  `sorta duplicates` sets copies aside in `.sorta/duplicates`.
+  another rule throws that one away, the copies stay, so one is always left. It offers the Trash or a folder. Copies that
+  earlier versions set aside are in `.sorta/duplicates`.
 - Renaming and extra copies had tabs of their own up to v0.10.0, and buttons up to v0.12.0. Now the search on the page
   of a folder is the one way in (`App::start_search`), as any other mix of conditions and actions is as likely. The
   button for doing it once is the main one then, and Return in a field doesn't save a rule.
@@ -421,6 +420,19 @@ and ⇧⌘M opens the menu with the other folders.
 ⌘Q belongs to **Close to Menu Bar**, because quitting would also stop the watching. On a Mac that leaves
 the system's **Quit Sorta** without keys, but it still quits, as do logging out, the Dock and the **Quit**
 at the menu bar icon. If there is no icon to come back from, ⌘Q quits too.
+
+## The command
+
+Everything is a rule here too. `do`, `rules add`, `rules edit` and `templates add` take the same flags (`rule.rs`),
+one for each condition and action in the app, and the lists print rules with those flags and, in JSON, the same names.
+So there are no commands of their own for renaming or extra copies: `do` with a new name or `--extra-copy` is that.
+
+The app owns watching and the list of folders, and only the app writes `app.json`:
+
+- `sorta watch DIR` starts the app, or a second copy that hands its arguments to the one that runs, with `--watch DIR`.
+  Then it waits until `app.json` says so. The app notes its own path there (`program`) so that it can be found.
+- A folder that gets rules from the command goes into the list `added` in Sorta's data folder. The app takes it from
+  there and shows the folder. Saving rules doesn't watch anything, and the command says so each time.
 
 ## The skill for agents
 
