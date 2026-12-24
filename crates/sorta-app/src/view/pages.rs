@@ -623,7 +623,7 @@ pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
 }
 
 fn agents(app: &App, k: &Kit) -> El {
-    let copy = Button::new("Copy prompt")
+    let copy = Button::new("Copy setup prompt")
         .disabled(app.changing_skill)
         .on_press(App::copy_skill_prompt)
         .build(k)

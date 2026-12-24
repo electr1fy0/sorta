@@ -9,7 +9,9 @@ pub fn prompt() -> String {
     format!(
         "Add a skill for Sorta, an app on this computer that sorts and renames files. Run `sorta skill`{command} \
          and save exactly what it prints as `sorta/SKILL.md` where you keep your skills. If you have no skills, \
-         add it to the instructions you read at the start of every session. Then tell me where you put it."
+         add it to the instructions you read at the start of every session. Don't sort or change any files yet. \
+         Tell me where you put it, and that from now on I can just ask you for what I want, such as sorting a \
+         folder or changing a rule."
     )
 }
 

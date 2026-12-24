@@ -82,25 +82,23 @@ fn hello(app: &App, k: &Kit) -> El {
 
 fn agents(app: &App, k: &Kit) -> El {
     let on = |app: &mut App| app.set_step(Step::Folder);
-    let detail = "Paste a prompt into any agent to add the Sorta skill. Then just ask:";
-    let ask = card(k)
-        .px(16.0)
-        .py(14.0)
-        .child(label(k, "“Sort my Downloads, and give the screenshots names that say what’s in them.”").wrap());
-    let page =
-        col().w_full().items_center().gap(24.0).child(title(k, "Let your AI agent sort for you", detail)).child(ask);
+    let detail =
+        "Paste the prompt into any agent, and it adds the Sorta skill. You can also copy it later in Settings.";
+    let page = col().w_full().items_center().gap(24.0).child(title(k, "Set up your AI agent", detail));
     if app.changing_skill {
         return page.child(Spinner::new().build(k));
     }
-    let copy = Button::new("Copy prompt").on_press(App::copy_skill_prompt);
+    let copy = Button::new("Copy setup prompt").on_press(App::copy_skill_prompt);
+    let hint = "Once it's set up, just ask it to sort a folder or change a rule.";
+    let hint = small(k, hint).wrap().align(Align::Center);
     // Once copied, going on is the next thing to do.
     let Some(note) = app.settings_note.as_ref() else {
         let copy = copy.variant(ButtonVariant::Contrast).build(k).key("copy-prompt");
-        return page.child(buttons().child(later(k, "Not now", on)).child(copy));
+        return page.child(buttons().child(later(k, "Not now", on)).child(copy)).child(hint);
     };
     let note = small(k, note.clone()).wrap().align(Align::Center).key("skill-note").role("status");
     let copy = copy.variant(ButtonVariant::Ghost).build(k).key("copy-prompt");
-    page.child(note).child(buttons().child(copy).child(next(k, "Continue", on)))
+    page.child(note).child(buttons().child(copy).child(next(k, "Continue", on))).child(hint)
 }
 
 fn folder(app: &App, k: &Kit) -> El {

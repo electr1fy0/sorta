@@ -476,7 +476,7 @@ The app owns watching and the list of folders, and only the app writes `app.json
 
 ## The skill for agents
 
-The app writes nothing into an agent's folders. **Copy prompt**, in Settings and in the setup, copies a few
+The app writes nothing into an agent's folders. **Copy setup prompt**, in Settings and in the setup, copies a few
 lines that any agent can follow: run `sorta skill` and save what it prints. It also installs the `sorta`
 command if it is missing.
 
