@@ -188,6 +188,22 @@ opened when a rule with a condition could win.
 - Files go to the system's Trash last. That step isn't rolled back after a crash, and the files are safe
   there. Undo takes them out again where the system allows it.
 
+## Typed rules
+
+The search of the rule builder also takes a whole rule, such as `screenshots older than a week to Trash`
+(`sorta-app/src/sentence.rs` reads it, `typed.rs` puts it in the builder). There is no model and no guessing:
+
+- A language is a list of phrases (`sentence/words.rs` and `sentence/words/`), and `{}` in one is where an age, a
+  size, a website or someone's own words go. The app's language and English are read together.
+- A sentence is two or more parts, or one that says what to do. Anything shorter stays a search.
+- What is understood is colored in the box. Other words are listed under it as not used, and then the rule isn't
+  saved or run until they are changed. Parts that contradict each other are not used at all.
+- The rule follows the text while it is typed. What someone changes by hand afterwards stays, and the box stops
+  driving it. Clearing the box takes back what it said.
+- Folder, website and tag names that exist are offered as they are typed, and Tab takes the first. Nothing else is
+  offered. This works where the word that announces the name comes before it, so not for Japanese or Hindi folders.
+- A change to the phrases needs its case in `sentence/tests.rs`, which has a list of sentences for each language.
+
 ## Pictures and scans
 
 `sorta-read` reads the text in pictures, and in the first 3 pages of a PDF that has hardly any text of its own.
