@@ -176,7 +176,7 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .pane { position: relative; margin: calc(48 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)) 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #1c1d20; border-radius: calc(8 * var(--u)); box-shadow: inset 0 0 0 1px var(--edge); overflow: hidden; }
 .app .top { display: flex; gap: calc(8 * var(--u)); padding: calc(12 * var(--u)) calc(24 * var(--u)); }
 .app .top > * { flex: none; display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(28 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); box-shadow: inset 0 0 0 1px #ffffff14; white-space: nowrap; }
-.app .top > button { flex: 1; padding: 0 calc(8 * var(--u)); color: var(--muted); cursor: text; transition: background .12s; }
+.app .top > button { flex: 1; padding: 0 calc(8 * var(--u)); color: var(--muted); box-shadow: inset 0 0 0 1px #a2a5aa80; cursor: text; transition: background .12s; }
 .app .top > button:hover { background: #ffffff0a; }
 .app .top > button span { overflow: hidden; text-overflow: ellipsis; }
 .app .rows { position: relative; margin: 0 calc(16 * var(--u)); overflow: hidden auto; scrollbar-width: none; }
@@ -194,8 +194,8 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .open :is(b, small:not(.hint)) { flex: none; }
 .app .open[aria-expanded="true"] .hint { display: none; }
 .app .open .hint { color: var(--faint); overflow: hidden; text-overflow: ellipsis; }
-.app .line .wide, .app .line.over .shut { display: none; }
-.app .line.over .wide { display: block; }
+.app .mini { width: calc(22 * var(--u)); height: calc(17 * var(--u)); stroke: none; overflow: visible; transition: scale .2s; }
+.app .line.over .mini { scale: 1.25; }
 .app .line.away { opacity: 0; transition: none; }
 .app.waiting :is(.line, .go) { opacity: 0; transition: none; }
 .app .tick { flex: none; position: relative; width: calc(16 * var(--u)); height: calc(16 * var(--u)); border-radius: calc(4 * var(--u)); box-shadow: inset 0 0 0 1px #a2a5aa99; }
@@ -206,13 +206,14 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .tick .some { position: absolute; inset: 0; }
 .app .look { flex: none; width: calc(28 * var(--u)); height: calc(28 * var(--u)); display: grid; place-items: center; color: var(--muted); }
 .app .look svg { width: calc(18 * var(--u)); height: calc(18 * var(--u)); }
+.app .look .sheet { width: calc(19 * var(--u)); height: calc(22 * var(--u)); stroke: none; }
 .app .look img { display: block; max-width: 100%; max-height: 100%; border-radius: calc(3 * var(--u)); box-shadow: 0 0 0 1px var(--edge); }
 .app .look .shot { width: calc(28 * var(--u)); height: calc(19 * var(--u)); stroke: none; border-radius: calc(3 * var(--u)); }
 .app .look .slip { width: auto; height: calc(28 * var(--u)); stroke: none; border-radius: calc(2 * var(--u)); }
 .app .done { position: absolute; inset: 0 0 calc(52 * var(--u)); display: grid; place-content: center; justify-items: center; color: var(--muted); opacity: 0; visibility: hidden; transition: opacity .3s, visibility .3s; }
 .app .done.on { opacity: 1; visibility: visible; }
-.app .done .full { width: calc(92 * var(--u)); height: calc(69 * var(--u)); stroke: none; overflow: visible; }
-.app .done b { margin: calc(12 * var(--u)) 0 calc(6 * var(--u)); font-size: calc(20 * var(--u)); line-height: calc(26 * var(--u)); color: #eff0f2; }
+.app .done .full { width: calc(104 * var(--u)); height: calc(78 * var(--u)); stroke: none; overflow: visible; }
+.app .done b { margin: calc(14 * var(--u)) 0 calc(6 * var(--u)); font: 400 calc(23 * var(--u))/calc(30 * var(--u)) Fraunces, Georgia, serif; color: #eff0f2; }
 .app .foot { display: flex; align-items: center; gap: calc(16 * var(--u)); height: calc(53 * var(--u)); padding: 0 calc(24 * var(--u)); border-top: 1px solid var(--edge); }
 .app .foot span { display: flex; align-items: center; gap: calc(12 * var(--u)); white-space: nowrap; }
 .app .foot .go { margin-left: auto; height: calc(24 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); background: #eff0f2; color: #1c1d20; font-weight: 500; white-space: nowrap; transition: scale .12s, background .12s; }
@@ -388,6 +389,37 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .time input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--blue); outline-offset: 3px; }
 .time input:focus-visible::-moz-range-thumb { outline: 2px solid var(--blue); outline-offset: 3px; }
 
+/* What Sorta leaves alone. Everything here can be pulled at, and goes back to its place. */
+.hands { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
+.hands h2 { font-size: clamp(36px, 6vw, 58px); }
+.hands > p { max-width: 31em; margin: 14px auto 0; font-size: 17px; }
+.stays { position: relative; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); margin-top: 64px; }
+.stay { position: relative; display: grid; justify-items: center; font: inherit; font-size: 14px; line-height: 1.4; color: var(--soft); background: none; border: 0; padding: 0; cursor: grab; touch-action: pan-y; user-select: none; -webkit-user-select: none; -webkit-tap-highlight-color: transparent; }
+.stay:nth-child(even) { translate: 0 22px; }
+.stay:focus-visible { outline: 2px solid var(--blue); outline-offset: 10px; border-radius: 12px; }
+.stay.held { z-index: 2; cursor: grabbing; }
+.stay .slot { position: relative; display: grid; place-items: end center; width: 104px; height: 104px; margin-bottom: 14px; }
+.stay .slot::before { content: ""; position: absolute; inset: 2px 4px -2px; border: 1.5px dashed #ffffff59; border-radius: 14px; opacity: 0; transition: opacity .25s; }
+.stay.held .slot::before { opacity: 1; }
+.stay .it-stays { position: relative; will-change: transform; }
+.stay svg { display: block; width: 82px; height: 98px; overflow: visible; filter: drop-shadow(0 8px 14px #0009); }
+.stay svg.case { width: 104px; height: 78px; }
+.stay .bar-in { transform-origin: 14px 0; animation: load 3.6s ease-in-out infinite; }
+@keyframes load { from { transform: scaleX(.12); } 80%, to { transform: scaleX(.86); } }
+.stay > span { transition: color .2s; }
+.stay.on > span { color: var(--ink); }
+.stays .hand { position: absolute; z-index: 3; left: 0; top: 0; pointer-events: none; opacity: 0; transition: opacity .3s; }
+.stays .hand.on { opacity: 1; }
+.stays .hand svg { width: 24px; height: 24px; fill: #000; stroke: #fff; stroke-width: 1.2; filter: drop-shadow(0 1px 2px #0008); transition: scale .12s; transform-origin: 10% 5%; }
+.stays .hand.down svg { scale: .82; }
+.hands .why { position: relative; display: grid; align-items: center; max-width: none; min-height: 3em; margin-top: 46px; font: 400 clamp(20px, 2.8vw, 26px)/1.4 Fraunces, Georgia, serif; letter-spacing: -.01em; color: var(--ink); text-wrap: balance; }
+.why span { grid-area: 1 / 1; opacity: 0; transform: translateY(8px); transition: opacity .25s, transform .45s cubic-bezier(.2, .8, .2, 1); }
+.why span.on { opacity: 1; transform: none; transition-delay: .12s; }
+.never { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 36px 28px; margin-top: 44px; }
+.never svg { display: block; width: 60px; height: 60px; margin: 0 auto 14px; overflow: visible; }
+.never h3 { font: 400 20px/1.25 Fraunces, Georgia, serif; letter-spacing: -.01em; }
+.never p { margin-top: 6px; font-size: 14.5px; line-height: 1.5; text-wrap: balance; }
+
 /* A chat with someone's own agent, using the command. */
 .agent { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
 .agent h2 { font-size: clamp(36px, 6vw, 58px); }
@@ -484,7 +516,10 @@ footer nav { display: flex; flex-wrap: wrap; justify-content: space-between; gap
 footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
 
 @media (max-width: 1040px) { .file span { display: none; } }
+@media (max-width: 380px) { .stay .slot { zoom: .84; } }
 @media (max-width: 760px) {
+  .stays { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 40px; margin-top: 44px; }
+  .never { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 20px; }
   .hero small span { display: none; }
   .belt figure { width: 186px; }
   .belt svg { width: 88px; height: 105px; }
@@ -547,7 +582,7 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
           <div class="rows"></div>
           <div class="done"><svg class="full" viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><g fill="#fff" stroke="#0000001f" stroke-width="1"><rect x="26" y="12" width="59" height="73" rx="5" transform="rotate(-6 55 48)"/><rect x="77" y="12" width="59" height="73" rx="5" transform="rotate(5 106 48)"/><rect x="51" y="4" width="59" height="73" rx="5"/></g><path d="M37 29l29-3M37 39l37-4" stroke="#f0a58c" stroke-width="3.5"/><path d="M96 26l29 3M100 36l24 2" stroke="#9cc9ae" stroke-width="3.5"/><path d="M61 20h31M61 31h38" stroke="#9dbbe8" stroke-width="3.5"/><use href="#lid"/></svg><b>All sorted</b><span>Every file here is where your rules want it.</span></div>
           <div class="foot"><span aria-hidden="true"><i class="tick"></i>Watch for new files</span><button class="go" type="button"></button></div>
-          <div class="toast"><div class="drop"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><svg viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg></div><div role="status"></div><button class="undo" type="button">Undo</button><button class="hide" type="button" aria-label="Close this message"><svg viewBox="0 0 16 16"><path d="M4.25 11.75L11.75 4.25M11.75 11.75L4.25 4.25"/></svg></button></div>
+          <div class="toast"><div class="drop"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><svg class="mini" viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><path d="M34 14h42v60H34z" fill="#dfe5ee"/><path d="M84 14h42v60H84z" fill="#cfe0d6"/><path d="M56 4h48v70H56z" fill="#fff"/><use href="#lid"/></svg></div><div role="status"></div><button class="undo" type="button">Undo</button><button class="hide" type="button" aria-label="Close this message"><svg viewBox="0 0 16 16"><path d="M4.25 11.75L11.75 4.25M11.75 11.75L4.25 4.25"/></svg></button></div>
         </div>
         <div class="ghost" aria-hidden="true"></div>
         <div class="pointer" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M2 1.5V15.5L5.6 12.3L8 17.8L10.6 16.7L8.2 11.3H13Z"/></svg></div>
@@ -622,6 +657,27 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
     <label class="time"><span aria-hidden="true">Before</span><input type="range" min="0" max="100" value="100" aria-label="Files sorted"><span aria-hidden="true">After</span></label>
   </section>
 
+  <section class="hands">
+    <h2>Hands off.</h2>
+    <p>Sorta knows what to leave alone. Go on, try to move one.</p>
+    <div class="stays" id="stays">
+      <button class="stay" type="button"><span class="slot"><span class="it-stays" aria-hidden="true"><svg class="case" viewBox="0 0 160 120"><linearGradient id="violet" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#9d8bff"/><stop offset="1" stop-color="#6a4ce6"/></linearGradient><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#3a2a92"/><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#violet)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/><path d="M62 66 47 80l15 14M98 66l15 14-15 14M86 62 74 98" fill="none" stroke="#fff" stroke-opacity=".95" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/></svg></span></span><span>Code project</span></button>
+      <button class="stay" type="button"><span class="slot"><span class="it-stays" aria-hidden="true"><svg viewBox="0 0 84 100"><rect x="1" y="4" width="82" height="92" rx="8" fill="#b4472f"/><path d="M9 4h8v92H9a8 8 0 0 1-8-8V12a8 8 0 0 1 8-8z" fill="#8c3322"/><g transform="rotate(-4 50 48)"><rect x="26" y="22" width="48" height="50" rx="3" fill="#f4f3ef"/><rect x="30" y="26" width="40" height="34" fill="url(#dusk)"/><circle cx="56" cy="46" r="5" fill="#ffe3ad"/><path d="M30 54l11-11 9 8 6-4 14 11v2H30z" fill="#2a2048"/></g></svg></span></span><span>Photo library</span></button>
+      <button class="stay" type="button"><span class="slot"><span class="it-stays" aria-hidden="true"><svg viewBox="0 0 84 100"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#1b1c1f" stroke="#85868d" stroke-width="2" stroke-dasharray="5 5"/><path d="M40 28v26M29 44l11 11 11-11" fill="none" stroke="#f2f2f4" stroke-width="5" stroke-linecap="round" stroke-linejoin="round"/><rect x="14" y="74" width="52" height="7" rx="3.5" fill="#3a3b40"/><rect class="bar-in" x="14" y="74" width="52" height="7" rx="3.5" fill="#4a9bff"/></svg></span></span><span>Still downloading</span></button>
+      <button class="stay" type="button"><span class="slot"><span class="it-stays" aria-hidden="true"><svg class="case" viewBox="0 0 160 120"><linearGradient id="steel" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#9aa0ad"/><stop offset="1" stop-color="#626876"/></linearGradient><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#3b3f49"/><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#steel)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/><g transform="translate(80 80)" fill="#fff" fill-opacity=".92"><rect x="-4.5" y="-22" width="9" height="11" rx="2.5" transform="rotate(0)"/><rect x="-4.5" y="-22" width="9" height="11" rx="2.5" transform="rotate(45)"/><rect x="-4.5" y="-22" width="9" height="11" rx="2.5" transform="rotate(90)"/><rect x="-4.5" y="-22" width="9" height="11" rx="2.5" transform="rotate(135)"/><rect x="-4.5" y="-22" width="9" height="11" rx="2.5" transform="rotate(180)"/><rect x="-4.5" y="-22" width="9" height="11" rx="2.5" transform="rotate(225)"/><rect x="-4.5" y="-22" width="9" height="11" rx="2.5" transform="rotate(270)"/><rect x="-4.5" y="-22" width="9" height="11" rx="2.5" transform="rotate(315)"/><path fill-rule="evenodd" d="M0-15.500A15.500 15.500 0 1 1 0 15.500A15.500 15.500 0 1 1 0-15.500ZM0-6.500A6.500 6.500 0 1 0 0 6.500A6.500 6.500 0 1 0 0-6.500Z"/></g></svg></span></span><span>System folder</span></button>
+      <button class="stay" type="button"><span class="slot"><span class="it-stays" aria-hidden="true"><svg class="case" viewBox="0 0 160 120"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/><g transform="translate(46 -12) rotate(-5 34 36)"><rect width="68" height="70" rx="4" fill="#f4f3ef"/><rect x="5" y="5" width="58" height="50" fill="#a5dcf3"/><path d="M5 32h58v14H5z" fill="#2c86b8"/><path d="M5 43q18-7 34-1t24-2v15H5z" fill="#f0d6a2"/><path d="M42 18l10 18H32z" fill="#fff"/><path d="M28 36h26l-5 5H33z" fill="#d8503f"/></g><path d="M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z" fill="url(#blue)"/><path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/><circle cx="80" cy="80" r="19" fill="#fff"/><path d="M71 75h18M71 85h18" stroke="#1f6fe5" stroke-width="5" stroke-linecap="round"/></svg></span></span><span>Same photo</span></button>
+      <button class="stay" type="button"><span class="slot"><span class="it-stays" aria-hidden="true"><svg viewBox="0 0 84 100"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#f3e6c4"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/><text x="40" y="44" text-anchor="middle" font-family="Fraunces, serif" font-size="13" fill="#1f1e1c">My novel</text><path d="M16 58h48M16 68h48M16 78h30" stroke="#b9b8b2" stroke-width="3.500" stroke-linecap="round"/><ellipse cx="45" cy="21" rx="9" ry="3" fill="#0003"/><path d="M42 20 46 4" stroke="#c9cad1" stroke-width="2.500" stroke-linecap="round"/><circle cx="48" cy="-2" r="9.500" fill="#e5484d"/><circle cx="45" cy="-5" r="3" fill="#fff8"/></svg></span></span><span>Your pick</span></button>
+      <div class="hand" aria-hidden="true"><svg viewBox="0 0 20 20"><path d="M2 1.5V15.5L5.6 12.3L8 17.8L10.6 16.7L8.2 11.3H13Z"/></svg></div>
+    </div>
+    <p class="why" role="status"><span class="on">A project only works in one piece, so Sorta leaves it whole.</span><span>Apps, games and photo libraries stay whole too.</span><span>Sorta waits until a download is done.</span><span>System folders are off limits, always.</span><span>Also in another folder? Which one goes is up to you.</span><span>Put anything under Never touch, and it stays where it is.</span></p>
+    <div class="never">
+      <div><svg viewBox="0 0 60 60" aria-hidden="true"><g transform="translate(9 4) scale(0.52)"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#f4f3ef"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/><rect x="14" y="26" width="15" height="15" rx="4" fill="#357fe8"/><path d="M18 34l3 3 5-6" fill="none" stroke="#fff" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/><path d="M37 33.5h28" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/><rect x="14" y="48" width="15" height="15" rx="4" fill="#357fe8"/><path d="M18 56l3 3 5-6" fill="none" stroke="#fff" stroke-width="2.500" stroke-linecap="round" stroke-linejoin="round"/><path d="M37 55.5h28" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/><rect x="14" y="70" width="15" height="15" rx="4" fill="#d3d2cc"/><path d="M37 77.5h28" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/></g></svg><h3>No surprises</h3><p>You see where every file goes before you move it.</p></div>
+      <div><svg viewBox="0 0 60 60" aria-hidden="true"><g transform="translate(2 2) scale(0.46)"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#cfd3da"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/><path d="M16 40h48M16 54h48M16 68h30" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/></g><g transform="translate(20 10) scale(0.46)"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#f4f3ef"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/><path d="M16 40h48M16 54h48M16 68h30" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/></g><circle cx="54" cy="50" r="10" fill="#357fe8"/><text x="54" y="54.500" text-anchor="middle" font-family="Inter, sans-serif" font-size="12.500" font-weight="600" fill="#fff">2</text></svg><h3>Nothing replaced</h3><p>If a name is taken, the new file gets a number.</p></div>
+      <div><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M13 18h34l-3.500 35a5 5 0 0 1-5 4.500h-17a5 5 0 0 1-5-4.500z" fill="#8d93a1"/><path d="M23 26l1.500 23M30 26v23M37 26l-1.500 23" stroke="#5b6070" stroke-width="2.500" stroke-linecap="round"/><rect x="9" y="11" width="42" height="7" rx="3.500" fill="#b6bbc6"/><path d="M24 11V8a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v3" fill="none" stroke="#b6bbc6" stroke-width="3"/></svg><h3>Nothing gone for good</h3><p>What you clear out goes to the Trash.</p></div>
+      <div><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="8" y="10" width="44" height="33" rx="4" fill="#b6bbc6"/><rect x="11" y="13" width="38" height="27" rx="2" fill="#1c1d20"/><path d="M2 45h56l-3 6a4 4 0 0 1-3.500 2h-43A4 4 0 0 1 5 51z" fill="#8d93a1"/><g transform="translate(18.500 17) scale(.144)"><use href="#back" width="160" height="120"/><use href="#lid" width="160" height="120"/></g></svg><h3>Nothing sent away</h3><p>No account and no AI. Your files stay on your computer.</p></div>
+    </div>
+  </section>
+
   <section class="big">
     <svg class="tab" viewBox="0 0 250 60" aria-hidden="true"><path d="M0 60V24C0 9 9 0 24 0h142c9 0 15 3 21 9l25 25h38v26z" fill="#174a99"/></svg>
     <div class="terminal">
@@ -667,7 +723,7 @@ Put back 10 files.</span></pre>
       </details>
       <details style="--top:#1c4d95;--low:#184180;--tab:0.92">
         <summary>What about the folders inside my folder?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
-        <div><p>The rules that Sorta starts with only sort the files lying loose in the folder you pick. A rule that you make also looks in the folders inside, unless you turn that off. <a href="help/#subfolders">More on subfolders</a></p></div>
+        <div><p>The ready-made rules only sort the files lying loose in the folder you pick. A rule that you make also looks in the folders inside, unless you turn that off. <a href="help/#subfolders">More on subfolders</a></p></div>
       </details>
       <details style="--top:#1f59ac;--low:#1a4b94;--tab:0.29">
         <summary>Is it safe around my code projects?<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3v10M3 8h10"/></svg></summary>
@@ -975,19 +1031,17 @@ Put back 10 files.</span></pre>
   // How the app shows files in its lists: a small picture, or what kind of file it is.
   const glyph = (d) => `<svg viewBox="0 0 16 16" aria-hidden="true"><path d="${d}"/></svg>`;
   const picture = (data) => `<img alt="" src="data:image/webp;base64,${data}">`;
+  const sheet = (inside) => `<svg class="sheet" viewBox="0 0 84 100" aria-hidden="true">${page(inside)}</svg>`;
   const looks = {
-    text: glyph("M3.5 1.5H9.5L12.5 4.5V14.5H3.5V1.5ZM9.5 1.5V4.5H12.5M5.5 8.5H10.5M5.5 10.5H10.5M5.5 12.5H8.5"),
-    table: glyph("M2.5 3H13.5V13H2.5V3ZM2.5 6.33H13.5M2.5 9.67H13.5M6.5 3V13"),
-    archive: glyph("M2 3H14V6H2V3ZM3 6V13H13V6M6.5 8.75H9.5"),
-    program: glyph("M8 2L13.5 5V11L8 14L2.5 11V5L8 2ZM2.5 5L8 8L13.5 5M8 8V14"),
-    music: glyph("M6 11.5V3.5L13 2V10M6 11.5A2 1.75 0 1 1 2 11.5A2 1.75 0 1 1 6 11.5M13 10A2 1.75 0 1 1 9 10A2 1.75 0 1 1 13 10"),
-    film: glyph("M2 3H14V13H2V3ZM5 3V13M11 3V13M2 6.33H5M2 9.67H5M11 6.33H14M11 9.67H14"),
+    pdf: sheet('<rect x="14" y="30" width="38" height="18" rx="4" fill="#e5484d"/><path d="M14 62h54M14 76h54" stroke="#b9b8b2" stroke-width="6" stroke-linecap="round"/>'),
+    note: sheet('<path d="M34 74V40l24-6v34" fill="none" stroke="#e5487a" stroke-width="6"/><circle cx="27" cy="74" r="8" fill="#e5487a"/><circle cx="51" cy="68" r="8" fill="#e5487a"/>'),
+    text: sheet('<rect x="14" y="28" width="34" height="9" rx="4" fill="#2b6fd6"/><path d="M14 52h54M14 66h54M14 80h36" stroke="#b9b8b2" stroke-width="6" stroke-linecap="round"/>'),
+    table: sheet('<rect x="13" y="38" width="58" height="46" rx="5" fill="#2f9e63"/><path d="M13 53h58M13 69h58M34 38v46M52 38v46" stroke="#f4f3ef" stroke-width="4"/>'),
     dusk: picture("UklGRqIBAABXRUJQVlA4IJYBAABQDQCdASpUADgAPmEoj0UkIqEYCq4AQAYEoA0QB3TwU/8JrnL/il/31RS6CUjTEga3MrgjUO5CNcLVNDqHZ2Qd4GjoGkTxWTrAjsy0H+Mgw226Bkun5MCwxGUG6FvCJA6JhC6b16gPfrRVvzrj5nS8eYWwAP791C0NeTl1NZ/h3neSWxntmTqaS4X337iZK/iOd3240sptaxPXq+YMGGmcMJRXYnPsYEYwpXzFRHH2s6004KzeDML3z5McIpf0TUdGQfrSOoItfp4bnAB+20+IVP4ZC0iO4CO0j2haGWpmGqi0jzvoD9003gdUXwlJjWOfd+P/fbbxXAaE8UOKEOcv11RoV+0vtLQ1eXQN3Xfn0B2f4RmvHnnimlcU3fdaZ6bnGNSN+LFIZItzeqRb4S9AKBAy9Cbp6g2qkXYJ4gYgj1PbizzVBtv4gWzJxsi+f6Vz80/FlvIVcV52Tcm4dfXnS86jnn8ETZYetnLa533GOB2nOLtymIwNtge6TDI+zUVfed5jayAIPAoJE8VaZd8AACQTsAAA"),
     window: picture("UklGRtQCAABXRUJQVlA4IMgCAAAQEQCdASpUADgAPmEqkUUkIqGWDHZkQAYEoAz0m2/k+YmcBtr/MB+sHpAfrd7gPQA/sf+A6wD9mfZJ8sX2Uf8lgl/X5ImFm3lP9up70zjy4J69qvLLMh3d7D+P4EyWVx4PObc+qw5CXZxPbj6H9YBH7cHXsf8r7Ctvj2fVgJEK+OtQgUITHcaHDfTQJGPAZEmgAP7xX8a+7WrJtWCX195iDWG4oLrzA95NlrD+ZLMrUlb0XuHC2DDwzG6e+0vEIs5g8mcxQFfxHaJaMJIdEI1r8qMS6EQ/q3vgc/zL7SVdy9hEfVUvWgz8DSqoiAt63Fi+jF7fsSvC6gkqoElnTOp6Sei4QK4iI+d+kgYtigd6CuALNHu5xiv4JuN55dNdYJEJNecpwSZtd1itVkpcQyTO9C94HVpqr6j/uswsHkIDt/mNROS164RYG3VYXys241ieVQ272Y6+Z+3/O95DrColNjILOznor5cLkbNIfXVzJwiTDoHfqAsqgZBg7qYgZ7not+5lC9r8Oz5852SETu4UI2dwugYX7aO7vu27otVsJ2XQgMX3/0s5BWAOgMAFfZHrCVYN/txHW9jRB2SYlSB3jJEANuvCeQHniSJm5/7Emcvf9loi2jp84kjF/5VpGotNWVh9FbCvH4x3KsEDr5ptPDpVXYymjGBPfkr6pQ8HRpf/yW+H3GB1V8v6BH9Fw/K/k5lQjQX48PeP8xkT21TbKPh4eAOw6jaki4iUijMMkIXRBjU+VIu6VYGsrDDFyNFA5zI31K5aXpJTuriQnqtViJUv0iL/V4k7G9ZU7lW7ys3UDY3trxNvJRLUdPRQaMoz8NtuX3KEBCWvu1Yb4AOTBsucVnVnt+X8fhL+hf2PH9Agpn80Za2Qxytp3P7TkYTSBP4323+tAo8bd+VfTuOMkHZ1qHGKNOX7bR76LGIkTyEwvz402AAA"),
     beach: picture("UklGRqABAABXRUJQVlA4IJQBAADwDACdASpUADgAPmEkkEUkIiGZ/MwAQAYEoAzIyAyue9b2FHf/pZHf7liA8//TANyVdN6J2R1a3DumMcq0KjDCVudUi7gAzjUlJ3oZnb6TKrpOOJVwWbF/jJLFdKXoVLleKOsLyiL/TjXm6pOM0ugAAP7HgTvVQZ//h/U/lizC//F3a7m8eNl7gSvFy+cZIMmTrjLRBlScj1eZT9mcy2Fxj5TZjaP2o6zlzBtereDxfbY5KbghNIE3bR0gaRWjNHLcwhLTjgkS/+ctMD5nvNBVyoqOzvXWLfvnYfC9JmYTpO3btU/wL71pwhQIJbNzi1eSk74bTFmfCsEWRjlFimcPYLs8HXwSxSl43eyHRSe+Z/cHU6//S2Rniuc964t5jPWAl8dFdoxl7iKPLnjIeyHiNndCcsfOXjJDbUcsNsjCB6H2QylVsjumMaRJyTYv7WezSll8785l6PUueZ/liLXNoTfnSKHi5CrAyHwnfz59NiTxgkkmtmTwRwYbHsXkthBkHuMy1BNSkziCQdl34lMDQAAAAA=="),
     chart: '<svg class="shot" viewBox="0 0 28 19" aria-hidden="true"><path d="M0 0H28V19H0Z" fill="#fff"/><path d="M0 0H28V3H0Z" fill="#d5d6dc"/><circle cx="9" cy="11" r="5" fill="#ffd0bf"/><path d="M9 11V6A5 5 0 0 1 13.5 13Z" fill="#f0643c"/><path d="M17 7H25V8.500H17ZM17 10.500H23V12H17ZM17 14H25V15.500H17Z" fill="#c3c4cb"/></svg>',
     bars: '<svg class="shot" viewBox="0 0 28 19" aria-hidden="true"><path d="M0 0H28V19H0Z" fill="#fff"/><path d="M0 0H28V3H0Z" fill="#d5d6dc"/><path d="M4 16V11H8V16ZM10 16V7H14V16ZM16 16V9H20V16ZM22 16V5H25V16Z" fill="#7a5cff"/></svg>',
-    receipt: '<svg class="slip" viewBox="0 0 34 56" aria-hidden="true"><path d="M0 0H34V54L29.7 51L25.5 54L21.2 51L17 54L12.8 51L8.5 54L4.3 51L0 54Z" fill="#f4f3ef"/><path d="M9 8H25V11H9ZM6 18H18V20H6ZM24 18H28V20H24ZM6 24H16V26H6ZM24 24H28V26H24ZM6 30H19V32H6ZM24 30H28V32H24Z" fill="#a9a8a2"/><path d="M6 39H15V42H6ZM21 39H28V42H21Z" fill="#33343b"/></svg>',
   };
 
   // The app window works like the app: tick files, open folders, drag a file to another folder, move them and undo it.
@@ -998,15 +1052,15 @@ Put back 10 files.</span></pre>
     const [list, go, toast, said, ghost, pointer] = [".rows", ".go", ".toast", ".toast [role]", ".ghost", ".pointer"].map(part);
     const drawn = [
       ["Documents", "Budget 2026.xlsx", looks.table, "taxes??.xlsx"],
-      ["Documents", "Invoice March.pdf", looks.text, "invoice"],
+      ["Documents", "Invoice March.pdf", looks.pdf, "invoice"],
       ["Documents", "Lease agreement.docx", looks.text, "Untitled 7.docx"],
       ["Images", "IMG_2041.HEIC", looks.dusk, "IMG_2041.HEIC"],
       ["Images", "Screenshot 2026-12-02 at 09.14.png", looks.window, "news"],
       ["Images", "Screenshot 2026-12-09 at 17.40.png", looks.chart, "chart"],
       ["Images", "Screenshot 2026-12-11 at 11.32.png", looks.bars, "bars"],
       ["Images", "beach.jpg", looks.beach, "beach (3).jpg"],
-      ["Music", "Rain sounds.mp3", looks.music, "Rain sounds.mp3"],
-      ["Music", "Slow morning.m4a", looks.music, "New Recording 12.m4a"],
+      ["Music", "Rain sounds.mp3", looks.note, "Rain sounds.mp3"],
+      ["Music", "Slow morning.m4a", looks.note, "New Recording 12.m4a"],
     ];
     const count = (n) => (n === 1 ? "1 file" : `${n} files`);
     const box = (name) => `<button class="tick" type="button" role="checkbox" aria-label="${name}"><svg class="yes" viewBox="1 1 10 10" aria-hidden="true"><path d="M3 7.2L5 8.85L9 3.5"/></svg><svg class="some" viewBox="1 1 10 10" aria-hidden="true"><path d="M3 6H9"/></svg></button>`;
@@ -1023,7 +1077,7 @@ Put back 10 files.</span></pre>
     }));
     const groups = ["Documents", "Images", "Music", "Screenshots"].map((name) => ({
       name,
-      el: add("group", `${box(name)}<button class="open" type="button">${glyph("M6.5 5L9.5 8L6.5 11")}<svg class="shut" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg><svg class="wide" viewBox="0 0 16 16" aria-hidden="true"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg><b>${name}</b><small></small><small class="hint"></small></button>`),
+      el: add("group", `${box(name)}<button class="open" type="button">${glyph("M6.5 5L9.5 8L6.5 11")}<svg class="mini" viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><path d="M34 14h42v60H34z" fill="#dfe5ee"/><path d="M84 14h42v60H84z" fill="#cfe0d6"/><path d="M56 4h48v70H56z" fill="#fff"/><use href="#lid"/></svg><b>${name}</b><small></small><small class="hint"></small></button>`),
     }));
     let last = [], busy = false;
 
@@ -1107,7 +1161,7 @@ Put back 10 files.</span></pre>
     const row = ({ to, el }) => {
       const group = groups.find(({ name }) => name === to), line = group.open ? el : group.el, pane = part(".pane");
       return {
-        x: frame.offsetLeft + pane.offsetLeft + list.offsetLeft + (group.open ? 78 : 64) * unit(),
+        x: frame.offsetLeft + pane.offsetLeft + list.offsetLeft + (group.open ? 78 : 67) * unit(),
         y: frame.offsetTop + pane.offsetTop + list.offsetTop + (+line.style.getPropertyValue("--y") * 36 + 18) * unit(),
         size: .3 * unit(), turn: 0,
       };
@@ -1481,6 +1535,127 @@ Put back 10 files.</span></pre>
     };
     belts.addEventListener("pointermove", (event) => aim(event.clientX / belts.clientWidth));
     belts.addEventListener("pointerleave", () => aim(.5));
+  }
+
+  // Things that stay put. A pointer pulls at them one after another until someone tries it, and each says why it goes back.
+  {
+    const stays = document.getElementById("stays"), hand = stays.querySelector(".hand");
+    const words = [...document.querySelectorAll(".why span")];
+    let taken = false, turn = 0;
+    const things = [...stays.querySelectorAll(".stay")].map((el, i) => ({ el, i, body: el.querySelector(".it-stays"), at: [0, 0], run: 0 }));
+    const tell = (thing) => {
+      things.forEach(({ el }) => el.classList.toggle("on", el === thing.el));
+      words.forEach((line, i) => { line.classList.toggle("on", i === thing.i); line.ariaHidden = String(i !== thing.i); });
+    };
+    tell(things[0]);
+    const lay = (thing, x, y) => {
+      thing.at = [x, y];
+      thing.body.style.transform = x || y ? `translate(${x}px, ${y}px) rotate(${x * .12}deg)` : "";
+    };
+    // The further it is pulled, the harder it gets.
+    const pull = (thing, x, y) => {
+      const far = Math.hypot(x, y), near = far ? 84 * (1 - Math.exp(-far / 110)) / far : 0;
+      if (!still) lay(thing, x * near, y * near);
+    };
+    const hold = (thing) => { thing.run++; thing.el.classList.add("held"); };
+    const release = (thing) => {
+      const run = ++thing.run, [x, y] = thing.at, start = performance.now();
+      thing.el.classList.remove("held");
+      tell(thing);
+      const back = (time) => {
+        if (run !== thing.run) return;
+        const t = Math.max(0, time - start) / 1000, left = Math.exp(-7 * t) * Math.cos(24 * t);
+        if (t > .9) return lay(thing, 0, 0);
+        lay(thing, x * left, y * left);
+        requestAnimationFrame(back);
+      };
+      requestAnimationFrame(back);
+    };
+    const take = () => {
+      if (taken) return;
+      taken = true;
+      turn++;
+      hand.classList.remove("on", "down");
+      for (const thing of things) if (thing.el.classList.contains("held")) release(thing);
+    };
+    for (const thing of things) {
+      const { el } = thing;
+      let moved = false;
+      el.addEventListener("dragstart", (event) => event.preventDefault());
+      el.addEventListener("pointerdown", (event) => {
+        if (event.button) return;
+        take();
+        moved = false;
+        el.setPointerCapture(event.pointerId);
+        hold(thing);
+        const stop = new AbortController();
+        el.addEventListener("pointermove", (e) => {
+          const [x, y] = [e.clientX - event.clientX, e.clientY - event.clientY];
+          moved ||= Math.hypot(x, y) > 4;
+          pull(thing, x, y);
+        }, { signal: stop.signal });
+        const end = () => { stop.abort(); if (moved) release(thing); else el.classList.remove("held"); };
+        el.addEventListener("pointerup", end, { signal: stop.signal });
+        el.addEventListener("pointercancel", end, { signal: stop.signal });
+      });
+      // A press or the keyboard gives it a nudge.
+      el.addEventListener("click", () => {
+        take();
+        if (moved) { moved = false; return; }
+        thing.run++;
+        if (!still) lay(thing, 20, -5);
+        release(thing);
+      });
+    }
+    const perform = async () => {
+      const mine = ++turn;
+      let at = [stays.offsetWidth * .5, stays.offsetHeight * 1.05];
+      const put = () => { hand.style.transform = `translate(${at[0]}px, ${at[1]}px)`; };
+      const glide = async (goal, time, does) => {
+        const from = at, start = performance.now();
+        for (let t = 0; t < 1;) {
+          await new Promise(requestAnimationFrame);
+          if (turn !== mine) return;
+          t = Math.min(1, (performance.now() - start) / time);
+          const e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+          at = [from[0] + (goal[0] - from[0]) * e, from[1] + (goal[1] - from[1]) * e];
+          put();
+          does?.(e);
+        }
+        return true;
+      };
+      const rest = async (ms) => { await wait(ms); return turn === mine; };
+      put();
+      hand.classList.add("on");
+      for (let n = 0; ; n++) {
+        const thing = things[[0, 2, 4, 1, 3, 5][n % 6]], base = stays.getBoundingClientRect(), slot = thing.body.parentElement.getBoundingClientRect();
+        const spot = [slot.left - base.left + 58, slot.top - base.top + 62];
+        if (!await glide(spot, 750)) return;
+        hand.classList.add("down");
+        hold(thing);
+        if (!await rest(120)) return;
+        // Away from the nearer edge, and up or down in turn.
+        const goal = [spot[0] < base.width / 2 ? 74 : -74, n % 2 ? 34 : -52];
+        if (!await glide([spot[0] + goal[0], spot[1] + goal[1]], 620, (e) => lay(thing, goal[0] * e, goal[1] * e))) return;
+        if (!await rest(180)) return;
+        hand.classList.remove("down");
+        release(thing);
+        if (!await rest(1250)) return;
+      }
+    };
+    let playing = false;
+    new IntersectionObserver((news) => {
+      const seen = news.at(-1).intersectionRatio;
+      if (seen >= .6 && !playing && !taken && !still) {
+        playing = true;
+        perform();
+      } else if (!seen && playing) {
+        playing = false;
+        turn++;
+        hand.classList.remove("on", "down");
+        for (const thing of things) { thing.run++; thing.el.classList.remove("held"); lay(thing, 0, 0); }
+      }
+    }, { threshold: [0, .6] }).observe(stays);
   }
 
   // A rule is written on a folder, line by line. Each line leaves fewer files lit, and the last one says what happens to them.
