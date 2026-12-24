@@ -105,6 +105,7 @@ pub(crate) fn compile(
 
     let mut skipped = Vec::new();
     let mut parents = HashMap::new();
+    let mut trusted = places::Trusted::new();
     let files = candidates.iter().filter(|item| !item.kind.stays_put() && item.file.folder.is_none());
     let held = linked::held(root, files.map(|item| item.file.rel.as_str()));
     // Skipping a file means its name stays taken, which can block another file in the next round.
@@ -128,10 +129,10 @@ pub(crate) fn compile(
             // A file that only gets a new name stays where it is.
             let moves = paths::parent(&item.destination) != paths::parent(&item.file.rel);
             let to = || paths::on_disk(root, &item.destination);
-            let linked = held.get(&item.file.rel.to_lowercase());
+            let linked = (!held.is_empty()).then(|| held.get(&item.file.rel.to_lowercase())).flatten();
             let reason = if let Some(why) = linked {
                 Some(why.clone())
-            } else if moves && item.kind != Kind::Dedupe && places::is_trusted(&to()) {
+            } else if moves && item.kind != Kind::Dedupe && trusted.holds(&to()) {
                 let folder = paths::parent(&item.destination).unwrap_or(&item.destination);
                 Some(places::reason(&crate::shown(folder)))
             } else if destinations.contains(&key) {

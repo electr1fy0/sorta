@@ -25,9 +25,14 @@ pub(crate) fn held<'a>(root: &Path, moving: impl Iterator<Item = &'a str>) -> Ha
     for folder in folders {
         let dir = folder.map_or_else(|| root.to_owned(), |folder| paths::on_disk(root, folder));
         for entry in std::fs::read_dir(dir).into_iter().flatten().flatten() {
-            let name = entry.file_name().to_string_lossy().into_owned();
-            let path = entry.path();
+            let name = entry.file_name();
+            let name = name.to_string_lossy();
             let link = entry.file_type().is_ok_and(|kind| kind.is_symlink());
+            // Most files are neither, and there is nothing to look up for them.
+            if !link && !names_others(&name) {
+                continue;
+            }
+            let path = entry.path();
             let targets = if link {
                 let target = std::fs::read_link(&path).unwrap_or_default();
                 let target = target.strip_prefix(path.parent().unwrap_or(root)).unwrap_or(&target);
@@ -50,6 +55,12 @@ pub(crate) fn held<'a>(root: &Path, moving: impl Iterator<Item = &'a str>) -> Ha
         }
     }
     held
+}
+
+/// Whether this is a page, a playlist or a sheet, going by its name.
+fn names_others(name: &str) -> bool {
+    let ending = name.rfind('.').map_or("", |dot| &name[dot..]);
+    [".m3u", ".m3u8", ".html", ".htm", ".cue"].iter().any(|end| ending.eq_ignore_ascii_case(end))
 }
 
 /// The files that a page, a playlist or a sheet names.

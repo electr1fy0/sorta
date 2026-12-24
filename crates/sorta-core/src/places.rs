@@ -2,6 +2,7 @@
 //! one with SSH keys. Sorta puts nothing into them: a rule that someone else wrote, or a slip, could otherwise turn
 //! a download into a program that runs, or into a key that lets someone in.
 
+use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 
 use crate::config::Rule;
@@ -72,8 +73,51 @@ fn is_inside(path: &[String], home: &[String]) -> bool {
 
 /// Whether this path is, or is in, one of these folders.
 pub(crate) fn is_trusted(path: &Path) -> bool {
-    let home = home().map(|home| parts(&home)).unwrap_or_default();
-    is_inside(&parts(path), &home) || is_inside(&parts(&resolved(path)), &home)
+    Trusted::new().holds(path)
+}
+
+/// [`is_trusted`] for many paths at once, while nothing moves. It works out each folder only once, not again for
+/// every file that goes there.
+pub(crate) struct Trusted {
+    home: Vec<String>,
+    folders: HashMap<PathBuf, Folder>,
+}
+
+/// The names on the way to a folder, as written and with the links followed.
+struct Folder {
+    written: Vec<String>,
+    real: Vec<String>,
+}
+
+impl Trusted {
+    pub fn new() -> Self {
+        Trusted { home: home().map(|home| parts(&home)).unwrap_or_default(), folders: HashMap::new() }
+    }
+
+    pub fn holds(&mut self, path: &Path) -> bool {
+        let (Some(parent), Some(name)) = (path.parent(), path.file_name()) else {
+            return is_inside(&parts(path), &self.home) || is_inside(&parts(&resolved(path)), &self.home);
+        };
+        if !self.folders.contains_key(parent) {
+            let folder = Folder { written: parts(parent), real: parts(&resolved(parent)) };
+            self.folders.insert(parent.to_owned(), folder);
+        }
+        let Some(folder) = self.folders.get_mut(parent) else { return true };
+        let name = paths::collision_key(&name.to_string_lossy());
+        let home = &self.home;
+        let with_name = |names: &mut Vec<String>| {
+            names.push(name.clone());
+            let inside = is_inside(names, home);
+            names.pop();
+            inside
+        };
+        // What isn't there yet can't be a link, so only its folder had to be followed.
+        with_name(&mut folder.written)
+            || match path.symlink_metadata() {
+                Err(_) => with_name(&mut folder.real),
+                Ok(_) => is_inside(&parts(&resolved(path)), home),
+            }
+    }
 }
 
 /// Why nothing may go there.
@@ -109,6 +153,23 @@ pub fn refused_rule(root: Option<&Path>, rule: &Rule) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_link_into_a_trusted_folder_is_followed() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::create_dir_all(dir.path().join(".git/hooks")).unwrap();
+        std::fs::create_dir(dir.path().join("Docs")).unwrap();
+        std::os::unix::fs::symlink(".git/hooks", dir.path().join("Scripts")).unwrap();
+        std::os::unix::fs::symlink("../.git/hooks", dir.path().join("Docs/run")).unwrap();
+        let mut trusted = Trusted::new();
+        for _ in 0..2 {
+            assert!(trusted.holds(&dir.path().join("Scripts/new")));
+            assert!(trusted.holds(&dir.path().join("Scripts/new/deeper")));
+            assert!(trusted.holds(&dir.path().join("Docs/run")), "the path itself is a link");
+            assert!(!trusted.holds(&dir.path().join("Docs/new")));
+        }
+    }
 
     #[test]
     fn folders_that_run_or_trust_their_files_are_known() {
