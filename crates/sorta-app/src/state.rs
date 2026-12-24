@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use jiff::Zoned;
 use jiff::tz::TimeZone;
-use rune::{Color, Live, Pixels, PointerPress, TextEdit, Tx};
+use rune::{Live, Pixels, PointerPress, TextEdit, Tx};
 use rune_kit::shell::PaneState;
 use rune_kit::{SelectState, SortableState};
 use sorta_core::conditions::Age;
@@ -37,7 +37,6 @@ use crate::toy::Toy;
 use crate::tray::HANDLE;
 use crate::tray::{self, MenuBar};
 use crate::update::Updates;
-use crate::view::objects;
 
 /// Older changes are still in the command's history.
 const SHOWN_CHANGES: usize = 2000;
@@ -592,11 +591,6 @@ impl App {
         }
     }
 
-    pub fn set_neutral_icons(&mut self, neutral: bool) {
-        self.settings.neutral_icons = neutral;
-        self.save_settings();
-    }
-
     pub fn set_theme(&mut self, theme: Theme) {
         self.settings.theme = theme;
         self.save_settings();
@@ -604,11 +598,6 @@ impl App {
         if let Some(handle) = HANDLE.get() {
             handle.set_color_scheme(theme.scheme());
         }
-    }
-
-    /// The color of a folder's icon in the sidebar, if it has one to show.
-    pub fn icon_color(&self, folder: &SavedFolder) -> Option<Color> {
-        objects::color(folder.color.as_deref()).filter(|_| !self.settings.neutral_icons)
     }
 
     /// Takes back what was picked for a folder's icon.

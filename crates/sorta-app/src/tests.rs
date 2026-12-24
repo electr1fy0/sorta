@@ -2275,12 +2275,6 @@ fn appearance_is_chosen_in_settings() {
     let mut ui = Ui::open();
     ui.click("settings");
     ui.click("theme:light");
-    ui.click("colored-icons");
     let settings = crate::settings::Settings::load(ui.rt.state.sorta.data_dir(), None);
-    assert_eq!((settings.theme, settings.neutral_icons), (crate::settings::Theme::Light, true));
-    let mut folder = settings.folders[0].clone();
-    folder.color = Some("red".into());
-    assert_eq!(ui.rt.state.icon_color(&folder), None);
-    ui.click("colored-icons");
-    assert!(ui.rt.state.icon_color(&folder).is_some(), "the color comes back");
+    assert_eq!(settings.theme, crate::settings::Theme::Light);
 }

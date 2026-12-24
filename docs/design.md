@@ -383,8 +383,8 @@ Folders, files and the well-known folders in the sidebar are drawn as objects in
 layout stays as calm as it was: buttons, settings and the rule builder are plain.
 
 - A folder of the sidebar starts with the object that its name suggests, as an outline like the other icons there. A
-  right-click on it offers others and a line color, and both are saved with the folder. **Appearance** in Settings can keep them all neutral, and
-  chooses light or dark instead of the system's.
+  right-click on it offers others and a line color, and both are saved with the folder. Without a color an icon is
+  neutral. **Appearance** in Settings chooses light or dark instead of the system's.
 - A folder in the list has more papers the more files go into it. It opens a little under the pointer, and stays open
   under a dragged file.
 - Under **All sorted** the papers can be flicked out with the pointer, or all at once with a press, and tidy

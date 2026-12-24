@@ -25,8 +25,6 @@ pub struct Settings {
     pub no_right_click: bool,
     /// The first launch isn't finished yet.
     pub setup_due: bool,
-    /// Draw the icons of the sidebar's folders like the others there, whatever color was picked.
-    pub neutral_icons: bool,
     /// Light or dark, if not as the system is.
     pub theme: Theme,
 }

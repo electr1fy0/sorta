@@ -660,12 +660,7 @@ fn appearance(app: &App, k: &Kit) -> El {
         .fit()
         .on_pick(|app: &mut App, i, _| app.set_theme(Theme::ALL[i]))
         .build(k);
-    let colored = !app.settings.neutral_icons;
-    let colors = switch(k, "Colored sidebar icons", colored, move |app| app.set_neutral_icons(colored));
-    let detail = "Off, every icon is neutral. The colors you picked are kept.";
-    let lines =
-        [setting(k, "Theme", "", theme), setting(k, "Colored sidebar icons", detail, colors.key("colored-icons"))];
-    group(k, "Appearance", lines)
+    group(k, "Appearance", [setting(k, "Theme", "", theme)])
 }
 
 fn general(app: &App, k: &Kit) -> El {
