@@ -25,7 +25,7 @@ use crate::ignore::{Ignore, IgnoreRule};
 use crate::names::Block;
 use crate::names::details::Cache;
 use crate::names::{self, Recipe, Wish, name_files};
-use crate::platform::stat;
+use crate::platform::{stat, unsupported};
 use crate::scan::{FoundFile, Scan, scan, scan_folder};
 use crate::together::{Together, follow};
 use crate::{
@@ -384,7 +384,7 @@ impl Sorta {
         }
     }
 
-    /// Why Sorta leaves a path alone, if a rule says so.
+    /// Why Sorta leaves a path alone: a line of the ignore list, what folder it is in, or what the file is.
     pub fn explain_ignore(&self, root: &Path, rel: &str, rules: &Rules) -> Result<Option<IgnoreRule>> {
         let root = Root::open(root)?;
         let ignore =
@@ -396,7 +396,12 @@ impl Sorta {
             let (folder, kind) = guard::closed_above(&root.path, rel, false)?;
             Some(IgnoreRule { pattern: folder.to_owned(), source: kind.to_owned() })
         };
-        Ok(ignored.or_else(closed))
+        // Such as a file that is only in the cloud. Sorting passes it by, whatever the rules say.
+        let kind = || {
+            let kind = unsupported(&paths::on_disk(&root.path, rel)).ok().flatten()?;
+            Some(IgnoreRule { pattern: rel.to_owned(), source: format!("a {kind}") })
+        };
+        Ok(ignored.or_else(closed).or_else(kind))
     }
 
     fn allowed_path(&self) -> PathBuf {

@@ -1,5 +1,10 @@
 # Changes
 
+## Unreleased
+
+- On a Mac, the folder names in the menu bar window stay readable in the light theme when something dark is behind it.
+- `sorta why` says that a file which is only in the cloud, or is a Finder alias, is left alone.
+
 ## 0.14.0
 
 - A rule can be about whole folders: choose **Folders** above its conditions. It goes by a folder's name, its total size, how long since anything inside changed, the files inside (mostly, all, some or none of a type, or one with a name), or whether it is empty, and the folder is moved, renamed or put in the Trash as one piece, with one **Undo**. Projects, apps, your home folders, folders that rules fill and folders with something unfinished inside stay. Folders move when you sort, not by watching. The higher rule wins between a folder rule and a file rule with **Include subfolders**. In the command it is `--folders`, with `--mostly`, `--only-has`, `--has-type`, `--has-no-type`, `--has-name` and `--empty`.

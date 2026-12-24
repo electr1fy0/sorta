@@ -62,7 +62,8 @@ pub fn height(app: &App) -> f32 {
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     tray::set_still(cx.system_reduced_motion());
-    let mut k = theme(app.settings.theme.dark(cx.system_dark()));
+    let dark = app.settings.theme.dark(cx.system_dark());
+    let mut k = theme(dark);
     // Switches that are off, which the kit draws white on white.
     k.c.layer_04 = k.c.text_muted.alpha(0.4);
     let arrivals = app.arrivals();
@@ -101,11 +102,14 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let mut layer = Vec::new();
     let bar = bar(app, &k, &mut layer);
     // Only a see-through window shows the glass, in place of the fill. That is the one on a Mac.
+    // Light glass takes much of what is behind it. Over something dark it turns grey, and the folder names fade
+    // into it, so a light window keeps most of its own colour.
+    let fill = if GLASS && !dark { k.c.bg_base.alpha(0.7) } else { k.c.bg_base };
     let body = col()
         .w_full()
         .h_full()
         .radius(RADIUS)
-        .fill(k.c.bg_base)
+        .fill(fill)
         .system_material(SystemMaterial::Glass)
         .child_if(trouble)
         .child_if(sorting(app, &k))

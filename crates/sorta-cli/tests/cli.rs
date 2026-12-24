@@ -137,6 +137,21 @@ fn a_project_needs_a_deliberate_yes() {
     );
 }
 
+/// A file that sorting passes by for what it is, as one that is only in the cloud. A test can't make one of those,
+/// so this one is an alias.
+#[cfg(target_os = "macos")]
+#[test]
+fn why_says_that_a_file_stays_for_what_it_is() {
+    let bench = Bench::new(&[("a.pdf", "1")]);
+    let info = format!("616c6973{}", "00".repeat(28));
+    let xattr = std::process::Command::new("xattr")
+        .args(["-wx", "com.apple.FinderInfo", &info])
+        .arg(bench.dir.join("a.pdf"))
+        .status();
+    assert!(xattr.unwrap().success());
+    assert_eq!(bench.text(&["why", "a.pdf", "--in", "."]).trim(), "a.pdf is left alone: a.pdf is a Finder alias");
+}
+
 #[test]
 fn something_can_be_done_once() {
     let files = [("acme invoice.pdf", "1"), ("draft invoice.pdf", "2"), ("notes.txt", "3"), ("deep/invoice.pdf", "4")];
