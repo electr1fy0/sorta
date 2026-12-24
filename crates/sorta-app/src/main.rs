@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod all;
+mod back;
 mod builder;
 mod dropped;
 mod finished;

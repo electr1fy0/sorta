@@ -2,6 +2,7 @@
 
 mod all;
 pub mod arrivals;
+mod back;
 mod drawings;
 mod files;
 mod folder;
@@ -43,7 +44,11 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         _ if app.is_building() => (rule::heading(app), rule::page(app, &k, cx.window_size().0)),
         Page::Setup(step) => (String::new(), setup::page(app, step, &k, cx.window_size().1)),
         Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
-        Page::Folder => (crate::state::short(&app.folder.path, &app.home), folder::page(app, &k)),
+        Page::Folder => {
+            let looks = app.looking_back().is_some();
+            let page = if looks { back::page(app, &k) } else { folder::page(app, &k) };
+            (crate::state::short(&app.folder.path, &app.home), page)
+        }
         Page::All => (t!("All folders").to_owned(), all::page(app, &k)),
         Page::Rules => (t!("Rules").to_owned(), pages::rules(app, &k, cx.window_size().0, &mut layer)),
         Page::History => (t!("History").to_owned(), history::page(app, &k)),
@@ -51,7 +56,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let standing = messages::standing(app, &k);
     let footer = match app.page {
-        Page::Folder if !app.is_building() => folder::footer(app, &k),
+        Page::Folder if !app.is_building() && app.looking_back().is_none() => folder::footer(app, &k),
         Page::All if !app.is_building() => all::footer(app, &k),
         _ => None,
     };
@@ -78,7 +83,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     // While someone practices, there is nowhere else to go.
     if app.page == Page::Folder && !app.is_building() && app.lesson.is_none() {
-        toolbar = toolbar.trailing(folder::rules_button(app, &k)).trailing(folder::reveal_button(app, &k));
+        if app.looking_back().is_none() {
+            toolbar = toolbar.trailing(folder::rules_button(app, &k));
+        }
+        toolbar = toolbar.trailing(back::button(&k)).trailing(folder::reveal_button(app, &k));
     }
     let mut body = SplitView::new(main);
     if !matches!(app.page, Page::Setup(_)) && app.lesson.is_none() {

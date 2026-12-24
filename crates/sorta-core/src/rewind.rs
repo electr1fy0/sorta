@@ -183,7 +183,7 @@ impl Sorta {
                 continue;
             }
             let inner = Job { cancelled: job.cancelled, progress: None };
-            let record = match self.apply_with(&plan, None, false, &inner, &|_| Ok(()), Some(&records)) {
+            let record = match self.apply_with(&plan, None, false, None, &inner, &|_| Ok(()), Some(&records)) {
                 Ok(record) => record,
                 // The ones before stay done.
                 Err(e) if e.code == "cancelled" && done.is_some() => break,

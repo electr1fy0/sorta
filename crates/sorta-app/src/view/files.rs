@@ -45,17 +45,22 @@ pub fn small_picture(app: &App, k: &Kit, file: &str) -> El {
 
 /// The picture of a file, or a symbol for what it is.
 pub fn picture(app: &App, k: &Kit, file: &str, pixels: Option<&Pixels>) -> El {
+    picture_sized(app, k, file, pixels, THUMBNAIL)
+}
+
+/// The same in another size.
+pub fn picture_sized(app: &App, k: &Kit, file: &str, pixels: Option<&Pixels>, side: f32) -> El {
     let picture = match pixels {
         Some(picture) => {
             let (width, height) = dimensions(picture);
-            let scale = THUMBNAIL / width.max(height);
+            let scale = side / width.max(height);
             let (width, height) = ((width * scale).max(2.0), (height * scale).max(2.0));
             // The line around it keeps a white page apart from a white window.
             row().w(width).h(height).radius(3.0).pixels_fit(picture, SurfaceFit::Fill).border(1.0, k.c.border_muted)
         }
-        None => icon(kind(app, file), THUMBNAIL),
+        None => icon(kind(app, file), side),
     };
-    row().w(THUMBNAIL).min_w(THUMBNAIL).h(THUMBNAIL).center_y().justify_center().child(picture)
+    row().w(side).min_w(side).h(side).center_y().justify_center().child(picture)
 }
 
 fn dimensions(picture: &Pixels) -> (f32, f32) {

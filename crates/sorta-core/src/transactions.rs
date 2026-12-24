@@ -259,6 +259,7 @@ impl Sorta {
     ///
     /// `known` are all records, for a caller that makes many changes in a row and keeps them up to date. Without
     /// it they are read from disk.
+    #[allow(clippy::too_many_arguments)]
     pub(crate) fn apply_with(
         &self,
         plan: &Plan,

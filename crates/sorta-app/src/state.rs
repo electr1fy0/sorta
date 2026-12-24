@@ -28,6 +28,7 @@ use crate::all::{All, Outcome};
 use crate::builder::RuleEditor;
 use crate::dropped::Drops;
 use crate::finished::Finished;
+use crate::back::Back;
 use crate::history::{self, Entry, Line};
 use crate::lesson::Lesson;
 use crate::pictures::{self, Pictures};
@@ -254,6 +255,10 @@ pub struct App {
     pub rules: RulesPage,
     pub rule: RuleEditor,
     pub templates: Templates,
+    /// The folder as it was, while someone looks.
+    pub back: Option<Back>,
+    /// How wide the slider of that page is.
+    pub timeline_width: f32,
     pub history: Option<Vec<Past>>,
     /// What the history page has a line for.
     pub entries: Vec<Entry>,
@@ -367,6 +372,8 @@ impl App {
             },
             rule: RuleEditor::default(),
             templates: Templates::default(),
+            back: None,
+            timeline_width: 0.0,
             history: None,
             entries: Vec::new(),
             opened: HashSet::new(),
@@ -474,6 +481,17 @@ impl App {
             any = true;
         }
         any
+    }
+
+    /// Waits for the page that looks back, for tests and pictures.
+    #[cfg(any(test, debug_assertions))]
+    pub fn settle_past(&mut self) {
+        while self.back.as_ref().is_some_and(|back| back.rewind.is_none()) {
+            match self.inbox.recv_timeout(Duration::from_secs(20)) {
+                Ok(message) => message(self),
+                Err(_) => panic!("the past was never read"),
+            }
+        }
     }
 
     /// Reads the history now, for tests and pictures.
@@ -609,6 +627,7 @@ impl App {
         self.remember_folder(&path);
         self.end_setup();
         self.page = Page::Folder;
+        self.back = None;
         if self.folder.path != path || self.folder.plan.is_none() {
             if self.is_applying() {
                 return;
@@ -1299,11 +1318,25 @@ impl App {
 
     /// Runs something that moves files. Only one runs at a time, and it is stopped only by its own button.
     fn change(&mut self, label: &str, work: impl FnOnce(&Sorta, &Job) -> Result<Record> + Send + 'static) {
+        self.change_then(label, move |sorta, job| (work(sorta, job), Vec::new()));
+    }
+
+    /// The same, for work whose toast offers to take these undos back.
+    fn change_then(
+        &mut self,
+        label: &str,
+        work: impl FnOnce(&Sorta, &Job) -> (Result<Record>, Vec<String>) + Send + 'static,
+    ) {
         let cancel = self.begin(label.to_owned());
         self.run(move |sorta, link| {
             let progress = folder_reporter(link.clone(), u64::MAX);
-            let result = work(sorta, &Job { cancelled: Some(&cancel), progress: Some(&progress) });
-            link.send(move |app| app.changed(result));
+            let (result, undos) = work(sorta, &Job { cancelled: Some(&cancel), progress: Some(&progress) });
+            link.send(move |app| {
+                app.changed(result);
+                if let Some(finished) = &mut app.folder.finished {
+                    finished.redo = undos;
+                }
+            });
         });
     }
 
@@ -1388,12 +1421,25 @@ impl App {
             return dropped;
         }
         let toast = self.folder.finished.as_mut().is_some_and(|done| done.tick(tx));
+        let mut past = false;
+        let (still, clock) = (self.still.get(), tx.clock());
+        if let Some(back) = self.back.as_mut().filter(|back| back.moving) {
+            if still {
+                back.arrange(back.at, None);
+                past = true;
+            } else {
+                past = back.tick(clock);
+            }
+            if back.moving {
+                tx.wake_at(clock);
+            }
+        }
         let toy = self.toy.is_moving();
         if toy {
             self.toy.tick(tx.clock());
             tx.wake_at(tx.clock());
         }
-        self.tick_show(tx) | self.tick_putting_back(tx) | self.tick_lesson(tx) | toast | toy | dropped
+        self.tick_show(tx) | self.tick_putting_back(tx) | self.tick_lesson(tx) | toast | toy | dropped | past
     }
 
     /// The pictures of the setup that move. The first goes round, and the others come to rest.
@@ -1641,6 +1687,102 @@ impl App {
         self.folder.path == root || dunce::canonicalize(&self.folder.path).is_ok_and(|path| path == root)
     }
 
+    // Looking back
+
+    /// The page that looks back, while it is on screen.
+    pub fn looking_back(&self) -> Option<&Back> {
+        let here = self.page == Page::Folder && !self.is_building() && self.lesson.is_none();
+        self.back.as_ref().filter(|back| here && back.folder == self.folder.path)
+    }
+
+    pub fn toggle_looking_back(&mut self, tx: &mut Tx) {
+        if self.looking_back().is_some() {
+            self.stop_looking_back();
+            return;
+        }
+        if self.page != Page::Folder || self.lesson.is_some() || self.is_applying() {
+            return;
+        }
+        self.folder.show = None;
+        self.back = Some(Back::new(self.folder.path.clone(), 0));
+        self.read_past();
+        tx.focus("back-time", false);
+    }
+
+    pub fn stop_looking_back(&mut self) {
+        self.back = None;
+    }
+
+    /// Reads what happened in the folder that is looked at, again if it changed.
+    pub fn read_past(&mut self) {
+        let Some(back) = &mut self.back else { return };
+        let request = next_request();
+        (back.request, back.moving) = (request, false);
+        let folder = back.folder.clone();
+        self.run(move |sorta, link| {
+            let past = sorta.rewind(&folder);
+            link.send(move |app| {
+                let Some(back) = app.back.as_mut().filter(|back| back.request == request) else { return };
+                match past {
+                    Ok(past) => {
+                        back.show(past);
+                        back.arrange(back.at, None);
+                    }
+                    Err(e) => {
+                        app.back = None;
+                        app.folder.error = Some(sentence(&e));
+                    }
+                }
+            });
+        });
+    }
+
+    /// Returns whether the page has to be drawn again.
+    pub fn size_the_past(&mut self, size: (f32, f32)) -> bool {
+        let Some(back) = &mut self.back else { return false };
+        if (back.size.0 - size.0).abs() < 0.5 && (back.size.1 - size.1).abs() < 0.5 {
+            return false;
+        }
+        back.size = size;
+        back.arrange(back.at, None);
+        true
+    }
+
+    /// Looks at another moment. Nothing on the disk moves.
+    pub fn see_moment(&mut self, at: usize, tx: &mut Tx) {
+        let still = self.still.get();
+        let Some(back) = &mut self.back else { return };
+        let at = at.min(back.moments());
+        if at == back.at {
+            return;
+        }
+        let before = std::mem::replace(&mut back.at, at);
+        let clock = tx.clock();
+        back.arrange(before, (!still).then_some(clock));
+        tx.wake_at(clock);
+    }
+
+    /// Undoes everything since the chosen moment.
+    pub fn put_back_to_then(&mut self) {
+        let Some(back) = self.looking_back().filter(|_| !self.is_applying()) else { return };
+        let Some(ids) = back.rewind.as_ref().map(|rewind| rewind.changes_since(back.at)) else { return };
+        if ids.is_empty() {
+            return;
+        }
+        self.back = None;
+        self.change_then(t!("Putting files back…"), move |sorta, job| match sorta.go_back(&ids, job) {
+            Ok((record, undos)) => (Ok(record), undos),
+            Err(e) => (Err(e), Vec::new()),
+        });
+    }
+
+    /// Sends files where they were before going back.
+    pub fn redo(&mut self, undos: Vec<String>) {
+        if !self.is_applying() {
+            self.change(t!("Moving files…"), move |sorta, job| sorta.go_forward(&undos, job));
+        }
+    }
+
     // History
 
     pub fn open_history(&mut self) {
@@ -1649,6 +1791,8 @@ impl App {
     }
 
     pub fn load_history(&mut self) {
+        // Whatever changed the history changed that too.
+        self.read_past();
         let request = next_request();
         self.history_request = request;
         let opened = self.looked_at();

@@ -1,6 +1,6 @@
 //! What the keyboard does. The menus, the hints on buttons and the list in Settings all come from here.
 
-use rune::{KeyEvent, MenuItem, PointerPress, Shortcut, Tx};
+use rune::{Key, KeyEvent, MenuItem, Mods, PointerPress, Shortcut, Tx};
 use sorta_core::t;
 
 use crate::state::{App, Page};
@@ -17,6 +17,7 @@ pub enum Command {
     Files,
     Rules,
     History,
+    GoBack,
     Find,
     NewRule,
     Settings,
@@ -26,7 +27,7 @@ pub enum Command {
 
 impl Command {
     /// In the order Settings lists them.
-    pub const ALL: [Command; 13] = [
+    pub const ALL: [Command; 14] = [
         Command::Open,
         Command::Apply,
         Command::Undo,
@@ -35,6 +36,7 @@ impl Command {
         Command::Files,
         Command::Rules,
         Command::History,
+        Command::GoBack,
         Command::Find,
         Command::NewRule,
         Command::Settings,
@@ -53,6 +55,7 @@ impl Command {
             Command::Files => "mod+1",
             Command::Rules => "mod+2",
             Command::History => "mod+3",
+            Command::GoBack => "mod+y",
             Command::Find => "mod+f",
             Command::NewRule => "mod+n",
             Command::Settings => "mod+comma",
@@ -73,6 +76,7 @@ impl Command {
             Command::Files => t!("The files of the folder"),
             Command::Rules => t!("Rules"),
             Command::History => t!("History"),
+            Command::GoBack => t!("Go back in time"),
             Command::Find => t!("Find a file in History"),
             Command::NewRule => t!("Add a rule"),
             Command::Settings => t!("Settings"),
@@ -103,11 +107,24 @@ impl Command {
         }
         // Practicing is part of the setup, and stays on its one folder.
         let in_setup = matches!(app.page, Page::Setup(_)) || app.lesson.is_some();
+        // Nothing there is about one file of the list, which isn't on screen.
+        if app.looking_back().is_some() {
+            match self {
+                Command::Apply => return !app.is_applying(),
+                Command::Look | Command::MoveTo => return false,
+                _ => {}
+            }
+        }
         match self {
             Command::Open => app.lesson.is_none(),
+            Command::GoBack => app.page == Page::Folder && !in_setup && !app.folder.path.as_os_str().is_empty(),
             Command::NewRule if app.lesson.is_some() => app.page == Page::Folder && !app.folder.asks,
             Command::Apply => app.page == Page::Folder && app.is_ready() || app.is_all_ready(),
-            Command::Undo => app.page == Page::Folder && app.can_unchoose() || !self.undoes(app).is_empty(),
+            Command::Undo => {
+                let went_back = app.folder.finished.as_ref().is_some_and(|done| !done.redo.is_empty());
+                app.page == Page::Folder && (app.can_unchoose() || went_back && !app.is_applying())
+                    || !self.undoes(app).is_empty()
+            }
             Command::Look => matches!(app.page, Page::Folder | Page::All) && app.current_file().is_some(),
             Command::MoveTo => app.page == Page::Folder && app.can_choose() && app.current_file().is_some(),
             Command::Files => !in_setup && !app.folder.path.as_os_str().is_empty(),
@@ -138,10 +155,18 @@ impl Command {
             Command::Open => pick_folder(app, tx),
             Command::Apply if app.is_building() => app.do_once(),
             Command::Apply if app.page == Page::All => app.apply_all(),
+            Command::Apply if app.looking_back().is_some() => app.put_back_to_then(),
             Command::Apply => app.apply(),
             // A folder that was chosen after a move is what was done last.
             Command::Undo if app.can_unchoose() => app.unchoose(),
-            Command::Undo => app.undo_changes(self.undoes(app)),
+            Command::Undo => {
+                let redo = app.folder.finished.as_ref().map(|done| done.redo.clone()).unwrap_or_default();
+                if !redo.is_empty() {
+                    app.redo(redo);
+                } else {
+                    app.undo_changes(self.undoes(app));
+                }
+            }
             Command::Look => {
                 if let Some(file) = app.current_file().map(str::to_owned) {
                     app.look_at(&file, tx);
@@ -162,6 +187,7 @@ impl Command {
             Command::Files => app.open_folder(app.folder.path.clone()),
             Command::Rules => app.open_rules(None),
             Command::History => app.open_history(),
+            Command::GoBack => app.toggle_looking_back(tx),
             Command::Find => {
                 app.open_history();
                 tx.focus("find-file", true);
@@ -180,6 +206,9 @@ impl Command {
 
 /// Hears every key before the field or button with the focus, which would keep Return for itself.
 pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    if on_timeline_key(app, event, tx) {
+        return true;
+    }
     let Some(command) = Command::ALL.into_iter().find(|c| c.shortcut().to_chord().matches_tx(event, tx)) else {
         return false;
     };
@@ -192,6 +221,27 @@ pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     }
     // Holding the keys must not go on to move the files that were left out the first time.
     tx.key_repeat() || command.run(app, tx)
+}
+
+/// On the page that looks back, the arrows go from moment to moment from wherever the keyboard is.
+fn on_timeline_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
+    let Some(back) = app.looking_back().filter(|_| event.mods == Mods::NONE && app.look.is_none()) else {
+        return false;
+    };
+    let (at, moments) = (back.at, back.moments());
+    let to = match event.key {
+        Key::Escape => {
+            app.stop_looking_back();
+            return true;
+        }
+        Key::Left => at.saturating_sub(1),
+        Key::Right => (at + 1).min(moments),
+        Key::Home => 0,
+        Key::End => moments,
+        _ => return false,
+    };
+    app.see_moment(to, tx);
+    true
 }
 
 /// The menus. Moving files and undoing it have a button in the window, which says what it will do.
@@ -227,6 +277,7 @@ pub fn menu() -> Vec<MenuItem<App>> {
         item(Command::Files, t!("Files")).menu(t!("View")),
         item(Command::Rules, t!("Rules")).menu(t!("View")),
         item(Command::History, t!("History")).menu(t!("View")),
+        item(Command::GoBack, t!("Go Back in Time")).menu(t!("View")),
         MenuItem::separator().menu(t!("View")),
         item(Command::Sidebar, t!("Show or Hide Sidebar")).menu(t!("View")),
     ]

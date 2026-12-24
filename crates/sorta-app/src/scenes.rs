@@ -798,6 +798,92 @@ pub fn history_files(app: &mut App) {
     draw_pictures(app);
 }
 
+/// Some days of sorting to look back over, and what someone did to the files since.
+pub fn past_days(app: &mut App) {
+    open(app);
+    let downloads = app.folder.path.clone();
+    let aside = downloads.with_file_name("aside");
+    fs::create_dir_all(&aside).expect("a temporary folder");
+    let entries = fs::read_dir(&downloads).expect("files").flatten().map(|entry| entry.path());
+    for path in entries.filter(|path| path.is_file()).collect::<Vec<_>>() {
+        fs::rename(&path, aside.join(path.file_name().expect("a name"))).expect("a move");
+    }
+    fs::remove_dir_all(downloads.join("Documents")).ok();
+    // All of them came in long ago, but for two that are kept for last.
+    let long_ago = std::time::SystemTime::now() - std::time::Duration::from_secs(30 * 24 * 3600);
+    for path in fs::read_dir(&aside).expect("files").flatten().map(|entry| entry.path()) {
+        if !path.ends_with("Notes") && !path.ends_with("beach (1).jpg") {
+            let file = fs::File::options().write(true).open(&path).expect("a file");
+            file.set_modified(long_ago).expect("a date");
+        }
+    }
+    let request = Request { root: downloads.clone(), ..Request::default() };
+    // What came in, and how many hours ago it was sorted.
+    let days: [(i64, &[&str]); 4] = [
+        (150, &["Lease agreement.docx", "Budget 2026.xlsx", "beach.jpg", "Rain sounds.mp3", "logo.sketch"]),
+        (76, &["IMG_2041.HEIC", "IMG_2042.HEIC", "Demo day.mov", "photos-export.zip", "Sorta-0.8.0.dmg"]),
+        (27, &["Invoice March.pdf", "Invoice April.pdf", "Screenshot 2026-12-02 at 09.14.png"]),
+        (2, &["Screenshot 2026-12-09 at 17.40.png", "Reading list.md", "poster-draft.psd"]),
+    ];
+    for (hours, names) in days {
+        for name in names {
+            fs::rename(aside.join(name), downloads.join(name)).expect("a move");
+        }
+        let plan = app.sorta.plan_sort(&request, &Job::default()).expect("a plan");
+        let record = app.sorta.apply(&plan, None, &Job::default()).expect("a sort");
+        date_back(app, &record.id, hours);
+    }
+    // One thrown away, one filed somewhere else by hand, and two that are new.
+    let sound = ["Music", "Audio", "Videos"].map(|folder| downloads.join(folder).join("Rain sounds.mp3"));
+    sound.iter().for_each(|path| _ = fs::remove_file(path));
+    fs::create_dir_all(downloads.join("Trip")).expect("a temporary folder");
+    fs::rename(downloads.join("Images/IMG_2042.HEIC"), downloads.join("Trip/IMG_2042.HEIC")).expect("a move");
+    for name in ["Notes", "beach (1).jpg"] {
+        fs::rename(aside.join(name), downloads.join(name)).expect("a move");
+    }
+    app.preview();
+    app.settle();
+}
+
+/// Looking back at the folder, at a moment counted from now.
+fn look_back(app: &mut App, steps: usize) {
+    past_days(app);
+    app.back = Some(crate::back::Back::new(app.folder.path.clone(), 0));
+    app.read_past();
+    app.settle_past();
+    // A snapshot has no layout before it is drawn.
+    app.timeline_width = 664.0;
+    app.size_the_past((712.0, 396.0));
+    let back = app.back.as_mut().expect("the page");
+    let (before, at) = (back.at, back.moments().saturating_sub(steps));
+    back.at = at;
+    back.arrange(before, None);
+    let paths: Vec<_> = (0..back.items.len()).filter_map(|item| back.path_of(item).map(Path::to_path_buf)).collect();
+    for path in paths {
+        app.pictures.get(&path, &app.link);
+    }
+    draw_pictures(app);
+}
+
+fn back_now(app: &mut App) {
+    look_back(app, 0);
+}
+
+fn back_some(app: &mut App) {
+    look_back(app, 2);
+}
+
+fn back_all(app: &mut App) {
+    look_back(app, 4);
+}
+
+fn back_nothing(app: &mut App) {
+    open(app);
+    app.back = Some(crate::back::Back::new(app.folder.path.clone(), 0));
+    app.read_past();
+    app.settle_past();
+}
+
 /// Makes a change look as old as this many hours.
 fn date_back(app: &App, id: &str, hours: i64) {
     let path = app.sorta.data_dir().join(format!("transactions/{id}.json"));
@@ -1095,6 +1181,10 @@ pub const ALL: &[Scene] = &[
     ("rule-more", rule_more),
     ("rule-search", rule_search),
     ("switched-off", switched_off),
+    ("back-now", back_now),
+    ("back", back_some),
+    ("back-all", back_all),
+    ("back-nothing", back_nothing),
     ("history", history),
     ("history-empty", history_empty),
     ("history-files", history_files),

@@ -77,6 +77,8 @@ pub struct Finished {
     pub stayed: Option<Stayed>,
     /// The changes that Undo takes back, newest first.
     pub undo: Vec<String>,
+    /// The undos to take back, after going back in time.
+    pub redo: Vec<String>,
     /// The files went into their folders in the list already, so they don't do it again in the toast.
     pub still: bool,
     /// Another one each time, so that its files land once.
@@ -99,6 +101,7 @@ impl Finished {
             to: "to",
             stayed: None,
             undo: Vec::new(),
+            redo: Vec::new(),
             still: false,
             number: NEXT.fetch_add(1, Ordering::Relaxed),
             at: Instant::now(),
@@ -191,7 +194,7 @@ impl Finished {
 
     /// Whether the user has hardly had time to use its Undo.
     pub fn is_fresh(&self) -> bool {
-        !self.undo.is_empty() && self.at.elapsed() < Duration::from_secs(60)
+        (!self.undo.is_empty() || !self.redo.is_empty()) && self.at.elapsed() < Duration::from_secs(60)
     }
 
     /// Whether the toast may go by itself. One with something to read or decide stays until it is closed.

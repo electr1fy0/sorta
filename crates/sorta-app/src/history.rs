@@ -337,6 +337,16 @@ const MONTHS: [&str; 12] = [
     n!("December"),
 ];
 
+/// The same in less room, such as "Today" or "21 December".
+pub fn short_day(day: Date) -> String {
+    let today = Zoned::now().date();
+    if day == today || today.yesterday().is_ok_and(|yesterday| yesterday == day) {
+        day_name(day)
+    } else {
+        t!("{day} {month}", day = day.day(), month = tr(MONTHS[day.month() as usize - 1])).into()
+    }
+}
+
 /// Such as "Today" or "Monday, 21 December".
 pub fn day_name(day: Date) -> String {
     let today = Zoned::now().date();

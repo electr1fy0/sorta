@@ -2608,3 +2608,102 @@ fn files_found_in_all_folders_move_within_their_own_and_are_one_line_of_history(
     ui.click(&undo);
     assert!(ui.has("Invoice April.pdf") && home.join("Documents/Invoice March.pdf").exists() && !ui.has("Bills"));
 }
+
+impl Ui {
+    /// Opens the page that looks back, and waits for what it reads.
+    fn look_back(&mut self) {
+        self.click("go-back");
+        self.rt.update(|app, _| app.settle_past());
+        for _ in 0..40 {
+            self.rt.frame(FRAME);
+        }
+    }
+
+    fn moment(&self) -> usize {
+        self.app().looking_back().expect("the page that looks back").at
+    }
+
+    /// The files that are drawn, by name.
+    fn drawn(&self) -> Vec<String> {
+        let back = self.app().looking_back().expect("the page that looks back");
+        let shown = back.tiles.iter().filter_map(|tile| back.there(tile.item, back.at));
+        let mut names: Vec<_> = shown.filter(|there| there.within.is_empty()).map(|there| there.name.to_owned()).collect();
+        names.sort();
+        names
+    }
+}
+
+#[test]
+fn looking_back_moves_nothing_until_the_button_is_pressed() {
+    let mut ui = Ui::open();
+    ui.click("apply");
+    ui.look_back();
+    assert_eq!(ui.moment(), 1, "it starts at now");
+    assert!(!ui.drawn().contains(&"beach.jpg".to_owned()) && !ui.sees("put-back"));
+
+    ui.press(Key::Left);
+    assert_eq!(ui.moment(), 0);
+    assert!(ui.drawn().contains(&"beach.jpg".to_owned()), "{:?}", ui.drawn());
+    assert!(ui.has("Images/beach.jpg"), "only looking");
+    ui.press(Key::Right);
+    assert_eq!((ui.moment(), ui.sees("put-back")), (1, false));
+    ui.press(Key::Home);
+    ui.click("put-back");
+    assert!(ui.has("beach.jpg") && !ui.has("Images"));
+    assert!(ui.app().looking_back().is_none() && ui.sees("apply"), "back at the folder");
+
+    // Its toast takes it back again.
+    ui.click("undo");
+    assert!(ui.has("Images/beach.jpg") && !ui.has("beach.jpg"));
+    assert!(ui.app().folder.error.is_none(), "{:?}", ui.app().folder.error);
+}
+
+#[test]
+fn the_slider_and_the_keys_that_leave_looking_back() {
+    let mut ui = Ui::open();
+    ui.click("apply");
+    ui.shortcut(Key::Text("y".into()));
+    ui.rt.update(|app, _| app.settle_past());
+    ui.wait();
+    let (x, y) = ui.rt.find("back-time").expect("a slider");
+    ui.rt.pointer_down(x, y);
+    ui.rt.pointer_move(10.0, y);
+    ui.rt.pointer_up(10.0, y);
+    ui.wait();
+    assert_eq!(ui.moment(), 0, "dragged to the start");
+    ui.press(Key::Escape);
+    assert!(ui.app().looking_back().is_none() && ui.has("Images/beach.jpg"));
+
+    // Another page and back is the folder as usual.
+    ui.look_back();
+    ui.click("settings");
+    let key = format!("folder:{}", ui.downloads.display());
+    ui.click(&key);
+    assert!(ui.app().looking_back().is_none());
+}
+
+#[test]
+fn only_the_files_that_fit_are_drawn_when_looking_back_over_thousands() {
+    let mut ui = Ui::new();
+    let folder = ui.downloads.with_file_name("Many");
+    std::fs::create_dir(&folder).unwrap();
+    for i in 0..3000 {
+        std::fs::write(folder.join(format!("Scan {i:04}.pdf")), "").unwrap();
+    }
+    scenes::give_usual_rules(ui.app(), &folder);
+    ui.rt.update(move |app, _| app.open_folder(folder));
+    ui.wait();
+    ui.click("apply");
+    ui.look_back();
+    ui.press(Key::Left);
+    let back = ui.app().looking_back().unwrap();
+    assert_eq!((back.total, back.goes), (3000, (3000, 0)));
+    assert!(back.tiles.len() < 80 && back.more == 3000 - back.tiles.len(), "{} {}", back.tiles.len(), back.more);
+}
+
+#[test]
+fn a_folder_that_nothing_happened_in_says_so() {
+    let mut ui = Ui::open();
+    ui.look_back();
+    assert!(ui.sees("nothing-back"));
+}
