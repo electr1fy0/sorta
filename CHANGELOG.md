@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Faster: previews and sorting of large folders take about a third less time, and finding extra copies reads several files at once, on Apple Silicon Macs with the processor's own help.
 - On a Mac, the folder names in the menu bar window stay readable in the light theme when something dark is behind it.
 - `sorta why` says that a file which is only in the cloud, or is a Finder alias, is left alone.
 

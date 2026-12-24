@@ -75,6 +75,10 @@ pub(crate) fn clean(rel: &str) -> String {
 
 /// Paths with the same key are the same file on a case-insensitive disk.
 pub(crate) fn collision_key(rel: &str) -> String {
+    // Most names are plain ASCII, where the two steps below come to the same as this.
+    if rel.is_ascii() {
+        return rel.to_ascii_lowercase();
+    }
     default_case_fold_str(rel).nfd().collect()
 }
 
@@ -155,6 +159,10 @@ mod tests {
         assert_eq!(collision_key("Docs/CAFÉ"), collision_key("docs/cafe\u{301}"));
         assert_eq!(collision_key("STRASSE"), collision_key("straße"));
         assert_ne!(collision_key("a"), collision_key("b"));
+        for byte in 0..128u8 {
+            let one = char::from(byte).to_string();
+            assert_eq!(collision_key(&one), default_case_fold_str(&one).nfd().collect::<String>(), "{byte}");
+        }
         assert!(is_reserved(".Sorta/config"));
         assert!(!is_reserved(".sortaignore"));
     }

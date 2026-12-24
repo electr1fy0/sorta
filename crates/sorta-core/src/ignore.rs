@@ -111,50 +111,57 @@ fn matches(pattern: &str, rel: &str, is_dir: bool) -> bool {
 }
 
 /// Matches `*`, `?` and `[a-z]` within one path segment. `\` escapes the next character. A
-/// malformed pattern matches nothing.
+/// malformed pattern matches nothing. It runs for every file and pattern, so it allocates nothing.
 fn glob(pattern: &str, text: &str) -> bool {
-    let pattern: Vec<char> = pattern.chars().collect();
-    let text: Vec<char> = text.chars().collect();
+    // Places in the pattern and in the text, in bytes.
     let (mut p, mut t) = (0, 0);
     // Where to resume if the text after the last `*` stops matching.
     let mut star: Option<(usize, usize)> = None;
     loop {
-        if p < pattern.len() && pattern[p] == '*' {
+        if pattern[p..].starts_with('*') {
             star = Some((p + 1, t));
             p += 1;
             continue;
         }
-        if t == text.len() {
+        let Some(c) = text[t..].chars().next() else {
             return p == pattern.len();
-        }
-        if let Some(next) = step(&pattern, p, text[t]) {
-            (p, t) = (next, t + 1);
+        };
+        if let Some(next) = step(pattern, p, c) {
+            (p, t) = (next, t + c.len_utf8());
             continue;
         }
-        match star {
-            Some((after, from)) if text[from] != '/' => {
-                star = Some((after, from + 1));
-                (p, t) = (after, from + 1);
+        match star.and_then(|(after, from)| Some((after, from, text[from..].chars().next()?))) {
+            Some((after, from, skipped)) if skipped != '/' => {
+                let from = from + skipped.len_utf8();
+                star = Some((after, from));
+                (p, t) = (after, from);
             }
             _ => return false,
         }
     }
 }
 
+fn at(pattern: &str, p: usize) -> Option<char> {
+    pattern[p..].chars().next()
+}
+
 /// Matches one character and returns where the pattern continues.
-fn step(pattern: &[char], p: usize, c: char) -> Option<usize> {
-    match *pattern.get(p)? {
+fn step(pattern: &str, p: usize, c: char) -> Option<usize> {
+    match at(pattern, p)? {
         '?' => (c != '/').then_some(p + 1),
-        '\\' => (*pattern.get(p + 1)? == c).then_some(p + 2),
+        '\\' => {
+            let literal = at(pattern, p + 1)?;
+            (literal == c).then_some(p + 1 + literal.len_utf8())
+        }
         '[' => {
             let mut p = p + 1;
-            let negate = pattern.get(p) == Some(&'^');
+            let negate = pattern[p..].starts_with('^');
             p += usize::from(negate);
             let first = p;
             let mut hit = false;
-            while p == first || *pattern.get(p)? != ']' {
+            while p == first || at(pattern, p)? != ']' {
                 let (low, next) = class_char(pattern, p)?;
-                let (high, next) = match pattern.get(next) {
+                let (high, next) = match at(pattern, next) {
                     Some('-') => class_char(pattern, next + 1)?,
                     _ => (low, next),
                 };
@@ -163,15 +170,18 @@ fn step(pattern: &[char], p: usize, c: char) -> Option<usize> {
             }
             (hit != negate && c != '/').then_some(p + 1)
         }
-        literal => (literal == c).then_some(p + 1),
+        literal => (literal == c).then_some(p + literal.len_utf8()),
     }
 }
 
-fn class_char(pattern: &[char], p: usize) -> Option<(char, usize)> {
-    match *pattern.get(p)? {
+fn class_char(pattern: &str, p: usize) -> Option<(char, usize)> {
+    match at(pattern, p)? {
         '-' | ']' => None,
-        '\\' => Some((*pattern.get(p + 1)?, p + 2)),
-        c => Some((c, p + 1)),
+        '\\' => {
+            let c = at(pattern, p + 1)?;
+            Some((c, p + 1 + c.len_utf8()))
+        }
+        c => Some((c, p + c.len_utf8())),
     }
 }
 
@@ -190,6 +200,7 @@ mod tests {
             ("[^a]x", "bx"),
             ("\\*", "*"),
             ("docs/*", "docs/a"),
+            ("é*?[à-ü]\\ö", "éxñçö"),
         ] {
             assert!(glob(pattern, text), "{pattern} should match {text}");
         }

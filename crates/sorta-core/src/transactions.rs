@@ -526,8 +526,14 @@ impl Sorta {
     /// it has none.
     pub fn last_to_undo(&self, root: &Path) -> Result<Option<Record>> {
         let records: Vec<_> = self.records(Some(root))?.into_iter().filter(Record::can_undo).collect();
+        // Read once, not again for every change that is tried.
+        let mut all = None;
         for record in &records {
-            if !self.undo_plan(&record.id)?.operations.is_empty() {
+            let all = match &all {
+                Some(all) => all,
+                None => all.insert(self.records(None)?),
+            };
+            if !self.undo_plan_from(all, &record.id)?.operations.is_empty() {
                 return Ok(Some(record.clone()));
             }
         }
@@ -537,8 +543,11 @@ impl Sorta {
     /// Proposes moving files back. Files that were moved or deleted since are left out, also if other files
     /// have their names now.
     pub fn undo_plan(&self, id: &str) -> Result<Plan> {
-        let records = self.records(None)?;
-        let record = find_in(&records, id)?;
+        self.undo_plan_from(&self.records(None)?, id)
+    }
+
+    fn undo_plan_from(&self, records: &[Record], id: &str) -> Result<Plan> {
+        let record = find_in(records, id)?;
         if !record.can_undo() {
             let reason =
                 if record.undone_by.is_some() { t!("it was already undone") } else { t!("it changed nothing") };
@@ -568,7 +577,7 @@ impl Sorta {
                 && (op.trashed.is_empty()
                     || found.as_ref().is_err_and(|e| e.kind() == io::ErrorKind::PermissionDenied));
             let found = found.ok().filter(|stat| stat.is_file() || op.folder && stat.is_dir());
-            let other = found.as_ref().is_some_and(|found| !past::is_still(&records, record, op, &now_at, found));
+            let other = found.as_ref().is_some_and(|found| !past::is_still(records, record, op, &now_at, found));
             let taken = op.kind != Kind::Tag
                 && !leaving.contains(&paths::collision_key(&op.source))
                 && stat(&paths::on_disk(&root.path, &op.source)).is_ok();

@@ -6,10 +6,10 @@ use std::path::Path;
 
 use crate::compile::Candidate;
 use crate::hash::{HashCache, hash_unchanged};
-use crate::platform::stat;
+use crate::platform::{Stat, stat};
 use crate::scan::FoundFile;
 use crate::sorta::Job;
-use crate::{DuplicateGroup, Error, FolderCopy, Kind, Progress, Result, Skipped, names, paths};
+use crate::{DuplicateGroup, Error, FolderCopy, Kind, Result, Skipped, names, paths};
 
 /// Files whose first bytes differ can't be identical, so most are never read in full.
 const PROBE_BYTES: u64 = 8 * 1024;
@@ -341,21 +341,21 @@ impl Found {
     }
 }
 
-fn full_hash(file: &FoundFile, cache: &mut HashCache, job: &Job) -> Result<String> {
+/// The hash of a whole file, and what to remember it by if it wasn't known.
+fn full_hash(file: &FoundFile, cache: &HashCache, job: &Job) -> Result<(String, Option<Stat>)> {
     let failed = |e| Error::io(&file.path, &e);
     let before = stat(&file.path).map_err(failed)?;
     if !file.fingerprint.same_metadata(&(&before).into()) {
         return Err(Error::file_changed(&file.rel));
     }
     if let Some(hash) = cache.get(&file.path, &before) {
-        return Ok(hash.to_owned());
+        return Ok((hash.to_owned(), None));
     }
     let hash = hash_unchanged(&file.path, &file.rel, &file.fingerprint, u64::MAX, job)?;
     if stat(&file.path).map_err(failed)? != before {
         return Err(Error::file_changed(&file.rel));
     }
-    cache.put(&file.path, &before, &hash);
-    Ok(hash)
+    Ok((hash, Some(before)))
 }
 
 /// Groups of two or more identical files, by group id. Members are in path order.
@@ -370,25 +370,31 @@ fn group_by_content(
     for file in files.iter().filter(|file| file.fingerprint.size > 0) {
         by_size.entry(file.fingerprint.size).or_default().push(file);
     }
+    let same_size: Vec<_> = by_size.into_values().filter(|group| group.len() > 1).flatten().collect();
+    // Files are read on several threads. Only the second, longer round shows progress.
+    let quiet = Job { cancelled: job.cancelled, progress: None };
+    let probes = quiet.each("hashing", &same_size, |file| {
+        hash_unchanged(&file.path, &file.rel, &file.fingerprint, PROBE_BYTES, job)
+    })?;
     let mut by_probe: BTreeMap<(u64, String), Vec<&FoundFile>> = BTreeMap::new();
-    for file in by_size.into_values().filter(|group| group.len() > 1).flatten() {
-        let probe = hash_unchanged(&file.path, &file.rel, &file.fingerprint, PROBE_BYTES, job);
+    for (file, probe) in same_size.into_iter().zip(probes) {
         let Some(probe) = found.readable(file, probe)? else { continue };
         by_probe.entry((file.fingerprint.size, probe)).or_default().push(file);
     }
 
     let candidates: Vec<_> = by_probe.into_values().filter(|group| group.len() > 1).flatten().collect();
-    let total = candidates.len();
     let mut cache = HashCache::load(cache_dir);
+    let hashes = job.each("hashing", &candidates, |file| full_hash(file, &cache, job))?;
     let mut by_hash: BTreeMap<String, Vec<FoundFile>> = BTreeMap::new();
-    for (i, file) in candidates.into_iter().enumerate() {
-        job.check()?;
-        let hash = full_hash(file, &mut cache, job);
-        let Some(hash) = found.readable(file, hash)? else { continue };
+    for (file, hashed) in candidates.into_iter().zip(hashes) {
+        let remember = hashed.as_ref().ok().and_then(|(_, stat)| stat.clone());
+        let Some(hash) = found.readable(file, hashed.map(|(hash, _)| hash))? else { continue };
+        if let Some(stat) = remember {
+            cache.put(&file.path, &stat, &hash);
+        }
         let mut file = file.clone();
         file.fingerprint.sha256 = hash.clone();
         by_hash.entry(hash).or_default().push(file);
-        job.report(Progress { stage: "hashing", completed: i + 1, total });
     }
     if cache.save().is_err() {
         found.warnings.push("The duplicate hash cache could not be saved; this does not affect the preview".into());

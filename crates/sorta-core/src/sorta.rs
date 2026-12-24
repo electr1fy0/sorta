@@ -1,3 +1,4 @@
+use crate::hash::sha256;
 use crate::i18n::{fill, language, number, tr};
 use crate::{n, t, tn};
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
@@ -11,7 +12,6 @@ use std::time::Duration;
 use jiff::civil::Date;
 use jiff::{Timestamp, Zoned};
 use serde::Serialize;
-use sha2::{Digest, Sha256};
 use uuid::Uuid;
 
 use crate::actions::Extras;
@@ -236,7 +236,7 @@ impl Sorta {
     fn rules_paths(&self, root: &Path) -> Vec<PathBuf> {
         let real = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned());
         let root = real(root);
-        let id = format!("{:x}", Sha256::digest(root.to_string_lossy().as_bytes()));
+        let id = sha256(root.to_string_lossy().as_bytes());
         let name = root.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
         let kept = self.data_dir.join("folders").join(format!("{name}-{}", &id[..12])).join("config");
         // In the home folder, `.sorta` is Sorta's own.

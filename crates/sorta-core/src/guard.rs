@@ -199,8 +199,13 @@ impl Names {
 
     /// Whether a download app keeps a file next to this one that says it isn't complete.
     pub fn unfinished(&self, name: &str) -> bool {
-        let name = name.to_lowercase();
-        UNFINISHED.iter().any(|end| self.0.contains(&format!("{name}{end}")))
+        let mut beside = name.to_lowercase();
+        let length = beside.len();
+        UNFINISHED.iter().any(|end| {
+            beside.truncate(length);
+            beside.push_str(end);
+            self.0.contains(&beside)
+        })
     }
 
     /// Whether a browser saved a folder with this web page.

@@ -22,5 +22,6 @@ rune-kit = { git = "https://github.com/anomalyco/rune", rev = "b687979a634e95f9e
 rune-update = { git = "https://github.com/anomalyco/rune", rev = "b687979a634e95f9e10fe6a118adb9117ee73eeb", default-features = false, features = ["win-install"] }
 
 [profile.release]
-lto = "thin"
+lto = "fat"
+codegen-units = 1
 strip = true
