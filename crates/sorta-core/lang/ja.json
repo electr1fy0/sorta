@@ -496,12 +496,12 @@
  "Show {files} more": "さらに{files}を表示",
  "Different, so it stays": "内容が違うので残します",
  "Not picked, as they may be needed where they are. A saved rule leaves them.": "その場所で必要かもしれないため未選択です。保存したルールは触れません。",
-  "{folder} runs or trusts what is in it, so Sorta puts nothing there": "{folder} の中身は実行されたり信頼されたりするため、Sorta は何も入れません",
-  "These rules came with a download, so they are off. Turn on the ones you trust": "これらのルールはダウンロードに含まれていたため、オフになっています。信頼できるものだけをオンにしてください",
-  "{file} links to it": "{file} がこのファイルを参照しています",
-  "it links to files next to it": "隣のファイルを参照しています",
-  "Sort renamed files": "名前を変えたファイルを整理",
-  "In watched folders, a file that you rename is sorted again.": "監視中のフォルダでは、名前を変えたファイルはもう一度整理されます。",
+ "{folder} runs or trusts what is in it, so Sorta puts nothing there": "{folder} の中身は実行されたり信頼されたりするため、Sorta は何も入れません",
+ "These rules came with a download, so they are off. Turn on the ones you trust": "これらのルールはダウンロードに含まれていたため、オフになっています。信頼できるものだけをオンにしてください",
+ "{file} links to it": "{file} がこのファイルを参照しています",
+ "it links to files next to it": "隣のファイルを参照しています",
+ "Sort renamed files": "名前を変えたファイルを整理",
+ "In watched folders, a file that you rename is sorted again.": "監視中のフォルダでは、名前を変えたファイルはもう一度整理されます。",
  "Also identical": "ほかの同一ファイル",
  "{files} in {folder}": "{folder}内の{files}",
  "Nothing here is clearly an extra copy": "明らかに余分なコピーはありません",
@@ -1025,5 +1025,38 @@
  "Nothing to move": "移動するものはありません",
  "Reading…": "読み取り中…",
  "{names} left out: {reason}": "{names}は対象外です：{reason}",
- "{n} files that are in more than one place": ["複数の場所にあるファイル{n}個", "複数の場所にあるファイル{n}個"]
+ "{n} files that are in more than one place": [
+  "複数の場所にあるファイル{n}個",
+  "複数の場所にあるファイル{n}個"
+ ],
+ "After Sorta has moved files here, you can see how the folder looked before.": "Sortaがここでファイルを移動すると、以前のフォルダの様子を見られるようになります。",
+ "Arrived later": "あとから追加",
+ "Drag the slider to see how this folder looked before.": "スライダーをドラッグすると、このフォルダの以前の様子が見られます。",
+ "Go Back in Time": "時間をさかのぼる",
+ "Go back in time": "時間をさかのぼる",
+ "Moving files…": "ファイルを移動しています…",
+ "Nothing to go back to yet": "まだ戻れる時点はありません",
+ "Now": "現在",
+ "Reading what happened here…": "ここで行われた変更を読み込んでいます…",
+ "{day} {month}": "{month}{day}日",
+ "{day}, {time}": "{day} {time}",
+ "{name} stays: {reason}": "{name}はそのままです: {reason}",
+ "{name}, arrived later": "{name}、あとから追加",
+ "{n} more": "ほか{n}件",
+ "Put {n} files back": [
+  "{n}個のファイルを戻す",
+  "{n}個のファイルを戻す"
+ ],
+ "{n} files can't, and are dashed.": [
+  "{n}個のファイルは戻せないため、点線で表示されます。",
+  "{n}個のファイルは戻せないため、点線で表示されます。"
+ ],
+ "{n} files go back.": [
+  "{n}個のファイルが戻ります。",
+  "{n}個のファイルが戻ります。"
+ ],
+ "{n} more folders": [
+  "ほか{n}個のフォルダ",
+  "ほか{n}個のフォルダ"
+ ]
 }

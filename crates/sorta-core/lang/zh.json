@@ -496,12 +496,12 @@
  "Show {files} more": "再显示 {files}",
  "Different, so it stays": "内容不同，保留",
  "Not picked, as they may be needed where they are. A saved rule leaves them.": "未勾选，因为它们在原处可能还需要。已保存的规则不会动它们。",
-  "{folder} runs or trusts what is in it, so Sorta puts nothing there": "{folder} 中的内容会自动运行或被信任，因此 Sorta 不会放任何东西进去",
-  "These rules came with a download, so they are off. Turn on the ones you trust": "这些规则随下载内容而来，因此已关闭。请开启你信任的规则",
-  "{file} links to it": "{file} 链接到了它",
-  "it links to files next to it": "它链接到了旁边的文件",
-  "Sort renamed files": "整理改名的文件",
-  "In watched folders, a file that you rename is sorted again.": "在监视的文件夹中，改名的文件会重新整理。",
+ "{folder} runs or trusts what is in it, so Sorta puts nothing there": "{folder} 中的内容会自动运行或被信任，因此 Sorta 不会放任何东西进去",
+ "These rules came with a download, so they are off. Turn on the ones you trust": "这些规则随下载内容而来，因此已关闭。请开启你信任的规则",
+ "{file} links to it": "{file} 链接到了它",
+ "it links to files next to it": "它链接到了旁边的文件",
+ "Sort renamed files": "整理改名的文件",
+ "In watched folders, a file that you rename is sorted again.": "在监视的文件夹中，改名的文件会重新整理。",
  "Also identical": "其他相同的文件",
  "{files} in {folder}": "{folder} 中的 {files}",
  "Nothing here is clearly an extra copy": "这里没有明显多余的副本",
@@ -1025,5 +1025,38 @@
  "Nothing to move": "没有可移动的内容",
  "Reading…": "正在读取…",
  "{names} left out: {reason}": "已略过 {names}：{reason}",
- "{n} files that are in more than one place": ["{n} 个文件存在于多个位置", "{n} 个文件存在于多个位置"]
+ "{n} files that are in more than one place": [
+  "{n} 个文件存在于多个位置",
+  "{n} 个文件存在于多个位置"
+ ],
+ "After Sorta has moved files here, you can see how the folder looked before.": "Sorta 在这里移动过文件后，你就能看到文件夹以前的样子。",
+ "Arrived later": "之后才出现",
+ "Drag the slider to see how this folder looked before.": "拖动滑块，查看此文件夹以前的样子。",
+ "Go Back in Time": "回到过去",
+ "Go back in time": "回到过去",
+ "Moving files…": "正在移动文件…",
+ "Nothing to go back to yet": "还没有可以回到的时刻",
+ "Now": "现在",
+ "Reading what happened here…": "正在读取这里发生过的更改…",
+ "{day} {month}": "{month}{day}日",
+ "{day}, {time}": "{day} {time}",
+ "{name} stays: {reason}": "{name} 保持不动：{reason}",
+ "{name}, arrived later": "{name}，之后才出现",
+ "{n} more": "另外 {n} 个",
+ "Put {n} files back": [
+  "放回 {n} 个文件",
+  "放回 {n} 个文件"
+ ],
+ "{n} files can't, and are dashed.": [
+  "{n} 个文件无法放回，用虚线框标出。",
+  "{n} 个文件无法放回，用虚线框标出。"
+ ],
+ "{n} files go back.": [
+  "{n} 个文件会放回原处。",
+  "{n} 个文件会放回原处。"
+ ],
+ "{n} more folders": [
+  "另外 {n} 个文件夹",
+  "另外 {n} 个文件夹"
+ ]
 }

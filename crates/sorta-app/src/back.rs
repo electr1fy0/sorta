@@ -98,6 +98,8 @@ pub struct Back {
     order: Vec<usize>,
     /// How many files are in each folder at the chosen moment.
     pub counts: HashMap<String, usize>,
+    /// How many files would come back to the top, going all the way.
+    returnable: usize,
     /// How many files go back to the chosen moment, and how many can't.
     pub goes: (usize, usize),
     /// The files at the chosen moment that there is no room for, and all of them.
@@ -128,6 +130,7 @@ impl Back {
             tiles: Vec::new(),
             order: Vec::new(),
             counts: HashMap::new(),
+            returnable: 0,
             goes: (0, 0),
             more: 0,
             total: 0,
@@ -192,9 +195,10 @@ impl Back {
             let item = &self.items[i];
             let loose = matches!(item.source, Source::Loose(_));
             let name = self.there(i, 0).map_or_else(String::new, |there| there.name.to_lowercase());
-            (loose, std::cmp::Reverse(item.newest), name)
+            (!loose, std::cmp::Reverse(item.newest), name)
         });
         self.order = order;
+        self.returnable = self.files(0).into_iter().filter(|&i| !self.is_loose(i)).count();
         self.count();
         // The items are others now.
         self.tiles.clear();
@@ -238,24 +242,16 @@ impl Back {
         self.goes = self.rewind.as_ref().map_or((0, 0), |rewind| rewind.counts(self.at));
     }
 
-    /// The files at the top of the folder then, in the order they are shown: what comes back first, then what
-    /// was there anyway, and what arrived later last.
+    /// The files at the top of the folder then, in the order they are shown: those that are there now, and after
+    /// them what comes back, the last to move first. So going further back only adds to the end, and nothing that
+    /// is on screen has to make way.
     pub fn files(&self, at: usize) -> Vec<usize> {
-        let mut later = Vec::new();
-        let mut files: Vec<usize> = self
-            .order
-            .iter()
-            .copied()
-            .filter(|&i| {
-                let Some(there) = self.there(i, at).filter(|there| there.within.is_empty()) else { return false };
-                if there.later {
-                    later.push(i);
-                }
-                !there.later
-            })
-            .collect();
-        files.append(&mut later);
-        files
+        let here = |&i: &usize| self.there(i, at).is_some_and(|there| there.within.is_empty());
+        self.order.iter().copied().filter(here).collect()
+    }
+
+    fn is_loose(&self, item: usize) -> bool {
+        matches!(self.items[item].source, Source::Loose(_))
     }
 
     /// How many folders there is room for. The last place says how many more there are.
@@ -298,14 +294,25 @@ impl Back {
             return;
         }
         self.count();
-        let files = self.files(self.at);
+        let mut files = self.files(self.at);
         self.total = files.len();
         let (columns, lines) = self.room();
         let room = columns * lines;
-        // The last place says how many don't fit.
-        let shown = if files.len() > room { room - 1 } else { files.len() };
-        self.more = files.len() - shown;
-        let places: HashMap<usize, usize> = files[..shown].iter().enumerate().map(|(n, i)| (*i, n)).collect();
+        if files.len() > room {
+            // The last place says how many don't fit. A folder full of other files leaves some of it for those
+            // that come back.
+            let room = room.saturating_sub(1);
+            let loose = room.saturating_sub(self.returnable).max(room / 3);
+            let mut kept = 0;
+            files.retain(|&i| {
+                kept += usize::from(self.is_loose(i));
+                !self.is_loose(i) || kept <= loose
+            });
+            files.truncate(room);
+        }
+        let shown = files.len();
+        self.more = self.total - shown;
+        let places: HashMap<usize, usize> = files.iter().enumerate().map(|(n, i)| (*i, n)).collect();
 
         let now = clock.unwrap_or(0.0);
         let mut old: HashMap<usize, Tile> = self.tiles.drain(..).map(|tile| (tile.item, tile)).collect();
@@ -318,7 +325,7 @@ impl Back {
             moved += 1;
             now + (NEXT * f64::from(moved - 1)).min(SPREAD)
         };
-        for (n, &item) in files[..shown].iter().enumerate() {
+        for (n, &item) in files.iter().enumerate() {
             let [x, y] = self.slot(n);
             let later = self.there(item, self.at).is_some_and(|there| there.later);
             let to = [x, y, if later { 0.35 } else { 1.0 }, 1.0];

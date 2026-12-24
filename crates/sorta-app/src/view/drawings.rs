@@ -140,13 +140,14 @@ pub fn folder(width: f32, files: usize, open: bool) -> El {
     // The papers and the front, as they lie when it is shut or open.
     let inside = |open: bool| {
         let mut layer = row().absolute(0.0, 0.0).w(width).h(at(24.0));
-        for &(x, turn, color) in sheets {
+        for (i, &(x, turn, color)) in sheets.iter().enumerate() {
             let (y, turn) = if open { (at(-0.5), turn * 1.5) } else { (at(2.5), turn) };
             let edge = Shadow { spread: 0.6, color: Color::srgb(0x1b2f55).alpha(0.3), ..Shadow::default() };
             let sheet = col().absolute(at(x), y).w(at(10.0)).h(at(13.0)).radius(at(1.5));
-            layer = layer.child(sheet.fill(Color::srgb(color)).box_shadow(edge).rotate(turn));
+            // Named, so that a paper never turns into the lid when there are fewer.
+            layer = layer.child(sheet.fill(Color::srgb(color)).box_shadow(edge).rotate(turn).key(format!("sheet:{i}")));
         }
-        layer.child(icon(if open { &LID_OPEN } else { &LID }, width).absolute(0.0, 0.0))
+        layer.child(icon(if open { &LID_OPEN } else { &LID }, width).absolute(0.0, 0.0).key("lid"))
     };
     let back = row().w(width).h(at(24.0)).child(icon(&SMALL_BACK, width).absolute(0.0, 0.0));
     back.child(inside(open)).a11y_hidden()

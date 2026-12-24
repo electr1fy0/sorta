@@ -496,12 +496,12 @@
  "Show {files} more": "Afficher {files} de plus",
  "Different, so it stays": "Différent, donc il reste",
  "Not picked, as they may be needed where they are. A saved rule leaves them.": "Non cochées, car elles peuvent servir là où elles sont. Une règle enregistrée les laisse.",
-  "{folder} runs or trusts what is in it, so Sorta puts nothing there": "{folder} exécute ou tient pour sûr ce qu’il contient, donc Sorta n’y met rien",
-  "These rules came with a download, so they are off. Turn on the ones you trust": "Ces règles sont arrivées avec un téléchargement, elles sont donc désactivées. Activez celles en qui vous avez confiance",
-  "{file} links to it": "{file} contient un lien vers lui",
-  "it links to files next to it": "il contient des liens vers des fichiers voisins",
-  "Sort renamed files": "Trier les fichiers renommés",
-  "In watched folders, a file that you rename is sorted again.": "Dans les dossiers surveillés, un fichier que vous renommez est trié à nouveau.",
+ "{folder} runs or trusts what is in it, so Sorta puts nothing there": "{folder} exécute ou tient pour sûr ce qu’il contient, donc Sorta n’y met rien",
+ "These rules came with a download, so they are off. Turn on the ones you trust": "Ces règles sont arrivées avec un téléchargement, elles sont donc désactivées. Activez celles en qui vous avez confiance",
+ "{file} links to it": "{file} contient un lien vers lui",
+ "it links to files next to it": "il contient des liens vers des fichiers voisins",
+ "Sort renamed files": "Trier les fichiers renommés",
+ "In watched folders, a file that you rename is sorted again.": "Dans les dossiers surveillés, un fichier que vous renommez est trié à nouveau.",
  "Also identical": "Également identiques",
  "{files} in {folder}": "{files} dans {folder}",
  "Nothing here is clearly an extra copy": "Rien ici n’est clairement une copie en trop",
@@ -1025,5 +1025,38 @@
  "Nothing to move": "Rien à déplacer",
  "Reading…": "Lecture…",
  "{names} left out: {reason}": "{names} laissé de côté : {reason}",
- "{n} files that are in more than one place": ["{n} fichier présent à plusieurs endroits", "{n} fichiers présents à plusieurs endroits"]
+ "{n} files that are in more than one place": [
+  "{n} fichier présent à plusieurs endroits",
+  "{n} fichiers présents à plusieurs endroits"
+ ],
+ "After Sorta has moved files here, you can see how the folder looked before.": "Quand Sorta aura déplacé des fichiers ici, vous pourrez voir à quoi ressemblait le dossier avant.",
+ "Arrived later": "Arrivé plus tard",
+ "Drag the slider to see how this folder looked before.": "Faites glisser le curseur pour voir à quoi ressemblait ce dossier avant.",
+ "Go Back in Time": "Remonter le temps",
+ "Go back in time": "Remonter le temps",
+ "Moving files…": "Déplacement des fichiers…",
+ "Nothing to go back to yet": "Rien à remonter pour l’instant",
+ "Now": "Maintenant",
+ "Reading what happened here…": "Lecture de ce qui s’est passé ici…",
+ "{day} {month}": "{day} {month}",
+ "{day}, {time}": "{day}, {time}",
+ "{name} stays: {reason}": "{name} reste : {reason}",
+ "{name}, arrived later": "{name}, arrivé plus tard",
+ "{n} more": "{n} de plus",
+ "Put {n} files back": [
+  "Remettre 1 fichier",
+  "Remettre {n} fichiers"
+ ],
+ "{n} files can't, and are dashed.": [
+  "1 fichier ne peut pas, il est en pointillés.",
+  "{n} fichiers ne peuvent pas, ils sont en pointillés."
+ ],
+ "{n} files go back.": [
+  "1 fichier revient.",
+  "{n} fichiers reviennent."
+ ],
+ "{n} more folders": [
+  "1 dossier de plus",
+  "{n} dossiers de plus"
+ ]
 }

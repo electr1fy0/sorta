@@ -33,7 +33,9 @@ impl Disk {
         for folder in path.ancestors() {
             if let Some(real) = self.moved.get(folder) {
                 let rest = path.strip_prefix(folder).unwrap_or(path);
-                return real.as_ref().map(|real| if rest.as_os_str().is_empty() { real.clone() } else { real.join(rest) });
+                return real
+                    .as_ref()
+                    .map(|real| if rest.as_os_str().is_empty() { real.clone() } else { real.join(rest) });
             }
         }
         Some(path.to_owned())
@@ -157,7 +159,10 @@ impl Sorta {
     /// Takes back what [`Sorta::go_back`] did, the last first.
     pub fn go_forward(&self, undos: &[String], job: &Job) -> Result<Record> {
         let newest_first: Vec<String> = undos.iter().rev().cloned().collect();
-        let (record, _) = self.one_after_another(&newest_first, job, |records, id| self.redo_plan_from(records, id))?;
+        let (mut record, _) =
+            self.one_after_another(&newest_first, job, |records, id| self.redo_plan_from(records, id))?;
+        // Those files were moved, not put back.
+        record.mode = Mode::Custom;
         Ok(record)
     }
 

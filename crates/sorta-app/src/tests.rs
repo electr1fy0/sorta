@@ -2627,7 +2627,8 @@ impl Ui {
     fn drawn(&self) -> Vec<String> {
         let back = self.app().looking_back().expect("the page that looks back");
         let shown = back.tiles.iter().filter_map(|tile| back.there(tile.item, back.at));
-        let mut names: Vec<_> = shown.filter(|there| there.within.is_empty()).map(|there| there.name.to_owned()).collect();
+        let mut names: Vec<_> =
+            shown.filter(|there| there.within.is_empty()).map(|there| there.name.to_owned()).collect();
         names.sort();
         names
     }

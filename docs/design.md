@@ -410,6 +410,26 @@ just happened into words.
   If there is nothing else to show, they are in the middle of the page.
 - The bottom row has the choices for the folder and the button, or the progress. It doesn't change for a message.
 
+## Going back in time
+
+The clock button on a folder's page (⌘Y) opens a slider over the sorts that Sorta made there. It shows the
+folder as it was, and puts it back that way. The engine is `sorta-core/src/rewind.rs`, the page is
+`sorta-app/src/back.rs` and `view/back.rs`.
+
+- It only takes back Sorta's own moves, newest first, through the same plan as Undo. Files that arrived since
+  are shown faded and stay where they are.
+- The preview runs those plans on a copy of the disk's names held in memory, so it follows the same rules as
+  Undo: a file that was deleted or moved since, or whose old name is taken, is drawn dashed with the reason.
+  An edited file goes back with its edits.
+- Nothing on disk moves while the slider is dragged. **Put files back** does it, as one job.
+- One stop on the slider is one sort. The files that watching sorted on one day are one stop together.
+- Stops are evenly spaced, so a busy week a year ago is as easy to reach as this morning.
+- One pass over the history gives every stop, so dragging doesn't read the disk. 11,000 files over 1,000
+  changes take about 0.2 s to read once, and about 1.4 s to put back.
+- **Undo** on the message afterwards does the moves again (`redo_plan`). Copies aren't made again, and files
+  that the undo took out of the Trash stay out.
+- With reduced motion the files don't glide. Arrows, Home, End and Escape work the slider and the page.
+
 ## The show after a change
 
 After every sort, small pictures of the files come in from the right and go into the folders of the list, which open to

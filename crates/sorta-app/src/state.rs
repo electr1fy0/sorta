@@ -25,10 +25,10 @@ use sorta_core::{
 };
 
 use crate::all::{All, Outcome};
+use crate::back::Back;
 use crate::builder::RuleEditor;
 use crate::dropped::Drops;
 use crate::finished::Finished;
-use crate::back::Back;
 use crate::history::{self, Entry, Line};
 use crate::lesson::Lesson;
 use crate::pictures::{self, Pictures};

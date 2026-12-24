@@ -589,7 +589,10 @@ impl Sorta {
     pub(crate) fn redo_plan_from(&self, records: &[Record], id: &str) -> Result<Plan> {
         let record = find_in(records, id)?;
         if !record.can_redo() {
-            return Err(Error::new("not_undoable", t!("cannot undo {id}: {reason}", id = id, reason = t!("it was already undone"))));
+            return Err(Error::new(
+                "not_undoable",
+                t!("cannot undo {id}: {reason}", id = id, reason = t!("it was already undone")),
+            ));
         }
         // What an undo took out of the Trash stays out, and copies it removed aren't made again.
         let mut record = record.clone();

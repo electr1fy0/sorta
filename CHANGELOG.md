@@ -3,6 +3,7 @@
 ## Unreleased
 
 - **All folders** in the sidebar shows what is waiting in every folder and moves it with one press, each folder by its own rules. Search, move, rename, trash and find extra copies across them, and undo it all at once.
+- **Go back in time**: the clock button on a folder's page (⌘/Ctrl-Y) opens a slider that shows how the folder looked before earlier sorts, and puts it back that way. It only takes back what Sorta moved, and says which files can't return and why. **Undo** right after does the sorts again.
 - Select several files and move them together: Shift-click a range or ⌘/Ctrl-click one at a time, then drag them or right-click for **Move to**. Shift with the arrows does it from the keyboard.
 - The right-click menu of a file has **Open** and **Show in Finder** (Explorer, or file manager).
 - Watching a folder is a switch below its files that says what happens to new ones. Selected files next to each other show as one block.

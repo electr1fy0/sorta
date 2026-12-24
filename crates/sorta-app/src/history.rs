@@ -343,7 +343,7 @@ pub fn short_day(day: Date) -> String {
     if day == today || today.yesterday().is_ok_and(|yesterday| yesterday == day) {
         day_name(day)
     } else {
-        t!("{day} {month}", day = day.day(), month = tr(MONTHS[day.month() as usize - 1])).into()
+        t!("{day} {month}", day = day.day(), month = tr(MONTHS[day.month() as usize - 1]))
     }
 }
 

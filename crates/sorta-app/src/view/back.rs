@@ -57,7 +57,10 @@ fn title(back: &Back, k: &Kit) -> El {
             let (comes, stays) = back.goes;
             let mut detail = tn!(comes, "1 file goes back.", "{n} files go back.");
             if stays > 0 {
-                detail = format!("{detail} {}", tn!(stays, "1 file can't, and is dashed.", "{n} files can't, and are dashed."));
+                detail = format!(
+                    "{detail} {}",
+                    tn!(stays, "1 file can't, and is dashed.", "{n} files can't, and are dashed.")
+                );
             }
             (when, detail)
         }
@@ -89,7 +92,9 @@ fn stage(app: &App, back: &Back, k: &Kit) -> El {
         let said = format!("{name}, {}", count(number));
         let name = text(name).font(k.ty.ui_medium).color(k.c.text_base).truncate_middle().max_w(FOLDER.0 - 8.0);
         let folder = place(n).child(drawn).child(name).child(small(k, count(number)));
-        stage = stage.child(folder.role("group").label(said).key(format!("folder:{n}")));
+        // An empty one steps back.
+        let folder = folder.opacity(if number == 0 { 0.45 } else { 1.0 });
+        stage = stage.child(folder.role("group").label(said).key(format!("past-folder:{n}")));
     }
     if shelf < back.folders.len() {
         let others = back.folders.len() - shelf;
@@ -99,7 +104,9 @@ fn stage(app: &App, back: &Back, k: &Kit) -> El {
         let folder = place(shelf).child(drawings::folder(DRAWING, number, false));
         stage = stage.child(folder.child(small(k, name)).child(small(k, count(number))).key("more-folders"));
     }
-    stage = stage.child(row().absolute(MARGIN, FILES_TOP - 12.0).w((back.size.0 - 2.0 * MARGIN).max(0.0)).h(1.0).fill(k.c.border_muted));
+    stage = stage.child(
+        row().absolute(MARGIN, FILES_TOP - 12.0).w((back.size.0 - 2.0 * MARGIN).max(0.0)).h(1.0).fill(k.c.border_muted),
+    );
     for tile in &back.tiles {
         let Some(there) = back.there(tile.item, back.at) else { continue };
         let item = &back.items[tile.item];
@@ -185,7 +192,9 @@ fn timeline(app: &App, back: &Back, k: &Kit) -> El {
                 // Larger for more files.
                 let size = (3.0 + (stop.moved.max(1) as f32).log10() * 2.5).min(9.0);
                 let color = if i < back.at { k.c.text_faint } else { k.c.bg_accent };
-                marks = marks.child(row().absolute(at(i) - size / 2.0, 4.0 - size / 2.0).w(size).h(size).radius(size / 2.0).fill(color));
+                marks = marks.child(
+                    row().absolute(at(i) - size / 2.0, 4.0 - size / 2.0).w(size).h(size).radius(size / 2.0).fill(color),
+                );
             }
         }
         let mut free = 0.0;
@@ -207,17 +216,14 @@ fn timeline(app: &App, back: &Back, k: &Kit) -> El {
         let now = text(t!("Now")).font(TextStyle { size: 11.0, ..k.ty.small }).color(k.c.text_muted);
         marks = marks.child(row().absolute((width - LABEL).max(0.0), 10.0).w(LABEL).justify_end().child(now));
     }
-    let track = col()
-        .w_full()
-        .gap(2.0)
-        .child(slider)
-        .child(marks)
-        .on_layout_tx(|app: &mut App, [_, _, width, _], tx: &mut Tx| {
+    let track = col().w_full().gap(2.0).child(slider).child(marks).on_layout_tx(
+        |app: &mut App, [_, _, width, _], tx: &mut Tx| {
             if (app.timeline_width - width).abs() > 0.5 {
                 app.timeline_width = width;
                 tx.animated();
             }
-        });
+        },
+    );
 
     let (comes, _) = back.goes;
     let done = Button::new(t!("Cancel")).on_press(|app: &mut App| app.stop_looking_back()).build(k).key("leave");
