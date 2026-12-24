@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- On Windows, files can be dropped on Sorta to sort them: press the pin in the window at the tray icon, and it stays open while you drag files onto it.
+- Files that you drop on Sorta's window are sorted by your rules, with **Undo**, instead of opening their folder. A dropped folder still opens, and on **Rules** a file is still only tried.
 - On a Mac, **Check for Updates…** is in the Sorta menu at the top of the screen.
 - The menu bar window shows **Undo** only on the file that you point at or reach with the keyboard.
 - A rule can be about whole folders: choose **Folders** above its conditions. It goes by a folder's name, its total size, how long since anything inside changed, the files inside (mostly, all, some or none of a type, or one with a name), or whether it is empty, and the folder is moved, renamed or put in the Trash as one piece, with one **Undo**. Projects, apps, your home folders, folders that rules fill and folders with something unfinished inside stay. Folders move when you sort, not by watching. In the command it is `--folders`, with `--mostly`, `--only-has`, `--has-type`, `--has-no-type`, `--has-name` and `--empty`.

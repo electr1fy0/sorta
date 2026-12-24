@@ -116,8 +116,12 @@ impl Command {
 
     /// The change that was just made, also after its toast is gone.
     fn undoes(self, app: &App) -> Option<String> {
-        let shown = app.page == Page::Folder && !app.is_applying();
-        app.folder.finished.as_ref().filter(|_| shown)?.undo.clone()
+        if app.is_applying() || matches!(app.page, Page::Setup(_)) {
+            return None;
+        }
+        // What was dropped on the window came after anything else.
+        let folder = app.folder.finished.as_ref().filter(|_| app.page == Page::Folder);
+        app.drops.done.last().or(folder)?.undo.clone()
     }
 
     /// Does it, and returns whether there was anything to do.

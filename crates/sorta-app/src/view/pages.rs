@@ -584,9 +584,9 @@ fn watching(app: &App, k: &Kit) -> Vec<El> {
     folders.collect()
 }
 
-/// Which folder takes dropped files that come from elsewhere. Windows lets nobody drop files on its icons.
+/// Which folder takes dropped files that come from elsewhere.
 fn dropping(app: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
-    let inbox = app.settings.inbox().filter(|_| cfg!(not(windows)) && app.settings.folders.len() > 1)?;
+    let inbox = app.settings.inbox().filter(|_| app.settings.folders.len() > 1)?;
     let options: Vec<_> = app.settings.folders.iter().map(|folder| folder.path.to_string_lossy()).collect();
     let options: Vec<_> =
         options.iter().map(|path| SelectOption::new(path.clone(), file_name(path).to_owned())).collect();
@@ -600,9 +600,9 @@ fn dropping(app: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
         .on_choose(|app: &mut App, id, _| app.set_inbox(id.into()))
         .build(k, layer);
     let detail = if cfg!(target_os = "macos") {
-        "Files dropped on the menu bar icon from elsewhere go here."
+        "Files dropped on the menu bar icon or the window from elsewhere go here."
     } else {
-        "Files dropped on Today's Files from elsewhere go here."
+        "Files dropped on Sorta from elsewhere go here."
     };
     Some(setting(k, "Dropped files", detail, picker))
 }

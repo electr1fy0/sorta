@@ -91,7 +91,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     rune_kit::root(body, layer).on_drop_files(dropped)
 }
 
-/// A folder opens. So does the one of a file, unless the file is meant for the rules on screen.
+/// Files are sorted and a folder opens, unless a file is meant for the rules on screen.
 fn dropped(app: &mut App, paths: &[PathBuf], _: &mut Tx) {
     if app.lesson.is_some() {
         return;
@@ -100,7 +100,9 @@ fn dropped(app: &mut App, paths: &[PathBuf], _: &mut Tx) {
         Some(path) if app.takes_tries() && path.is_file() => app.try_file(path),
         // It would open behind the rule.
         Some(_) if app.is_building() => {}
-        Some(path) => app.open_folder(path),
+        // Someone who is setting up is choosing folders.
+        Some(path) if matches!(app.page, Page::Setup(_) | Page::Welcome) => app.open_folder(path),
+        Some(_) => app.drop_on_window(paths.to_vec()),
         None => {}
     }
 }

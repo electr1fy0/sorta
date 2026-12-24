@@ -832,6 +832,31 @@ fn drops_wait_for_each_other_and_go_to_the_chosen_folder() {
 }
 
 #[test]
+fn files_dropped_on_the_window_are_sorted_and_put_back() {
+    let mut ui = Ui::open();
+    let work = ui.downloads.with_file_name("Work");
+    std::fs::create_dir_all(&work).unwrap();
+    let (plan, odd) = (work.join("plan.pdf"), work.join("odd.qqq"));
+    std::fs::write(&plan, "plan").unwrap();
+    std::fs::write(&odd, "odd").unwrap();
+    // Away from the folder's page, where results are shown otherwise.
+    ui.click("history");
+    ui.rt.drop_files(vec![plan.clone(), odd.clone()], Some((500.0, 300.0)));
+    ui.wait();
+    assert!(ui.has("Documents/plan.pdf") && odd.exists() && ui.app().page == Page::History);
+    assert!(ui.sees("drop-note") && ui.sees("undo"));
+    ui.click("undo");
+    assert!(plan.exists() && !ui.has("Documents/plan.pdf") && ui.app().drops.done.is_empty());
+
+    // A folder alone opens, also a project, which says why it isn't sorted.
+    let code = ui.downloads.with_file_name("code");
+    std::fs::create_dir_all(code.join(".git")).unwrap();
+    ui.rt.drop_files(vec![code.clone()], Some((500.0, 300.0)));
+    ui.wait();
+    assert!(ui.app().page == Page::Folder && ui.app().folder.path == code);
+}
+
+#[test]
 fn copies_that_were_set_aside_are_deleted_for_good() {
     let mut ui = Ui::open();
     ui.rt.update(|app, _| scenes::set_copies_aside(app));

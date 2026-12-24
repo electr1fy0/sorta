@@ -1,5 +1,6 @@
-//! Files that were dropped on the icon in the menu bar. The rules sort them at once, because dropping them there
-//! asks for that. A folder only opens, because nobody can see how much is in it.
+//! Files that were dropped on Sorta: on its icon in the menu bar, the window of today's files or its own window.
+//! The rules sort them at once, because dropping them there asks for that. A folder only opens, because nobody
+//! can see how much is in it.
 
 use std::collections::{BTreeMap, VecDeque};
 use std::path::{Path, PathBuf};
@@ -7,6 +8,7 @@ use std::sync::atomic::Ordering;
 
 use sorta_core::{Job, Record, Result, Sorta, count_files};
 
+use crate::finished::Finished;
 use crate::rows::file_name;
 use crate::state::{App, Work, reporter, sentence};
 use crate::tray;
@@ -14,10 +16,15 @@ use crate::tray;
 /// What was dropped and isn't sorted yet.
 #[derive(Default)]
 pub struct Drops {
-    waiting: VecDeque<Vec<PathBuf>>,
+    /// Each drop, and whether it was on Sorta's own window.
+    waiting: VecDeque<(Vec<PathBuf>, bool)>,
     pub work: Option<Work>,
     /// What stayed of the last ones, and why.
     pub note: Option<String>,
+    /// The last one was on Sorta's own window, so that says how it went.
+    pub here: bool,
+    /// What that window says about it, with the way back. One for each folder that the files were in.
+    pub done: Vec<Finished>,
 }
 
 /// Where dropped files go: the folders in the list, and the one for files from anywhere else.
@@ -41,10 +48,22 @@ struct Outcome {
 impl App {
     /// Sorts just these files, wherever they are, and opens a folder to look through it first.
     pub fn drop_files(&mut self, paths: Vec<PathBuf>) {
+        self.queue_drop(paths, false);
+    }
+
+    /// The same for Sorta's own window. Folders alone open there, also one that needs a word first.
+    pub fn drop_on_window(&mut self, paths: Vec<PathBuf>) {
+        match paths.first() {
+            Some(folder) if paths.iter().all(|path| path.is_dir()) => self.open_folder(folder.clone()),
+            _ => self.queue_drop(paths, true),
+        }
+    }
+
+    fn queue_drop(&mut self, paths: Vec<PathBuf>, here: bool) {
         if paths.is_empty() {
             return;
         }
-        self.drops.waiting.push_back(paths);
+        self.drops.waiting.push_back((paths, here));
         self.sort_dropped();
     }
 
@@ -62,10 +81,12 @@ impl App {
         if self.drops.work.is_some() || self.lesson.is_some() {
             return;
         }
-        let Some(paths) = self.drops.waiting.pop_front() else { return };
+        let Some((paths, here)) = self.drops.waiting.pop_front() else { return };
         let (work, cancel) = Work::new(format!("Sorting {}…", count_files(paths.len())));
         self.drops.work = Some(work);
         self.drops.note = None;
+        self.drops.here = here;
+        self.drops.done.clear();
         let places = Places {
             folders: self.settings.folders.iter().map(|folder| folder.path.clone()).collect(),
             inbox: self.settings.inbox(),
@@ -82,7 +103,14 @@ impl App {
         self.drops.work = None;
         self.drops.note = outcome.note();
         for record in outcome.records {
+            let said = self.drops.here.then(|| Finished::arrival(&record));
+            let id = record.id.clone();
             self.arrived(record);
+            // The window says it once, on whatever page it is.
+            if let Some(said) = said {
+                self.folder.finished.take_if(|done| done.undo.as_ref() == Some(&id));
+                self.drops.done.push(said);
+            }
         }
         if let Some(folder) = outcome.open {
             self.open_folder(folder);

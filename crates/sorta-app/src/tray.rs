@@ -1,6 +1,7 @@
 //! The icon in the menu bar or system tray. It keeps Sorta within reach after its window is closed.
 //! A click with either button opens a window with today's files and a switch for watching. On a Mac, files that
-//! are dropped on it are sorted.
+//! are dropped on it are sorted. Windows tells nobody about that, so there a pin keeps the window open, and the
+//! files are dropped on the window.
 
 use std::sync::OnceLock;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -32,6 +33,10 @@ pub struct MenuBar {
     today: Option<WindowHandle>,
     /// Its menu of what is rarely needed is open.
     pub more: bool,
+    /// It stays when something else is clicked, so that files can be dragged to it.
+    pub pinned: bool,
+    /// Where the icon was when the window opened, and how high the window is.
+    placed: Option<([i32; 4], f32)>,
     /// When a click elsewhere closed it.
     left: Option<Instant>,
     /// When the icon started to bounce.
@@ -84,6 +89,7 @@ pub fn sync(app: &mut App) {
         return;
     }
     draw(app);
+    fit(app);
     let tooltip = tooltip(app);
     if app.menu_bar.tooltip == tooltip {
         return;
@@ -118,6 +124,25 @@ fn answer(event: TrayEvent) {
         // The other mouse button. On Linux it has just opened the menu.
         TrayEvent::MenuOpened if !cfg!(target_os = "linux") => handle.update(|app, _| toggle_today(app)),
         _ => {}
+    }
+}
+
+/// A window that stays open gets as high as what is in it now, and stays by the icon.
+fn fit(app: &mut App) {
+    if !app.menu_bar.pinned {
+        return;
+    }
+    let height = arrivals::height(app);
+    let bar = &mut app.menu_bar;
+    let Some((window, (icon, was))) = bar.today.as_ref().zip(bar.placed.as_mut()) else { return };
+    if height == *was {
+        return;
+    }
+    *was = height;
+    let size = (arrivals::WIDTH, height);
+    window.resize_instant(size);
+    if let Some(position) = beside(*icon, size, &rune::displays()) {
+        window.set_position(position);
     }
 }
 
@@ -226,9 +251,12 @@ fn show_today(app: &mut App) {
     }
     app.load_history();
     app.menu_bar.more = false;
+    app.menu_bar.pinned = false;
     let size = (arrivals::WIDTH, arrivals::height(app));
     let icon = app.menu_bar.icon.as_ref();
-    let position = icon.and_then(Tray::rect).and_then(|icon| beside(icon, size, &rune::displays()));
+    let rect = icon.and_then(Tray::rect);
+    app.menu_bar.placed = rect.map(|rect| (rect, size.1));
+    let position = rect.and_then(|icon| beside(icon, size, &rune::displays()));
     let window = handle.open_shared_window(today(size, position));
     window.open();
     if let Some(icon) = icon {
@@ -251,6 +279,7 @@ pub fn today(size: (f32, f32), position: Option<(i32, i32)>) -> SharedWindowSpec
         .on_close(|app, _| {
             app.menu_bar.today = None;
             app.menu_bar.more = false;
+            app.menu_bar.pinned = false;
             // It has been read, unless it is about files that are still on their way.
             if !app.drops.is_busy() {
                 app.drops.note = None;
@@ -275,7 +304,7 @@ pub fn today(size: (f32, f32), position: Option<(i32, i32)>) -> SharedWindowSpec
         .macos(|mac| mac.level(MENU_LEVEL).shadow(true).corner_radius(arrivals::RADIUS))
         .windows(|windows| windows.tool_window(true).undecorated_shadow(true));
     spec.options(options).on_focus(|app, focused, tx| {
-        if !focused {
+        if !focused && !app.menu_bar.pinned {
             app.menu_bar.left = Some(Instant::now());
             tx.close_window();
         }

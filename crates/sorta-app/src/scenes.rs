@@ -887,6 +887,20 @@ fn dropped(app: &mut App) {
     rune::scene_window(tray::today((arrivals::WIDTH, arrivals::height(app)), None));
 }
 
+/// A few files were dropped on the window.
+fn dropped_on_window(app: &mut App) {
+    *app = demo();
+    let downloads = app.settings.folders[0].path.clone();
+    app.open_folder(downloads.clone());
+    app.settle();
+    let work = downloads.with_file_name("Work");
+    fs::create_dir_all(&work).expect("a temporary folder");
+    let paths: Vec<_> = ["Contract.pdf", "Team photo.jpg", "notes.qqq"].iter().map(|name| work.join(name)).collect();
+    paths.iter().for_each(|path| fs::write(path, "dropped").expect("a temporary file"));
+    app.drop_on_window(paths);
+    app.settle();
+}
+
 fn nothing_today(app: &mut App) {
     *app = demo();
     app.updates.status = Status::Ready("0.9.1".into());
@@ -1012,6 +1026,7 @@ pub const ALL: &[Scene] = &[
     ("history-nothing", history_nothing),
     ("today", today),
     ("dropped", dropped),
+    ("dropped-on-window", dropped_on_window),
     ("nothing-today", nothing_today),
     ("not-watching", not_watching),
     ("today-not-watching", today_not_watching),

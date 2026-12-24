@@ -1112,6 +1112,7 @@ impl App {
         self.folder.request = u64::MAX;
         self.folder.picked = None;
         self.folder.finished = None;
+        self.drops.done.clear();
         self.folder.show = None;
         self.folder.putting_back = None;
         self.history_note = None;
@@ -1166,10 +1167,15 @@ impl App {
         if let Page::Setup(step) = self.page {
             return self.tick_setup(step, tx);
         }
+        // What was dropped on the window is said on every page.
+        let mut dropped = false;
+        for done in &mut self.drops.done {
+            dropped |= done.tick(tx);
+        }
         if self.page != Page::Folder {
             self.folder.show = None;
             self.folder.putting_back = None;
-            return false;
+            return dropped;
         }
         let toast = self.folder.finished.as_mut().is_some_and(|done| done.tick(tx));
         let toy = self.toy.is_moving();
@@ -1177,7 +1183,7 @@ impl App {
             self.toy.tick(tx.clock());
             tx.wake_at(tx.clock());
         }
-        self.tick_show(tx) | self.tick_putting_back(tx) | self.tick_lesson(tx) | toast | toy
+        self.tick_show(tx) | self.tick_putting_back(tx) | self.tick_lesson(tx) | toast | toy | dropped
     }
 
     /// The pictures of the setup that move. The first goes round, and the others come to rest.
@@ -1384,6 +1390,11 @@ impl App {
         for op in folders.take(20).flat_map(|operations| operations.iter().take(show::FILES)) {
             self.pictures.get(&self.place_of(&plan.operations[*op].source), &self.link);
         }
+    }
+
+    /// The result on screen with this number.
+    pub fn finished(&mut self, number: u64) -> Option<&mut Finished> {
+        self.folder.finished.iter_mut().chain(&mut self.drops.done).find(|done| done.number == number)
     }
 
     /// New files were moved, by the watcher or because someone dropped them.

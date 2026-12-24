@@ -5,7 +5,7 @@ use rune::{Beat, Color, Easing, El, Sequence, Span, Transition, col, icon, row, 
 use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, glyphs};
 
 use super::{ChildIf, drawings, muted, small, trouble};
-use crate::finished::Place;
+use crate::finished::{Finished, Place};
 use crate::rows::file_name;
 use crate::shortcuts::Command;
 use crate::state::{App, Page};
@@ -33,8 +33,16 @@ pub fn toasts(app: &App, k: &Kit) -> Option<El> {
     };
     let wrong = Some(k.c.danger.fg);
     add("notice", app.notice.as_ref(), wrong, |app| app.notice = None);
+    // How a drop on this window went. The page doesn't matter to it.
+    let dropped = app.drops.here && !matches!(app.page, Page::Setup(_) | Page::Welcome);
+    if dropped {
+        add("drop-note", app.drops.note.as_ref(), None, |app| app.drops.note = None);
+    }
     match app.page {
-        Page::Folder => toasts.extend(folder_error(app, k).into_iter().chain(result(app, k))),
+        Page::Folder => {
+            let done = app.folder.finished.as_ref().and_then(|done| result(app, k, done));
+            toasts.extend(folder_error(app, k).into_iter().chain(done));
+        }
         Page::Rules => {
             add("rules-note", app.rules.note.as_ref(), None, |app| app.rules.note = None);
             add("rules-error", app.rules.error.as_ref(), wrong, |app| app.rules.error = None);
@@ -43,10 +51,26 @@ pub fn toasts(app: &App, k: &Kit) -> Option<El> {
         Page::Settings => add("settings-note", app.settings_note.as_ref(), None, |app| app.settings_note = None),
         Page::Setup(_) | Page::Welcome => {}
     }
+    if dropped {
+        toasts.extend(app.drops.done.iter().filter_map(|done| result(app, k, done)));
+        toasts.extend(sorting(app, k));
+    }
     let stack = col().key("toasts").left_frac(0.0).right_frac(0.0).bottom_frac(0.0);
     // The rule builder has its buttons at the end of the page.
     let above = if app.is_building() { 68.0 } else { 14.0 };
     (!toasts.is_empty()).then(|| stack.items_center().px(16.0).pb(above).gap(8.0).children(toasts))
+}
+
+/// How far a drop on this window is, if it takes a while.
+fn sorting(app: &App, k: &Kit) -> Option<El> {
+    let work = app.drops.work.as_ref().filter(|work| work.is_slow())?;
+    let far = match work.total {
+        0 => work.label.clone(),
+        total => format!("{} {} of {total}", work.label, work.completed),
+    };
+    let stop = Button::new("Stop").variant(ButtonVariant::Ghost).on_press(|app: &mut App| app.stop_dropped());
+    let far = row().role("status").child(text(far).font(k.ty.ui).color(k.c.text_base));
+    Some(toast(k, row().child(far).child(stop.build(k).key("stop-dropped"))).key("sorting"))
 }
 
 /// Dark or light like the app, and only a little in front of it.
@@ -145,8 +169,11 @@ fn warnings(warnings: Option<&Vec<String>>, k: &Kit) -> Option<El> {
 }
 
 /// What just happened, the folder with the files dropping into it, and the way back.
-fn result(app: &App, k: &Kit) -> Option<El> {
-    let done = app.folder.finished.as_ref().filter(|done| !done.hidden)?;
+fn result(app: &App, k: &Kit, done: &Finished) -> Option<El> {
+    if done.hidden {
+        return None;
+    }
+    let number = done.number;
     let count = done.places.iter().map(|(_, count)| count).sum();
     let mark = done.places.first().map(|(place, _)| landing(place, if done.still { 0 } else { count }, k));
     let title = text(done.title.clone()).font(k.ty.ui_medium).color(k.c.text_base);
@@ -171,17 +198,19 @@ fn result(app: &App, k: &Kit) -> Option<El> {
         let undo = undo.disabled(app.is_applying()).on_press(move |app: &mut App| app.undo(&id));
         buttons = buttons.child(undo.build(k).key("undo"));
     }
-    let hide = |app: &mut App| {
-        if let Some(done) = &mut app.folder.finished {
+    let hide = move |app: &mut App| {
+        if let Some(done) = app.finished(number) {
             done.hidden = true;
         }
     };
-    let hold = |app: &mut App, on: bool, _: &mut rune::Tx| {
-        if let Some(done) = &mut app.folder.finished {
+    let hold = move |app: &mut App, on: bool, _: &mut rune::Tx| {
+        if let Some(done) = app.finished(number) {
             done.held = on;
         }
     };
-    let content = row().child_if(mark).child(words).child(buttons.child(close(k, hide)));
+    let close = IconButton::new(&glyphs::CLOSE).variant(IconButtonVariant::GhostMuted).help("Close this message");
+    let content =
+        row().child_if(mark).child(words).child(buttons.child(close.on_press(hide).build(k).key("close-message")));
     // Another key each time, so that the next one comes in on its own.
     let toast = toast(k, content).key(format!("result:{}", done.number));
     Some(toast.on_hover_change(hold).on_focus_within_change(hold))

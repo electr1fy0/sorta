@@ -36,6 +36,16 @@ pub const RADIUS: f32 = 12.0;
 /// tint that lets the glass through, and the menu is the system's own.
 const GLASS: bool = cfg!(target_os = "macos");
 
+/// Windows tells nobody about files that are dropped on the icon, and the window closes when another one is
+/// clicked. So there it can be kept open.
+const PINS: bool = cfg!(windows);
+
+static PIN: rune::Icon = rune::Icon {
+    name: "sorta-pin",
+    view: 16.0,
+    body: r#"<path d="M5.5 2.5H10.5M6.5 2.5V7L4.5 9.5H11.5L9.5 7V2.5M8 9.5V14" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 fn button(k: &Kit, label: &'static str) -> Button {
     let button = Button::new(label);
     if !GLASS {
@@ -139,8 +149,9 @@ fn nothing(app: &App, k: &Kit) -> El {
         "No folder is watched"
     };
     // There is no icon to drop files on there.
-    let title =
-        if cfg!(target_os = "linux") { format!("{title}. Drop files here to sort them.") } else { title.into() };
+    // A window that stays open can take them.
+    let takes = cfg!(target_os = "linux") || app.menu_bar.pinned;
+    let title = if takes { format!("{title}. Drop files here to sort them.") } else { title.into() };
     col().key("arrivals-empty").w_full().items_center().justify_center().px(14.0).child(muted(k, title).truncate())
 }
 
@@ -278,7 +289,17 @@ fn bar(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .key("open-sorta");
     let more = more(app, k, layer);
     let line = row().w_full().h(BAR).pl(14.0).pr(8.0).gap(8.0).center_y().child(switch).child_if(word);
-    line.child(row().grow(1.0)).child_if(restart).child(open).child(more)
+    let pin = PINS.then(|| pin(app, k));
+    line.child(row().grow(1.0)).child_if(restart).child(open).child_if(pin).child(more)
+}
+
+/// Keeps the window open while files are dragged to it from another one.
+fn pin(app: &App, k: &Kit) -> El {
+    let pinned = app.menu_bar.pinned;
+    let help = if pinned { "Close when you click elsewhere" } else { "Keep open, to drop files here" };
+    let variant = if pinned { IconButtonVariant::Neutral } else { IconButtonVariant::GhostMuted };
+    let pin = IconButton::new(&PIN).variant(variant).help(help);
+    pin.on_press(move |app: &mut App| app.menu_bar.pinned = !pinned).build(k).key("pin").label(help)
 }
 
 /// What is rarely needed, behind three dots.
