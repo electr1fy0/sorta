@@ -1837,29 +1837,6 @@ fn a_new_version_offers_a_restart() {
 }
 
 #[test]
-fn the_menu_bar_window_says_what_a_check_found() {
-    let mut ui = Ui::showing(scenes::demo(), arrivals::view);
-    let found = |ui: &mut Ui, status: Status| {
-        ui.rt.update(|app, _| app.updates.status = status);
-        ui.wait();
-    };
-    found(&mut ui, Status::Latest);
-    assert!(!ui.sees("update-status"), "nobody asked");
-    ui.click("more");
-    // A Mac draws this menu itself.
-    if cfg!(target_os = "macos") {
-        ui.rt.resolve_popup(Some("check-updates")).expect("the menu");
-        ui.wait();
-    } else {
-        ui.click("check-updates");
-    }
-    assert!(ui.sees("update-status") && !ui.sees("check-updates"), "the menu closed and the window stayed");
-    assert_eq!(ui.app().updates.in_brief().as_deref(), Some("Up to date"));
-    found(&mut ui, Status::Ready("99.0.0".into()));
-    assert!(ui.sees("restart-to-update") && !ui.sees("update-status"));
-}
-
-#[test]
 fn an_update_on_its_way_shows_how_far_it_is() {
     let mut ui = Ui::new();
     assert!(!ui.sees("updating"));

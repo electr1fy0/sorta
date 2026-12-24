@@ -53,9 +53,8 @@ pub fn height(app: &App) -> f32 {
     let more = if app.drops.is_busy() { 2 } else { 0 };
     let note = if app.drops.is_busy() || app.drops.note.is_some() { NOTE } else { 0.0 };
     // With one file there is still room for the menu of the bar.
-    // A Mac's menu may reach past the window. The one that Sorta draws has to fit in it.
-    let least = if GLASS { 2 } else { 3 };
-    BAR + 1.0 + 2.0 * PAD + trouble + note + LINE * (app.today().len() + more).clamp(least, MOST) as f32
+    // With one file there is still room for the menu of the bar.
+    BAR + 1.0 + 2.0 * PAD + trouble + note + LINE * (app.today().len() + more).clamp(2, MOST) as f32
 }
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
@@ -117,7 +116,6 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 /// The items of the menu behind the three dots, each with its name and what it says.
 const FOLDERS: (&str, &str) = ("choose-watched", "Folders…");
-const UPDATES: (&str, &str) = ("check-updates", "Check for Updates…");
 const QUIT: (&str, &str) = ("quit", "Quit");
 
 /// How far a drop is that takes a while.
@@ -270,10 +268,7 @@ fn bar(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         restart.build(k).key("restart-to-update")
     });
     // The button for an update needs the room of the word.
-    let word = restart.is_none().then(|| match app.updates.in_brief() {
-        Some(said) => small(k, said).key("update-status").role("status").help(app.updates.describe()),
-        None => small(k, if on { "Watching" } else { "Not watching" }),
-    });
+    let word = restart.is_none().then(|| small(k, if on { "Watching" } else { "Not watching" }));
     let open = button(k, "Open Sorta")
         .on_press(|_: &mut App, tx: &mut Tx| {
             tx.close_window();
@@ -291,14 +286,9 @@ fn more(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let dots = IconButton::new(&super::MORE).variant(IconButtonVariant::GhostMuted).help("More");
     if GLASS && rune::popup_menu_supported() {
         let dots = dots.on_press(|_: &mut App, tx: &mut Tx| {
-            let menu = PopupMenu::new()
-                .item(PopupItem::new(FOLDERS.0, FOLDERS.1))
-                .item(PopupItem::new(UPDATES.0, UPDATES.1))
-                .separator()
-                .item(PopupItem::new(QUIT.0, QUIT.1));
+            let menu = PopupMenu::new().item(PopupItem::new(FOLDERS.0, FOLDERS.1)).item(PopupItem::new(QUIT.0, QUIT.1));
             tx.popup_menu(menu, "more", |app: &mut App, picked, tx| match picked {
                 Some(id) if id == FOLDERS.0 => folders(app, tx),
-                Some(id) if id == UPDATES.0 => check(app),
                 Some(id) if id == QUIT.0 => tx.quit(),
                 _ => {}
             });
@@ -311,8 +301,6 @@ fn more(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .open(app.menu_bar.more)
         .on_close(|app: &mut App| app.menu_bar.more = false)
         .item(MenuItem::new(FOLDERS.1).key(FOLDERS.0).on_select_tx(folders))
-        .item(MenuItem::new(UPDATES.1).key(UPDATES.0).on_select(check))
-        .separator()
         .item(MenuItem::new(QUIT.1).key(QUIT.0).on_select_tx(|_: &mut App, tx| tx.quit()))
         .build(k, layer)
 }
@@ -323,11 +311,4 @@ fn folders(app: &mut App, tx: &mut Tx) {
     app.open_settings();
     tx.close_window();
     tray::show();
-}
-
-/// Looks for a new version, and stays open to say what there is.
-fn check(app: &mut App) {
-    app.menu_bar.more = false;
-    app.updates.asked = true;
-    app.check_for_updates();
 }

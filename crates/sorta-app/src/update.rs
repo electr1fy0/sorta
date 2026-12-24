@@ -41,8 +41,6 @@ pub enum Status {
 #[derive(Default)]
 pub struct Updates {
     pub status: Status,
-    /// Someone asked from a menu, so the window at the menu bar icon says what came of it.
-    pub asked: bool,
     /// Wakes the thread that looks for updates.
     ask: Option<Sender<()>>,
 }
@@ -63,21 +61,6 @@ impl Updates {
             Status::Preparing(_) => Some(None),
             _ => None,
         }
-    }
-
-    /// What there is room for at the bottom of the window at the menu bar icon. An update on its way is
-    /// always worth a word, the rest only to someone who asked.
-    pub fn in_brief(&self) -> Option<String> {
-        Some(match &self.status {
-            Status::Downloading(_, Some(percent)) => format!("Updating… {percent}%"),
-            Status::Downloading(_, None) | Status::Preparing(_) => "Updating…".into(),
-            Status::Checking if self.asked => "Checking…".into(),
-            Status::Latest if self.asked => "Up to date".into(),
-            Status::Out(version) if self.asked => format!("{version} is out"),
-            Status::Failed(_) if self.asked => "Couldn't update".into(),
-            // A button says that one is ready.
-            _ => return None,
-        })
     }
 
     pub fn describe(&self) -> String {

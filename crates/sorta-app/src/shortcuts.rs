@@ -207,9 +207,11 @@ pub fn menu() -> Vec<MenuItem<App>> {
     let close = item(Command::Close, close);
     // Only a Mac has the menu with the app's name, where this is looked for. Others leave it out.
     let updates = MenuItem::with_action("Check for Updates…", |app: &mut App, tx: &mut Tx| {
+        // Settings says what there is, at its end.
         app.open_settings();
         app.check_for_updates();
         tx.scroll_into_view("check-for-updates");
+        tray::show();
     });
     vec![
         updates,
