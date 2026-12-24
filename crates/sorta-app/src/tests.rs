@@ -2108,3 +2108,25 @@ fn a_folder_that_included_subfolders_does_so_in_each_rule() {
     let saved = crate::settings::Settings::load(sorta.data_dir(), None);
     assert!(!saved.folders[0].subfolders, "only once");
 }
+
+#[test]
+fn a_folder_of_the_sidebar_can_have_another_icon() {
+    let mut ui = Ui::open();
+    let row = format!("folder:{}", ui.downloads.display());
+    let press = |ui: &mut Ui| {
+        let (x, y) = ui.rt.find(&row).expect("the folder");
+        ui.rt.secondary_down(x, y);
+        ui.rt.secondary_up(x, y);
+        ui.wait();
+    };
+    press(&mut ui);
+    assert!(ui.rt.state.icon_picker.is_some(), "the press was heard");
+    ui.click("icon:work");
+    assert!(!ui.sees("icon:work"), "picking one closes it");
+    let data = ui.rt.state.sorta.data_dir().to_owned();
+    let saved = |data: &Path| crate::settings::Settings::load(data, None).folders[0].icon.clone();
+    assert_eq!(saved(&data), Some("work".into()));
+    press(&mut ui);
+    ui.click("usual-icon");
+    assert_eq!(saved(&data), None);
+}

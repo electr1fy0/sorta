@@ -190,7 +190,9 @@ fn unreadable(app: &App, k: &Kit, error: &str) -> El {
 pub fn symbol(k: &Kit, symbol: GroupIcon, files: usize, open: bool) -> El {
     if symbol == GroupIcon::Folder {
         // Held open under a file, it comes a little closer.
-        return drawings::folder(FOLDER, files, open).scale(if open { 1.18 } else { 1.0 });
+        // Smaller than its place, so that it looks no larger than the pictures of the files.
+        let drawn = drawings::folder(FOLDER - 5.0, files, open).scale(if open { 1.18 } else { 1.0 });
+        return row().w(FOLDER).min_w(FOLDER).justify_center().child(drawn);
     }
     // The bin and the new names are drawn, like the folders.
     let drawn = matches!(symbol, GroupIcon::Trash | GroupIcon::Rename);

@@ -5,7 +5,7 @@ use rune::{Align, El, Icon, ScrollSpec, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, Spinner, glyphs};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, divider, heading, label, muted, small};
+use super::{ChildIf, divider, heading, label, muted, objects, small};
 use crate::rows::file_name;
 use crate::state::{App, Step};
 
@@ -145,9 +145,12 @@ fn folder(app: &App, k: &Kit) -> El {
     for (i, folder) in app.settings.folders.iter().enumerate() {
         let path = folder.path.clone();
         list = list.child_if((i > 0).then(|| divider(k))).child(
-            line(file_name(&path.to_string_lossy()).to_owned(), &glyphs::FOLDER)
-                .key(format!("setup-folder:{i}"))
-                .on_press(move |app: &mut App| app.open_folder(path.clone())),
+            line(
+                file_name(&path.to_string_lossy()).to_owned(),
+                objects::of(file_name(&path.to_string_lossy()), folder.icon.as_deref()),
+            )
+            .key(format!("setup-folder:{i}"))
+            .on_press(move |app: &mut App| app.open_folder(path.clone())),
         );
     }
     // Someone who comes back may have many folders by now. The last one in view is cut in half to show it.

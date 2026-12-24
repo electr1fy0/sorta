@@ -70,6 +70,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     }
     templates::dialogs(app, &k, &mut layer);
     dialogs::delete_for_good(app, &k, &mut layer);
+    sidebar::icon_picker(app, &k, &mut layer);
     files::menu(app, &k, &mut layer);
     files::look(app, &k, &mut layer);
     rune_kit::root(body, layer).on_drop_files(dropped)

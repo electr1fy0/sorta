@@ -138,6 +138,14 @@ fn sort(app: &mut App) {
     app.check(&[0]);
 }
 
+/// A folder of the sidebar with an icon of its own, and another being picked.
+fn folder_icon(app: &mut App) {
+    open(app);
+    let [downloads, desktop] = [0, 1].map(|i| app.settings.folders[i].path.clone());
+    app.set_folder_icon(&desktop, Some("work"));
+    app.icon_picker = Some((downloads, PointerPress { x: 60.0, y: 70.0 }));
+}
+
 /// A file is held over a folder that it wasn't going to.
 fn dragging(app: &mut App) {
     open(app);
@@ -779,6 +787,7 @@ pub const ALL: &[Scene] = &[
     ("updating", updating),
     ("welcome", welcome),
     ("sort", sort),
+    ("folder-icon", folder_icon),
     ("dragging", dragging),
     ("file-menu", file_menu),
     ("look", look),

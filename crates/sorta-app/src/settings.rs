@@ -37,6 +37,9 @@ pub struct SavedFolder {
     pub subfolders: bool,
     /// Sort new files as they arrive.
     pub automatic: bool,
+    /// The icon that was picked for it in the sidebar. Without one, its name decides.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub icon: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

@@ -242,6 +242,8 @@ pub struct App {
     pub list_at: Live<[f32; 4]>,
     /// The system asks for less motion.
     pub still: Cell<bool>,
+    /// The folder of the sidebar whose icon is being picked, and where its row was pressed.
+    pub icon_picker: Option<(PathBuf, PointerPress)>,
     /// The papers of "All sorted".
     pub toy: Toy,
     /// The fonts of the app's own have been added.
@@ -336,6 +338,7 @@ impl App {
             stage: [0.0; 4],
             list_at: Live::new([0.0; 4]),
             still: Cell::new(false),
+            icon_picker: None,
             toy: Toy::default(),
             has_fonts: false,
             settings_note: None,
@@ -549,6 +552,15 @@ impl App {
             self.folder = Folder { path, request: self.folder.request, ..Default::default() };
             self.preview();
         }
+    }
+
+    /// Gives a folder of the sidebar another icon, or the usual one again.
+    pub fn set_folder_icon(&mut self, path: &Path, icon: Option<&str>) {
+        if let Some(folder) = self.settings.folder_mut(path) {
+            folder.icon = icon.map(str::to_owned);
+            self.save_settings();
+        }
+        self.icon_picker = None;
     }
 
     /// Puts a folder in the list, without watching it.

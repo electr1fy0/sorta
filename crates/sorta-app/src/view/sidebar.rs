@@ -1,8 +1,8 @@
-use rune::{El, FileDialogOptions, Icon, Tx};
+use rune::{Cursor, El, FileDialogOptions, Icon, PointerPress, Tx, col, icon, row, text};
 use rune_kit::shell::{RowStatus, Sidebar, SidebarRow};
-use rune_kit::{Kit, glyphs};
+use rune_kit::{Button, ButtonVariant, Kit, Popover, glyphs};
 
-use super::objects;
+use super::{ChildIf, objects};
 use crate::rows::file_name;
 use crate::state::{App, Page};
 
@@ -33,7 +33,8 @@ pub fn view(app: &App, k: &Kit) -> El {
         let shown = app.page == Page::Folder && app.folder.path == folder.path;
         let name = file_name(&folder.path.to_string_lossy()).to_owned();
         let (open, remove) = (folder.path.clone(), folder.path.clone());
-        let symbol = objects::place(&name);
+        let symbol = objects::of(&name, folder.icon.as_deref());
+        let pick = folder.path.clone();
         let mut row = SidebarRow::new(name)
             .icon(symbol)
             .selected(shown)
@@ -49,7 +50,11 @@ pub fn view(app: &App, k: &Kit) -> El {
         if app.folder.path == folder.path && app.folder.work.is_some() {
             row = row.status(RowStatus::Busy);
         }
-        sidebar = sidebar.child(row.build(k).key(format!("folder:{}", folder.path.display())));
+        let row = row.build(k).key(format!("folder:{}", folder.path.display()));
+        let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, _| {
+            app.icon_picker = Some((pick.clone(), at));
+        });
+        sidebar = sidebar.child(row);
     }
     let add = SidebarRow::new("Add folder…").icon(&glyphs::PLUS).on_select(pick_folder);
     sidebar = sidebar.child(add.build(k).key("add-folder"));
@@ -88,4 +93,46 @@ pub fn view(app: &App, k: &Kit) -> El {
                 .key("settings"),
         )
         .build(k)
+}
+
+/// The icons to pick from for a folder of the sidebar, where someone pressed on it.
+pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
+    let Some((path, at)) = &app.icon_picker else { return };
+    let Some(folder) = app.settings.folder(path) else { return };
+    let name = file_name(&path.to_string_lossy()).to_owned();
+    let shown = objects::of(&name, folder.icon.as_deref());
+    let mut grid = col().gap(2.0);
+    for line in objects::CHOICES.chunks(7) {
+        let mut cells = row().gap(2.0);
+        for &(key, called, symbol) in line {
+            let path = path.clone();
+            let cell = row().size(32.0, 32.0).center_y().justify_center().radius(k.radius.md);
+            let cell = if std::ptr::eq(symbol, shown) { cell.fill(k.c.pressed) } else { cell.hover_fill(k.c.hover) };
+            let cell = cell
+                .cursor(Cursor::Pointer)
+                .role("button")
+                .label(called)
+                .focusable(true)
+                .on_press(move |app: &mut App| app.set_folder_icon(&path, Some(key)))
+                .child(icon(symbol, 18.0).a11y_hidden());
+            cells = cells.child(cell.key(format!("icon:{key}")));
+        }
+        grid = grid.child(cells);
+    }
+    let title = text(format!("Icon for {name}")).font(k.ty.ui_medium).color(k.c.text_base).truncate().shrink();
+    let back = folder.icon.is_some().then(|| {
+        let path = path.clone();
+        let back = Button::new("Use the usual one").variant(ButtonVariant::GhostMuted);
+        back.on_press(move |app: &mut App| app.set_folder_icon(&path, None)).build(k).key("usual-icon")
+    });
+    let head = row().w_full().min_h(28.0).pl(6.0).gap(8.0).center_y().child(title.grow(1.0).min_w(0.0));
+    let body = col().gap(6.0).child(head.child_if(back)).child(grid);
+    Popover::new("folder-icon")
+        .label(format!("Icon for {name}"))
+        .at(at.x, at.y)
+        .open(true)
+        .padding(8.0)
+        .on_close(|app: &mut App| app.icon_picker = None)
+        .child(body)
+        .build_overlay(k, layer);
 }
