@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Drag the arrows beside an age or a size in the rule builder, and the list of files follows.
 - Type a rule as a sentence in the search of the rule builder, such as **pdfs older than 30 days to Trash**. The words Sorta understands light up and become the rule, in all eight languages. It goes by fixed words, not by guessing.
 - **All folders** in the sidebar shows what is waiting in every folder and moves it with one press, each folder by its own rules. Search, move, rename, trash and find extra copies across them, and undo it all at once.
 - **Go back in time**: the clock button on a folder's page (⌘/Ctrl-Y) opens a slider that shows how the folder looked before earlier sorts, and puts it back that way. It only takes back what Sorta moved, and says which files can't return and why. **Undo** right after does the sorts again.

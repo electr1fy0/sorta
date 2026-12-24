@@ -202,6 +202,8 @@ The search of the rule builder also takes a whole rule, such as `screenshots old
   driving it. Clearing the box takes back what it said.
 - Folder, website and tag names that exist are offered as they are typed, and Tab takes the first. Nothing else is
   offered. This works where the word that announces the name comes before it, so not for Japanese or Hindi folders.
+- The number of an age or a size can be dragged sideways, or stepped with the arrow keys (`scrub.rs`). Steps get wider
+  as the number grows.
 - A change to the phrases needs its case in `sentence/tests.rs`, which has a list of sentences for each language.
 
 ## Pictures and scans
