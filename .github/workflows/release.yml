@@ -50,6 +50,9 @@ jobs:
     needs: version
     if: needs.version.outputs.run == ''
     uses: ./.github/workflows/package.yml
+    secrets:
+      MAC_CERTIFICATE: ${{ secrets.MAC_CERTIFICATE }}
+      MAC_CERTIFICATE_PASSWORD: ${{ secrets.MAC_CERTIFICATE_PASSWORD }}
 
   release:
     needs: [version, package]

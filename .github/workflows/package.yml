@@ -2,6 +2,10 @@ name: Package
 
 on:
   workflow_call:
+    # What the Mac app is signed with. See scripts/make-certificate.sh.
+    secrets:
+      MAC_CERTIFICATE:
+      MAC_CERTIFICATE_PASSWORD:
 
 permissions:
   contents: read
@@ -35,6 +39,7 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           key: ${{ matrix.target }}
+          save-if: ${{ github.ref == 'refs/heads/main' }}
 
       - name: Restore Rune's command line tool
         id: rune
@@ -57,6 +62,9 @@ jobs:
           echo "$HOME/appimage" >> "$GITHUB_PATH"
 
       - run: scripts/package.sh ${{ matrix.target }}
+        env:
+          MAC_CERTIFICATE: ${{ runner.os == 'macOS' && secrets.MAC_CERTIFICATE || '' }}
+          MAC_CERTIFICATE_PASSWORD: ${{ runner.os == 'macOS' && secrets.MAC_CERTIFICATE_PASSWORD || '' }}
       - name: Install it and run the command inside
         run: scripts/try-package.sh
       - uses: actions/upload-artifact@v4

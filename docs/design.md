@@ -507,8 +507,11 @@ The `sorta` command is replaced with the app, because it is part of it. Copies o
 next time the app starts, or right away with `sorta update`. The `.deb` and builds from source don't
 update themselves.
 
-A Mac may ask again whether Sorta may open Downloads or Desktop after an update. Without an Apple
-certificate, it can't tell that both versions are the same app.
+A Mac remembers that Sorta may open Downloads or Desktop by how the app is signed. There is no Apple
+certificate, so releases are signed with one of our own, made once by `scripts/make-certificate.sh` and
+kept in the repository's secrets. All versions then count as the same app. Without the secrets, as in a
+build from source, the app is signed ad hoc and a Mac asks again after each update. A new or lost
+certificate makes it ask everyone once more. It does nothing about the warning on a downloaded copy.
 
 `scripts/try-update.sh` does all this for real, on the three systems. Run it with the Update workflow
 before a release that changes how updates work: a broken updater can't be repaired by an update.

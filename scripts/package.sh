@@ -9,6 +9,10 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
+# Only the signing gets these, not the build and what it runs.
+certificate=${MAC_CERTIFICATE:-} certificate_password=${MAC_CERTIFICATE_PASSWORD:-}
+unset MAC_CERTIFICATE MAC_CERTIFICATE_PASSWORD
+
 target=${1:-$(rustc -vV | sed -n 's/^host: //p')}
 version=$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)
 built=target/$target/release
@@ -53,7 +57,7 @@ if [ $os = Darwin ]; then
     "NSSendFileTypes": ["public.folder"],
     "NSRequiredContext": {}
   }]' "$app/Contents/Info.plist"
-  codesign --force --deep --sign - "$app"
+  MAC_CERTIFICATE=$certificate MAC_CERTIFICATE_PASSWORD=$certificate_password scripts/sign-mac.sh "$app"
   hdiutil create -quiet -volname Sorta -srcfolder "$app" -ov -format UDZO \
     "$stage/out/sorta-app-macos-${target%%-*}.dmg"
 fi
