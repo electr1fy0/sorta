@@ -145,6 +145,16 @@ impl Said {
     }
 }
 
+impl Said {
+    /// Whether a rule can have all of it.
+    fn fits_together(&self) -> bool {
+        let renames = self.rename.is_some() || self.replace.is_some() || self.clean || self.case.is_some();
+        self.lines.iter().all(|(ask, _)| ask.fits(self.folders) || matches!(ask, Ask::Tagged | Ask::NotTagged))
+            && !(self.folders && self.copy_to.is_some())
+            && !(self.trash && (renames || self.tags.is_some() || self.split.is_some()))
+    }
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Reading {
     pub said: Said,
@@ -152,8 +162,6 @@ pub struct Reading {
     pub lit: Vec<Range<usize>>,
     /// The parts that weren't, which change nothing.
     pub unknown: Vec<Range<usize>>,
-    /// The `{}` that the text ends in, and where its text is.
-    pub open: Option<(Slot, Range<usize>)>,
     /// How much was understood, without the words that change nothing.
     pieces: usize,
     /// There were words such as `all` or `files`, which nobody types to find one name.
@@ -629,10 +637,11 @@ fn pattern(text: &str) -> String {
 
 /// What the text says, in the app's language and in English.
 pub fn read(text: &str) -> Reading {
-    read_in(text, language())
+    read_in(text, language(), sorta_core::HAS_TAGS)
 }
 
-pub fn read_in(text: &str, lang: Lang) -> Reading {
+/// `tags` says whether this computer has tags on files.
+fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
     let mut langs = vec![words::of(lang)];
     if lang != Lang::English {
         langs.push(words::of(Lang::English));
@@ -653,7 +662,6 @@ pub fn read_in(text: &str, lang: Lang) -> Reading {
         if used[here] {
             continue;
         }
-        let at = pieces[here].at();
         let mut add = |said: &mut Said, ask: Ask, value: String| {
             if or && last_field.is_some_and(|last| last != ask.field()) {
                 said.any = true;
@@ -721,27 +729,10 @@ pub fn read_in(text: &str, lang: Lang) -> Reading {
                 } else {
                     value.clone()
                 };
-                let slot = match found.tag {
-                    Tag::To | Tag::CopyTo => Some(Slot::Folder),
-                    Tag::From | Tag::NotFrom => Some(Slot::Site),
-                    Tag::AddTag | Tag::Tagged | Tag::NotTagged => Some(Slot::Tag),
-                    _ => None,
-                };
-                if let Some(slot) = slot {
-                    let range = match (found.takes, took.is_empty()) {
-                        (Some(Side::After), false) => {
-                            Some(pieces[took.start].at().start..pieces[took.end - 1].at().end)
-                        }
-                        (Some(Side::After), true) if here + 1 == pieces.len() => Some(text.len()..text.len()),
-                        _ => found.value.clone(),
-                    };
-                    if let Some(range) = range.filter(|range| range.end >= text.trim_end().len()) {
-                        reading.open = Some((slot, range));
-                    }
-                }
                 let mut understood = true;
                 let ruled = not.is_some() && !matches!(found.tag, Tag::Filler | Tag::And | Tag::Or | Tag::Not);
                 match found.tag {
+                    Tag::AddTag | Tag::Tagged | Tag::NotTagged if !tags => understood = false,
                     Tag::Filler => {
                         reading.talks = true;
                         used[here] = true;
@@ -842,8 +833,6 @@ pub fn read_in(text: &str, lang: Lang) -> Reading {
                         let tag = match renaming.take() {
                             Some(verb) if found.tag == Tag::To => {
                                 used[verb] = true;
-                                reading.lit.push(pieces[verb].at());
-                                reading.open = None;
                                 Tag::RenameTo
                             }
                             other => {
@@ -881,7 +870,6 @@ pub fn read_in(text: &str, lang: Lang) -> Reading {
                                 said.replace = Some((old.to_owned(), new.to_owned()));
                                 let end = range.end.max(with + 1);
                                 used[here + 1..end].fill(true);
-                                reading.lit.push(pieces[with].at());
                             }
                             _ => understood = false,
                         }
@@ -900,32 +888,30 @@ pub fn read_in(text: &str, lang: Lang) -> Reading {
                     used[took].fill(true);
                     reading.pieces += 1;
                     if ruled {
-                        reading.lit.extend(not.map(|not| pieces[not].at()));
                         not = None;
                     }
-                    reading.lit.push(at);
                 }
                 continue;
             }
         }
         if used[here] {
-            if let Some(start) = not.take() {
-                reading.lit.push(pieces[start].at());
-            }
-            reading.lit.push(at);
+            not = None;
         }
     }
-    // Whatever was used by a phrase is lit with it, and the rest is not understood.
+    // Everything that did something is lit, with the words that join it, and the rest is not understood.
+    reading.lit.clear();
     for (i, piece) in pieces.iter().enumerate() {
         let joins = piece.is(&[Tag::Filler, Tag::And, Tag::Or, Tag::With]);
-        // A `not` or a `replace` that found nothing to work on did nothing.
+        // A `not` that found nothing to rule out did nothing.
         let idle = piece.is(&[Tag::Not]) && not.is_some_and(|start| start == i);
-        if (!used[i] && !joins) || idle {
-            reading.unknown.push(piece.at());
-        }
+        if (used[i] || joins) && !idle { &mut reading.lit } else { &mut reading.unknown }.push(piece.at());
     }
     folder_words(&mut reading.said);
-    reading.lit.sort_by_key(|range| range.start);
+    // Where one part rules out another, leaving either away could take far more files than was said.
+    if !reading.said.fits_together() {
+        let all = text.len() - text.trim_start().len()..text.trim_end().len();
+        return Reading { unknown: vec![all], ..Reading::default() };
+    }
     reading
 }
 
@@ -956,6 +942,42 @@ fn screenshot_names(lang: Lang) -> String {
         Lang::Chinese => ", \u{622a}\u{5c4f}, \u{5c4f}\u{5e55}\u{622a}\u{56fe}",
     };
     format!("screenshot, screen shot{own}")
+}
+
+/// The folder, website or tag that the text ends in the middle of, and where what there is of it starts.
+pub fn unfinished(text: &str) -> Option<(Slot, usize)> {
+    let lang = language();
+    let mut langs = vec![words::of(lang)];
+    if lang != Lang::English {
+        langs.push(words::of(Lang::English));
+    }
+    let slot = |tag: Tag| match tag {
+        Tag::To | Tag::CopyTo => Some(Slot::Folder),
+        Tag::From | Tag::NotFrom => Some(Slot::Site),
+        Tag::AddTag | Tag::Tagged | Tag::NotTagged => Some(Slot::Tag),
+        _ => None,
+    };
+    let mut found = None;
+    let starts = text.char_indices().map(|(at, _)| at).filter(|at| edge(text, *at));
+    for at in starts {
+        for lang in &langs {
+            for (tag, patterns) in lang.phrases {
+                let Some(slot) = slot(*tag) else { continue };
+                // Only phrases that start the words of someone's own can be finished.
+                let before = patterns.split('|').filter_map(|pattern| pattern.strip_suffix("{}"));
+                for before in before.map(str::trim).filter(|before| !before.is_empty()) {
+                    let Some(end) = literal(text, at, before) else { continue };
+                    let start = skip_spaces(text, end);
+                    let spaced = start > end || text[..end].ends_with(unspaced);
+                    let later = found.is_some_and(|(_, last)| last >= start);
+                    if spaced && start < text.len() && !later {
+                        found = Some((slot, start));
+                    }
+                }
+            }
+        }
+    }
+    found
 }
 
 #[cfg(test)]

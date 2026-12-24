@@ -26,7 +26,7 @@ fn check(lang: Lang, cases: &[(&str, &str)]) {
     let wrong: Vec<String> = cases
         .iter()
         .filter_map(|(text, wanted)| {
-            let got = say(&read_in(text, lang), text);
+            let got = say(&read_in(text, lang, true), text);
             (got != *wanted).then(|| format!("{text:?}\n   wanted {wanted}\n   got    {got}"))
         })
         .collect();
@@ -139,14 +139,49 @@ fn english() {
 
 #[test]
 fn what_is_a_sentence() {
-    let sentence = |text: &str| read_in(text, Lang::English).is_sentence();
+    let sentence = |text: &str| read_in(text, Lang::English, true).is_sentence();
     for text in ["screenshots", "all pdfs", "pdf to Bills", "to Bills", "trash", "images older than a week"] {
         assert!(sentence(text), "{text}");
     }
     // These are what someone types to find one thing to ask about.
     for text in ["pdf", "invoice", "older than 30 days", "amazon.com", "imag", "report.pdf", "annual report", ""] {
-        assert!(!sentence(text), "{text}: {:?}", read_in(text, Lang::English));
+        assert!(!sentence(text), "{text}: {:?}", read_in(text, Lang::English, true));
     }
+}
+
+#[test]
+fn nothing_is_applied_in_part() {
+    // Dropping what doesn't fit would leave a rule that takes far more.
+    for text in ["folders from amazon.com to Old", "pdfs to Trash and lowercase", "folders to A and keep a copy in B"] {
+        let reading = read_in(text, Lang::English, true);
+        assert_eq!(reading.said, Said::default(), "{text}");
+        assert!(!reading.unknown.is_empty(), "{text}");
+    }
+    let reading = read_in("pdfs tagged Red to Trash", Lang::English, false);
+    assert!(reading.said.lines.iter().all(|(ask, _)| *ask != Ask::Tagged));
+    assert!(!reading.unknown.is_empty());
+}
+
+#[test]
+fn what_is_being_typed() {
+    let typed = |text: &str| unfinished(text).map(|(slot, at)| (slot, text[at..].to_owned()));
+    let is = |slot: Slot, words: &str| Some((slot, words.to_owned()));
+    assert_eq!(typed("pdfs to Bi"), is(Slot::Folder, "Bi"));
+    assert_eq!(typed("pdfs to Old S"), is(Slot::Folder, "Old S"));
+    assert_eq!(typed("pdfs from am"), is(Slot::Site, "am"));
+    assert_eq!(typed("from amazon.com to Wo"), is(Slot::Folder, "Wo"));
+    assert_eq!(typed("pdfs to "), None);
+    assert_eq!(typed("tomato"), None);
+}
+
+#[test]
+fn what_is_understood_is_lit() {
+    let lit = |text: &str| {
+        let reading = read_in(text, Lang::English, true);
+        reading.lit.iter().map(|range| text[range.clone()].to_owned()).collect::<Vec<_>>().join(" ")
+    };
+    assert_eq!(lit("move PDFs to Work"), "move PDFs to Work");
+    assert_eq!(lit("gently move PDFs to Work and tag them Red"), "move PDFs to Work and tag them Red");
 }
 
 #[test]
@@ -159,7 +194,7 @@ fn every_prefix_of_a_sentence_reads() {
             "replace a with b with c in {date} .. , , \"x",
         ] {
             for (end, _) in text.char_indices() {
-                let reading = read_in(&text[..end], lang);
+                let reading = read_in(&text[..end], lang, true);
                 for range in reading.lit.iter().chain(&reading.unknown) {
                     assert!(text[..end].get(range.clone()).is_some(), "{lang:?} {:?} {range:?}", &text[..end]);
                 }

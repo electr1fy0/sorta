@@ -3,7 +3,7 @@
 use sorta_core::config::kind_word;
 use sorta_core::i18n::tr;
 use sorta_core::{n, t};
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
@@ -23,6 +23,7 @@ use crate::rename::{Kind, NameField, TypedName};
 use crate::rows::{count_items, file_name};
 use crate::rule::title_of;
 use crate::state::{App, Page, sentence};
+use crate::typed::{Completion, Typed, folders_of};
 
 /// Something a rule can ask about a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -187,7 +188,7 @@ impl Ask {
     }
 
     /// Whether it takes words with commas between them. An age or a size is only one.
-    fn takes_words(self) -> bool {
+    pub fn takes_words(self) -> bool {
         let is_one = matches!(self.field(), "Age" | "Size") || self == Ask::Pattern;
         self.takes_text() && !is_one
     }
@@ -398,8 +399,19 @@ pub struct RuleEditor {
     pub query: TextEdit,
     pub ideas: Vec<Idea>,
     pub picked: usize,
+    /// The sentence in the box, while it isn't kept yet.
+    pub typed: Option<Typed>,
+    /// The box holds words of a kept sentence that weren't understood.
+    pub left_over: bool,
+    /// Folders, websites and tags that a sentence can name, and those offered to finish one.
+    pub known_folders: Vec<String>,
+    pub known_tags: Vec<String>,
+    pub sites: Option<Vec<String>>,
+    pub completions: Vec<Completion>,
+    /// Ends the look for websites when the builder closes.
+    pub asked: Arc<AtomicBool>,
     pub lines: Vec<Line>,
-    next: usize,
+    pub next: usize,
     /// One condition is enough.
     pub any: bool,
     /// Files in folders inside are for it too.
@@ -457,7 +469,7 @@ pub struct RuleEditor {
     /// Why there is nothing to show yet.
     pub stuck: Option<String>,
     /// Every file that the search looks through.
-    files: Arc<Vec<String>>,
+    pub files: Arc<Vec<String>>,
     /// Stops the work on `preview` when something else was typed.
     search: Arc<AtomicBool>,
     /// A file that was dropped on the builder, and why the rule doesn't fit it.
@@ -482,6 +494,13 @@ impl Default for RuleEditor {
             query: TextEdit::default(),
             ideas: Vec::new(),
             picked: 0,
+            typed: None,
+            left_over: false,
+            known_folders: Vec::new(),
+            known_tags: Vec::new(),
+            sites: None,
+            completions: Vec::new(),
+            asked: Arc::default(),
             lines: Vec::new(),
             next: 0,
             any: false,
@@ -776,6 +795,14 @@ impl RuleEditor {
         editor
     }
 
+    /// Turns to files or to folders. The files to look through are others then.
+    pub fn turn_to(&mut self, folders: bool) {
+        if self.folders != folders {
+            (self.folders, self.files, self.preview) = (folders, Arc::default(), None);
+            (self.unticked, self.ticked, self.names) = Default::default();
+        }
+    }
+
     /// Adds a condition, and says what its key is.
     pub fn add(&mut self, ask: Ask, text: &str) -> String {
         self.next += 1;
@@ -984,7 +1011,7 @@ impl RuleEditor {
     /// The changes that doing it now would make, if they are known.
     fn changes(&self) -> impl Iterator<Item = &Operation> {
         let preview = self.preview.as_ref().filter(|preview| self.is_fresh && !preview.everything);
-        let shown = preview.filter(|_| self.query.text.trim().is_empty() && self.does_something());
+        let shown = preview.filter(|_| self.is_said() && self.does_something());
         let operations = shown.into_iter().flat_map(|preview| &preview.plan.operations);
         operations.filter(|op| !self.is_out(op))
     }
@@ -1080,6 +1107,9 @@ fn hits_of(
     (hits, stayed)
 }
 
+/// No idea is picked.
+pub const NONE: usize = usize::MAX;
+
 /// Stands for a folder that has no name yet.
 const NEW_FOLDER: &str = n!("New folder");
 
@@ -1094,7 +1124,11 @@ impl App {
         self.rule.search.store(true, Ordering::Relaxed);
         let root = self.rules.root.clone().filter(|_| self.page != Page::Folder);
         let root = root.unwrap_or_else(|| self.folder.path.clone());
-        self.rule = RuleEditor { open: true, page: self.page, root, ..editor };
+        let rules = self.rules.document.iter().flat_map(|document| &document.config.rules);
+        let tags: BTreeSet<String> = rules.clone().flat_map(|rule| rule.also.tags.iter().cloned()).collect();
+        let known_tags = tags.into_iter().collect();
+        let used: Vec<String> = rules.map(|rule| rule.folder.clone()).collect();
+        self.rule = RuleEditor { open: true, page: self.page, root, known_tags, ..editor };
         if self.page == Page::All {
             self.rule.all = true;
             self.rule.root.clone_from(&self.home);
@@ -1102,6 +1136,7 @@ impl App {
             // There is no folder whose rule it could be.
             self.rule.for_now = true;
         }
+        self.rule.known_folders = folders_of(&self.rule.root, used.into_iter());
         self.load_templates();
         self.try_rule();
     }
@@ -1144,6 +1179,7 @@ impl App {
 
     pub fn close_rule(&mut self) {
         self.rule.search.store(true, Ordering::Relaxed);
+        self.rule.asked.store(true, Ordering::Relaxed);
         self.rule = RuleEditor::default();
     }
 
@@ -1177,9 +1213,10 @@ impl App {
     }
 
     pub fn save_rule(&mut self) {
-        if self.rule.refused().is_some() {
+        if self.rule.refused().is_some() || self.refuse_left_over() {
             return;
         }
+        self.rule.keep_said();
         let index = self.rule.index;
         if self.rule.template {
             let into = self.rule.into;
@@ -1235,6 +1272,7 @@ impl App {
             self.rule.error = Some(sentence(&e));
             return;
         }
+        self.rule.keep_said();
         let Some(preview) = self.rule.preview.take() else { return };
         if self.rule.all {
             let parts = preview.parts.into_iter().filter_map(|plan| {
@@ -1422,19 +1460,44 @@ impl App {
 
     /// Something was typed in the search box.
     pub fn search_changed(&mut self) {
+        let sentence = self.rule.read_query();
         let folders = self.rule.folders;
-        let mut found = ideas(&self.rule.query.text);
+        let mut found = if sentence { self.fixes() } else { ideas(&self.rule.query.text) };
         if folders {
             found.iter_mut().filter(|idea| idea.ask == Ask::Type).for_each(|idea| idea.ask = Ask::Mostly);
         }
         found.retain(|idea| idea.ask.fits(folders));
-        (self.rule.ideas, self.rule.picked) = (found, 0);
+        // A sentence with conditions stands as it is. Without one, a word that is left is likely for the name.
+        let reads = self.rule.typed.as_ref().is_some_and(|typed| typed.reading.asks());
+        (self.rule.ideas, self.rule.picked) = (found, if sentence && reads { NONE } else { 0 });
+        let sites = self.rule.sites.clone().unwrap_or_default();
+        self.rule.complete(&sites);
+        self.find_sites();
         self.try_rule();
+    }
+
+    /// What the words of a sentence that weren't understood could be.
+    fn fixes(&self) -> Vec<Idea> {
+        let words = self.rule.not_understood();
+        let idea = |ask: Ask, text: &String| Idea { ask, text: text.clone(), count: None };
+        let mut fixes: Vec<Idea> = words.iter().take(3).map(|word| idea(Ask::Name, word)).collect();
+        fixes.extend(words.first().map(|word| idea(Ask::Text, word)));
+        fixes
     }
 
     /// Takes one of the ideas as a condition.
     pub fn take_idea(&mut self, index: usize) {
-        let Some(idea) = self.rule.ideas.get(index).cloned() else { return };
+        let Some(idea) = self.rule.ideas.get(index).cloned() else {
+            // Return on a sentence keeps it.
+            self.rule.keep_said();
+            return self.after_keeping();
+        };
+        // Other words of the sentence that weren't understood stay.
+        let kept = self.rule.typed.is_some().then(|| {
+            let words = self.rule.not_understood();
+            self.rule.keep_said();
+            words.into_iter().filter(|word| *word != idea.text).collect::<Vec<_>>().join(" ")
+        });
         let mut asks = self.rule.asks();
         if idea.ask == Ask::Every {
             self.rule.lines.clear();
@@ -1448,11 +1511,25 @@ impl App {
         if idea.ask != Ask::Every {
             self.rule.lines.retain(|line| line.ask != Ask::Every);
         }
-        self.clear_search();
+        match kept {
+            Some(left) => {
+                (self.rule.left_over, self.rule.query) = (!left.is_empty(), TextEdit::new(left));
+                self.after_keeping();
+            }
+            None => self.clear_search(),
+        }
+    }
+
+    /// The ideas for what is left in the box once a sentence is kept.
+    fn after_keeping(&mut self) {
+        let found = if self.rule.left_over { ideas(&self.rule.query.text) } else { Vec::new() };
+        (self.rule.ideas, self.rule.picked) = (found, 0);
+        self.try_rule();
     }
 
     pub fn clear_search(&mut self) {
         self.rule.query = TextEdit::default();
+        self.rule.left_over = false;
         self.search_changed();
     }
 
@@ -1464,6 +1541,7 @@ impl App {
         }
         let others = self.other_rules();
         let editor = &mut self.rule;
+        editor.notice_changes();
         editor.search.store(true, Ordering::Relaxed);
         editor.search = Arc::default();
         editor.name.make_pieces();

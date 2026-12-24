@@ -449,6 +449,15 @@ fn is_from(source: &str, site: &str) -> bool {
     }
 }
 
+/// The website of an address, such as `example.com` for `https://www.example.com/a`.
+pub(crate) fn host(source: &str) -> Option<String> {
+    let (_, rest) = source.trim().split_once("://")?;
+    let host = rest.split(['/', '?', '#']).next()?;
+    let host = host.rsplit('@').next()?.split(':').next()?.to_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host);
+    host.contains('.').then(|| host.to_owned())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

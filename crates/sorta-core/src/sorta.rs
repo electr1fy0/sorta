@@ -16,7 +16,7 @@ use uuid::Uuid;
 
 use crate::actions::Extras;
 use crate::compile::{Candidate, compile, number_taken};
-use crate::conditions::Look;
+use crate::conditions::{self, Look};
 use crate::config::{self, Config, Rule, TRASH};
 use crate::duplicates::Copies;
 use crate::folders::missing_tags;
@@ -25,7 +25,7 @@ use crate::ignore::{Ignore, IgnoreRule};
 use crate::names::Block;
 use crate::names::details::Cache;
 use crate::names::{self, Recipe, Wish, name_files};
-use crate::platform::{stat, unsupported};
+use crate::platform::{self, stat, unsupported};
 use crate::scan::{FoundFile, Scan, scan, scan_folder};
 use crate::together::{Together, follow};
 use crate::{
@@ -679,6 +679,25 @@ impl Sorta {
             (!deep || before.rules[by].subfolders).then(|| (file.rel.clone(), by))
         })?;
         Ok(Trying { settled, taken: taken.into_iter().flatten().collect(), plan })
+    }
+
+    /// The websites that these files were downloaded from, the one with the most files first.
+    pub fn sites(&self, root: &Path, files: &[String], job: &Job) -> Result<Vec<String>> {
+        let root = Root::open(root)?;
+        let mut count: HashMap<String, usize> = HashMap::new();
+        for file in files {
+            job.check()?;
+            let sources = platform::downloaded_from(&paths::on_disk(&root.path, file));
+            let mut hosts: Vec<String> = sources.iter().filter_map(|source| conditions::host(source)).collect();
+            hosts.sort();
+            hosts.dedup();
+            for host in hosts {
+                *count.entry(host).or_default() += 1;
+            }
+        }
+        let mut sites: Vec<(String, usize)> = count.into_iter().collect();
+        sites.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+        Ok(sites.into_iter().map(|(site, _)| site).collect())
     }
 
     /// What each rule says about a file, wherever it is. Nothing moves.

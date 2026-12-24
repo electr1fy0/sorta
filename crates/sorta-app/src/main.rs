@@ -33,6 +33,7 @@ mod templates;
 mod tests;
 mod toy;
 mod tray;
+mod typed;
 mod update;
 mod view;
 mod watch_command;

@@ -15,10 +15,11 @@ use sorta_core::Kind as Change;
 use sorta_core::case::Case;
 
 use super::{ChildIf, SEARCH, centered_under, divider, drawings, files, folder, label, muted, rename, small};
-use crate::builder::{Act, Ask, Hit, Line, Menu as Open, PAGE, Preview, RuleEditor, Split};
+use crate::builder::{Act, Ask, Hit, Line, Menu as Open, NONE, PAGE, Preview, RuleEditor, Split};
 use crate::ideas::Idea;
 use crate::rows::{self, GroupIcon, file_name};
 use crate::rule::rule_sentence;
+use crate::sentence::Slot;
 use crate::state::App;
 
 /// A line of the rule, and the room for what it is about.
@@ -151,6 +152,7 @@ fn search(app: &App, k: &Kit) -> El {
         .leading_icon(&glyphs::SEARCH)
         .height(SEARCH)
         .width(None)
+        .spans(rule.lit().iter().map(|part| Span::new(part.start, part.end).color(k.c.text_accent)).collect::<Vec<_>>())
         .on_edit(|app: &mut App| &mut app.rule.query)
         .on_change(|app: &mut App, _| app.search_changed())
         .on_submit(|app: &mut App, tx: &mut Tx| {
@@ -160,6 +162,11 @@ fn search(app: &App, k: &Kit) -> El {
         .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             if event.mods != Mods::NONE {
                 return false;
+            }
+            if event.key == Key::Tab && !app.rule.completions.is_empty() {
+                app.take_completion(0);
+                tx.focus("rule-search", false);
+                return true;
             }
             if event.key == Key::Escape && app.rule.query.text.is_empty() {
                 return app.leave_rule();
@@ -175,7 +182,11 @@ fn search(app: &App, k: &Kit) -> El {
                 }
                 _ => return false,
             };
-            app.rule.picked = (app.rule.picked + step) % count;
+            app.rule.picked = match app.rule.picked {
+                NONE if step == 1 => 0,
+                NONE => count - 1,
+                picked => (picked + step) % count,
+            };
             app.try_rule();
             true
         });
@@ -186,7 +197,43 @@ fn search(app: &App, k: &Kit) -> El {
         let list = col().w_full().key("ideas").role("listbox").label(t!("What it can mean")).children(ideas);
         list.padding(4.0).radius(k.radius.lg).border(1.0, k.c.border_muted)
     });
-    col().w_full().gap(8.0).child(field).child_if(ideas)
+    let hints = (!rule.completions.is_empty()).then(|| completions(app, k));
+    let unused = rule.not_understood();
+    let unused = (!unused.is_empty()).then(|| {
+        let words = t!("Not used: {words}", words = unused.join(tr(", ")));
+        small(k, words).wrap().px(10.0).role("status").key("said-unused")
+    });
+    col().w_full().gap(8.0).child(field).child_if(hints).child_if(unused).child_if(ideas)
+}
+
+/// The folders, websites or tags that would finish the word at the end of the box.
+fn completions(app: &App, k: &Kit) -> El {
+    let words = app.rule.completions.iter().enumerate().map(|(i, completion)| {
+        let symbol = match completion.slot {
+            Slot::Folder => &glyphs::FOLDER_OPEN,
+            Slot::Site => ask_icon(Ask::From),
+            Slot::Tag => ask_icon(Ask::Tagged),
+        };
+        row()
+            .h(26.0)
+            .px(8.0)
+            .gap(6.0)
+            .center_y()
+            .radius(k.radius.md)
+            .border(1.0, k.c.border_muted)
+            .hover_fill(k.c.hover)
+            .role("button")
+            .label(completion.word.clone())
+            .on_press(move |app: &mut App, tx: &mut Tx| {
+                app.take_completion(i);
+                tx.focus("rule-search", false);
+            })
+            .key(format!("finish:{i}"))
+            .child(icon(symbol, 14.0).color(k.c.icon_muted))
+            .child(small(k, completion.word.clone()).color(k.c.text_base).truncate().max_w(220.0))
+    });
+    let key = small(k, "\u{21e5}").color(k.c.text_faint).a11y_hidden();
+    row().w_full().gap(6.0).center_y().wrap().key("finish").children(words).child(key)
 }
 
 // The files
@@ -508,18 +555,16 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
     if count > 0 {
         let changing = preview.plan.operations.iter().filter(|op| !op.optional).count();
         let chosen = preview.plan.operations.iter().filter(|op| !op.optional && rule.is_ticked(&op.source)).count();
-        let all = (preview.hits.iter().any(|hit| hit.changes && !hit.optional)
-            && !rule.template
-            && rule.query.text.is_empty())
-        .then(|| {
-            Checkbox::new(rule.unticked.is_empty())
-                .indeterminate(!rule.unticked.is_empty() && chosen > 0 && chosen < changing)
-                .label(t!("All of them"))
-                .hide_label()
-                .on_toggle(App::tick_files)
-                .build(k)
-                .key("tick-all")
-        });
+        let all = (preview.hits.iter().any(|hit| hit.changes && !hit.optional) && !rule.template && rule.is_said())
+            .then(|| {
+                Checkbox::new(rule.unticked.is_empty())
+                    .indeterminate(!rule.unticked.is_empty() && chosen > 0 && chosen < changing)
+                    .label(t!("All of them"))
+                    .hide_label()
+                    .on_toggle(App::tick_files)
+                    .build(k)
+                    .key("tick-all")
+            });
         let words = small(k, title).role("heading");
         let head = row().w_full().px(8.0).gap(10.0).center_y().child_if(all).child(words);
         let list_of_files = if groups.is_empty() {
