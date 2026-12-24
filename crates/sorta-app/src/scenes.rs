@@ -205,7 +205,7 @@ fn setup_more(app: &mut App) {
 
 fn lesson_done(app: &mut App) {
     lesson_rule(app);
-    app.new_rule(None);
+    app.new_rule();
     app.rule.add(Ask::Name, "invoice");
     app.rule.folder = TextEdit::new("Invoices");
     app.save_rule();
@@ -491,7 +491,7 @@ fn rename_unchanged(app: &mut App) {
 /// With a rule that also names its files.
 fn rules(app: &mut App) {
     open(app);
-    app.new_rule(None);
+    app.new_rule();
     app.rule.folder = TextEdit::new("Invoices");
     app.rule.set(Act::Move, true);
     app.rule.add(Ask::Name, "invoice, receipt");
@@ -583,7 +583,7 @@ fn results(app: &mut App) {
 /// A rule with everything it can do besides moving.
 fn rule_also(app: &mut App) {
     open(app);
-    app.new_rule(None);
+    app.new_rule();
     app.rule.add(Ask::Type, ".zip");
     app.rule.set(Act::Move, true);
     app.rule.folder = TextEdit::new("Archives");
@@ -627,7 +627,7 @@ fn rule_conditions(app: &mut App) {
 /// Photos in a folder for each month, with a built name.
 fn new_rule(app: &mut App) {
     open(app);
-    app.new_rule(None);
+    app.new_rule();
     app.rule.add(Ask::Type, "images");
     app.rule.add(Ask::Name, "beach, screenshot");
     app.rule.add(Ask::NotName, "copy");
@@ -656,7 +656,7 @@ fn rule_folders(app: &mut App) {
     }
     app.preview();
     app.settle();
-    app.new_rule(None);
+    app.new_rule();
     app.set_rule_folders(true);
     app.rule.add(Ask::Mostly, "images");
     app.rule.add(Ask::HasNoType, "documents");
@@ -668,7 +668,7 @@ fn rule_folders(app: &mut App) {
 /// A rule that looks for a tag of the Finder and adds one. Only a Mac shows this.
 fn rule_tags(app: &mut App) {
     open(app);
-    app.new_rule(None);
+    app.new_rule();
     app.rule.add(Ask::Name, "invoice");
     app.rule.add(Ask::NotTagged, "Work");
     app.rule.set(Act::Tag, true);
@@ -684,7 +684,7 @@ fn rule_names(app: &mut App) {
     }
     app.preview();
     app.settle();
-    app.new_rule(None);
+    app.new_rule();
     app.rule.add(Ask::Name, "invoice, bill");
     app.rule.add(Ask::Name, "acme");
     app.rule.set(Act::Move, true);
@@ -708,7 +708,7 @@ fn rule_more(app: &mut App) {
 fn empty_rule(app: &mut App) {
     open(app);
     app.open_rules(None);
-    app.new_rule(None);
+    app.new_rule();
     wait_for_rule(app);
 }
 

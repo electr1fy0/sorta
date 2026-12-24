@@ -78,8 +78,16 @@ pub fn on_return(act: impl Fn(&mut App) + 'static) -> impl Fn(&mut App, &KeyEven
 pub fn line(app: &App, k: &Kit, key: &str, file: &str, content: El) -> El {
     let folder = &app.folder;
     let current = folder.current.as_deref() == Some(key);
-    let content = if current { content.fill(k.c.hover) } else { content.hover_fill(k.c.hover) };
-    let content = if folder.dragged.as_deref() == Some(file) { content.opacity(0.4) } else { content };
+    let marked = folder.marked.contains(file);
+    let content = match (marked, current) {
+        (true, _) => content.fill(k.c.text_accent.alpha(0.12)),
+        (false, true) => content.fill(k.c.hover),
+        (false, false) => content.hover_fill(k.c.hover),
+    };
+    // All of a selection is in the hand, not only the file that is held.
+    let dragged = folder.dragged.as_deref();
+    let held = dragged.is_some_and(|held| held == file || marked && folder.marked.contains(held));
+    let content = if held { content.opacity(0.4) } else { content };
     let (line, file) = (key.to_owned(), file.to_owned());
     content
         .focusable(true)
@@ -89,10 +97,39 @@ pub fn line(app: &App, k: &Kit, key: &str, file: &str, content: El) -> El {
         .on_secondary_press(move |app: &mut App, at: PointerPress, _| app.open_file_menu(&file, at))
 }
 
-/// Lets the file of a line be dragged to another folder.
+/// A click selects the file of a line. With Command or Ctrl it adds or removes one, with Shift a range.
+fn can_be_marked(file: &str, line: El) -> El {
+    let [one, toggled, range, added, keys] = std::array::from_fn(|_| file.to_owned());
+    line.chain_on_background_press(move |app: &mut App| app.mark_one(&one))
+        .on_press_with(Mods::CMD, move |app: &mut App| app.mark_or_unmark(&toggled))
+        .on_press_with(Mods::SHIFT, move |app: &mut App| app.mark_to(&range, false))
+        .on_press_with(Mods::CMD | Mods::SHIFT, move |app: &mut App| app.mark_to(&added, true))
+        .chain_on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| {
+            let down = match event.key {
+                Key::Down => true,
+                Key::Up => false,
+                Key::Escape => return event.mods == Mods::NONE && app.unmark(),
+                _ => return false,
+            };
+            if event.mods == Mods::SHIFT {
+                if let Some(next) = app.mark_next(&keys, down) {
+                    tx.focus(next, true);
+                }
+                return true;
+            }
+            // Going on to another line lets go of the selection.
+            if event.mods == Mods::NONE && !app.folder.marked.is_empty() {
+                app.unmark();
+            }
+            false
+        })
+}
+
+/// Lets the file of a line be selected, and dragged to another folder.
 pub fn can_be_dragged(k: &Kit, file: &str, line: El) -> El {
     let (payload, dragged, k) = (file.to_owned(), file.to_owned(), k.clone());
-    line.on_drag_payload(move |app: &App| app.can_choose().then(|| rune::DragPayload::new(Dragged(payload.clone()))))
+    can_be_marked(file, line)
+        .on_drag_payload(move |app: &App| app.can_choose().then(|| rune::DragPayload::new(Dragged(payload.clone()))))
         .drag_preview(move |app: &App| picked_up(app, &k, &dragged))
         // Below the pointer, so the name of the folder stays in sight.
         .drag_ghost_offset(14.0, 28.0)
@@ -108,7 +145,13 @@ fn picked_up(app: &App, k: &Kit, file: &str) -> El {
     let ops = app.folder.plan.iter().flat_map(|plan| &plan.operations);
     // A file may take others along, which belong to it.
     let set = ops.clone().find(|op| op.source == file).map(|op| op.set(false));
-    let count = set.map_or(1, |set| ops.filter(|op| op.set(false) == set).count());
+    let count = match app.with_marked(file) {
+        files if files.len() > 1 => {
+            let (files, folders) = app.moving_with(&files);
+            files + folders
+        }
+        _ => set.map_or(1, |set| ops.filter(|op| op.set(false) == set).count()),
+    };
     let name = text(file_name(file).to_owned()).font(k.ty.ui_medium).color(ink).truncate_middle().max_w(240.0);
     let slip = || row().h(40.0).radius(6.0);
     let front = drawings::paper(slip()).pl(8.0).pr(14.0).gap(10.0).center_y();
@@ -140,7 +183,8 @@ pub fn takes(app: &App, k: &Kit, line: El, key: &str, folder: &str) -> El {
     let accepts = folder.to_owned();
     line.accepts_payload(move |app: &App, payload| {
         let file = payload.downcast_ref::<Dragged>();
-        app.can_choose() && file.is_some_and(|file| app.folder_of(&file.0) != Some(&accepts))
+        let goes = |file: &Dragged| app.with_marked(&file.0).iter().any(|file| app.folder_of(file) != Some(&accepts));
+        app.can_choose() && file.is_some_and(goes)
     })
     .on_payload_hover(move |app: &mut App, hover, _| {
         // It is told of every move of the pointer.
@@ -148,43 +192,75 @@ pub fn takes(app: &App, k: &Kit, line: El, key: &str, folder: &str) -> El {
             app.drag_over(&key, &over, hover.entered());
         }
     })
-    .on_payload_drop_as(move |app: &mut App, file: &Dragged, _, _| app.choose_folder(&file.0, &to))
+    .on_payload_drop_as(move |app: &mut App, file: &Dragged, _, _| {
+        app.choose_folders(&app.with_marked(&file.0), &to);
+    })
 }
 
 pub fn menu(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let Some(open) = &app.folder.menu else { return };
     let file = open.file.clone();
+    let files = open.files.clone();
+    let several = files.len() > 1;
+    let name = if several { sorta_core::count_files(files.len()) } else { file_name(&file).to_owned() };
     let mut menu = Menu::new("file-menu")
-        .label(file_name(&file).to_owned())
+        .label(name)
         .open(true)
         .at(open.at.x, open.at.y)
-        .on_close(|app: &mut App| app.folder.menu = None)
-        .item(
-            MenuItem::new(t!("Preview"))
-                .key("menu:look")
-                .icon(&glyphs::EYE)
-                .shortcut(Command::Look.label())
-                .on_select_tx({
-                    let file = file.clone();
-                    move |app: &mut App, tx| {
-                        app.folder.menu = None;
-                        app.look_at(&file, tx);
-                    }
-                }),
-        );
+        .on_close(|app: &mut App| app.folder.menu = None);
+    // With several files selected, the menu is only about where they go.
+    if !several {
+        let path = app.place_of(&file);
+        // A folder that a rule moves has no preview, only Open.
+        if !path.is_dir() {
+            let file = file.clone();
+            let look = MenuItem::new(t!("Preview")).key("menu:look").icon(&glyphs::EYE);
+            menu = menu.item(look.shortcut(Command::Look.label()).on_select_tx(move |app: &mut App, tx| {
+                app.folder.menu = None;
+                app.look_at(&file, tx);
+            }));
+        }
+        let open_item = MenuItem::new(t!("Open")).key("menu:open").icon(&glyphs::FILE);
+        let to_open = path.clone();
+        menu = menu.item(open_item.on_select_tx(move |app: &mut App, tx| {
+            app.folder.menu = None;
+            if let Err(e) = tx.open_path(&to_open) {
+                app.notice = Some(t!("Couldn't open the file: {error}", error = e));
+            }
+        }));
+        let show = if cfg!(target_os = "macos") {
+            t!("Show in Finder")
+        } else if cfg!(windows) {
+            t!("Show in Explorer")
+        } else {
+            t!("Show in file manager")
+        };
+        let show = MenuItem::new(show).key("menu:show").icon(&glyphs::FOLDER_OPEN);
+        menu = menu.item(show.on_select_tx(move |app: &mut App, tx| {
+            app.folder.menu = None;
+            if let Err(e) = tx.reveal_path(&path) {
+                app.notice = Some(t!("Couldn't show the file: {error}", error = e));
+            }
+        }));
+    }
     if !open.folders.is_empty() {
-        menu = menu.separator().group_label(t!("Move to"));
-        if let Some(next) = app.line_after(&file) {
-            menu = menu.focus_return(next);
+        if several {
+            let (others, folders) = app.moving_with(&files);
+            menu = menu.group_label(t!("Move {files} to", files = sorta_core::count_items(others, folders)));
+        } else {
+            menu = menu.separator().group_label(t!("Move to"));
+            if let Some(next) = app.line_after(&file) {
+                menu = menu.focus_return(next);
+            }
         }
     }
     for folder in &open.folders {
         let name = if folder.is_empty() { t!("This folder").to_owned() } else { folder.clone() };
-        let (file, to) = (file.clone(), folder.clone());
+        let (files, to) = (files.clone(), folder.clone());
         menu = menu.item(MenuItem::new(name).key(format!("menu:to:{folder}")).icon(&glyphs::FOLDER).on_select(
             move |app: &mut App| {
                 app.folder.menu = None;
-                app.choose_folder(&file, &to);
+                app.choose_folders(&files, &to);
             },
         ));
     }

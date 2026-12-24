@@ -74,7 +74,6 @@ fn on_its_way(app: &App, line: &Line, k: &Kit) -> El {
             .child_if(match end {
                 End::Nothing => None,
                 End::Kept => Some(folder::kept(k)),
-                End::AddRule => Some(folder::add_rule().build(k)),
             }),
         Content::Rename { old, new, ticked, picture: file, turn } => {
             let half = || row().grow(1.0).flex_basis(0.0).min_w(0.0).gap(8.0).center_y();

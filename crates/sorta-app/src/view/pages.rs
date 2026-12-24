@@ -421,7 +421,7 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
         .variant(ButtonVariant::Contrast)
         .shortcut(Command::NewRule.keys())
         .on_press(|app: &mut App, tx: &mut Tx| {
-            app.new_rule(None);
+            app.new_rule();
             tx.focus("rule-search", false);
         })
         .build(k)

@@ -243,10 +243,6 @@ pub fn kept(k: &Kit) -> El {
     row().gap(4.0).center_y().mr(12.0).child(check).child(small(k, t!("Kept")))
 }
 
-pub fn add_rule() -> Button {
-    Button::new(t!("Add a rule…")).variant(ButtonVariant::GhostMuted)
-}
-
 fn line(app: &App, i: usize, k: &Kit) -> El {
     let folder = &app.folder;
     let (Some(plan), Some(line)) = (&folder.plan, folder.rows.get(i)) else { return row().h(ROW_HEIGHT) };
@@ -351,17 +347,8 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
         Row::Unmatched(i) => {
             let rel = plan.unmatched[*i].clone();
             let name = label(k, file_name(&rel).to_owned()).truncate_middle().shrink();
-            let add = add_rule()
-                .on_press({
-                    let rel = rel.clone();
-                    move |app: &mut App, tx: &mut Tx| {
-                        app.new_rule(Some(&rel));
-                        tx.focus("rule-folder", false);
-                    }
-                })
-                .build(k);
             let picture = files::thumbnail(app, k, &rel);
-            let content = base().child(indent()).child(picture).child(name).child(folder_in(k, &rel)).child(add);
+            let content = base().child(indent()).child(picture).child(name).child(folder_in(k, &rel));
             files::can_be_dragged(k, &rel, files::line(app, k, &line.key(plan), &rel, content))
         }
         Row::Pending(i) => {

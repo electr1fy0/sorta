@@ -1013,9 +1013,9 @@ impl App {
         self.try_rule();
     }
 
-    /// Opens the builder for a new rule, for a file like this one if there is one.
-    pub fn new_rule(&mut self, like: Option<&str>) {
-        let mut editor = RuleEditor::default();
+    /// Opens the builder for a new rule.
+    pub fn new_rule(&mut self) {
+        let editor = RuleEditor::default();
         if self.page == Page::Folder {
             self.load_rules(Some(self.folder.path.clone()));
         } else if self.page != Page::Rules {
@@ -1024,20 +1024,13 @@ impl App {
         if self.rules.document.is_none() {
             return;
         }
-        if let Some(rel) = like {
-            let name = file_name(rel);
-            match name.rsplit_once('.').filter(|(stem, _)| !stem.is_empty()) {
-                Some((_, ending)) => editor.add(Ask::Type, &format!(".{ending}")),
-                None => editor.add(Ask::Name, name),
-            };
-        }
         self.open_builder(editor);
     }
 
     /// Opens the builder on the folder's page for something to do now.
     pub fn start_search(&mut self) {
         self.open_folder(self.folder.path.clone());
-        self.new_rule(None);
+        self.new_rule();
         self.rule.for_now = self.rule.open;
     }
 

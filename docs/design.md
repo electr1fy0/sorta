@@ -483,7 +483,7 @@ only costs its picture, and an icon for its kind is there instead.
 Space opens Quick Look on a Mac. Windows and Linux have nothing like it for other programs, so there the
 app shows a larger picture itself.
 
-## Another folder for one file
+## Another folder by hand
 
 A file that is dragged to another folder, or sent there from its menu, is in `Request.folders`, by the file
 that leads its set. The plan is then made again, so names that are taken, files that belong together and
@@ -493,6 +493,25 @@ a message says why.
 
 Choices count for one move. They are forgotten when the file has moved or another folder is opened, and
 nothing is learned from them. ⌘Z takes back the last choice before it undoes a move.
+
+## Selecting several files
+
+A click selects the line of a file, ⌘-click or Ctrl-click adds or removes one, and Shift-click selects a range.
+Shift with the arrow keys does the same from the keyboard, and Escape or a plain arrow lets go. Selecting is not
+ticking: the boxes still say what the button moves.
+
+Dragging a selected file takes the selection with it, and so does its menu. It is one choice, so ⌘Z takes all of
+it back, and if one of the files can't go there, none of them do. Only files on screen count, so one in a closed
+group stays where it is. A file outside the selection is dragged, or gets a menu, on its own.
+
+## The menu of a file
+
+**Preview**, **Open**, **Show in Finder** (**Explorer**, or **file manager**) and the folders to move to. With
+several files selected it only has the folders.
+
+There is no **Never touch this file**: the file would leave the list, the way back would be the **Never touch**
+box on **Rules**, and a new name would end it without a word. Nor is a rule made from a file: a file has too many
+traits to guess which ones matter.
 
 ## The right-click menu of folders
 
@@ -520,7 +539,7 @@ has the focus. Holding the keys down counts once, because after a move the files
 are checked again.
 
 The list is one stop for Tab, and the arrow keys go from line to line. Return ticks a file, Space shows it,
-and ⇧⌘M opens the menu with the other folders.
+and ⇧⌘M opens the menu of the file.
 
 ⌘Q belongs to **Close to Menu Bar**, because quitting would also stop the watching. On a Mac that leaves
 the system's **Quit Sorta** without keys, but it still quits, as do logging out, the Dock and the **Quit**

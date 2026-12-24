@@ -111,7 +111,6 @@ pub struct Turn {
 pub enum End {
     Nothing,
     Kept,
-    AddRule,
 }
 
 /// What the checkbox of a line showed.

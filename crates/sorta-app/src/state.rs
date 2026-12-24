@@ -148,8 +148,12 @@ pub struct Folder {
     pub chosen: BTreeMap<String, String>,
     /// What `chosen` was before each of these choices, so they can be taken back.
     chosen_before: Vec<BTreeMap<String, String>>,
-    /// The last choice, until it is clear that the file can go there.
-    trying: Option<(String, String)>,
+    /// The files of the last choice, by those that lead their sets, until it is clear that they can go there.
+    trying: Option<(Vec<String>, String)>,
+    /// The files that are selected, to go to another folder together. Ticking a file is something else.
+    pub marked: HashSet<String>,
+    /// The file that a selection with Shift starts from.
+    anchor: Option<String>,
     /// The key of the line that has the keyboard's attention, if it is about a file.
     pub current: Option<String>,
     /// The files that Undo just put back, and for how many frames the list with them has been there.
@@ -186,6 +190,8 @@ impl Folder {
 pub struct FileMenu {
     pub file: String,
     pub at: PointerPress,
+    /// The files that it is about: that one, or the selection that it is part of.
+    pub files: Vec<String>,
     /// Where it could go instead.
     pub folders: Vec<String>,
 }
@@ -875,20 +881,37 @@ impl App {
     /// Lets a file go to another folder this one time, with the files that belong to it. An empty folder is
     /// the one on screen. Nothing moves before the button is pressed.
     pub fn choose_folder(&mut self, file: &str, to: &str) {
-        if !self.can_choose() || self.folder_of(file) == Some(to) {
+        self.choose_folders(&[file.to_owned()], to);
+    }
+
+    /// The same for several files at once, as one choice.
+    pub fn choose_folders(&mut self, files: &[String], to: &str) {
+        if !self.can_choose() {
+            return;
+        }
+        let going: Vec<&String> = files.iter().filter(|file| self.folder_of(file) != Some(to)).collect();
+        if going.is_empty() {
             return;
         }
         let folder = &mut self.folder;
         let plan = folder.plan.iter().flat_map(|plan| &plan.operations);
-        let set = plan.clone().find(|op| op.source == file).map_or(file, |op| op.set(false)).to_owned();
-        for op in plan.filter(|op| op.set(false) == set) {
-            // Someone who puts a file somewhere wants it to go there.
-            folder.left_out.remove(&op.source);
-        }
-        folder.left_out.remove(file);
         folder.chosen_before.push(folder.chosen.clone());
-        folder.chosen.insert(set.clone(), to.to_owned());
-        folder.trying = Some((set, to.to_owned()));
+        let mut sets = Vec::new();
+        for file in going {
+            let set = plan.clone().find(|op| op.source == *file).map_or(file.as_str(), |op| op.set(false)).to_owned();
+            for op in plan.clone().filter(|op| op.set(false) == set) {
+                // Someone who puts a file somewhere wants it to go there.
+                folder.left_out.remove(&op.source);
+            }
+            folder.left_out.remove(file);
+            folder.chosen.insert(set.clone(), to.to_owned());
+            sets.push(set);
+        }
+        folder.trying = Some((sets, to.to_owned()));
+        // They are elsewhere in the list now, maybe out of sight.
+        folder.marked.clear();
+        folder.anchor = None;
+        folder.version += 1;
         self.preview();
     }
 
@@ -905,16 +928,107 @@ impl App {
         }
     }
 
-    /// Whether the file that was just given another folder can't go there. Then everything stays as it was.
+    /// Whether a file that was just given another folder can't go there. Then everything stays as it was.
     fn cannot_go(&mut self, plan: &Plan) -> bool {
-        let Some((file, to)) = self.folder.trying.take() else { return false };
-        let Some(skipped) = plan.skipped.iter().find(|skipped| skipped.path == file) else { return false };
+        let Some((files, to)) = self.folder.trying.take() else { return false };
+        let Some(skipped) = plan.skipped.iter().find(|skipped| files.contains(&skipped.path)) else { return false };
         let to = if to.is_empty() { t!("this folder") } else { &to };
-        let name = file_name(&file);
+        let name = file_name(&skipped.path);
         self.notice =
             Some(t!("{name} can't go to {folder}: {reason}.", name = name, folder = to, reason = skipped.reason));
         self.folder.chosen = self.folder.chosen_before.pop().unwrap_or_default();
         true
+    }
+
+    // Selecting several files
+
+    /// The files on screen that can be selected, from the top.
+    fn selectable(&self) -> Vec<&str> {
+        let Some(plan) = &self.folder.plan else { return Vec::new() };
+        let can = |row: &&Row| match row {
+            Row::Change(_) => plan.mode != Mode::Rename,
+            Row::Unmatched(_) | Row::Skipped(_) => true,
+            _ => false,
+        };
+        self.folder.rows.iter().filter(can).filter_map(|row| row.file(plan)).collect()
+    }
+
+    /// The selected files that are on screen, from the top. One in a closed group is left alone.
+    pub fn marked_files(&self) -> Vec<String> {
+        let marked = &self.folder.marked;
+        self.selectable().into_iter().filter(|file| marked.contains(*file)).map(str::to_owned).collect()
+    }
+
+    /// What goes along when this file is dragged or sent from its menu: the selection, if it is part of it.
+    pub fn with_marked(&self, file: &str) -> Vec<String> {
+        if self.folder.marked.contains(file) { self.marked_files() } else { vec![file.to_owned()] }
+    }
+
+    /// How many files and folders move when these do, counting those that belong to them.
+    pub fn moving_with(&self, files: &[String]) -> (usize, usize) {
+        let ops = self.folder.plan.iter().flat_map(|plan| &plan.operations);
+        let taken: HashSet<&str> =
+            ops.clone().filter(|op| files.contains(&op.source)).map(|op| op.set(false)).collect();
+        let alone = files.iter().filter(|file| !ops.clone().any(|op| op.source == **file)).count();
+        let (folders, others): (Vec<_>, Vec<_>) =
+            ops.filter(|op| taken.contains(op.set(false))).partition(|op| op.folder);
+        (others.len() + alone, folders.len())
+    }
+
+    /// A plain click: only this file.
+    pub fn mark_one(&mut self, file: &str) {
+        self.folder.marked = HashSet::from([file.to_owned()]);
+        self.folder.anchor = Some(file.to_owned());
+        self.folder.version += 1;
+    }
+
+    /// A click with Command or Ctrl: adds this file, or takes it out.
+    pub fn mark_or_unmark(&mut self, file: &str) {
+        if !self.folder.marked.remove(file) {
+            self.folder.marked.insert(file.to_owned());
+        }
+        self.folder.anchor = Some(file.to_owned());
+        self.folder.version += 1;
+    }
+
+    /// A click with Shift: everything from the anchor to this file. `add` keeps what was selected before.
+    pub fn mark_to(&mut self, file: &str, add: bool) {
+        let files = self.selectable();
+        let anchor = self.folder.anchor.as_deref().filter(|anchor| files.contains(anchor)).unwrap_or(file);
+        let place = |wanted: &str| files.iter().position(|file| *file == wanted);
+        let (Some(from), Some(to)) = (place(anchor), place(file)) else { return };
+        let anchor = anchor.to_owned();
+        let range: Vec<String> = files[from.min(to)..=from.max(to)].iter().map(|file| (*file).to_owned()).collect();
+        if !add {
+            self.folder.marked.clear();
+        }
+        self.folder.marked.extend(range);
+        self.folder.anchor = Some(anchor);
+        self.folder.version += 1;
+    }
+
+    /// Shift with an arrow: selects up to the next file, and returns the key of its line.
+    pub fn mark_next(&mut self, file: &str, down: bool) -> Option<String> {
+        let files = self.selectable();
+        let here = files.iter().position(|other| *other == file)?;
+        let next = if down { here + 1 } else { here.checked_sub(1)? };
+        let next = (*files.get(next)?).to_owned();
+        if self.folder.anchor.is_none() || self.folder.marked.is_empty() {
+            self.folder.anchor = Some(file.to_owned());
+        }
+        self.mark_to(&next, false);
+        let plan = self.folder.plan.as_ref()?;
+        let row = self.folder.rows.iter().find(|row| row.file(plan) == Some(&next))?;
+        Some(row.key(plan))
+    }
+
+    /// Whether there was a selection to clear.
+    pub fn unmark(&mut self) -> bool {
+        let had = !self.folder.marked.is_empty();
+        self.folder.marked.clear();
+        self.folder.anchor = None;
+        self.folder.version += 1;
+        had
     }
 
     /// Every folder on screen and in the rules that a file could go to instead.
@@ -933,8 +1047,19 @@ impl App {
     }
 
     pub fn open_file_menu(&mut self, file: &str, at: PointerPress) {
-        let folders = if self.can_choose() { self.other_folders(file) } else { Vec::new() };
-        self.folder.menu = Some(FileMenu { file: file.to_owned(), at, folders });
+        // A menu outside the selection is about that file alone.
+        if !self.folder.marked.contains(file) {
+            self.unmark();
+        }
+        let files = self.with_marked(file);
+        let mut folders = BTreeMap::new();
+        if self.can_choose() {
+            for file in &files {
+                folders.extend(self.other_folders(file).into_iter().map(|folder| (folder.to_lowercase(), folder)));
+            }
+        }
+        let folders = folders.into_values().collect();
+        self.folder.menu = Some(FileMenu { file: file.to_owned(), at, files, folders });
     }
 
     /// The line that gets the keyboard's attention when this file's line goes to another group.
@@ -1383,7 +1508,6 @@ impl App {
                     };
                     let end = match row {
                         Row::Copy(group, _) if plan.duplicate_groups[*group].keeper == file => End::Kept,
-                        Row::Unmatched(_) if plan.mode != Mode::Rename => End::AddRule,
                         _ => End::Nothing,
                     };
                     Content::File { name, reason, ticked, picture: self.picture_of(file), end }

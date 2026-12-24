@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+- Select several files and move them together: Shift-click a range or ⌘/Ctrl-click one at a time, then drag them or right-click for **Move to**. Shift with the arrows does it from the keyboard.
+- The right-click menu of a file has **Open** and **Show in Finder** (Explorer, or file manager).
+- **Add a rule…** next to a file without a rule is gone. It filled in the file's type, which was a guess. Make rules from the search above the files or on **Rules**.
+
 ## 0.15.0
 
 Sorta is more careful about what it touches, and faster.

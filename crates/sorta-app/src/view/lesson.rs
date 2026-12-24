@@ -84,7 +84,7 @@ pub fn strip(app: &App, k: &Kit) -> Option<El> {
     let rule = (lesson.task == Task::Rule && !app.is_building()).then(|| {
         let new = Button::new(t!("New rule")).variant(ButtonVariant::Contrast);
         new.on_press(|app: &mut App, tx: &mut Tx| {
-            app.new_rule(None);
+            app.new_rule();
             tx.focus("rule-search", false);
         })
         .build(k)

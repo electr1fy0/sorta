@@ -170,7 +170,7 @@ impl Command {
                 tx.focus("find-file", true);
             }
             Command::NewRule => {
-                app.new_rule(None);
+                app.new_rule();
                 tx.focus("rule-search", false);
             }
             Command::Settings => app.open_settings(),

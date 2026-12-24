@@ -4,7 +4,7 @@ use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
 use rune::TextEdit;
-use rune::{Env, Key, KeyEvent, Mods, Runtime};
+use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
 use sorta_core::Verdict;
 
 use crate::builder::Ask;
@@ -1198,7 +1198,7 @@ fn a_rule_names_its_files_and_its_editor_fits_a_small_window() {
 
     let app = scenes::demo();
     let mut small = Runtime::new(app, view, (680.0, 460.0), Env { system_dark: false, scale: 1.0 });
-    small.update(|app, _| app.new_rule(None));
+    small.update(|app, _| app.new_rule());
     for _ in 0..30 {
         small.frame(FRAME);
     }
@@ -1290,7 +1290,7 @@ fn a_rule_asks_for_more_than_a_name() {
     // With everything asked, the buttons are still on screen in the smallest window.
     let mut small = Runtime::new(scenes::demo(), view, (680.0, 460.0), Env { system_dark: false, scale: 1.0 });
     small.update(|app, _| {
-        app.new_rule(None);
+        app.new_rule();
         for ask in crate::builder::Ask::ALL.into_iter().filter(|ask| *ask != crate::builder::Ask::Every) {
             app.add_ask(ask);
         }
@@ -1305,9 +1305,12 @@ fn a_rule_asks_for_more_than_a_name() {
 #[test]
 fn a_file_without_a_rule_gets_one() {
     let mut ui = Ui::open();
-    ui.rt.update(|app, _| app.new_rule(Some("poster-draft.psd")));
+    ui.rt.update(|app, _| {
+        app.new_rule();
+        assert!(app.rule.lines.is_empty(), "nothing is filled in from a file");
+        app.rule.add(crate::builder::Ask::Type, ".psd");
+    });
     ui.wait();
-    assert_eq!(ui.app().rule.lines[0].edit.text, ".psd");
     ui.click("rule-save");
     assert!(ui.sees("rule-error"), "it has no folder yet");
     ui.type_in("rule-folder", "Design");
@@ -2269,14 +2272,96 @@ fn the_keyboard_previews_a_file_and_chooses_its_folder() {
     ui.rt.key(KeyEvent { key: Key::Text("m".into()), mods: keys });
     ui.wait();
     assert!(ui.sees("menu:to:Documents") && !ui.sees("menu:to:Images"));
-    // It starts at Preview. Archives is the first folder.
-    for key in [Key::Down, Key::Down, Key::Enter] {
+    // It starts at Preview. Below Open and Show, Archives is the first folder.
+    for key in [Key::Down, Key::Down, Key::Down, Key::Down, Key::Enter] {
         ui.press(key);
     }
     assert_eq!(ui.goes_to("beach.jpg"), Some("Documents"));
     assert!(!left_out(&ui));
     assert!(ui.app().folder.menu.is_none());
     assert_eq!(ui.app().current_file(), Some("beach copy.jpg"), "the next line is up");
+}
+
+/// Clicks a line with these keys held.
+fn click_with(ui: &mut Ui, key: &str, mods: Mods) {
+    ui.rt.physical_input(PhysicalInput::Modifiers(mods));
+    ui.click(key);
+    ui.rt.physical_input(PhysicalInput::Modifiers(Mods::NONE));
+}
+
+#[test]
+fn several_files_are_selected_and_moved_together() {
+    let mut ui = Ui::open();
+    ui.click("open:to:Images");
+    let shown = ui.app().marked_files();
+    assert!(shown.is_empty());
+    let ticked = ui.app().selected();
+    let command = Mods { cmd: true, ctrl: cfg!(not(target_os = "macos")), ..Mods::NONE };
+
+    ui.click("file:beach.jpg");
+    assert_eq!(ui.app().marked_files(), ["beach.jpg"]);
+    click_with(&mut ui, "file:IMG_2042.HEIC", Mods { shift: true, ..Mods::NONE });
+    let range = ui.app().marked_files();
+    assert!(range.len() > 2, "{range:?}");
+    assert!(range.contains(&"beach.jpg".to_owned()) && range.contains(&"IMG_2042.HEIC".to_owned()), "{range:?}");
+    assert_eq!(ui.app().selected(), ticked, "selecting doesn't tick");
+
+    click_with(&mut ui, "file:beach.jpg", command);
+    assert!(!ui.app().marked_files().contains(&"beach.jpg".to_owned()));
+    click_with(&mut ui, "file:beach.jpg", command);
+    assert_eq!(ui.app().marked_files(), range);
+
+    // The box of a line ticks, and leaves the selection alone.
+    ui.click("check:beach.jpg");
+    assert_eq!(ui.app().marked_files(), range);
+    assert_eq!(ui.app().selected(), ticked - 1);
+    ui.click("check:beach.jpg");
+
+    // Dragging one of them takes all of them, and one undo brings all of them back.
+    ui.drag("file:beach.jpg", "to:Documents", |_| {});
+    for file in &range {
+        assert_eq!(ui.goes_to(file), Some("Documents"), "{file}");
+    }
+    assert!(ui.app().folder.marked.is_empty());
+    ui.shortcut(Key::Text("z".into()));
+    for file in &range {
+        assert_eq!(ui.goes_to(file), Some("Images"), "{file}");
+    }
+    assert!(!ui.app().can_unchoose());
+
+    // A file outside the selection goes alone.
+    ui.click("file:beach copy.jpg");
+    ui.drag("file:beach.jpg", "to:Documents", |_| {});
+    assert_eq!((ui.goes_to("beach.jpg"), ui.goes_to("beach copy.jpg")), (Some("Documents"), Some("Images")));
+}
+
+#[test]
+fn the_keyboard_selects_several_files_and_sends_them() {
+    let mut ui = Ui::open();
+    ui.click("open:to:Images");
+    ui.click("file:beach copy.jpg");
+    let shift = Mods { shift: true, ..Mods::NONE };
+    ui.rt.key(KeyEvent { key: Key::Down, mods: shift });
+    ui.wait();
+    assert_eq!(ui.app().marked_files(), ["beach copy.jpg", "beach.jpg"]);
+    assert_eq!(ui.app().current_file(), Some("beach.jpg"));
+    ui.press(Key::Escape);
+    assert!(ui.app().folder.marked.is_empty());
+
+    ui.rt.key(KeyEvent { key: Key::Up, mods: shift });
+    ui.wait();
+    assert_eq!(ui.app().marked_files(), ["beach copy.jpg", "beach.jpg"]);
+    let keys = Mods { cmd: true, ctrl: cfg!(not(target_os = "macos")), shift: true, ..Mods::NONE };
+    ui.rt.key(KeyEvent { key: Key::Text("m".into()), mods: keys });
+    ui.wait();
+    assert!(ui.sees("menu:to:Documents") && !ui.sees("menu:open") && !ui.sees("menu:show"));
+    ui.click("menu:to:Documents");
+    assert_eq!((ui.goes_to("beach.jpg"), ui.goes_to("beach copy.jpg")), (Some("Documents"), Some("Documents")));
+
+    // Going on with a plain arrow lets go of the selection.
+    ui.click("file:IMG_2042.HEIC");
+    ui.press(Key::Up);
+    assert!(ui.app().folder.marked.is_empty());
 }
 
 #[test]
