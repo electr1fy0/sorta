@@ -131,11 +131,7 @@ macro_rules! outline {
 
 outline!(PLAIN_FOLDER, "folder", r#"<path d="M1.5 3.5H6L7.5 5H14.5V13H1.5V3.5Z"/>"#);
 outline!(TRAY, "downloads", r#"<path d="M8 1.5V8.5M5 5.8L8 8.8L11 5.8M1.5 9.5H5L6 11H10L11 9.5H14.5V14H1.5V9.5Z"/>"#);
-outline!(
-    LAMP,
-    "desktop",
-    r#"<path d="M3 14.5H10M6.5 14.5L3.5 9L8 4M7.5 3.5L10.5 1.5C13 1.8 14.3 3.3 14.8 5.8L12.5 8.8L7.5 3.5Z"/>"#
-);
+outline!(SCREEN, "desktop", r#"<path d="M1.5 2.5H14.5V11.5H1.5V2.5ZM8 11.5V14M5 14.5H11"/>"#);
 outline!(
     PAPERS,
     "documents",
@@ -223,7 +219,7 @@ outline!(
 pub const CHOICES: &[(&str, &str, &Icon)] = &[
     ("folder", "Folder", &PLAIN_FOLDER),
     ("downloads", "Downloads tray", &TRAY),
-    ("desktop", "Lamp", &LAMP),
+    ("desktop", "Screen", &SCREEN),
     ("documents", "Papers", &PAPERS),
     ("pictures", "Picture", &PHOTO),
     ("music", "Record", &DISC),
@@ -269,7 +265,7 @@ pub fn of(name: &str, picked: Option<&str>) -> &'static Icon {
 pub fn place(name: &str) -> &'static Icon {
     match name.to_lowercase().as_str() {
         "downloads" => &TRAY,
-        "desktop" => &LAMP,
+        "desktop" => &SCREEN,
         "documents" => &PAPERS,
         "pictures" | "photos" | "screenshots" => &PHOTO,
         "music" => &DISC,
