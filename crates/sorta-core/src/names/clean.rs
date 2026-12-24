@@ -25,6 +25,17 @@ static COPY: LazyLock<Regex> = LazyLock::new(|| {
     ))
 });
 
+/// What cleaning takes off the end that can say which of two versions a file is.
+static ENDS_OF_VERSIONS: LazyLock<Regex> = LazyLock::new(|| {
+    regex(r"(?i)^(?:[-_ ]+(?:final(?:[-_ ]?\d{1,2})?|v\d+(?:\.\d+)*|copy(?:[-_ ]+\d{1,2})?)|[-_ ]*\(\d\))+$")
+});
+
+/// Whether the new name is the old one without its `final` or `v3`, which may be all that tells it from another file.
+pub(crate) fn drops_a_version(old: &str, new: &str) -> bool {
+    let tail = old.to_lowercase().strip_prefix(&new.to_lowercase()).map(str::to_owned);
+    tail.is_some_and(|tail| ENDS_OF_VERSIONS.is_match(&tail) && (tail.contains("final") || tail.contains(['v'])))
+}
+
 /// How many times a name, without its extension, says that it is a copy.
 pub(crate) fn copy_marks(stem: &str) -> usize {
     std::iter::successors(without_copy_mark(stem.trim()), |rest| without_copy_mark(rest)).count()

@@ -1327,6 +1327,8 @@ impl Draft {
         job: &Job,
     ) -> Result<()> {
         let mut refused = HashSet::new();
+        let mut wanted: HashSet<String> =
+            candidates.iter().map(|item| paths::collision_key(&item.destination)).collect();
         for (index, rule) in self.config.rules.iter().enumerate() {
             if rule.trash || rule.names.changes_nothing() && typed.is_empty() {
                 continue;
@@ -1341,8 +1343,18 @@ impl Draft {
             for (i, name) in chosen.into_iter().zip(names) {
                 match name {
                     Some(Ok(name)) => {
-                        let destination = paths::join(paths::parent(&candidates[i].destination), &name);
-                        candidates[i].destination = destination;
+                        let item = &candidates[i];
+                        let destination = paths::join(paths::parent(&item.destination), &name);
+                        let (old, ending) = paths::split_extension(paths::name(&item.file.rel));
+                        let stem = name.strip_suffix(ending).unwrap_or(&name);
+                        let taken = |key: &String| {
+                            wanted.contains(key) || self.root.path.join(&destination).symlink_metadata().is_ok()
+                        };
+                        // `thesis final` stays that, and doesn't turn into `thesis 2`.
+                        if !(names::drops_a_version(old, stem) && taken(&paths::collision_key(&destination))) {
+                            wanted.insert(paths::collision_key(&destination));
+                            candidates[i].destination = destination;
+                        }
                     }
                     // A file that moves does so without the new name. One that doesn't has nothing else to do.
                     Some(Err(reason))

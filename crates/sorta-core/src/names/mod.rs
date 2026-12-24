@@ -18,7 +18,7 @@ use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
 use regex::{NoExpand, Regex};
 
-pub(crate) use self::clean::{copy_marks, without_copy_mark};
+pub(crate) use self::clean::{copy_marks, drops_a_version, without_copy_mark};
 pub use self::details::FileType;
 pub use self::pattern::{Block, Pattern};
 
@@ -125,6 +125,11 @@ fn problem(name: &str) -> Option<&'static str> {
     }
 }
 
+/// Whether the new name brings in a character that Windows doesn't allow and the old one didn't have.
+fn adds_odd_characters(old: &str, new: &str) -> bool {
+    ['<', '>', ':', '"', '|', '?', '*', '\\'].iter().any(|c| new.contains(*c) && !old.contains(*c))
+}
+
 /// A file to name, and the folder it will be in.
 pub(crate) struct Wish<'a> {
     pub file: &'a FoundFile,
@@ -167,6 +172,10 @@ pub(crate) fn name_files(
         for (i, name) in members.into_iter().zip(made) {
             names[i] = Some(name.and_then(|name| match problem(&name) {
                 Some(why) if name != paths::name(&wishes[i].file.rel) => Err(why.to_owned()),
+                // Linux and Macs allow these, and then the file can't go to Windows, a USB stick or a cloud folder.
+                _ if adds_odd_characters(paths::name(&wishes[i].file.rel), &name) => {
+                    Err(t!("its new name has something in it that names can't have").to_owned())
+                }
                 _ => Ok(name),
             }));
         }

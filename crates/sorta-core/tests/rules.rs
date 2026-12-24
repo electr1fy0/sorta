@@ -484,3 +484,17 @@ fn only_clear_extra_copies_are_picked_and_a_copied_folder_is_named() {
     sorta.apply(&undo, None, &Job::default()).unwrap();
     assert!(bench.has("Review - Copy/shots/b.png"));
 }
+
+#[test]
+fn a_final_version_keeps_its_name_when_the_plain_one_is_taken() {
+    let rules = "rules:\n  - {folder: Docs, clean: true, keywords: [.docx]}\n";
+    let bench = Bench::new(&["thesis.docx", "thesis final.docx", "essay final.docx"]);
+    let mut planned = bench.plan(rules);
+    planned.sort();
+    let want = [
+        "essay final.docx > Docs/essay.docx",
+        "thesis final.docx > Docs/thesis final.docx",
+        "thesis.docx > Docs/thesis.docx",
+    ];
+    assert_eq!(planned, want);
+}
