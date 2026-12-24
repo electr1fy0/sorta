@@ -1,6 +1,6 @@
 # Changes
 
-## Unreleased
+## 0.13.0
 
 - Folders no longer get rules by themselves. A new folder asks how it should be sorted: **By type**, **By month** or **Start empty**. You see your own files sorted that way, and nothing moves until you press **Move**. Folders that have rules keep them, and **Start over** now takes every rule away.
 - The setup lets you try Sorta on made-up files: sort them, **Undo**, and make a rule of your own. Your files, rules and history are left alone. **Settings** has **Run again**.
