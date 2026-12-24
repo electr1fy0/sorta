@@ -25,6 +25,7 @@ use crate::builder::RuleEditor;
 use crate::dropped::Drops;
 use crate::finished::Finished;
 use crate::history::{self, Entry, Line};
+use crate::lesson::Lesson;
 use crate::pictures::{self, Pictures};
 use crate::rows::{GroupIcon, Row, describe, file_name, files, rows, size, target};
 use crate::settings::{InstalledCommand, SavedFolder, Settings, Theme};
@@ -160,6 +161,10 @@ pub struct Folder {
     /// Why Sorta won't move anything here, and whether the user may insist.
     pub closed: Option<(String, bool)>,
     pub finished: Option<Finished>,
+    /// No one has said yet how this folder should be sorted.
+    pub asks: bool,
+    /// The answer to that, until something is done with the list or the rules change.
+    pub picked: Option<Option<usize>>,
     /// The files slipping into their folders, for a moment after a sort.
     pub show: Option<Show>,
     /// Results of an older request are ignored.
@@ -266,6 +271,8 @@ pub struct App {
     pub troubles: BTreeMap<PathBuf, Trouble>,
     pub menu_bar: MenuBar,
     pub drops: Drops,
+    /// Someone is trying Sorta on made-up files.
+    pub lesson: Option<Lesson>,
     pub updates: Updates,
     pub link: Link,
     inbox: Receiver<Message>,
@@ -356,6 +363,7 @@ impl App {
             troubles: BTreeMap::new(),
             menu_bar: MenuBar::default(),
             drops: Drops::default(),
+            lesson: None,
             updates: Updates::default(),
             link: Link { messages, waker: Arc::default() },
             inbox,
@@ -467,8 +475,11 @@ impl App {
 
     pub fn save_settings(&mut self) {
         self.settings_note = self.settings.save(self.sorta.data_dir()).err().map(|e| e.to_string());
-        self.watched.set(self.settings.watched());
-        self.troubles.retain(|path, _| self.watched.contains(path));
+        // The made-up folder must not take the place of the watched ones.
+        if self.lesson.is_none() {
+            self.watched.set(self.settings.watched());
+            self.troubles.retain(|path, _| self.watched.contains(path));
+        }
     }
 
     // The first launch
@@ -545,6 +556,13 @@ impl App {
 
     pub fn open_folder(&mut self, path: PathBuf) {
         let path = if path.is_file() { path.parent().map(Path::to_path_buf).unwrap_or(path) } else { path };
+        if self.lesson.is_some() && !self.is_practice(&path) {
+            self.end_lesson();
+            // Files are still on their way there.
+            if self.lesson.is_some() {
+                return;
+            }
+        }
         self.remember_folder(&path);
         self.end_setup();
         self.page = Page::Folder;
@@ -607,13 +625,6 @@ impl App {
         if self.settings.folder(path).is_none() {
             self.settings.folders.push(SavedFolder { path: path.to_owned(), ..Default::default() });
             self.save_settings();
-            // Rules from before each folder had its own are not for new ones.
-            if self.sorta.global_config_path().is_file()
-                && !self.sorta.has_own_rules(path)
-                && let Err(e) = self.sorta.start_over(path)
-            {
-                self.notice = Some(sentence(&e));
-            }
         }
     }
 
@@ -726,8 +737,12 @@ impl App {
         self.run(move |sorta, link| {
             let progress = folder_reporter(link.clone(), request_number);
             let job = Job { cancelled: Some(&cancel), progress: Some(&progress) };
+            let asks = !sorta.has_own_rules(&request.root);
             let result = plan_in_steps(sorta, request, &job, |plan| {
-                link.send(move |app| app.show_so_far(request_number, plan));
+                // A folder that is asked about shows no list, not even half of one.
+                if !asks {
+                    link.send(move |app| app.show_so_far(request_number, plan));
+                }
             });
             link.send(move |app| {
                 if app.folder.request != request_number {
@@ -735,8 +750,16 @@ impl App {
                 }
                 app.folder.work = None;
                 match result {
+                    Ok(_) if asks => {
+                        app.folder.asks = true;
+                        app.load_templates();
+                        app.show(None);
+                    }
                     Ok(plan) if app.cannot_go(&plan) => {}
-                    Ok(plan) => app.show(Some(plan)),
+                    Ok(plan) => {
+                        app.folder.asks = false;
+                        app.show(Some(plan));
+                    }
                     Err(e) if e.code == "cancelled" => {}
                     Err(e) if e.code == "invalid_folder" && app.can_unchoose() => {
                         app.notice = Some(sentence(&e));
@@ -1070,6 +1093,7 @@ impl App {
     fn change(&mut self, label: &str, work: impl FnOnce(&Sorta, &Job) -> Result<Record> + Send + 'static) {
         let cancel = self.start(label.to_owned());
         self.folder.request = u64::MAX;
+        self.folder.picked = None;
         self.folder.finished = None;
         self.folder.show = None;
         self.folder.putting_back = None;
@@ -1095,6 +1119,9 @@ impl App {
             let moved: HashSet<&str> = record.operations.iter().map(|op| op.source.as_str()).collect();
             self.folder.chosen.retain(|file, _| !moved.contains(file.as_str()));
             self.folder.chosen_before.clear();
+        }
+        if let Ok(record) = &result {
+            self.lesson_saw(record);
         }
         self.folder.show = result.as_ref().ok().and_then(|record| self.show_of(record));
         self.folder.putting_back = result.as_ref().ok().and_then(|record| self.put_back_by(record));
@@ -1536,7 +1563,7 @@ impl App {
         last.or(self.settings.folders.first().map(|folder| &folder.path)).cloned()
     }
 
-    /// Gives the folder on the page the rules that Sorta comes with.
+    /// Takes every rule from the folder on the page.
     pub fn start_over(&mut self) {
         let Some(root) = self.rules.root.clone() else { return };
         match self.sorta.start_over(&root) {
@@ -1578,6 +1605,7 @@ impl App {
         let mut config = document.config.clone();
         change(&mut config);
         self.sorta.save_rules(document, &config)?;
+        self.folder.picked = None;
         self.load_rules(self.rules.root.clone());
         // Which folders have which template may be another story now.
         if self.page == Page::Rules {
@@ -1626,10 +1654,6 @@ impl App {
     }
 
     pub fn delete_rule(&mut self, index: usize) {
-        if self.rules.document.as_ref().is_some_and(|document| document.config.rules.len() <= 1) {
-            self.rules.error = Some("Keep at least one rule.".into());
-            return;
-        }
         let result = self.save_rules(|config| {
             config.rules.remove(index);
         });

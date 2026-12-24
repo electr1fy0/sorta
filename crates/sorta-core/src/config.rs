@@ -15,7 +15,7 @@ use crate::names::{Pattern as NamePattern, Recipe, Replace};
 use crate::scan::FoundFile;
 use crate::{Error, Result, paths};
 
-/// The rules used until someone writes their own.
+/// The ready-made rules by kind of file.
 pub const DEFAULT: &str = include_str!("default_config.yaml");
 
 #[derive(Debug, Clone)]
@@ -429,11 +429,7 @@ impl Rule {
 
 impl Config {
     pub fn parse(text: &str) -> Result<Self> {
-        let config = if is_shorthand(text) { parse_shorthand(text) } else { parse_yaml(text)? };
-        if config.rules.is_empty() {
-            return Err(Error::new("invalid_config", "config must contain at least one rule"));
-        }
-        Ok(config)
+        Ok(if is_shorthand(text) { parse_shorthand(text) } else { parse_yaml(text)? })
     }
 
     /// Puts the rules and ignore patterns from someone else's file on top of these, where they win. Returns how
@@ -1320,7 +1316,7 @@ rules:
         assert_eq!(config.rules.len(), 1);
         assert_eq!(config.warnings.len(), 5, "{:?}", config.warnings);
 
-        for bad in ["", "rules: []", "rules: [", "rules: 3", "rules:\n  - folder: A"] {
+        for bad in ["rules: [", "rules: 3"] {
             assert_eq!(Config::parse(bad).unwrap_err().code, "invalid_config", "{bad:?}");
         }
     }

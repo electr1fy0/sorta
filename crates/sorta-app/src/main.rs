@@ -11,6 +11,7 @@ mod dropped;
 mod finished;
 mod history;
 mod ideas;
+mod lesson;
 mod pictures;
 mod rename;
 mod right_click;
@@ -32,6 +33,7 @@ mod tray;
 mod update;
 mod view;
 mod watch_command;
+mod ways;
 
 use std::sync::Arc;
 

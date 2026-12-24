@@ -33,6 +33,10 @@ impl App {
     /// Opens the first of these folders with a fresh list of what would move. Nothing moves yet.
     pub fn sort_from_outside(&mut self, folders: &[PathBuf]) {
         let Some(first) = folders.first() else { return };
+        self.end_lesson();
+        if self.lesson.is_some() {
+            return;
+        }
         for folder in &folders[1..] {
             self.remember_folder(folder);
         }

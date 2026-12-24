@@ -3,10 +3,13 @@
 use std::path::{Path, PathBuf};
 use std::time::{Duration, Instant};
 
+use rune::TextEdit;
 use rune::{Env, Key, KeyEvent, Mods, Runtime};
 use sorta_core::Verdict;
 
+use crate::builder::Ask;
 use crate::history::{self, Line};
+use crate::lesson::Task;
 use crate::rename::{Kind, NameField};
 use crate::scenes;
 use crate::shortcuts::{self, Command};
@@ -187,6 +190,10 @@ impl Ui {
         &self.rt.state
     }
 
+    fn app_mut(&mut self) -> &mut App {
+        &mut self.rt.state
+    }
+
     fn has(&self, rel: &str) -> bool {
         self.downloads.join(rel).exists()
     }
@@ -211,7 +218,7 @@ fn nothing_is_read_before_a_folder_is_chosen() {
 fn the_first_launch_hands_out_the_prompt_and_opens_a_folder() {
     let mut ui = Ui::with(scenes::first_launch());
     assert!(ui.sees("setup-next") && !ui.sees("settings"));
-    ui.click("setup-next");
+    ui.click("setup-skip");
     assert_eq!(ui.app().page, Page::Setup(Step::Agents));
     let home = ui.downloads.parent().unwrap().to_path_buf();
     ui.click("copy-prompt");
@@ -220,7 +227,11 @@ fn the_first_launch_hands_out_the_prompt_and_opens_a_folder() {
     ui.click("setup-next");
     ui.click("setup-folder:0");
     assert_eq!((ui.app().page, &ui.app().folder.path), (Page::Folder, &ui.downloads));
+    assert!(ui.sees("pick:0") && ui.sees("pick-empty") && !ui.sees("apply"), "it asks first");
+    ui.click("pick:0");
     assert!(ui.has("beach.jpg") && ui.sees("apply"), "it only shows what would change");
+    ui.click("other:1");
+    assert!(ui.has("beach.jpg") && ui.sees("apply") && ui.sees("other:0"), "the other way, still nothing moved");
 
     let again = App::new(ui.app().sorta.clone(), None);
     assert_eq!(again.page, Page::Welcome);
@@ -229,7 +240,7 @@ fn the_first_launch_hands_out_the_prompt_and_opens_a_folder() {
 #[test]
 fn a_skill_that_is_on_the_computer_can_be_removed() {
     let mut ui = Ui::with(scenes::first_launch());
-    ui.click("setup-next");
+    ui.click("setup-skip");
     ui.click("setup-skip");
     ui.click("setup-skip");
     let skill = ui.downloads.with_file_name(".claude").join("skills/sorta");
@@ -255,6 +266,7 @@ fn the_setup_can_be_run_again_and_changes_nothing() {
 
     ui.click("setup-again");
     ui.click("setup-next");
+    ui.click("lesson-end");
     ui.click("setup-skip");
     ui.click("setup-skip");
     assert_eq!((ui.app().page, saved(&ui)), (Page::Settings, before));
@@ -263,9 +275,73 @@ fn the_setup_can_be_run_again_and_changes_nothing() {
     ui.click("setup-again");
     assert_eq!(App::new(ui.app().sorta.clone(), None).page, Page::Welcome);
     ui.click("setup-next");
+    ui.click("lesson-end");
     ui.click("setup-skip");
     ui.click("setup-folder:0");
     assert_eq!((ui.app().page, &ui.app().folder.path), (Page::Folder, &ui.downloads));
+}
+
+#[test]
+fn someone_practices_on_made_up_files_and_their_own_are_left_alone() {
+    let mut ui = Ui::with(scenes::first_launch());
+    let data = ui.app().sorta.data_dir().to_path_buf();
+    let folders = ui.app().settings.folders.clone();
+    ui.click("setup-next");
+    let practice = ui.app().folder.path.clone();
+    assert!(practice.ends_with("practice/Practice") && !ui.sees("settings") && !ui.sees("apply"));
+
+    ui.click("pick:0");
+    ui.click("apply");
+    assert!(practice.join("Documents/Invoice March.pdf").exists());
+    ui.click("lesson-undo");
+    assert!(practice.join("Invoice March.pdf").exists() && !practice.join("Documents").exists());
+    ui.click("lesson-rule");
+    ui.app_mut().rule.add(Ask::Name, "invoice");
+    ui.app_mut().rule.folder = TextEdit::new("Invoices");
+    ui.app_mut().save_rule();
+    ui.wait();
+    assert_eq!(ui.app().lesson.as_ref().map(|lesson| lesson.task), Some(Task::Done));
+
+    ui.click("lesson-end");
+    assert_eq!(ui.app().page, Page::Setup(Step::Agents));
+    assert_eq!((ui.app().sorta.data_dir(), &ui.app().settings.folders), (data.as_path(), &folders));
+    assert!(ui.has("beach.jpg") && !ui.has(".sorta"), "the real folder is as it was");
+    assert!(ui.app().sorta.look_back(10, &Default::default()).unwrap().is_empty(), "and so is the history");
+
+    // A second try starts with new files and no rules.
+    ui.app_mut().start_lesson();
+    ui.wait();
+    assert!(ui.sees("pick:0") && practice.join("Invoice March.pdf").exists());
+}
+
+#[test]
+fn practicing_can_be_left_at_any_time() {
+    let mut ui = Ui::with(scenes::first_launch());
+    ui.click("setup-next");
+    ui.click("lesson-end");
+    assert!(ui.app().lesson.is_none() && ui.app().settings.setup_due);
+    assert_eq!(ui.app().page, Page::Setup(Step::Agents));
+
+    // Opening a real folder ends it too.
+    ui.app_mut().start_lesson();
+    let downloads = ui.downloads.clone();
+    ui.app_mut().open_folder(downloads.clone());
+    ui.wait();
+    assert!(ui.app().lesson.is_none());
+    assert_eq!((ui.app().page, &ui.app().folder.path), (Page::Folder, &downloads));
+}
+
+#[test]
+fn a_folder_that_starts_empty_is_not_asked_about_again() {
+    let mut ui = Ui::with(scenes::first_launch());
+    let downloads = ui.downloads.clone();
+    ui.app_mut().open_folder(downloads.clone());
+    ui.wait();
+    ui.click("pick-empty");
+    assert!(!ui.sees("pick:0") && !ui.sees("apply"));
+    ui.app_mut().preview();
+    ui.wait();
+    assert!(!ui.sees("pick:0"));
 }
 
 #[test]
@@ -400,6 +476,7 @@ fn a_change_with_thousands_of_files_opens_at_once() {
     for i in 0..3000 {
         std::fs::write(folder.join(format!("Scan {i:04}.pdf")), "").unwrap();
     }
+    scenes::give_usual_rules(ui.app(), &folder);
     ui.rt.update(move |app, _| app.open_folder(folder));
     ui.wait();
     ui.click("apply");
@@ -1489,7 +1566,7 @@ fn rules_are_dragged_into_order() {
     let mut ui = Ui::open();
     let rules = "rules:\n  - {folder: Papers, keywords: [.pdf]}\n  - {folder: Bills, keywords: [invoice]}\n  \
                  - {folder: 'A/B', keywords: [.md]}\n  - {folder: Rest, catch_all: true}";
-    ui.app().sorta.save_config(&ui.app().sorta.global_config_path(), rules).unwrap();
+    ui.app().sorta.save_config(&ui.downloads.join(".sorta/config"), rules).unwrap();
     ui.click("rules");
     assert_eq!(rule_folders(&ui), ["A/B", "Bills", "Papers", "Rest"], "the lower one won in this file");
 
@@ -1556,7 +1633,7 @@ fn every_folder_has_its_own_rules() {
     ui.click("rules-more-trigger");
     ui.click("start-over");
     assert!(ui.sees("rules-note") && downloads.join(".sorta/config.backup").exists());
-    assert_eq!(rule_folders(&ui), usual);
+    assert!(rule_folders(&ui).is_empty());
 }
 
 #[test]
@@ -1565,6 +1642,10 @@ fn shared_rules_become_one_copy_for_each_folder() {
     let sorta = ui.app().sorta.clone();
     let shared = sorta.global_config_path();
     std::fs::write(&shared, "Papers = .pdf\nPics = .jpg").unwrap();
+    // As the folders of that time were, without rules of their own.
+    for folder in &ui.app().settings.folders {
+        std::fs::remove_dir_all(folder.path.join(".sorta")).unwrap();
+    }
     ui.app().settings.save(sorta.data_dir()).unwrap();
     let mut again = App::new(sorta.clone(), None);
     let start = std::time::Instant::now();
@@ -1579,12 +1660,11 @@ fn shared_rules_become_one_copy_for_each_folder() {
     again.delete_rule(0);
     assert!(std::fs::read_to_string(&shared).unwrap().contains("Papers"), "an older version still finds it");
 
-    // One that is added later starts with the usual rules.
+    // One that is added later is asked about, and starts with none of the old ones.
     let folder = ui.downloads.parent().unwrap().join("Later");
     std::fs::create_dir(&folder).unwrap();
     again.remember_folder(&folder);
-    again.open_rules(Some(folder));
-    assert!(again.rules.document.as_ref().unwrap().config.rules.iter().all(|rule| rule.folder != "Papers"));
+    assert!(!again.sorta.has_own_rules(&folder));
 }
 
 #[test]
@@ -1595,7 +1675,7 @@ fn a_dropped_folder_opens_and_is_remembered() {
     ui.rt.drop_files(vec![folder.clone()], Some((500.0, 300.0)));
     ui.wait();
     assert_eq!(ui.app().folder.path, folder);
-    assert!(ui.sees("empty"));
+    assert!(ui.sees("pick:0"), "a new folder is asked about");
     let again = App::new(ui.app().sorta.clone(), None);
     assert!(again.settings.folder(&folder).is_some());
 }
@@ -1606,6 +1686,7 @@ fn a_folder_from_the_right_click_menu_opens_with_its_list() {
     let elsewhere = ui.downloads.parent().unwrap().join("Elsewhere");
     std::fs::create_dir(&elsewhere).unwrap();
     std::fs::write(elsewhere.join("Bill.pdf"), "bill").unwrap();
+    scenes::give_usual_rules(ui.app(), &elsewhere);
     let folders = [elsewhere.clone(), ui.downloads.clone()];
     ui.rt.update(move |app, _| app.sort_from_outside(&folders));
     ui.wait();

@@ -605,6 +605,7 @@ mod tests {
         fs::create_dir(&root).unwrap();
         fs::write(root.join("old.pdf"), "old").unwrap();
         let sorta = Sorta::new(dir.path().join("data"));
+        sorta.save_config(&sorta.global_config_path(), crate::config::DEFAULT).unwrap();
         let mut watch = sorta.watch(&root).unwrap();
         watch.pace = HURRY;
         Setup { _dir: dir, root, sorta, watch }

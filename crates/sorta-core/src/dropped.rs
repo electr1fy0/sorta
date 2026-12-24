@@ -186,7 +186,7 @@ mod tests {
     use std::fs;
 
     use super::*;
-    use crate::Kind;
+    use crate::{Kind, config};
 
     struct Setup {
         _dir: tempfile::TempDir,
@@ -202,7 +202,9 @@ mod tests {
             fs::create_dir_all(home.join(rel).parent().unwrap()).unwrap();
             fs::write(home.join(rel), rel).unwrap();
         }
-        Setup { sorta: Sorta::new(dir.path().join("data")), _dir: dir, home }
+        let sorta = Sorta::new(dir.path().join("data"));
+        sorta.save_config(&sorta.global_config_path(), config::DEFAULT).unwrap();
+        Setup { sorta, _dir: dir, home }
     }
 
     impl Setup {
@@ -281,6 +283,10 @@ mod tests {
         let ours = Sorta::new(t.home.join(".sorta"));
         for (sorta, folder) in [(&t.sorta, &work), (&t.sorta, &shut), (&ours, &t.home)] {
             let mut document = sorta.config(Some(folder), &Rules::Automatic).unwrap();
+            // The home folder's Sorta has no shared rules, so this one starts without any.
+            if document.config.rules.is_empty() {
+                document.config = config::Config::parse("Shared = .txt").unwrap();
+            }
             for name in ["One", "Two"] {
                 document.config.rules[0].folder = name.into();
                 let config = document.config.clone();
@@ -295,7 +301,8 @@ mod tests {
         assert_eq!(first(&t.home.join("Downloads")).0, "Shared", "one without rules starts with the old ones");
         assert_eq!(fs::read_to_string(t.sorta.global_config_path()).unwrap(), "Shared = .txt");
         assert!(t.sorta.start_over(&work).unwrap().unwrap().is_file());
-        assert_ne!(first(&work).0, "Two");
+        let empty = t.sorta.config(Some(&work), &Rules::Automatic).unwrap().config.rules;
+        assert!(empty.is_empty() && t.sorta.has_own_rules(&work), "starting over takes every rule");
     }
 
     #[test]
@@ -358,6 +365,7 @@ mod tests {
         }
         fs::write(far.path().join("Screenshot.png"), "png").unwrap();
         let sorta = Sorta::new(far.path().join("data"));
+        sorta.save_config(&sorta.global_config_path(), config::DEFAULT).unwrap();
         let plan = sorta.plan_files(&[far.path().join("Screenshot.png")], near.path(), &Job::default()).unwrap();
         let record = sorta.apply(&plan, None, &Job::default()).unwrap();
         assert_eq!(record.operations.len(), 1, "{:?} {:?}", plan.skipped, record.skipped);

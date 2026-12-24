@@ -95,7 +95,7 @@ Watching takes every rule of the folder, not just yours, so look at "rules --in 
 
 Rules
 Every folder has its own rules: --in DIR says which folder, or else the current one. A new folder
-starts with rules by type. These change the user's rules, so ask first.
+has none, so nothing in it moves until it gets some. These change the user's rules, so ask first.
 
   rules                         List them, numbered, from the one that wins.
   rules add FLAGS               Add one at the top. One with --every goes to the bottom. --title names it.

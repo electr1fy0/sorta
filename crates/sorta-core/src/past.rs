@@ -407,6 +407,7 @@ mod tests {
             fs::write(root.join(name), name).unwrap();
         }
         let t = Setup { sorta: Sorta::new(dir.path().join("data")), _dir: dir, root };
+        t.sorta.save_config(&t.sorta.global_config_path(), crate::config::DEFAULT).unwrap();
         let request = Request { root: t.root.clone(), ..Request::default() };
         let plan = t.sorta.plan_sort(&request, &Job::default()).unwrap();
         let id = t.sorta.apply_arrivals(&plan, &Job::default()).unwrap().id;

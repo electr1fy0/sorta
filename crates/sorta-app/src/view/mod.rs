@@ -6,6 +6,7 @@ mod drawings;
 mod files;
 mod folder;
 mod history;
+mod lesson;
 mod messages;
 pub mod objects;
 pub mod pages;
@@ -15,6 +16,7 @@ mod setup;
 mod show;
 mod sidebar;
 mod templates;
+mod ways;
 
 pub use sidebar::pick_folder;
 
@@ -44,6 +46,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     };
     let standing = messages::standing(app, &k);
     let footer = (app.page == Page::Folder && !app.is_building()).then(|| folder::footer(app, &k)).flatten();
+    let coach = lesson::strip(app, &k);
     // Toasts float over the end of the page, and never move it.
     let page = col().w_full().grow(1.0).min_h(0.0).child(page.grow(1.0).min_h(0.0));
     let main = col()
@@ -51,16 +54,18 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         .w_full()
         .h_full()
         .child(page.child_if(messages::toasts(app, &k)))
+        .child_if(coach)
         .child_if((standing.is_some() || footer.is_some()).then(|| divider(&k)))
         // The row below has room above it already.
         .child_if(standing.map(|lines| if footer.is_some() { lines.pb(0.0) } else { lines }))
         .child_if(footer);
     let mut toolbar = Toolbar::new().title(title);
-    if app.page == Page::Folder && !app.is_building() {
+    // While someone practices, there is nowhere else to go.
+    if app.page == Page::Folder && !app.is_building() && app.lesson.is_none() {
         toolbar = toolbar.trailing(folder::rules_button(app, &k)).trailing(folder::reveal_button(app, &k));
     }
     let mut body = SplitView::new(main);
-    if !matches!(app.page, Page::Setup(_)) {
+    if !matches!(app.page, Page::Setup(_)) && app.lesson.is_none() {
         body = body.sidebar(&app.sidebar, |app: &mut App| &mut app.sidebar, sidebar::view(app, &k));
     }
     let body =
@@ -78,6 +83,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
 
 /// A folder opens. So does the one of a file, unless the file is meant for the rules on screen.
 fn dropped(app: &mut App, paths: &[PathBuf], _: &mut Tx) {
+    if app.lesson.is_some() {
+        return;
+    }
     match paths.first().cloned() {
         Some(path) if app.takes_tries() && path.is_file() => app.try_file(path),
         // It would open behind the rule.

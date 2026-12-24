@@ -6,6 +6,7 @@ use sorta_core::Mode;
 
 use super::{
     ChildIf, SEARCH, centered_under, drawings, files, label, messages, muted, objects, rename, show, small, trouble,
+    ways,
 };
 use crate::rows::{GroupIcon, Row, describe, file_name, group_target, target};
 use crate::shortcuts::Command;
@@ -58,8 +59,9 @@ pub fn page(app: &App, k: &Kit) -> El {
         },
     );
     // A folder that Sorta can't or won't look into has nothing to find.
-    let find = folder.closed.is_none() && folder.unreadable().is_none();
-    col().w_full().child_if(find.then(|| find_bar(k))).child(panel)
+    let find = folder.closed.is_none() && folder.unreadable().is_none() && !folder.asks;
+    let picked = find.then(|| ways::picked(app, k)).flatten();
+    col().w_full().child_if(find.then(|| find_bar(k))).child_if(picked).child(panel)
 }
 
 /// The way in to everything else that someone can do here.
@@ -97,6 +99,9 @@ fn content(app: &App, k: &Kit) -> El {
     }
     if let Some(error) = folder.unreadable() {
         return unreadable(app, k, error);
+    }
+    if folder.asks {
+        return ways::question(app, k);
     }
     let Some(plan) = &folder.plan else {
         return match &folder.work {
@@ -374,7 +379,7 @@ fn options(app: &App, k: &Kit) -> El {
 /// Below the list: the choices for the folder and the button that changes files, or how far it is.
 pub fn footer(app: &App, k: &Kit) -> Option<El> {
     let folder = &app.folder;
-    if folder.closed.is_some() {
+    if folder.closed.is_some() || folder.asks {
         return None;
     }
     let bar = row().w_full().min_h(BAR).px(24.0).py(12.0).gap(16.0).center_y();
@@ -399,5 +404,7 @@ pub fn footer(app: &App, k: &Kit) -> Option<El> {
         return Some(bar.child_if(go.filter(|_| app.is_reading())));
     }
     // In a narrow window the buttons go below the choices.
-    Some(bar.flex_wrap().child(options(app, k).grow(1.0)).child(row().gap(8.0).child_if(go).grow(1.0).justify_end()))
+    // Nothing new arrives in the folder that someone practices on.
+    let options = if app.lesson.is_some() { row() } else { options(app, k) };
+    Some(bar.flex_wrap().child(options.grow(1.0)).child(row().gap(8.0).child_if(go).grow(1.0).justify_end()))
 }

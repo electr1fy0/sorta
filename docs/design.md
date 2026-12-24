@@ -463,6 +463,17 @@ The app owns watching and the list of folders, and only the app writes `app.json
 - A folder that gets rules from the command goes into the list `added` in Sorta's data folder. The app takes it from
   there and shows the folder. Saving rules doesn't watch anything, and the command says so each time.
 
+## A new folder and the first launch
+
+- A folder has no rules until someone gives it some. The app asks about a folder that has no rules file of its own:
+  every template with a name is one way to sort it, and **Start empty** writes a rules file without rules, so that it
+  isn't asked again. No list is shown before the answer, and nothing can move.
+- The setup is three steps: hello, the agent skill and the first folder. From hello one can practice first
+  (`lesson.rs`): sort made-up files, take it back and make a rule. The app swaps in a `Sorta` of its own, below
+  `practice` in Sorta's data folder, with its own settings, rules, templates and history, and swaps the user's back
+  afterwards. While it does, there is one folder and nowhere else to go, nothing is watched anew, and files dropped
+  on the menu bar icon wait.
+
 ## The skill for agents
 
 The app writes nothing into an agent's folders. **Copy prompt**, in Settings and in the setup, copies a few

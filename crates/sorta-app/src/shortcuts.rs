@@ -100,9 +100,11 @@ impl Command {
         if app.is_building() || app.deleting.is_some() || app.look.is_some() || app.folder.menu.is_some() {
             return false;
         }
-        let in_setup = matches!(app.page, Page::Setup(_));
+        // Practicing is part of the setup, and stays on its one folder.
+        let in_setup = matches!(app.page, Page::Setup(_)) || app.lesson.is_some();
         match self {
-            Command::Open => true,
+            Command::Open => app.lesson.is_none(),
+            Command::NewRule if app.lesson.is_some() => app.page == Page::Folder && !app.folder.asks,
             Command::Apply => app.page == Page::Folder && app.is_ready(),
             Command::Undo => app.page == Page::Folder && app.can_unchoose() || self.undoes(app).is_some(),
             Command::Look => app.page == Page::Folder && app.current_file().is_some(),

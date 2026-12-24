@@ -15,6 +15,7 @@ use sorta_core::names::{Block, Finder, Pattern, Recipe, Replace, split};
 use sorta_core::{Error, Extras, Job, Kind as Change, Operation, Plan, Request, Result, Verdict, shown};
 
 use crate::ideas::{Idea, ideas};
+use crate::lesson::Task;
 use crate::rename::{Kind, NameField, TypedName};
 use crate::rows::{file_name, files};
 use crate::rule::{place_of, title_of};
@@ -971,7 +972,10 @@ impl App {
             })
         });
         match result {
-            Ok(()) => self.close_rule(),
+            Ok(()) => {
+                self.close_rule();
+                self.did(Task::Rule);
+            }
             Err(e) => self.rule.error = Some(sentence(&e)),
         }
     }
@@ -995,6 +999,7 @@ impl App {
         let left_out = left_out.map(|op| op.source.clone()).collect();
         self.close_rule();
         self.open_folder(root);
+        self.did(Task::Rule);
         self.apply_plan(preview.plan, left_out);
     }
 

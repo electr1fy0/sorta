@@ -167,6 +167,8 @@ fn something_can_be_done_once() {
 fn rules_can_be_changed_from_the_command_line() {
     let bench = Bench::new(&[("a.epub", "a"), ("b.log", "b")]);
     assert_eq!(bench.ok(&["rules", "path"])["exists"], false);
+    assert_eq!(bench.ok(&["rules"])["rules"], serde_json::json!([]), "a new folder has none");
+    bench.ok(&["templates", "use", "By type"]);
     bench.ok(&["rules", "add", "--type", "epub", "--name", "a, z", "--not-name", "draft", "--move", "Books"]);
     bench.ok(&["rules", "ignore", "*.log"]);
     assert!(bench.has(".sorta/config"), "they are for this folder");

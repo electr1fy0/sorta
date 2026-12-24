@@ -65,40 +65,19 @@ fn card(k: &Kit) -> El {
 }
 
 fn hello(app: &App, k: &Kit) -> El {
-    let point = |symbol: &'static Icon, name: &str, detail: &str| {
-        row().w_full().gap(12.0).child(icon(symbol, 16.0).color(k.c.icon_base).mt(1.0)).child(
-            col()
-                .grow(1.0)
-                .min_w(0.0)
-                .gap(2.0)
-                .child(text(name.to_owned()).font(k.ty.ui_medium).color(k.c.text_base))
-                .child(muted(k, detail).wrap()),
-        )
+    let skip = if app.repeats_setup() {
+        later(k, "Back to Settings", |app| app.end_setup())
+    } else {
+        later(k, "Skip", |app| app.set_step(Step::Agents))
     };
+    let detail = "It sorts messy folders. Try it on made-up files first.";
     col()
         .w_full()
         .items_center()
         .gap(24.0)
         .child(icon(&LOGO, 64.0))
-        .child(title(k, "Welcome to Sorta", "It puts the files in a messy folder where they belong."))
-        .child(
-            col()
-                .w_full()
-                .max_w(320.0)
-                .gap(16.0)
-                .child(point(
-                    &glyphs::EYE,
-                    "You look first",
-                    "See where every file would go, and untick what should stay.",
-                ))
-                .child(point(&glyphs::CLOCK, "You can go back", "Undo any change, even days later."))
-                .child(point(&glyphs::LOCK, "It stays here", "Your files never leave this computer.")),
-        )
-        .child(
-            buttons()
-                .child_if(app.repeats_setup().then(|| later(k, "Back to Settings", |app| app.end_setup())))
-                .child(next(k, "Continue", |app| app.set_step(Step::Agents))),
-        )
+        .child(title(k, "Welcome to Sorta", detail))
+        .child(buttons().child(skip).child(next(k, "Try it", App::start_lesson)))
 }
 
 fn agents(app: &App, k: &Kit) -> El {

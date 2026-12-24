@@ -1,10 +1,10 @@
 //! The app in named states, for pictures and tests. Each works in a new temporary folder.
 
 use std::fs;
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 
 use rune::{PointerPress, TextEdit};
-use sorta_core::{Job, Request, Sorta};
+use sorta_core::{Job, Request, Rules, Sorta};
 
 use crate::builder::{Act, Ask, Menu, Split, Swap};
 use crate::rename::{Kind, NameField};
@@ -49,7 +49,17 @@ fn scratch() -> PathBuf {
 pub fn demo() -> App {
     let mut app = first_launch();
     app.end_setup();
+    // Folders that already have their rules.
+    for folder in app.settings.folders.clone() {
+        give_usual_rules(&app, &folder.path);
+    }
     app
+}
+
+/// Rules by kind of file, for a folder that no one is going to be asked about.
+pub fn give_usual_rules(app: &App, folder: &Path) {
+    let usual = Rules::Text(sorta_core::config::DEFAULT.to_owned());
+    app.sorta.give_own_rules(folder, &usual).expect("rules");
 }
 
 /// The same, before the user has seen anything.
@@ -125,6 +135,57 @@ fn setup_copied(app: &mut App) {
 fn setup_folder(app: &mut App) {
     setup(app);
     app.set_step(Step::Folder);
+}
+
+/// A folder that no one has said anything about.
+fn new_folder(app: &mut App) {
+    setup_folder(app);
+    let downloads = app.settings.folders[0].path.clone();
+    app.open_folder(downloads);
+    app.settle();
+}
+
+fn picked(app: &mut App) {
+    new_folder(app);
+    app.pick_way(Some(0));
+    app.settle();
+    draw_pictures(app);
+}
+
+fn lesson_pick(app: &mut App) {
+    setup(app);
+    app.start_lesson();
+    app.settle();
+}
+
+fn lesson_move(app: &mut App) {
+    lesson_pick(app);
+    app.pick_way(Some(0));
+    app.settle();
+    draw_pictures(app);
+}
+
+fn lesson_undo(app: &mut App) {
+    lesson_move(app);
+    app.still.set(true);
+    app.apply();
+    app.settle();
+}
+
+fn lesson_rule(app: &mut App) {
+    lesson_undo(app);
+    let moved = app.lesson.as_ref().and_then(|lesson| lesson.moved.clone()).expect("a move");
+    app.undo(&moved);
+    app.settle();
+}
+
+fn lesson_done(app: &mut App) {
+    lesson_rule(app);
+    app.new_rule(None);
+    app.rule.add(Ask::Name, "invoice");
+    app.rule.folder = TextEdit::new("Invoices");
+    app.save_rule();
+    app.settle();
 }
 
 fn welcome(app: &mut App) {
@@ -466,7 +527,7 @@ fn changed_template(app: &mut App) {
 /// With a rule for each thing that can be asked about a file.
 fn conditions(app: &mut App) {
     open(app);
-    let path = app.sorta.global_config_path();
+    let path = app.settings.folders[0].path.join(".sorta/config");
     let rules = "rules:
   - {folder: Documents, keywords: [.pdf, .docx, .txt]}
   - {folder: Images, keywords: [.jpg, .png]}
@@ -482,7 +543,7 @@ fn conditions(app: &mut App) {
 /// One rule for each thing that can happen to a file.
 fn results(app: &mut App) {
     open(app);
-    let path = app.sorta.global_config_path();
+    let path = app.settings.folders[0].path.join(".sorta/config");
     let rules = "rules:
   - {folder: Images, keywords: [.jpg, .png]}
   - {trash: true, keywords: [.dmg, .exe], older_than: 30 days}
@@ -633,6 +694,7 @@ pub fn project(app: &mut App) {
         fs::create_dir_all(path.parent().unwrap_or(&site)).expect("a temporary folder");
         fs::write(path, text).expect("a temporary file");
     }
+    give_usual_rules(app, &site);
     app.open_folder(site);
 }
 
@@ -653,7 +715,9 @@ pub fn history_files(app: &mut App) {
     open(app);
     let downloads = app.folder.path.clone();
     let kinds = [("Receipt", "pdf"), ("Holiday", "jpg"), ("Interview", "mp3"), ("Contract", "docx"), ("Clip", "mov")];
-    let old: Vec<_> = fs::read_dir(&downloads).expect("files").flatten().map(|entry| entry.path()).collect();
+    // Its rules stay where they are.
+    let entries = fs::read_dir(&downloads).expect("files").flatten().map(|entry| entry.path());
+    let old: Vec<_> = entries.filter(|path| !path.ends_with(".sorta")).collect();
     let aside = downloads.with_file_name("aside");
     fs::create_dir_all(&aside).expect("a temporary folder");
     let away = |path: &PathBuf| aside.join(path.file_name().expect("a name"));
@@ -726,7 +790,7 @@ pub fn watched() -> App {
     let rules = "rules:\n  - {folder: Images, keywords: [.png, .heic]}\n  \
                  - {folder: Documents/Bills, keywords: [invoice], rename: '{name} paid'}\n  \
                  - {folder: Music, keywords: [.mp3]}";
-    app.sorta.save_config(&app.sorta.global_config_path(), rules).expect("rules");
+    app.sorta.save_config(&app.settings.folders[0].path.join(".sorta/config"), rules).expect("rules");
     let request = Request { root: downloads, ..Request::default() };
     let plan = app.sorta.plan_sort(&request, &Job::default()).expect("a plan");
     let record = app.sorta.apply_arrivals(&plan, &Job::default()).expect("sorted files");
@@ -821,6 +885,13 @@ pub const ALL: &[Scene] = &[
     ("setup-copied", setup_copied),
     ("setup-folder", setup_folder),
     ("setup-again", setup_again),
+    ("new-folder", new_folder),
+    ("picked", picked),
+    ("lesson-pick", lesson_pick),
+    ("lesson-move", lesson_move),
+    ("lesson-undo", lesson_undo),
+    ("lesson-rule", lesson_rule),
+    ("lesson-done", lesson_done),
     ("updating", updating),
     ("welcome", welcome),
     ("sort", sort),

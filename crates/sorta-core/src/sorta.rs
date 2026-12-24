@@ -271,18 +271,19 @@ impl Sorta {
         self.rules_file(root).is_some()
     }
 
-    /// Gives a folder the rules that Sorta comes with. Returns where the ones it had are kept.
+    /// Takes all rules from a folder. Returns where the ones it had are kept.
     pub fn start_over(&self, root: &Path) -> Result<Option<PathBuf>> {
         let old = self.rules_file(root);
         let kept = old.as_ref().map(|path| path.with_extension("backup"));
         if let Some((old, kept)) = old.zip(kept.as_ref()) {
             std::fs::copy(&old, kept).map_err(|e| Error::io(kept, &e))?;
         }
-        self.save_own_rules(root, config::DEFAULT)?;
+        self.save_own_rules(root, &Config::default().to_yaml())?;
         Ok(kept)
     }
 
-    /// Reads the rules of a folder. Without a folder, or for one that has none yet, these are the ones to start with.
+    /// Reads the rules of a folder. A folder that has none yet goes by the file that all folders shared once, if
+    /// there is one, and otherwise has no rules.
     pub fn config(&self, root: Option<&Path>, rules: &Rules) -> Result<ConfigDocument> {
         let read = |path: &Path| -> Result<Option<String>> {
             let failed = |e| Error::io(path, &e);
@@ -315,7 +316,7 @@ impl Sorta {
             Rules::Automatic => {}
         }
         let own = root.map(|root| self.rules_paths(root)).unwrap_or_default();
-        let mut found = document(None, config::DEFAULT.to_owned());
+        let mut found = document(None, String::new());
         for path in own.into_iter().chain([self.global_config_path()]) {
             if let Some(text) = read(&path)? {
                 found = document(Some(path), text);

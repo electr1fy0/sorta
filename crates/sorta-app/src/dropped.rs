@@ -57,8 +57,9 @@ impl App {
     }
 
     /// One drop after the other, so that each can be undone by itself.
-    fn sort_dropped(&mut self) {
-        if self.drops.work.is_some() {
+    pub fn sort_dropped(&mut self) {
+        // While someone practices, the folders in the list are made-up ones. Real files wait.
+        if self.drops.work.is_some() || self.lesson.is_some() {
             return;
         }
         let Some(paths) = self.drops.waiting.pop_front() else { return };
