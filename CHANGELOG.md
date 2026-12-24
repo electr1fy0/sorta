@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- On a Mac, Sorta keeps your permission to open folders such as Downloads and Desktop when it updates. It asks one more time after updating to this version.
+
 ## 0.13.0
 
 - Folders no longer get rules by themselves. A new folder asks how it should be sorted: **By type**, **By month** or **Start empty**. You see your own files sorted that way, and nothing moves until you press **Move**. Folders that have rules keep them, and **Start over** now takes every rule away.
