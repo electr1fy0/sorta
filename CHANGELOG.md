@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Rules that arrive inside a downloaded folder start switched off.
+- Folders such as `~/.ssh`, `~/.config` and `AppData` can't be sorted.
+- While watching, a file that was seen to grow is left for 30 seconds, and on Linux one that a program is writing to waits. A file that you rename stays where it is.
+- **Undo** still works after you rename or move the sorted folder.
 - Sorta puts nothing where files run by themselves or are trusted, such as `~/.ssh`, the folders for programs that start at login, or a `.git` folder. The rule builder says so as you type the folder, such a rule is not saved, and one you already have says so on its line.
 - Identical files next to each other are no longer picked as extra copies when that is normal there: numbered series such as animation frames, and code, settings and data files. They are listed, and you can pick them.
 - Faster: previews and sorting of large folders take about a third less time, and finding extra copies reads several files at once, on Apple Silicon Macs with the processor's own help.

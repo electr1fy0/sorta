@@ -518,6 +518,7 @@
  "Different, so it stays": "É diferente, então fica",
  "Not picked, as they may be needed where they are. A saved rule leaves them.": "Não marcadas, porque podem ser necessárias onde estão. Uma regra salva as deixa.",
   "{folder} runs or trusts what is in it, so Sorta puts nothing there": "{folder} executa ou confia no que está dentro, por isso o Sorta não coloca nada lá",
+  "These rules came with a download, so they are off. Turn on the ones you trust": "Estas regras vieram com um download, por isso estão desativadas. Ative as que forem de confiança",
  "Also identical": "Também idênticos",
  "{files} in {folder}": "{files} em {folder}",
  "Nothing here is clearly an extra copy": "Nada aqui é claramente uma cópia a mais",

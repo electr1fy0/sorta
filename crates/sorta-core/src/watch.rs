@@ -10,7 +10,7 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::hash::{sha256, write_atomic};
 use crate::ignore::{UNFINISHED, never_touch};
 use crate::notices::{News, Notices};
-use crate::platform::{Stat, is_in_use, stat};
+use crate::platform::{Stat, is_in_use, stat, written_now};
 use crate::scan::FoundFile;
 use crate::sorta::{Draft, Job, Request, Root, Sorta};
 use crate::together::Together;
@@ -24,6 +24,8 @@ struct Pace {
     /// The same for a file that just got its final name. Browsers note where a file came from after
     /// that, and rules can ask for it.
     settle_whole: Duration,
+    /// The same for a file that was seen to grow. A download that writes under its final name can stall.
+    settle_grown: Duration,
     /// How often to look when nothing arrived, for files that became old enough for a rule.
     look_again: Duration,
     /// How often to check the folder's own time while the system says what changes, and while it doesn't.
@@ -47,6 +49,7 @@ const BATCH: usize = 20;
 const PACE: Pace = Pace {
     settle: Duration::from_secs(5),
     settle_whole: Duration::from_secs(1),
+    settle_grown: Duration::from_secs(30),
     look_again: Duration::from_secs(10 * 60),
     check: (Duration::from_secs(15), Duration::from_secs(3)),
     gap: Duration::from_secs(1),
@@ -69,6 +72,9 @@ pub struct Watch {
     known: BTreeSet<String>,
     /// Whether `known` differs from what is saved.
     unsaved: bool,
+    /// The known files as they were last seen, by number: their name, size and time. A new name for one of them
+    /// isn't a new file.
+    seen: HashMap<u64, (String, u64, i64)>,
     /// Known files that are missing, and since when. An app that saves a file may take it away for a moment.
     gone: HashMap<String, Instant>,
     waiting: HashMap<String, Arrival>,
@@ -101,6 +107,8 @@ struct Arrival {
     /// It has just got its final name.
     whole: bool,
     unfinished: bool,
+    /// Its size changed while it was watched.
+    grew: bool,
     /// When Sorta last tried to sort it.
     tried: Option<Instant>,
     /// How often that failed. After 0 times, no rule wanted it.
@@ -127,7 +135,9 @@ impl Arrival {
             return now + (now - self.since).clamp(pace.settle, pace.look_again.max(pace.settle));
         }
         match self.tried {
-            None => self.since + if self.whole { pace.settle_whole } else { pace.settle },
+            None if self.whole => self.since + pace.settle_whole,
+            None if self.grew => self.since + pace.settle_grown.max(pace.settle),
+            None => self.since + pace.settle,
             Some(tried) if self.failures == 0 => {
                 let again = tried + pace.look_again;
                 self.old_enough.filter(|due| *due > tried).map_or(again, |due| due.min(again))
@@ -185,6 +195,7 @@ impl Sorta {
             saved,
             pace: PACE,
             gone: HashMap::new(),
+            seen: HashMap::new(),
             waiting: HashMap::new(),
             folder: None,
             folder_time: None,
@@ -250,6 +261,7 @@ impl Sorta {
         let mut draft = Draft::new(self, &request, Mode::Sort, job)?;
         let files = std::mem::take(&mut draft.scan.files);
         let sorted = draft.sorted_files(request.max_depth, job)?;
+        watch.follow_renamed(&files);
         watch.forget_missing(files.iter().chain(&sorted).map(|file| file.rel.as_str()).collect());
 
         // The rules decide for a whole set by its leader. If that one was here before, the others stay with it.
@@ -426,6 +438,25 @@ impl Watch {
         Ok(true)
     }
 
+    /// Known files that got another name stay known.
+    fn follow_renamed(&mut self, files: &[FoundFile]) {
+        let present: BTreeSet<&str> = files.iter().map(|file| file.rel.as_str()).collect();
+        let new: Vec<&FoundFile> = files.iter().filter(|file| !self.known.contains(&file.rel)).collect();
+        for file in new {
+            let print = &file.fingerprint;
+            let renamed = self.seen.get(&print.inode).is_some_and(|(name, size, mod_time)| {
+                (*size, *mod_time) == (print.size, print.mod_time) && !present.contains(name.as_str())
+            });
+            if renamed {
+                self.unsaved |= self.known.insert(file.rel.clone());
+            }
+        }
+        let known = files.iter().filter(|file| self.known.contains(&file.rel));
+        let seen = known
+            .map(|file| (file.fingerprint.inode, (file.rel.clone(), file.fingerprint.size, file.fingerprint.mod_time)));
+        self.seen = seen.collect();
+    }
+
     /// Lets go of known files that were removed, so a new one with that name counts as new.
     fn forget_missing(&mut self, present: BTreeSet<&str>) {
         if present.is_empty() {
@@ -466,6 +497,7 @@ impl Watch {
             let arrival = match old {
                 Some(old) if same => Arrival { whole: old.whole || named, set: set.clone(), ..old },
                 old => {
+                    let grew = old.as_ref().is_some_and(|old| old.grew || old.stat.size != stat.size);
                     // Notes about a file, such as where it came from, leave its content alone.
                     let noted = old.is_some_and(|old| {
                         old.whole
@@ -478,6 +510,7 @@ impl Watch {
                         since: now,
                         whole: named || noted,
                         unfinished,
+                        grew,
                         tried: None,
                         failures: 0,
                         old_enough: None,
@@ -510,7 +543,8 @@ impl Watch {
                 arrival.failures += 1;
             }
         }
-        ready.retain(|set| !set.files.iter().any(|file| is_in_use(&file.path)));
+        let written = written_now(ready.iter().flat_map(|set| &set.files).map(|file| file.path.as_path()));
+        ready.retain(|set| !set.files.iter().any(|file| is_in_use(&file.path) || written.contains(&file.path)));
         (ready.into_iter().flat_map(|set| set.files).collect(), trying_again)
     }
 
@@ -596,6 +630,7 @@ mod tests {
     const HURRY: Pace = Pace {
         settle: Duration::ZERO,
         settle_whole: Duration::ZERO,
+        settle_grown: Duration::ZERO,
         gap: Duration::ZERO,
         gap_times: 0,
         coarse: Duration::ZERO,
@@ -706,6 +741,37 @@ mod tests {
         write(&t, 300);
         t.watch.pace.batch = Duration::ZERO;
         assert_eq!(t.look(), 15, "but not for ever");
+    }
+
+    #[test]
+    fn an_old_file_that_is_renamed_stays() {
+        let mut t = setup();
+        assert_eq!(t.look(), 0);
+        fs::rename(t.root.join("old.pdf"), t.root.join("still old.pdf")).unwrap();
+        assert_eq!(t.look() + t.look() + t.look(), 0);
+        assert!(t.root.join("still old.pdf").exists());
+    }
+
+    #[test]
+    fn a_file_that_was_seen_to_grow_waits_longer() {
+        let mut t = setup();
+        t.watch.pace.settle_grown = Duration::from_secs(60);
+        fs::write(t.root.join("new.pdf"), "half").unwrap();
+        assert_eq!(t.look(), 0);
+        fs::write(t.root.join("new.pdf"), "half, and more").unwrap();
+        assert_eq!(t.look() + t.look(), 0);
+    }
+
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_file_that_is_open_to_write_waits() {
+        let mut t = setup();
+        let mut file = fs::File::create(t.root.join("new.pdf")).unwrap();
+        std::io::Write::write_all(&mut file, b"half").unwrap();
+        assert_eq!(t.look() + t.look(), 0);
+        drop(file);
+        std::thread::sleep(Duration::from_millis(5));
+        assert_eq!(t.look() + t.look(), 1);
     }
 
     #[test]

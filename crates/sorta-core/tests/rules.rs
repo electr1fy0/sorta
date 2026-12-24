@@ -280,6 +280,14 @@ fn a_link_does_not_lead_where_nothing_may_go() {
 }
 
 #[test]
+fn settings_and_keys_cannot_be_sorted() {
+    let bench = Bench::new(&[".ssh-like/x", "repo/.git/hooks/a.sh"]);
+    let request = |folder: &str| Request { root: bench.files.path().join(folder), ..Request::default() };
+    let error = bench.sorta().plan_sort(&request("repo/.git/hooks"), &Job::default()).unwrap_err();
+    assert_eq!(error.code, "system_folder", "{error}");
+}
+
+#[test]
 fn looking_into_subfolders_leaves_projects_and_sorted_folders_alone() {
     let bench = Bench::new(&[
         "a.pdf",

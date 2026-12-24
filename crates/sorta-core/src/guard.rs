@@ -140,8 +140,28 @@ const LAYOUTS: [&[&str]; 5] = [
 ];
 
 /// Folders for everything. A package.json in Downloads doesn't make Downloads a project.
-const PERSONAL: [&str; 10] =
-    ["downloads", "desktop", "documents", "pictures", "music", "movies", "videos", "public", "onedrive", "dropbox"];
+const PERSONAL: [&str; 19] = [
+    "downloads",
+    "desktop",
+    "documents",
+    "pictures",
+    "music",
+    "movies",
+    "videos",
+    "public",
+    "onedrive",
+    "dropbox",
+    // What Linux calls the first two in other languages.
+    "téléchargements",
+    "descargas",
+    "transferências",
+    "डाउनलोड",
+    "ダウンロード",
+    "下载",
+    "bureau",
+    "escritorio",
+    "schreibtisch",
+];
 
 /// Folders that a Mac shows as a single file, by ending.
 const PACKAGES: [&str; 44] = [
@@ -344,6 +364,19 @@ fn check_from(root: &Path, home: Option<&Path>) -> Result<()> {
             t!("this folder belongs to the system, so Sorta never moves its files"),
         ));
     }
+    if crate::places::is_trusted(root) {
+        let folder = crate::shown(&root.to_string_lossy());
+        return Err(Error::new("system_folder", crate::places::reason(&folder)));
+    }
+    // Every program keeps its settings in these, so taking files out breaks them.
+    let settings = [".config", "appdata", "appdata/roaming", "appdata/local", "appdata/locallow"];
+    let inside = home.and_then(|home| root.strip_prefix(home).ok()).map(|rest| rest.to_string_lossy().to_lowercase());
+    if inside.is_some_and(|inside| settings.contains(&inside.replace('\\', "/").as_str())) {
+        return Err(Error::new(
+            "system_folder",
+            t!("this folder belongs to the system, so Sorta never moves its files"),
+        ));
+    }
     // A home folder can have its settings in git, and that doesn't make everything in it a project.
     for folder in root.ancestors().take_while(|folder| Some(*folder) != home && folder.parent().is_some()) {
         let name = folder.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
@@ -375,8 +408,24 @@ pub(crate) fn is_system(path: &Path, home: Option<&Path>) -> bool {
     } else if cfg!(target_os = "macos") {
         ["/System", "/Library", "/usr", "/bin", "/sbin", "/dev", "/private/etc"].map(PathBuf::from).into()
     } else {
-        let folders =
-            ["/usr", "/bin", "/sbin", "/lib", "/lib64", "/etc", "/boot", "/dev", "/proc", "/sys", "/snap", "/nix"];
+        let folders = [
+            "/usr",
+            "/bin",
+            "/sbin",
+            "/lib",
+            "/lib64",
+            "/etc",
+            "/boot",
+            "/dev",
+            "/proc",
+            "/sys",
+            "/snap",
+            "/nix",
+            "/var/log",
+            "/var/lib",
+            "/var/cache",
+            "/var/spool",
+        ];
         folders.map(PathBuf::from).into()
     };
     // The files of every user are also below this.
@@ -473,6 +522,20 @@ mod tests {
         assert!(message.starts_with("“site” is a project."), "{message}");
         assert!(check("site/docs").unwrap_err().1.starts_with("“site” holds this folder and is a project."));
         assert!(check("Photos.photoslibrary/originals").is_err());
+    }
+
+    #[test]
+    fn folders_of_settings_cannot_be_sorted() {
+        let temp = tempfile::tempdir().unwrap();
+        let home = dunce::canonicalize(temp.path()).unwrap();
+        for dir in [".ssh", ".config", "AppData/Roaming", "AppData/Local/Temp/pictures"] {
+            std::fs::create_dir_all(home.join(dir)).unwrap();
+        }
+        for dir in [".config", "AppData/Roaming"] {
+            let error = check_from(&home.join(dir), Some(&home)).unwrap_err();
+            assert_eq!(error.code, "system_folder", "{dir}");
+        }
+        assert!(check_from(&home.join("AppData/Local/Temp/pictures"), Some(&home)).is_ok());
     }
 
     #[test]

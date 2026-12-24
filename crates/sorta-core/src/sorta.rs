@@ -324,7 +324,16 @@ impl Sorta {
         let mut found = document(None, String::new());
         for path in own.into_iter().chain([self.global_config_path()]) {
             if let Some(text) = read(&path)? {
-                found = document(Some(path), text);
+                // Rules inside a folder that arrived with it are someone else's, until this user saves them.
+                let inside = root.is_some_and(|root| path.starts_with(dunce::canonicalize(root).unwrap_or_default()));
+                found = document(Some(path.clone()), text).map(|mut document| {
+                    if inside && !document.config.rules.is_empty() && crate::platform::is_download(&path) {
+                        document.config.rules.iter_mut().for_each(|rule| rule.off = true);
+                        let why = t!("These rules came with a download, so they are off. Turn on the ones you trust");
+                        document.warnings.push(why.to_owned());
+                    }
+                    document
+                });
                 break;
             }
         }

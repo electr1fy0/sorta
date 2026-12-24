@@ -514,6 +514,23 @@ impl Sorta {
             record.put_back = put_back;
         }
         if let Some(root) = root {
+            // The folder can have been renamed or moved since. It is the same one if it is the same object, made at the
+            // same time, and nothing is where it was.
+            let renamed = |record: &Record| {
+                let (old, new) = (&record.root_fingerprint, &root.fingerprint);
+                record.root != root.text
+                    && old.same_object(new)
+                    && old.created != 0
+                    && old.created == new.created
+                    && !Path::new(&record.root).exists()
+            };
+            for record in records.iter_mut().filter(|record| renamed(record)) {
+                record.root.clone_from(&root.text);
+                // Legacy history has no file of its own to write.
+                if dir.join(format!("{}.json", record.id)).is_file() {
+                    self.save(record)?;
+                }
+            }
             records.retain(|record| record.folder() == root.text);
         }
         Ok(records)
@@ -1283,6 +1300,36 @@ mod tests {
         t.sorta.apply(&t.sorta.undo_plan(&record.id).unwrap(), None, &Job::default()).unwrap();
         assert_eq!(t.files(), ["a.txt"]);
         assert!(records.join("broken.json").exists());
+    }
+
+    #[test]
+    fn undo_still_works_after_the_folder_was_renamed() {
+        let mut t = Bench::new(&[("a.txt", "a")]);
+        t.apply(&t.sort()).unwrap();
+        let renamed = t.root.with_file_name("renamed");
+        std::fs::rename(&t.root, &renamed).unwrap();
+        t.root = renamed;
+        // Some disks don't note when a folder was made, and then it can't be known for sure.
+        if stat(&t.root).unwrap().created == 0 {
+            return;
+        }
+        let record = t.sorta.last_to_undo(&t.root).unwrap().expect("it is found");
+        t.sorta.apply(&t.sorta.undo_plan(&record.id).unwrap(), None, &Job::default()).unwrap();
+        assert_eq!(t.files(), ["a.txt"]);
+    }
+
+    #[test]
+    fn rules_that_came_with_a_download_start_switched_off() {
+        let t = Bench::new(&[("a.txt", "a"), (".sorta/config", RULES)]);
+        let rules = t.root.join(".sorta/config");
+        let found = t.sorta.config(Some(&t.root), &Rules::default()).unwrap();
+        assert!(found.config.rules.iter().any(|rule| !rule.off));
+        if !crate::platform::tests::mark_download(&rules, "https://example.com/a.zip") {
+            return;
+        }
+        let found = t.sorta.config(Some(&t.root), &Rules::default()).unwrap();
+        assert!(found.config.rules.iter().all(|rule| rule.off));
+        assert_eq!(found.warnings.len(), 1);
     }
 
     const TRASH_RULES: &str = "rules:

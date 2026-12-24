@@ -1,9 +1,10 @@
 //! What each system says about a file. Only this module and `trash` have system-specific code.
 
 use crate::t;
+use std::collections::HashSet;
 use std::fs::{File, Metadata};
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -59,6 +60,59 @@ impl Stat {
 #[cfg(unix)]
 pub(crate) use imp::copy_notes;
 pub(crate) use imp::{by_inode, downloaded_from, is_in_use, stat, stat_open, unsupported};
+
+/// Which of these files a program has open to write. Linux can tell, for the programs of this user. Windows says so
+/// file by file, see [`is_in_use`], and a Mac doesn't say.
+pub(crate) fn written_now<'a>(paths: impl Iterator<Item = &'a Path>) -> HashSet<PathBuf> {
+    let mut written = HashSet::new();
+    if !cfg!(target_os = "linux") {
+        return written;
+    }
+    let wanted: HashSet<&Path> = paths.collect();
+    if wanted.is_empty() {
+        return written;
+    }
+    for process in std::fs::read_dir("/proc").into_iter().flatten().flatten() {
+        for open in std::fs::read_dir(process.path().join("fd")).into_iter().flatten().flatten() {
+            let Ok(path) = std::fs::read_link(open.path()) else { continue };
+            if !wanted.contains(path.as_path()) {
+                continue;
+            }
+            // The last digit of `flags`, in octal: 0 reads, 1 writes, 2 does both.
+            let info =
+                std::fs::read_to_string(process.path().join("fdinfo").join(open.file_name())).unwrap_or_default();
+            let flags = info.lines().find_map(|line| u32::from_str_radix(line.strip_prefix("flags:")?.trim(), 8).ok());
+            if flags.is_some_and(|flags| flags & 3 != 0) {
+                written.insert(path);
+            }
+        }
+    }
+    written
+}
+
+/// Whether the system noted that this file came from the internet, also through an archive that did.
+pub(crate) fn is_download(path: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let mut stream = path.as_os_str().to_owned();
+        stream.push(":Zone.Identifier");
+        let text = std::fs::read(stream).unwrap_or_default();
+        let zone = |line: &str| line.trim().strip_prefix("ZoneId=").is_some_and(|zone| matches!(zone, "3" | "4"));
+        if String::from_utf8_lossy(&text).lines().any(zone) {
+            return true;
+        }
+    }
+    #[cfg(target_os = "macos")]
+    {
+        // `0083;5f1c…;Safari;…`. The first bit is for downloads. Text editors quarantine what they save without it.
+        let quarantine = xattr::get(path, "com.apple.quarantine").ok().flatten().unwrap_or_default();
+        let flags = String::from_utf8_lossy(&quarantine);
+        if u32::from_str_radix(flags.split(';').next().unwrap_or_default(), 16).is_ok_and(|flags| flags & 1 != 0) {
+            return true;
+        }
+    }
+    !downloaded_from(path).is_empty()
+}
 
 /// Whether this is a file whose content is on this computer. Reading one that is only in the cloud would
 /// download it.
