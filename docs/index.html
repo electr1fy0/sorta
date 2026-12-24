@@ -420,6 +420,23 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .never h3 { font: 400 20px/1.25 Fraunces, Georgia, serif; letter-spacing: -.01em; }
 .never p { margin-top: 6px; font-size: 14.5px; line-height: 1.5; text-wrap: balance; }
 
+/* Ten thousand files, drawn one by one, find their place in the time that Sorta takes. */
+.blink { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
+.blink h2 { font-size: clamp(36px, 6vw, 58px); }
+.blink > p { max-width: 34em; margin: 14px auto 0; font-size: 17px; text-wrap: balance; }
+.blink canvas { display: block; position: relative; left: 50%; translate: -50%; width: min(900px, 100vw); height: 330px; margin-top: 18px; touch-action: pan-y; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.clock { display: block; width: fit-content; margin: 6px auto 0; font: 400 clamp(64px, 11vw, 104px)/1 Fraunces, Georgia, serif; letter-spacing: -.02em; color: var(--ink); background: none; border: 0; padding: 0 12px; cursor: pointer; -webkit-tap-highlight-color: transparent; }
+.clock:focus-visible { outline: 2px solid var(--blue); outline-offset: 6px; border-radius: 12px; }
+.clock span { display: inline-block; width: .6em; text-align: center; }
+.clock span:nth-child(2) { width: .26em; }
+.clock small { margin-left: .16em; font-size: .4em; letter-spacing: 0; color: var(--soft); }
+.blink .means { margin-top: 10px; font-size: 16px; }
+.facts { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 28px; margin-top: 56px; }
+.facts b { display: block; font: 400 clamp(32px, 5vw, 44px)/1.1 Fraunces, Georgia, serif; letter-spacing: -.02em; }
+.facts p { max-width: 14em; margin: 8px auto 0; font-size: 15px; line-height: 1.5; text-wrap: balance; }
+.blink .fine { margin-top: 40px; font-size: 13px; }
+.fine a { color: var(--ink); text-decoration: underline; text-decoration-color: #5a5b61; text-underline-offset: 4px; }
+
 /* A chat with someone's own agent, using the command. */
 .agent { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
 .agent h2 { font-size: clamp(36px, 6vw, 58px); }
@@ -517,6 +534,11 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
 
 @media (max-width: 1040px) { .file span { display: none; } }
 @media (max-width: 380px) { .stay .slot { zoom: .84; } }
+@media (max-width: 560px) {
+  .blink canvas { height: 340px; }
+  .facts { gap: 14px; margin-top: 44px; }
+  .facts p { font-size: 14px; }
+}
 @media (max-width: 760px) {
   .stays { grid-template-columns: repeat(3, minmax(0, 1fr)); row-gap: 40px; margin-top: 44px; }
   .never { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 32px 20px; }
@@ -676,6 +698,20 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
       <div><svg viewBox="0 0 60 60" aria-hidden="true"><path d="M13 18h34l-3.500 35a5 5 0 0 1-5 4.500h-17a5 5 0 0 1-5-4.500z" fill="#8d93a1"/><path d="M23 26l1.500 23M30 26v23M37 26l-1.500 23" stroke="#5b6070" stroke-width="2.500" stroke-linecap="round"/><rect x="9" y="11" width="42" height="7" rx="3.500" fill="#b6bbc6"/><path d="M24 11V8a3 3 0 0 1 3-3h6a3 3 0 0 1 3 3v3" fill="none" stroke="#b6bbc6" stroke-width="3"/></svg><h3>Nothing gone for good</h3><p>What you clear out goes to the Trash.</p></div>
       <div><svg viewBox="0 0 60 60" aria-hidden="true"><rect x="8" y="10" width="44" height="33" rx="4" fill="#b6bbc6"/><rect x="11" y="13" width="38" height="27" rx="2" fill="#1c1d20"/><path d="M2 45h56l-3 6a4 4 0 0 1-3.500 2h-43A4 4 0 0 1 5 51z" fill="#8d93a1"/><g transform="translate(18.500 17) scale(.144)"><use href="#back" width="160" height="120"/><use href="#lid" width="160" height="120"/></g></svg><h3>Nothing sent away</h3><p>No account. Your files stay on your computer.</p></div>
     </div>
+  </section>
+
+  <section class="blink">
+    <h2>Blink.</h2>
+    <p>Sorta is written in Rust. This is how long it takes, in real time.</p>
+    <canvas id="rush" aria-hidden="true"></canvas>
+    <button class="clock" id="clock" type="button" data-time="0.47" aria-label="0.47 seconds. Play again"><span>0</span><span>.</span><span>4</span><span>7</span><small>s</small></button>
+    <p class="means">to work out where 10,000 files go</p>
+    <div class="facts">
+      <div><b>1.7 s</b><p>to move all 10,000</p></div>
+      <div><b>1.6 s</b><p>to put them all back</p></div>
+      <div><b>0.95 s</b><p>to find 120 extra copies in 2 GB</p></div>
+    </div>
+    <p class="fine">Measured on a MacBook Air with M1 and 8 GB of memory, with small test files. <a href="https://github.com/electr1fy0/sorta/blob/main/scripts/benchmark.py">Try it on yours</a></p>
   </section>
 
   <section class="big">
@@ -1535,6 +1571,170 @@ Put back 10 files.</span></pre>
     };
     belts.addEventListener("pointermove", (event) => aim(event.clientX / belts.clientWidth));
     belts.addEventListener("pointerleave", () => aim(.5));
+  }
+
+  // Ten thousand files in a cloud. They take exactly the time on the clock to get to their folders, and drift apart again.
+  {
+    const canvas = document.getElementById("rush"), clock = document.getElementById("clock"), pen = canvas.getContext("2d");
+    const digits = [...clock.querySelectorAll("span")], time = +clock.dataset.time * 1000;
+    const kinds = [["Images", "#5aa9ff", "#1d57b0"], ["Documents", "#f1efe8", "#a9a79f"], ["Archives", "#ffc85c", "#a87519"], ["Media", "#8b74ff", "#4a37ad"]];
+    const each = 2500, all = kinds.length * each;
+    const [fromX, fromY, toX, toY, late, bend, sway] = Array.from({ length: 7 }, () => new Float32Array(all));
+    const dark = new Uint8Array(all);
+    let wide = 0, high = 0, sharp = 1, dot = 2, names = [];
+    // The same numbers every time, so that a new size of the window doesn't shuffle the cloud.
+    const dice = (seed) => () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    const back = new Path2D("M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z");
+    const lid = new Path2D("M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.300-5-14-13z");
+    // Points spread evenly over a folder.
+    const spots = [];
+    const spread = (step) => {
+      const found = [];
+      for (let y = 4; y < 118; y += step) for (let x = 2 + (Math.round(y / step) % 2) * step / 2; x < 158; x += step) {
+        const front = pen.isPointInPath(lid, x, y);
+        // A dark line sets the front apart.
+        if (front ? y > 45 : pen.isPointInPath(back, x, y) && y < 39.5) found.push([x, y, front ? 0 : 1]);
+      }
+      return found;
+    };
+    const measure = () => {
+      wide = canvas.clientWidth;
+      high = canvas.clientHeight;
+      sharp = Math.min(2, devicePixelRatio || 1);
+      canvas.width = wide * sharp;
+      canvas.height = high * sharp;
+      pen.setTransform(1, 0, 0, 1, 0, 0);
+      if (!spots.length) {
+        let step = 3.4;
+        while (spread(step).length < each) step -= .004;
+        spots.push(...spread(step).slice(-each));
+      }
+      const roll = dice(4242), narrow = wide < 560;
+      const size = narrow ? Math.min(124, wide / 2 - 30) : Math.min(172, wide / 4 - 28), scale = size / 160;
+      dot = Math.max(1.1, size / 72);
+      names = [];
+      for (let k = 0; k < kinds.length; k++) {
+        const row = narrow && k > 1 ? 1 : 0, inRow = narrow ? 2 : 4, nth = row ? k - 2 : k, gap = narrow ? 34 : 26;
+        const left = wide / 2 + (nth - (inRow - 1) / 2) * (size + gap) - size / 2;
+        const top = narrow ? 40 + row * (size * .75 + 56) : (high - size * .75) / 2 - 8;
+        names.push([left + size / 2, top + size * .75 + 20]);
+        for (let n = 0; n < each; n++) {
+          const i = k * each + n, [x, y, behind] = spots[n];
+          toX[i] = left + x * scale;
+          toY[i] = top + y * scale;
+          dark[i] = behind;
+          // A cloud, thicker in the middle.
+          const angle = roll() * Math.PI * 2, out = Math.pow(roll(), .6) * (.72 + .36 * roll());
+          fromX[i] = wide / 2 + Math.cos(angle) * out * wide * .47;
+          fromY[i] = high / 2 + Math.sin(angle) * out * high * .45;
+          late[i] = roll() * .42;
+          bend[i] = (roll() - .5) * 70;
+          sway[i] = roll() * Math.PI * 2;
+        }
+      }
+    };
+    // How far the files are on their way, from 0 in the cloud to 1 in the folders.
+    let hand = null, push = 0, handX = 0, handY = 0;
+    const paint = (done, now, trail) => {
+      pen.setTransform(sharp, 0, 0, sharp, 0, 0);
+      if (trail) {
+        // While they rush, each leaves a short trace.
+        pen.globalCompositeOperation = "destination-out";
+        pen.fillStyle = "#0007";
+        pen.fillRect(0, 0, wide, high);
+        pen.globalCompositeOperation = "source-over";
+      } else pen.clearRect(0, 0, wide, high);
+      push += ((hand ? 1 : 0) - push) * .15;
+      if (hand) { handX += (hand[0] - handX) * .35; handY += (hand[1] - handY) * .35; }
+      const reach = 62, slow = now / 1400, w = dot, h = dot * 1.25;
+      for (let k = 0; k < kinds.length; k++) for (let shade = 0; shade < 2; shade++) {
+        pen.fillStyle = kinds[k][1 + shade];
+        for (let i = k * each, end = i + each; i < end; i++) {
+          if (dark[i] !== shade) continue;
+          let t = (done - late[i]) / (1 - .42);
+          t = t <= 0 ? 0 : t >= 1 ? 1 : 1 - (1 - t) ** 3;
+          const loose = 1 - t, arc = bend[i] * 4 * t * loose;
+          const dx = toX[i] - fromX[i], dy = toY[i] - fromY[i];
+          let x = fromX[i] + dx * t + Math.sin(slow + sway[i]) * 7 * loose - dy * arc / 260;
+          let y = fromY[i] + dy * t + Math.cos(slow * .8 + sway[i] * 3) * 7 * loose + dx * arc / 260;
+          if (push > .01) {
+            const ax = x - handX, ay = y - handY, far = ax * ax + ay * ay;
+            if (far < reach * reach && far > .01) {
+              const d = Math.sqrt(far), move = (reach - d) * .6 * push / d;
+              x += ax * move;
+              y += ay * move;
+            }
+          }
+          pen.fillRect(x, y, w, h);
+        }
+      }
+      const shown = Math.max(0, (done - .75) * 4);
+      if (shown && !trail) {
+        pen.globalAlpha = Math.min(1, shown);
+        pen.fillStyle = "#94959c";
+        pen.font = `${wide < 560 ? 13 : 14}px Inter, system-ui, sans-serif`;
+        pen.textAlign = "center";
+        names.forEach(([x, y], k) => pen.fillText(kinds[k][0], x, y));
+        pen.globalAlpha = 1;
+      }
+    };
+    const say = (ms) => {
+      const text = (ms / 1000).toFixed(2);
+      digits.forEach((digit, i) => { if (digit.textContent !== text[i]) digit.textContent = text[i]; });
+    };
+    // Cloud, rush, folders, and back. The rush lasts as long as the real thing.
+    const steps = [["cloud", 1300], ["rush", time], ["folders", 2600], ["apart", 900]];
+    let step = 0, since = 0, seen = false, frame = 0;
+    const tick = (now) => {
+      frame = seen ? requestAnimationFrame(tick) : 0;
+      if (!since) since = now;
+      let gone = now - since;
+      if (gone >= steps[step][1]) {
+        // The clock and the files end together, also when a frame comes late.
+        since = now;
+        gone = 0;
+        step = (step + 1) % steps.length;
+      }
+      const [name, long] = steps[step], t = gone / long;
+      if (name === "cloud") { say(0); paint(0, now); }
+      else if (name === "rush") { say(gone); paint(t, now, true); }
+      else if (name === "folders") { say(time); paint(1, now); }
+      else { say(time * (1 - t)); paint(1 - t * t * (3 - 2 * t), now); }
+    };
+    const again = () => {
+      if (still) return;
+      if (step === 0) since = performance.now() - steps[0][1];
+      else if (step === 2) since = performance.now() - steps[2][1];
+    };
+    measure();
+    if (still) document.fonts.ready.then(() => paint(1, 0));
+    else paint(0, 0);
+    clock.addEventListener("click", again);
+    canvas.addEventListener("click", again);
+    canvas.addEventListener("pointermove", (event) => {
+      if (still || event.pointerType === "touch") return;
+      const box = canvas.getBoundingClientRect(), to = [event.clientX - box.left, event.clientY - box.top];
+      if (!hand) [handX, handY] = to;
+      hand = to;
+    });
+    canvas.addEventListener("pointerleave", () => { hand = null; });
+    let was = wide;
+    addEventListener("resize", () => {
+      if (canvas.clientWidth === was) return;
+      was = canvas.clientWidth;
+      measure();
+      if (still) paint(1, 0);
+      else if (!frame) paint(0, 0);
+    });
+    if (!still) new IntersectionObserver((news) => {
+      const now = news.at(-1).isIntersecting;
+      if (now === seen) return;
+      seen = now;
+      if (!seen) return;
+      step = 0;
+      since = 0;
+      if (!frame) frame = requestAnimationFrame(tick);
+    }, { threshold: .35 }).observe(canvas);
   }
 
   // Things that stay put. A pointer pulls at them one after another until someone tries it, and each says why it goes back.
