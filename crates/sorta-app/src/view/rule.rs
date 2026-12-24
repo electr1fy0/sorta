@@ -145,7 +145,7 @@ fn search(app: &App, k: &Kit) -> El {
     let field = TextInput::new(&rule.query)
         .label(t!("Search for files"))
         .placeholder(if rule.is_blank() {
-            t!("Find files: invoice, pdf, older than 30 days\u{2026}")
+            t!("Find files, or type a rule: pdfs older than 30 days to Trash\u{2026}")
         } else {
             t!("Add another condition\u{2026}")
         })

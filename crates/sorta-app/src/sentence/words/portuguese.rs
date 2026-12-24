@@ -22,7 +22,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Subfolders, "com subpastas|incluindo subpastas|incluindo as subpastas|também nas subpastas"),
         (
             Tag::Older,
-            "mais antigos que {}|mais antigas que {}|mais antigo que {}|mais velhos que {}|de mais de {} atrás|há mais de {}|com mais de {} de idade",
+            "com mais de {}|de mais de {}|mais de {}|mais antigos que {}|mais antigas que {}|mais antigo que {}|mais velhos que {}|de mais de {} atrás|há mais de {}|com mais de {} de idade",
         ),
         (
             Tag::Newer,

@@ -483,7 +483,7 @@
  "Regular expression": "रेगुलर एक्सप्रेशन",
  "(\\d+) finds a number, and ${1} puts it in the new name.": "(\\d+) कोई संख्या ढूँढता है, और ${1} उसे नए नाम में रखता है।",
  "Search for files": "फ़ाइलें खोजें",
- "Find files: invoice, pdf, older than 30 days…": "खोजें: invoice, pdf, 30 दिन से पुरानी…",
+ "Find files, or type a rule: pdfs older than 30 days to Trash…": "खोजें, या नियम लिखें: 30 दिन से पुरानी pdf ट्रैश में डालें…",
  "Add another condition…": "एक और शर्त जोड़ें…",
  "What it can mean": "इसका क्या मतलब हो सकता है",
  "New name for {name}": "{name} का नया नाम",

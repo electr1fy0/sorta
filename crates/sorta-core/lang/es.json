@@ -483,7 +483,7 @@
  "Regular expression": "Expresión regular",
  "(\\d+) finds a number, and ${1} puts it in the new name.": "(\\d+) encuentra un número, y ${1} lo pone en el nombre nuevo.",
  "Search for files": "Buscar archivos",
- "Find files: invoice, pdf, older than 30 days…": "Busca: invoice, pdf, más de 30 días…",
+ "Find files, or type a rule: pdfs older than 30 days to Trash…": "Busca, o escribe una regla: pdf de más de 30 días a la papelera…",
  "Add another condition…": "Añadir otra condición…",
  "What it can mean": "Lo que puede querer decir",
  "New name for {name}": "Nombre nuevo para {name}",

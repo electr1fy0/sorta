@@ -251,6 +251,8 @@ impl RuleEditor {
         self.left_over = false;
         let before = self.form();
         self.apply_said(&reading.said);
+        // Before looking for changes by hand, as this changes the name by itself.
+        self.fit_name();
         let after = self.form();
         self.typed = Some(Typed { before, after, reading });
         true

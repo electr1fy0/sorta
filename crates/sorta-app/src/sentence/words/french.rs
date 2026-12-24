@@ -25,7 +25,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         ),
         (
             Tag::Older,
-            "plus anciens que {}|plus anciennes que {}|plus ancien que {}|plus vieux que {}|de plus de {} d’ancienneté|vieux de plus de {}|datant de plus de {}|il y a plus de {}",
+            "de plus de {}|plus de {}|plus anciens que {}|plus anciennes que {}|plus ancien que {}|plus vieux que {}|de plus de {} d’ancienneté|vieux de plus de {}|datant de plus de {}|il y a plus de {}",
         ),
         (
             Tag::Newer,

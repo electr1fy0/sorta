@@ -2737,6 +2737,7 @@ fn a_sentence_fills_in_the_rule_while_it_is_typed() {
     ui.click("rules");
     ui.click("add-rule");
     ui.type_keys("pdfs with invoice in the name to Bills");
+    assert!(!ui.app().rule.query.text.is_empty(), "it stays in the box while it is typed");
     assert_eq!(said(&ui), [(Ask::Type, ".pdf".to_owned()), (Ask::Name, "invoice".to_owned())]);
     assert_eq!(ui.app().rule.folder.text, "Bills");
     wait_until(&mut ui, "two files", |ui| ui.app().rule.ready() == 2);
@@ -2821,4 +2822,18 @@ fn a_folder_that_is_there_is_finished_with_tab() {
     assert_eq!(ui.app().rule.query.text, "pdfs to Images ");
     assert_eq!(ui.app().rule.folder.text, "Images");
     assert!(ui.app().rule.completions.is_empty());
+}
+
+#[test]
+fn a_sentence_stays_in_the_box_whatever_its_files_are() {
+    for words in
+        ["pdfs to Bills", "images older than a week to Old", "music rename to date name", "empty folders to Trash"]
+    {
+        let mut ui = Ui::open();
+        ui.click("rules");
+        ui.click("add-rule");
+        ui.type_keys(words);
+        assert_eq!(ui.app().rule.query.text, words);
+        assert!(!ui.app().rule.lines.is_empty());
+    }
 }

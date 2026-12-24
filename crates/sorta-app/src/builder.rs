@@ -795,6 +795,16 @@ impl RuleEditor {
         editor
     }
 
+    /// Gives the name the parts that the files of the rule have.
+    pub fn fit_name(&mut self) {
+        let kind = self.kind();
+        if kind != self.name.kind {
+            let old = self.name.pattern();
+            let name = if old == self.name.kind.usual() { kind.usual() } else { old };
+            self.name = NameField::new(&name, kind);
+        }
+    }
+
     /// Turns to files or to folders. The files to look through are others then.
     pub fn turn_to(&mut self, folders: bool) {
         if self.folders != folders {
@@ -1547,12 +1557,7 @@ impl App {
         editor.name.make_pieces();
         (editor.note, editor.is_fresh, editor.error) = (None, false, None);
         editor.at = editor.at.min(others.len());
-        let kind = editor.kind();
-        if kind != editor.name.kind {
-            let old = editor.name.pattern();
-            let name = if old == editor.name.kind.usual() { kind.usual() } else { old };
-            editor.name = NameField::new(&name, kind);
-        }
+        editor.fit_name();
         // A mistake in it leaves the marks as they were.
         let find = editor.names().ok().and_then(|names| names.replace);
         if let Ok(finder) = find.map_or(Ok(None), |replace| replace.finder()) {

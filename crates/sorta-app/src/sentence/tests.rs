@@ -357,3 +357,22 @@ fn chinese() {
         ],
     );
 }
+
+#[test]
+fn the_hint_in_the_box_is_understood() {
+    for (lang, text) in [
+        (Lang::English, "pdfs older than 30 days to Trash"),
+        (Lang::Spanish, "pdf de más de 30 días a la papelera"),
+        (Lang::German, "PDFs älter als 30 Tage in den Papierkorb"),
+        (Lang::French, "pdf de plus de 30 jours à la corbeille"),
+        (Lang::Portuguese, "pdf com mais de 30 dias para a lixeira"),
+        (Lang::Hindi, "30 दिन से पुरानी pdf ट्रैश में डालें"),
+        (Lang::Japanese, "30日より古いpdfをゴミ箱へ"),
+        (Lang::Chinese, "超过30天的pdf移到废纸篓"),
+    ] {
+        let reading = read_in(text, lang, true);
+        let said = say(&reading, text);
+        assert!(reading.unknown.is_empty() && reading.said.trash, "{lang:?}: {said}");
+        assert!(said.contains("OlderThan=30 days") && said.contains("Type=.pdf"), "{lang:?}: {said}");
+    }
+}

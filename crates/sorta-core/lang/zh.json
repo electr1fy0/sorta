@@ -483,7 +483,7 @@
  "Regular expression": "正则表达式",
  "(\\d+) finds a number, and ${1} puts it in the new name.": "(\\d+) 匹配数字，${1} 把它放进新名称。",
  "Search for files": "搜索文件",
- "Find files: invoice, pdf, older than 30 days…": "搜索：invoice、pdf、早于30天…",
+ "Find files, or type a rule: pdfs older than 30 days to Trash…": "查找，或直接输入规则：超过30天的pdf移到废纸篓…",
  "Add another condition…": "再添加条件…",
  "What it can mean": "可能的意思",
  "New name for {name}": "{name} 的新名称",
