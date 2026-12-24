@@ -1,21 +1,21 @@
 # Changes
 
-## Unreleased
+## 0.14.0
 
-- Sorta speaks Spanish, German, French, Portuguese, Hindi, Japanese and Simplified Chinese besides English. It takes the computer's language, and **Settings** has **Language** to pick another. Menus outside the window change the next time Sorta starts. The `sorta` command and rules files stay in English.
-- The keyboard now reaches everything you can press, including the choices for how to sort a new folder and the lines that open a group of files. On a sidebar folder, Command with Delete (Ctrl on Windows and Linux) takes it off the list.
-- In a small window, the setup pages scroll instead of being cut off, the preview of a file no longer covers **Open**, and long text and folder names fit.
-- On Windows, the window at the tray icon no longer has black corners.
-- Files that you drop on Sorta's window are sorted by your rules, with **Undo**, instead of opening their folder. A dropped folder still opens, and on **Rules** a file is still only tried.
-- On a Mac, **Check for Updates…** is in the Sorta menu at the top of the screen.
-- The menu bar window shows **Undo** only on the file that you point at or reach with the keyboard.
 - A rule can be about whole folders: choose **Folders** above its conditions. It goes by a folder's name, its total size, how long since anything inside changed, the files inside (mostly, all, some or none of a type, or one with a name), or whether it is empty, and the folder is moved, renamed or put in the Trash as one piece, with one **Undo**. Projects, apps, your home folders, folders that rules fill and folders with something unfinished inside stay. Folders move when you sort, not by watching. The higher rule wins between a folder rule and a file rule with **Include subfolders**. In the command it is `--folders`, with `--mostly`, `--only-has`, `--has-type`, `--has-no-type`, `--has-name` and `--empty`.
 - On a Mac, a rule can look for a Finder tag, or add one without moving the file. **Undo** takes the tag off again. In the command: `--tag`, `--not-tag` and `--add-tag`.
-- On a Mac, Sorta keeps your permission to open folders such as Downloads and Desktop when it updates. It asks one more time after updating to this version.
+- Sorta speaks Spanish, German, French, Portuguese, Hindi, Japanese and Simplified Chinese besides English. It takes the computer's language, and **Settings** has **Language** to pick another. Menus outside the window change the next time Sorta starts. The `sorta` command and rules files stay in English.
+- Files that you drop on Sorta's window are sorted by your rules, with **Undo**, instead of opening their folder. A dropped folder still opens, and on **Rules** a file is still only tried.
 - Drag the folders in the sidebar into the order you want, or move the focused one with Alt (Option on a Mac) and an arrow key.
+- The keyboard now reaches everything you can press, including the choices for how to sort a new folder and the lines that open a group of files. On a sidebar folder, Command with Delete (Ctrl on Windows and Linux) takes it off the list.
 - The title of a folder's page is its path, such as `~/Downloads`.
 - A file in the list shows its name, with the folder it's in set apart at the end of the line.
 - The small folders in the list open only while their files are listed, or when you hold a file over them, no longer when you point at them.
+- The menu bar window shows **Undo** only on the file that you point at or reach with the keyboard.
+- On a Mac, **Check for Updates…** is in the Sorta menu at the top of the screen.
+- In a small window, the setup pages scroll instead of being cut off, the preview of a file no longer covers **Open**, and long text and folder names fit.
+- On Windows, the window at the tray icon no longer has black corners.
+- On a Mac, Sorta keeps your permission to open folders such as Downloads and Desktop when it updates. It asks one more time after updating to this version.
 
 ## 0.13.0
 
