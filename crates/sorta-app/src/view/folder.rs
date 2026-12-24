@@ -1,6 +1,6 @@
 use std::borrow::Cow;
 
-use rune::{Anim, Cursor, Curve, Easing, El, GrowthSpec, Icon, ScrollSpec, Tx, col, icon, row, text};
+use rune::{Anim, Cursor, Curve, Easing, El, GrowthSpec, Icon, PointerEvent, ScrollSpec, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Progress, Spinner, glyphs};
 use sorta_core::Mode;
 
@@ -115,7 +115,29 @@ fn content(app: &App, k: &Kit) -> El {
             Mode::Duplicates | Mode::Rename => return col(),
             _ => {}
         }
-        let drawing = drawings::full_folder(92.0).mb(4.0);
+        let drawing = drawings::playground(&app.toy)
+            .label("Shake the papers")
+            .role("button")
+            .tab_index(-1)
+            .on_pointer_move_local(|app: &mut App, at: PointerEvent, tx: &mut Tx| {
+                if !app.still.get() {
+                    app.toy.brush(at.x, at.y);
+                    tx.wake_at(tx.clock());
+                }
+            })
+            .on_hover_change(|app: &mut App, over, _| {
+                if !over {
+                    app.toy.leave();
+                }
+            })
+            .on_press(|app: &mut App, tx: &mut Tx| {
+                if !app.still.get() {
+                    app.toy.shake();
+                    tx.wake_at(tx.clock());
+                }
+            })
+            .key("toy")
+            .mb(-20.0);
         return centered_under(k, drawing, "All sorted", "Every file here is where your rules want it.").key("empty");
     }
     let kit = k.clone();
@@ -165,7 +187,8 @@ fn unreadable(app: &App, k: &Kit, error: &str) -> El {
 /// What stands before the name of a group: a folder with its files in it, or a symbol.
 pub fn symbol(k: &Kit, symbol: GroupIcon, files: usize, open: bool) -> El {
     if symbol == GroupIcon::Folder {
-        return drawings::folder(FOLDER, files, open);
+        // Held open under a file, it comes a little closer.
+        return drawings::folder(FOLDER, files, open).scale(if open { 1.18 } else { 1.0 });
     }
     row().w(FOLDER).min_w(FOLDER).justify_center().child(icon(glyph(symbol), 16.0).color(k.c.icon_base))
 }

@@ -1,9 +1,10 @@
 //! Drawings larger than an icon, in the blue of the website and the app's icon. They are for empty pages and
 //! previews, not for lists.
 
-use rune::{Color, El, Icon, Shadow, col, icon, row};
+use rune::{Anim, Color, El, Icon, Shadow, col, icon, row};
 
 use super::objects;
+use crate::toy::{self, AREA, Toy};
 
 /// The two halves of a folder, 160 by 120 in a square. Files go between them.
 static BACK: Icon = Icon {
@@ -107,24 +108,22 @@ drawing!(
     r##"<path d="M66 56a14 14 0 1 1 20 12.500c-4 2-6 4.500-6 9" fill="none" stroke="#3b8bf0" stroke-width="6.500" stroke-linecap="round"/><circle cx="80" cy="92" r="4.500" fill="#3b8bf0"/>"##
 );
 
-/// A folder with a few files in it. It is three quarters as high as it is wide.
-pub fn full_folder(width: f32) -> El {
-    // Drawn for 92 points.
-    let at = |points: f32| points * width / 92.0;
-    let sheet = |x: f32, y: f32, turn: f32, ink: u32| {
-        let line = |w: f32| row().w(at(w)).h(at(2.0)).radius(at(1.0)).fill(Color::srgb(ink));
-        let sheet = col().absolute(at(x), at(y)).w(at(34.0)).h(at(42.0)).radius(at(3.0));
-        paper(sheet).pt(at(8.0)).pl(at(6.0)).gap(at(4.0)).child(line(18.0)).child(line(22.0)).rotate(turn)
-    };
-    row()
-        .w(width)
-        .h(width * 0.75)
-        .child(icon(&BACK, width).absolute(0.0, 0.0))
-        .child(sheet(14.0, 7.0, -0.1, 0xf0a58c))
-        .child(sheet(44.0, 7.0, 0.09, 0x9cc9ae))
-        .child(sheet(29.0, 3.0, 0.0, 0x9dbbe8))
-        .child(icon(&FRONT, width).absolute(0.0, 0.0))
-        .a11y_hidden()
+/// The folder of "All sorted", whose papers can be flicked about.
+pub fn playground(toy: &Toy) -> El {
+    const WIDTH: f32 = 104.0;
+    const PAPER: (f32, f32) = (34.0, 42.0);
+    let (left, top) = ((AREA.0 - WIDTH) / 2.0, 66.0);
+    let mut area = row().w(AREA.0).h(AREA.1).child(icon(&BACK, WIDTH).absolute(left, top));
+    for (i, loose) in toy.papers.iter().enumerate() {
+        let [x, y] = toy::home(i);
+        let [x, y] = [x + loose.at[0] - PAPER.0 / 2.0, y + loose.at[1] - PAPER.1 / 2.0];
+        let color = [0xf0a58c, 0x9cc9ae, 0x9dbbe8][i % 3];
+        let line = |w: f32| row().w(w).h(2.0).radius(1.0).fill(Color::srgb(color));
+        let sheet = col().absolute(x, y).w(PAPER.0).h(PAPER.1).radius(3.0);
+        let sheet = paper(sheet).pt(8.0).pl(6.0).gap(4.0).child(line(18.0)).child(line(22.0)).child(line(14.0));
+        area = area.child(sheet.rotate(toy::lie(i) + loose.turn).rotate_motion(Anim::INSTANT));
+    }
+    area.child(icon(&FRONT, WIDTH).absolute(left, top))
 }
 
 /// The same folder for a line of a list, `width` by six sevenths of it. The more `files` it has, the fuller it

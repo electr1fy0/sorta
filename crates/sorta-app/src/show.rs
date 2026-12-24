@@ -162,6 +162,8 @@ pub struct Show {
     /// When the new list was known and the lines began to move, in seconds after the start.
     turn: Option<f64>,
     handing_over: bool,
+    /// Files come back out of the folders, after Undo. The lines are where they belong already.
+    back: bool,
     /// How many the new list has been there for.
     frames: usize,
 }
@@ -231,8 +233,13 @@ impl Show {
             }
         }
         let slide = (width - AROUND_NAMES).max(0.0) / 2.0 + ARROW;
-        let show = Show { lines, cards, slide, start: None, turn: None, handing_over: false, frames: 0 };
+        let show = Show { lines, cards, slide, start: None, turn: None, handing_over: false, back: false, frames: 0 };
         (!show.cards.is_empty() || show.names() > 0).then_some(show)
+    }
+
+    /// The same files on their way out of the folders again, over a list that is read already.
+    pub fn back(lines: Vec<Line>, trips: Vec<Trip>, width: f32) -> Option<Self> {
+        Some(Show { back: true, ..Self::new(lines, trips, width)? })
     }
 
     /// How many new names there are to see.
@@ -252,7 +259,7 @@ impl Show {
     /// How long it takes if the new list is there in time.
     #[cfg(test)]
     pub fn duration(&self) -> f64 {
-        self.done() + FADE + GLIDE + HAND_OVER
+        if self.back { self.done() + HAND_OVER } else { self.done() + FADE + GLIDE + HAND_OVER }
     }
 
     /// How long the lines glide. With nothing left, the page comes in at once.
@@ -273,16 +280,21 @@ impl Show {
     /// Whether it is time for [`Show::turn_to`]. It must hear at each tick whether the folder has been read.
     pub fn wants_new_list(&mut self, clock: f64, is_read: bool) -> bool {
         self.frames = if is_read { self.frames + 1 } else { 0 };
-        self.turn.is_none() && self.frames > LAID_OUT && self.start.is_some_and(|start| clock - start >= self.done())
+        !self.back
+            && self.turn.is_none()
+            && self.frames > LAID_OUT
+            && self.start.is_some_and(|start| clock - start >= self.done())
     }
 
     /// Whether the new list still isn't there, although it should be.
     pub fn is_tired_of_waiting(&self, clock: f64) -> bool {
-        self.turn.is_none() && self.start.is_some_and(|start| clock - start >= self.done() + PATIENCE)
+        let waiting = !self.back && self.turn.is_none();
+        waiting && self.start.is_some_and(|start| clock - start >= self.done() + PATIENCE)
     }
 
     pub fn is_over(&self, clock: f64) -> bool {
         let end = self.turn.map(|turn| turn + FADE + self.glide() + HAND_OVER);
+        let end = if self.back { Some(self.done() + HAND_OVER) } else { end };
         self.start.zip(end).is_some_and(|(start, end)| clock - start >= end)
     }
 
@@ -307,6 +319,58 @@ impl Show {
         }
     }
 
+    /// Where a card is, `along` the way from its file to its folder, and how far it is up between two lines.
+    fn along(&self, card: &Card, along: f32) -> ([f32; 2], f32) {
+        let to = &self.lines[card.to];
+        let to = [to.middle(), to.from];
+        match card.path {
+            Path::Around(from) => {
+                let x = from + (to[0] - from) * along;
+                // Up into the space between the lines before the words, and down at the icon.
+                let up = ease(((from - x) / 34.0).clamp(0.0, 1.0));
+                let down = ease(((x - to[0]) / 26.0).clamp(0.0, 1.0));
+                ([x, to[1] - GAP * up * down], up)
+            }
+            Path::Straight(from) => ([from[0] + (to[0] - from[0]) * along, from[1] + (to[1] - from[1]) * along], 0.0),
+        }
+    }
+
+    /// The way in, played backwards.
+    fn tick_back(&mut self, t: f64) -> bool {
+        for card in &self.cards {
+            let u = part(t - card.leaves, FLIGHT);
+            let (at, up) = self.along(card, 1.0 - ease(u));
+            card.offset.set(at);
+            let out = (u / 0.28).min(1.0);
+            card.scale.set((1.0 - 0.25 * up) * (0.6 + 0.4 * out));
+            // Beside the names it fades, and on its own line it stays.
+            let gone = match card.path {
+                Path::Around(_) => ((u - 0.75) / 0.25).max(0.0),
+                Path::Straight(_) => 0.0,
+            };
+            card.opacity.set(out * (1.0 - gone));
+        }
+        let mut changed = false;
+        for (n, line) in self.lines.iter_mut().enumerate() {
+            line.offset.set([0.0, line.from]);
+            line.opacity.set(1.0);
+            let mut opens = false;
+            let mut kick = 0.0_f32;
+            for leaves in self.cards.iter().filter(|card| card.to == n).map(|card| card.leaves) {
+                opens |= (leaves - 0.06..leaves + 0.14).contains(&t);
+                kick = kick.max((PI * part(t - leaves, 0.16)).sin());
+            }
+            line.scale.set(1.0 + 0.12 * kick);
+            let Content::Folder { open, .. } = &mut line.content else { continue };
+            changed |= opens != *open;
+            *open = opens;
+        }
+        let handing_over = t >= self.done();
+        changed |= handing_over != self.handing_over;
+        self.handing_over = handing_over;
+        changed
+    }
+
     /// Moves everything to where it is at `clock`. Returns whether something has to be drawn again, besides
     /// what moves.
     pub fn tick(&mut self, clock: f64) -> bool {
@@ -314,30 +378,23 @@ impl Show {
         let t = clock - *self.start.get_or_insert(clock);
         // Before the turn, this is before it all.
         let since = self.turn.map_or(-1.0, |turn| t - turn);
+        if self.back {
+            return self.tick_back(t) || changed;
+        }
 
         for card in &self.cards {
             let u = part(t - card.leaves, FLIGHT);
             let along = ease(u);
-            let to = &self.lines[card.to];
-            let to = [to.middle(), to.from];
             // It gets small only as it goes in.
             let into = part(t - card.leaves - FLIGHT * 0.72, FLIGHT * 0.28);
-            match card.path {
-                Path::Around(from) => {
-                    let x = from + (to[0] - from) * along;
-                    // Up into the space between the lines before the words, and down at the icon.
-                    let up = ease(((from - x) / 34.0).clamp(0.0, 1.0));
-                    let down = ease(((x - to[0]) / 26.0).clamp(0.0, 1.0));
-                    card.offset.set([x, to[1] - GAP * up * down]);
-                    card.scale.set((1.0 - 0.25 * up) * (1.0 - 0.4 * into));
-                    card.opacity.set(part(t, 0.1) * (1.0 - into * into));
-                }
-                Path::Straight(from) => {
-                    card.offset.set([from[0] + (to[0] - from[0]) * along, from[1] + (to[1] - from[1]) * along]);
-                    card.scale.set(1.0 - 0.4 * into);
-                    card.opacity.set(1.0 - into * into);
-                }
-            }
+            let (at, up) = self.along(card, along);
+            card.offset.set(at);
+            let shown = match card.path {
+                Path::Around(_) => part(t, 0.1),
+                Path::Straight(_) => 1.0,
+            };
+            card.scale.set((1.0 - 0.25 * up) * (1.0 - 0.4 * into));
+            card.opacity.set(shown * (1.0 - into * into));
         }
         let mut names = 0;
         for (n, line) in self.lines.iter_mut().enumerate() {
@@ -449,6 +506,21 @@ mod tests {
         let ends: Vec<_> = show.lines.iter().map(|line| (line.offset.get()[1], line.opacity.get())).collect();
         assert_eq!(ends[..2].iter().map(|end| end.1).collect::<Vec<_>>(), [0.0, 0.0]);
         assert_eq!(ends[2..], [(18.0, 1.0), (54.0, 1.0)]);
+    }
+
+    #[test]
+    fn after_undo_the_files_come_back_out() {
+        let trip = Trip { to: 0, files: vec![(picture(), None), (picture(), None)] };
+        let mut show = Show::back(vec![line("a", 18.0)], vec![trip], 700.0).unwrap();
+        show.tick(0.0);
+        show.tick(0.15);
+        assert!(!show.is_over(0.15) && !show.wants_new_list(0.15, true) && show.cards[0].opacity.get() > 0.0);
+        let early = show.cards[0].offset.get()[0];
+        show.tick(0.35);
+        assert!(show.cards[0].offset.get()[0] > early);
+        show.tick(0.6);
+        assert!(show.is_handing_over() && show.is_over(0.7) && !show.is_tired_of_waiting(9.0));
+        assert!(show.cards.iter().all(|card| card.opacity.get() == 0.0));
     }
 
     #[test]

@@ -27,6 +27,7 @@ mod system;
 mod templates;
 #[cfg(test)]
 mod tests;
+mod toy;
 mod tray;
 mod update;
 mod view;
@@ -76,7 +77,13 @@ fn setup(app: &mut App, waker: rune::Waker) {
     }
 }
 
+/// The serif of the website, for the large titles. The rest keeps the font of the kit.
+const FRAUNCES: &[u8] = include_bytes!("../../../assets/fraunces.ttf");
+
 fn poll(app: &mut App, _: f64, tx: &mut Tx) -> bool {
+    if !std::mem::replace(&mut app.has_fonts, true) {
+        tx.add_font(FRAUNCES);
+    }
     let changed = app.receive() | app.tick(tx);
     tray::sync(app);
     changed

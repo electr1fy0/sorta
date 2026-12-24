@@ -332,9 +332,24 @@ the old ones, line by line. Then lines that are done fade, and the others glide 
   a glitch, so files keep their size on the way and take 0.4 seconds.
 - Only lines on screen are in it, and at most four files for each folder, so it takes less than 1.3 seconds for any
   number of files.
-- It uses the icons and pictures of the list. The glossy blue folder in `view/drawings.rs` is for empty pages and
-  previews: large ones flying over the list looked out of place.
+- It uses the folders and pictures of the list, at their size there. Large glossy folders flying over the list looked
+  out of place.
+- After **Undo** it is played backwards, over the new list: the files come out of their folders, and lines that are
+  open get theirs back. It starts once that list has its place on the page.
 - With reduced motion there is none.
+
+## Things to look at
+
+Folders, files and the well-known folders in the sidebar are drawn as objects in the style of the website, in
+`view/drawings.rs` and `view/objects.rs`. They have colors of their own, the same in the light and dark looks. The
+layout stays as calm as it was: buttons, settings and the rule builder are plain.
+
+- A folder in the list has more papers the more files go into it. It opens a little under the pointer, and stays open
+  under a dragged file.
+- Under **All sorted** the papers can be flicked out with the pointer, or all at once with a press, and tidy
+  themselves (`toy.rs`). Nothing waits for it, and with reduced motion nothing moves.
+- Large titles are in Fraunces, the serif of the website (`assets/fraunces.ttf`, with its license next to it). The
+  font is added at the first frame, so that the kit's own stays for everything else.
 
 ## Looking at files
 

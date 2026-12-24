@@ -32,6 +32,7 @@ use crate::show::{self, Content, End, Line as ShowLine, Picture, ROW_HEIGHT, Sho
 use crate::skill;
 use crate::system::{self, Trouble, Watched};
 use crate::templates::Templates;
+use crate::toy::Toy;
 use crate::tray::{self, MenuBar};
 use crate::update::Updates;
 
@@ -143,6 +144,8 @@ pub struct Folder {
     trying: Option<(String, String)>,
     /// The key of the line that has the keyboard's attention, if it is about a file.
     pub current: Option<String>,
+    /// The files that Undo just put back, and for how many frames the list with them has been there.
+    putting_back: Option<(HashSet<String>, usize)>,
     /// The file that is being dragged, and the line and folder that it is over.
     pub dragged: Option<String>,
     pub over: Option<(String, String)>,
@@ -239,6 +242,10 @@ pub struct App {
     pub list_at: Live<[f32; 4]>,
     /// The system asks for less motion.
     pub still: Cell<bool>,
+    /// The papers of "All sorted".
+    pub toy: Toy,
+    /// The fonts of the app's own have been added.
+    pub has_fonts: bool,
     pub settings_note: Option<String>,
     pub inbox_picker: SelectState,
     pub open_at_login: Option<bool>,
@@ -329,6 +336,8 @@ impl App {
             stage: [0.0; 4],
             list_at: Live::new([0.0; 4]),
             still: Cell::new(false),
+            toy: Toy::default(),
+            has_fonts: false,
             settings_note: None,
             inbox_picker: SelectState::default(),
             open_at_login: None,
@@ -990,6 +999,7 @@ impl App {
         self.folder.request = u64::MAX;
         self.folder.finished = None;
         self.folder.show = None;
+        self.folder.putting_back = None;
         self.history_note = None;
         self.run(move |sorta, link| {
             let progress = folder_reporter(link.clone(), u64::MAX);
@@ -1014,6 +1024,7 @@ impl App {
             self.folder.chosen_before.clear();
         }
         self.folder.show = result.as_ref().ok().and_then(|record| self.show_of(record));
+        self.folder.putting_back = result.as_ref().ok().and_then(|record| self.put_back_by(record));
         self.preview();
         let went_well = result.is_ok();
         match result {
@@ -1037,10 +1048,16 @@ impl App {
     pub fn tick(&mut self, tx: &mut Tx) -> bool {
         if self.page != Page::Folder {
             self.folder.show = None;
+            self.folder.putting_back = None;
             return false;
         }
         let toast = self.folder.finished.as_mut().is_some_and(|done| done.tick(tx));
-        self.tick_show(tx) | toast
+        let toy = self.toy.is_moving();
+        if toy {
+            self.toy.tick(tx.clock());
+            tx.wake_at(tx.clock());
+        }
+        self.tick_show(tx) | self.tick_putting_back(tx) | toast | toy
     }
 
     fn tick_show(&mut self, tx: &mut Tx) -> bool {
@@ -1073,9 +1090,22 @@ impl App {
         {
             return None;
         }
-        let plan = self.folder.plan.as_ref()?;
+        self.folder.plan.as_ref()?;
         let gone: HashSet<&str> = record.operations.iter().map(|op| op.source.as_str()).collect();
         let mut lines = self.lines_on_screen(&gone);
+        let trips = self.trips(&gone, &lines);
+        for line in &mut lines {
+            if let Content::Rename { picture, turn, .. } = &mut line.content {
+                let turned = Turn { old: Live::new(1.0), new: Live::new([0.0; 2]) };
+                *turn = gone.contains(&*picture.file).then_some(turned);
+            }
+        }
+        Show::new(lines, trips, self.stage[2])
+    }
+
+    /// Which files go between the lines on screen and the folders of the list, out of those in `moved`.
+    fn trips(&self, moved: &HashSet<&str>, lines: &[ShowLine]) -> Vec<Trip> {
+        let Some(plan) = &self.folder.plan else { return Vec::new() };
         let own = |file: &str| {
             let is = |line: &ShowLine| match &line.content {
                 Content::File { picture, .. } => picture.file == file,
@@ -1089,7 +1119,7 @@ impl App {
             if *icon == GroupIcon::Rename {
                 continue;
             }
-            let files = operations.iter().map(|op| &plan.operations[*op]).filter(|op| gone.contains(&*op.source));
+            let files = operations.iter().map(|op| &plan.operations[*op]).filter(|op| moved.contains(&*op.source));
             // Copies go to the one that is kept.
             let kept = files.clone().next().and_then(|op| {
                 let group = plan.duplicate_groups.iter().find(|group| group.id == op.group_id)?;
@@ -1103,13 +1133,35 @@ impl App {
             let files = files.take(show::FILES).map(|op| (self.picture_of(&op.source), own(&op.source)));
             trips.push(Trip { to, files: files.collect() });
         }
-        for line in &mut lines {
-            if let Content::Rename { picture, turn, .. } = &mut line.content {
-                let turned = Turn { old: Live::new(1.0), new: Live::new([0.0; 2]) };
-                *turn = gone.contains(&*picture.file).then_some(turned);
-            }
+        trips
+    }
+
+    /// The files that an Undo of this folder put back, to show them on their way out of the folders.
+    fn put_back_by(&self, record: &Record) -> Option<(HashSet<String>, usize)> {
+        if self.page != Page::Folder || self.still.get() || record.mode != Mode::Undo || !self.shows(record) {
+            return None;
         }
-        Show::new(lines, trips, self.stage[2])
+        let files = record.operations.iter().map(|op| op.destination.clone()).collect();
+        Some((files, 0))
+    }
+
+    /// Starts that show once the list that has the files again has been laid out.
+    fn tick_putting_back(&mut self, tx: &mut Tx) -> bool {
+        let Some((_, frames)) = &mut self.folder.putting_back else { return false };
+        if self.folder.work.is_some() {
+            return false;
+        }
+        *frames += 1;
+        tx.wake_at(tx.clock());
+        // The list has a place on the page after two frames.
+        if *frames <= 2 {
+            return false;
+        }
+        let Some((files, _)) = self.folder.putting_back.take() else { return false };
+        let lines = self.lines_on_screen(&HashSet::new());
+        let trips = self.trips(&files.iter().map(String::as_str).collect(), &lines);
+        self.folder.show = Show::back(lines, trips, self.stage[2]);
+        true
     }
 
     fn picture_of(&self, file: &str) -> Picture {

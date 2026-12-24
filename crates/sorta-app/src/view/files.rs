@@ -1,9 +1,9 @@
 //! What every line about a file can do: show a small picture, open a preview, and go to another folder.
 
-use rune::{El, Icon, Key, KeyEvent, Mods, Pixels, PointerPress, SurfaceFit, Tx, col, icon, row};
+use rune::{Color, El, Icon, Key, KeyEvent, Mods, Pixels, PointerPress, SurfaceFit, Tx, col, icon, row, text};
 use rune_kit::{Button, Dialog, Kit, Menu, MenuItem, Spinner, glyphs};
 
-use super::{ChildIf, label, muted, objects};
+use super::{ChildIf, drawings, muted, objects};
 use crate::rows::{file_name, size};
 use crate::shortcuts::Command;
 use crate::state::App;
@@ -92,26 +92,38 @@ pub fn line(app: &App, k: &Kit, key: &str, file: &str, content: El) -> El {
 pub fn can_be_dragged(k: &Kit, file: &str, line: El) -> El {
     let (payload, dragged, k) = (file.to_owned(), file.to_owned(), k.clone());
     line.on_drag_payload(move |app: &App| app.can_choose().then(|| rune::DragPayload::new(Dragged(payload.clone()))))
-        .drag_preview(move |app: &App| {
-            let name = label(&k, file_name(&dragged).to_owned()).truncate_middle().max_w(260.0);
-            row()
-                .h(36.0)
-                .pl(6.0)
-                .pr(12.0)
-                .gap(8.0)
-                .center_y()
-                .radius(k.radius.md)
-                .fill(k.c.bg_base)
-                .border(1.0, k.c.border_muted)
-                .child(small_picture(app, &k, &dragged))
-                .child(name)
-        })
+        .drag_preview(move |app: &App| picked_up(app, &k, &dragged))
         // Below the pointer, so the name of the folder stays in sight.
         .drag_ghost_offset(14.0, 28.0)
         .on_payload_drag_start(|app: &mut App, payload, _| {
             app.drag(payload.downcast_ref::<Dragged>().map(|dragged| dragged.0.as_str()));
         })
         .on_payload_drag_end(|app: &mut App, _, _| app.drag(None))
+}
+
+/// A file in the hand: a slip of paper that hangs a little askew, on the others that come with it.
+fn picked_up(app: &App, k: &Kit, file: &str) -> El {
+    let ink = Color::srgb(0x1b2438);
+    let ops = app.folder.plan.iter().flat_map(|plan| &plan.operations);
+    // A file may take others along, which belong to it.
+    let set = ops.clone().find(|op| op.source == file).map(|op| op.set(false));
+    let count = set.map_or(1, |set| ops.filter(|op| op.set(false) == set).count());
+    let name = text(file_name(file).to_owned()).font(k.ty.ui_medium).color(ink).truncate_middle().max_w(240.0);
+    let slip = || row().h(40.0).radius(6.0);
+    let front = drawings::paper(slip()).pl(8.0).pr(14.0).gap(10.0).center_y();
+    let front = front.child(small_picture(app, k, file)).child(name).rotate(-0.055);
+    let mut stack = row().padding(8.0);
+    for (i, turn) in [0.05, -0.12].into_iter().enumerate().take(count.clamp(1, 2)).rev() {
+        let under = drawings::paper(slip()).absolute(10.0 + 3.0 * i as f32, 10.0 + 2.0 * i as f32);
+        stack = stack.child(under.right_frac(0.0).rotate(turn));
+    }
+    let stack = stack.child(front);
+    let more = (count > 1).then(|| {
+        let many = text(count.to_string()).font(k.ty.small).color(Color::WHITE);
+        let badge = row().h(20.0).min_w(20.0).px(6.0).radius(10.0).center_y().justify_center();
+        badge.fill(k.c.bg_accent).child(many).absolute(0.0, 0.0)
+    });
+    stack.child_if(more)
 }
 
 /// Whether a dragged file would go to this folder if it was let go now.

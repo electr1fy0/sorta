@@ -4,7 +4,7 @@
 use rune::{Beat, Color, Easing, El, Sequence, Span, Transition, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, IconButton, IconButtonVariant, Kit, glyphs};
 
-use super::{ChildIf, muted, small, trouble};
+use super::{ChildIf, drawings, muted, small, trouble};
 use crate::finished::Place;
 use crate::rows::file_name;
 use crate::shortcuts::Command;
@@ -208,15 +208,18 @@ const CATCH: &[Beat] = &[
 fn landing(place: &Place, count: usize, k: &Kit) -> El {
     /// The toast has come in by then.
     const DELAY: f64 = 0.15;
-    let symbol = if *place == Place::Trash { &super::TRASH } else { &glyphs::FOLDER };
+    let symbol = || match place {
+        Place::Trash => row().w(20.0).justify_center().child(icon(&super::TRASH, 16.0).color(k.c.icon_base)),
+        Place::Folder(_) => drawings::folder(20.0, 1, false),
+    };
     if count == 0 {
-        return icon(symbol, 16.0).color(k.c.icon_base);
+        return symbol();
     }
-    let mut mark = row().w(16.0).h(16.0);
+    let mut mark = row().w(20.0).h(18.0);
     for i in 0..count.min(4) {
         let sheet = row().w(5.0).h(6.0).radius(1.0).fill(k.c.bg_accent);
-        let sheet = sheet.absolute(3.0 + 1.7 * i as f32, 5.0).key(format!("sheet:{i}"));
+        let sheet = sheet.absolute(5.0 + 2.0 * i as f32, 5.0).key(format!("sheet:{i}"));
         mark = mark.child(sheet.sequence(Sequence::new(DROP).delay(DELAY + 0.09 * i as f64)));
     }
-    mark.child(icon(symbol, 16.0).color(k.c.icon_base).key("mark").sequence(Sequence::new(CATCH).delay(DELAY)))
+    mark.child(symbol().absolute(0.0, 0.0).key("mark").sequence(Sequence::new(CATCH).delay(DELAY)))
 }

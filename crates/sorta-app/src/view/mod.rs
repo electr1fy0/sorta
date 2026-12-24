@@ -20,7 +20,7 @@ pub use sidebar::pick_folder;
 
 use std::path::{Path, PathBuf};
 
-use rune::{Color, Cx, El, Icon, Shadow, TextStyle, Tx, col, row, text};
+use rune::{Color, Cx, El, Family, Icon, Shadow, TextStyle, Tx, col, row, text};
 use rune_kit::shell::{SplitView, Toolbar};
 use rune_kit::{CheckboxColors, Kit};
 
@@ -181,7 +181,7 @@ fn small(k: &Kit, content: impl Into<String>) -> El {
 }
 
 fn heading(k: &Kit) -> TextStyle {
-    TextStyle { size: 20.0, ..k.ty.body_medium }.lh(26.0)
+    TextStyle { size: 24.0, weight: 400.0, family: Family::Named("Fraunces"), ..k.ty.body_medium }.lh(30.0)
 }
 
 /// One idea in the middle of an empty page, below a drawing.
