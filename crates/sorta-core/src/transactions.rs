@@ -83,6 +83,9 @@ pub struct Record {
     /// Where files were that were put back since. Until that is all of them, the rest can still be undone.
     #[serde(default, skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     pub put_back: Vec<String>,
+    /// Shared by the changes that one press made in several folders, which each have a record of their own.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub batch: Option<String>,
 }
 
 impl Record {
@@ -195,13 +198,25 @@ impl Sorta {
     ///
     /// A file that can't be moved is skipped and reported. Cancelling puts everything back.
     pub fn apply(&self, plan: &Plan, selected: Option<&HashSet<String>>, job: &Job) -> Result<Record> {
-        let record = self.apply_with(plan, selected, false, job, &|_| Ok(()))?;
+        let record = self.apply_with(plan, selected, false, None, job, &|_| Ok(()))?;
+        self.run_commands(record, job)
+    }
+
+    /// The same as one of several folders that are changed together.
+    pub fn apply_in_batch(
+        &self,
+        plan: &Plan,
+        selected: &HashSet<String>,
+        batch: &str,
+        job: &Job,
+    ) -> Result<Record> {
+        let record = self.apply_with(plan, Some(selected), false, Some(batch), job, &|_| Ok(()))?;
         self.run_commands(record, job)
     }
 
     /// The same for files that arrived in a watched folder.
     pub fn apply_arrivals(&self, plan: &Plan, job: &Job) -> Result<Record> {
-        let record = self.apply_with(plan, None, true, job, &|_| Ok(()))?;
+        let record = self.apply_with(plan, None, true, None, job, &|_| Ok(()))?;
         self.run_commands(record, job)
     }
 
@@ -246,6 +261,7 @@ impl Sorta {
         plan: &Plan,
         selected: Option<&HashSet<String>>,
         arrivals: bool,
+        batch: Option<&str>,
         job: &Job,
         step: &dyn Fn(&str) -> Result<()>,
     ) -> Result<Record> {
@@ -300,6 +316,7 @@ impl Sorta {
             into: plan.into.clone(),
             notes: Vec::new(),
             put_back: Vec::new(),
+            batch: batch.map(str::to_owned),
         };
         self.save(&record)?;
         step("saved intent")?;
@@ -670,8 +687,9 @@ fn keep_verified_duplicates(
         return Ok(operations);
     }
     // The keeper itself may move: that happens later and doesn't change what is in it.
-    let leaving: HashSet<String> =
-        operations.iter().filter(|op| op.is_extra_copy()).map(|op| op.source.clone()).collect();
+    let leaving: Vec<&String> = operations.iter().filter(|op| op.is_extra_copy()).map(|op| &op.source).collect();
+    // The keeper can be in another folder, and is a full path then.
+    let going: HashSet<PathBuf> = leaving.into_iter().map(|rel| paths::on_disk(root, rel)).collect();
     let intact = |rel: &str, expected: &Fingerprint| -> Result<bool> {
         match hash_unchanged(&paths::on_disk(root, rel), rel, expected, u64::MAX, job) {
             Ok(hash) => Ok(!hash.is_empty() && hash == expected.sha256),
@@ -694,7 +712,7 @@ fn keep_verified_duplicates(
                 Some(ok) => *ok,
                 None => {
                     let expected = group.fingerprints.get(&group.keeper);
-                    let ok = !leaving.contains(&group.keeper)
+                    let ok = !going.contains(&paths::on_disk(root, &group.keeper))
                         && expected.is_some_and(|fp| fp.sha256 == op.fingerprint.sha256)
                         && expected.map_or(Ok(false), |fp| intact(&group.keeper, fp))?;
                     keepers.insert(&group.id, ok);
@@ -1484,7 +1502,7 @@ mod tests {
                 count.set(count.get() + 1);
                 if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
             };
-            if bench.sorta.apply_with(&plan, None, false, &Job::default(), &step).is_ok() {
+            if bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &step).is_ok() {
                 assert!(crash_at > 6);
                 break;
             }
@@ -1761,7 +1779,7 @@ mod tests {
     fn starting_another_program_does_not_hide_an_interrupted_change() {
         let bench = Bench::new(&[("a.txt", "1")]);
         let crash = |text: &str| if text == "before move" { Err(Error::new("crash", "")) } else { Ok(()) };
-        bench.sorta.apply_with(&bench.sort(), None, false, &Job::default(), &crash).unwrap_err();
+        bench.sorta.apply_with(&bench.sort(), None, false, None, &Job::default(), &crash).unwrap_err();
         let done = AtomicBool::new(false);
         std::thread::scope(|scope| {
             for _ in 0..4 {
@@ -1799,7 +1817,7 @@ mod tests {
                     count.set(count.get() + 1);
                     if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
                 };
-                if bench.sorta.apply_with(&plan, None, false, &Job::default(), &step).is_ok() {
+                if bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &step).is_ok() {
                     assert!(crash_at > 6, "{crash_at}");
                     break;
                 }
@@ -1822,7 +1840,7 @@ mod tests {
             count.set(count.get() + 1);
             if count.get() > 3 { Err(Error::new("crash", "")) } else { Ok(()) }
         };
-        bench.sorta.apply_with(&bench.sort(), None, false, &Job::default(), &step).unwrap_err();
+        bench.sorta.apply_with(&bench.sort(), None, false, None, &Job::default(), &step).unwrap_err();
         std::fs::write(bench.root.join("a.txt"), "newer").unwrap();
         let id = bench.sorta.interrupted().unwrap()[0].id.clone();
         let record = bench.sorta.recover(&id, &Job::default()).unwrap();
@@ -2280,7 +2298,7 @@ mod tests {
                 count.set(count.get() + 1);
                 if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
             };
-            if let Ok(record) = bench.sorta.apply_with(&plan, None, false, &Job::default(), &step) {
+            if let Ok(record) = bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &step) {
                 bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
                 assert!(crash_at > 3);
                 break;
@@ -2338,7 +2356,7 @@ mod tests {
                 count.set(count.get() + 1);
                 if count.get() > crash_at { Err(Error::new("crash", "")) } else { Ok(()) }
             };
-            if bench.sorta.apply_with(&plan(), None, false, &Job::default(), &step).is_ok() {
+            if bench.sorta.apply_with(&plan(), None, false, None, &Job::default(), &step).is_ok() {
                 assert!(crash_at > 3);
                 break;
             }

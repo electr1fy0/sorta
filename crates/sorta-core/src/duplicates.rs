@@ -5,10 +5,12 @@ use std::collections::hash_map::Entry;
 use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::path::Path;
 
+use crate::across::{full_path, owner};
 use crate::compile::Candidate;
 use crate::hash::{HashCache, hash_unchanged};
 use crate::platform::{Stat, stat};
-use crate::scan::FoundFile;
+use crate::ignore::Ignore;
+use crate::scan::{FoundFile, scan};
 use crate::sorta::Job;
 use crate::{DuplicateGroup, Error, FolderCopy, Kind, Result, Skipped, names, paths, together};
 
@@ -81,6 +83,73 @@ pub(crate) fn find(
     found.groups.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.keeper.cmp(&b.keeper)));
     found.folders = originals.folder_copies(files, &groups_of, &leaving);
     Ok(found)
+}
+
+/// One file of a set of the same ones in several folders.
+#[derive(Debug, Clone)]
+pub struct Member {
+    /// Which folder it is in.
+    pub root: usize,
+    /// Its full path, written with `/`.
+    pub path: String,
+    pub fingerprint: crate::Fingerprint,
+    /// It is the one of its folder that stays.
+    pub stays: bool,
+    /// It is clearly an extra copy of another one in its own folder.
+    pub clear: bool,
+    /// Another file needs it where it is.
+    pub needed: bool,
+}
+
+/// The files that are the same in these folders, which are given with what each leaves alone. A file that several
+/// of them reach, as with folders inside each other, counts once.
+pub(crate) fn across(
+    names: &[String],
+    folders: &[(usize, &Path, &Ignore)],
+    deep: bool,
+    cache_dir: &Path,
+    job: &Job,
+) -> Result<Vec<crate::across::Same>> {
+    let mut all = Vec::new();
+    let mut seen = HashSet::new();
+    let mut needed = HashSet::new();
+    let mut roots = HashMap::new();
+    let depth = if deep { usize::MAX } else { 0 };
+    for &(at, root, ignore) in folders {
+        let mut files = scan(root, depth, false, ignore, job)?.files;
+        files.retain(|file| owner(names, &full_path(&names[at], &file.rel)) == Some(at));
+        for file in &mut files {
+            file.rel = full_path(&names[at], &file.rel);
+        }
+        needed.extend(together::needed(files.iter()));
+        // The same file under two names must not be taken for two, or the only one could go.
+        files.retain(|file| seen.insert((file.fingerprint.device, file.fingerprint.inode)));
+        roots.extend(files.iter().map(|file| (file.rel.clone(), at)));
+        all.extend(files);
+    }
+    let originals = Originals::new(&all);
+    let groups = group_by_content(&all, cache_dir, &mut Found::default(), job)?;
+    let mut sets = Vec::new();
+    for (id, members) in groups {
+        let mut found = Vec::new();
+        for &(at, ..) in folders {
+            let near: Vec<FoundFile> = members.iter().filter(|file| roots[&file.rel] == at).cloned().collect();
+            let Some(stays) = original(&near).map(|file| file.rel.clone()) else { continue };
+            let extras = extras(&near, &stays, &originals);
+            found.extend(near.into_iter().map(|file| Member {
+                root: at,
+                stays: file.rel == stays,
+                clear: extras.get(&file.rel) == Some(&false),
+                needed: needed.contains(&file.rel),
+                path: file.rel,
+                fingerprint: file.fingerprint,
+            }));
+        }
+        let Some(original) = original(&members).map(|file| file.rel.clone()) else { continue };
+        sets.push(crate::across::Same { id, size: members[0].fingerprint.size, original, members: found });
+    }
+    sets.sort_by(|a, b| b.size.cmp(&a.size).then_with(|| a.original.cmp(&b.original)));
+    Ok(sets)
 }
 
 /// The folders that are named like a copy of a folder next to them.

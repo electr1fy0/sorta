@@ -3,6 +3,7 @@
 //! Start with [`Sorta::plan`]. It reads a folder and proposes changes without making any.
 //! [`Sorta::apply`] makes them, and [`Sorta::undo_plan`] proposes the way back.
 
+mod across;
 mod actions;
 pub mod case;
 mod compile;
@@ -37,7 +38,9 @@ mod transactions;
 mod trash;
 mod watch;
 
+pub use across::{Across, Same, full_path, own, owner};
 pub use actions::{Extras, run_command};
+pub use duplicates::Member;
 pub use elsewhere::{is_elsewhere, shown};
 pub use error::{Error, Result};
 pub use hash::write_atomic;

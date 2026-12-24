@@ -111,5 +111,6 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
         into: String::new(),
         notes: Vec::new(),
         put_back: Vec::new(),
+        batch: None,
     })
 }
