@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Describes Sorta 0.14.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<!-- Describes Sorta 0.15.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -424,7 +424,8 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   </article>
   <article class="fold">
     <h3>Files that belong together</h3>
-    <p>A Live Photo and its video move together. So do a RAW photo and its JPEG, and a film and its subtitles.</p>
+    <p>A Live Photo and its video move together. So do a RAW photo and its JPEG, and a film with its subtitles, notes, poster and fan art. The parts of a map layer and of an archive in pieces stay together too.</p>
+    <p>A file that a saved web page, a playlist, a disc sheet or a link in the folder points at stays where it is, with the file that points at it. Sorta can’t see links from elsewhere on your computer.</p>
   </article>
 </section>
 
@@ -444,7 +445,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
     <h3>Find extra copies</h3>
     <p>Type <code>copies</code> in the search above a folder’s files and press <kbd>Return</kbd>, then choose <b class="ui">Move to Trash</b> or a folder under <b class="ui">Action</b>. Sorta compares what is inside them, not their names, so only files that are exactly the same count.</p>
     <p>Copies are listed below the one marked <b class="ui">Kept</b>: the oldest one whose name and folders don’t say it is a copy, as “beach copy.jpg” and “beach (1).jpg” do. To keep another, press <b class="ui">Keep</b> next to it. The last copy never goes.</p>
-    <p>Only clear extra copies are ticked for you: those next to the kept file, or named like a copy, such as <code>report (1).pdf</code>. The same file in other folders is listed under <b class="ui">Also in other folders</b>. Tick one to include it. Saved rules and watched folders never take those.</p>
+    <p>Only clear extra copies are ticked for you: those named like a copy, such as <code>report (1).pdf</code>, and those next to the kept file. Identical files next to each other aren’t ticked when that is normal there, such as numbered frames of an animation, code, settings and data files. They are listed, and you can tick them. The same file in other folders is listed under <b class="ui">Also in other folders</b>. Tick one to include it. Saved rules and watched folders never take those.</p>
     <p>A copied folder, such as <code>Review - Copy</code> next to <code>Review</code>, is one line, and the arrow shows its files. Files in it that differ stay. Its empty folders go with it, and undo brings them back.</p>
   </article>
   <article>
@@ -491,7 +492,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   </article>
   <article class="fold" id="clean" data-words="clean up tidy copy final version dates duplicate suffix">
     <h3>What Clean up the name does</h3>
-    <p>It takes “(1)”, “copy”, “Copy of” and “final” off a name, and a version such as “v3” next to them. It writes dates as 2026-12-22, and removes double spaces and <code>%20</code>. A plain “Contract v2” keeps its version.</p>
+    <p>It takes “(1)” to “(9)”, “copy”, “Copy of” and “final” off a name, and a version such as “v3” next to them. “Catch (22)”, “Hard copy” and “Fair Copy” stay as they are, and “final” stays if the plain name is taken. It writes dates as 2026-12-22, and removes double spaces and <code>%20</code>. A plain “Contract v2” keeps its version.</p>
     <div class="names">
       <s>Copy of notes.txt</s><i>→</i><b>notes.txt</b>
       <s>report (1).pdf</s><i>→</i><b>report.pdf</b>
@@ -693,6 +694,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
       <div><dt><code>\d{4}-\d{2}-\d{2}</code></dt><dd>Has a date: “Screenshot 2026-12-02.png”.</dd></div>
       <div><dt><code>\(\d+\)\.[^.]+$</code></dt><dd>A numbered copy: “report (1).pdf”.</dd></div>
       <div><dt><code>(?i)invoice|receipt</code></dt><dd>Either word, in any capitals.</dd></div>
+      <div><dt><code>(?i)(^|[^a-z])tax([^a-z]|$)</code></dt><dd>The whole word “tax”: “my tax.pdf” and “Tax_return.pdf”, but not “syntax.pdf”.</dd></div>
       <div><dt><code>^scan\d*\.pdf$</code></dt><dd>Only “scan.pdf”, “scan3.pdf” and so on.</dd></div>
     </dl>
     <p><b>Renaming.</b> Each pair of brackets keeps what it found. In the new text, <code>${1}</code> is the first, <code>${2}</code> the second. Only the name is searched, never the ending, and you see every new name before anything changes.</p>
@@ -749,6 +751,10 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
     <p><b class="ui">New template</b> makes one without a folder. To keep rules of yours, choose <b class="ui">Save these rules as a template</b> in the <b>⋯</b> menu on <b class="ui">Rules</b>, or press the bookmark on one rule. <b class="ui">Save as template</b> is also under <b>⋯</b> while you make a rule.</p>
   </article>
   <article class="fold">
+    <h3>Rules from a download</h3>
+    <p>Rules that arrive inside a folder you downloaded start switched off, so they can’t move anything until you turn them on. Read them first. Many tools on Linux don’t mark what was downloaded, so there Sorta can’t tell.</p>
+  </article>
+  <article class="fold">
     <h3>Share your rules</h3>
     <p>In the <b>⋯</b> menu on <b class="ui">Rules</b>, <b class="ui">Export…</b> saves a folder’s rules to a file, and <b class="ui">Import…</b> adds the rules from one on top. <b class="ui">Start over</b> takes every rule of the folder away, so you can choose again.</p>
   </article>
@@ -765,8 +771,10 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
       <div><dt><code>IMG_[0-9]*</code></dt><dd><code>[0-9]</code> is one digit.</dd></div>
       <div><dt><code>Work in progress</code></dt><dd>A file or folder with exactly this name.</dd></div>
       <div><dt><code>School/notes/*</code></dt><dd>With a <code>/</code>, it is a path inside the folder.</dd></div>
+      <div><dt><code>**/drafts</code></dt><dd>That name at any depth.</dd></div>
+      <div><dt><code>School/**</code></dt><dd>Everything in that folder.</dd></div>
     </dl>
-    <p>Sorta also goes by a <code>.gitignore</code> or <code>.sortaignore</code> file in the folder, and always leaves <code>node_modules</code> alone.</p>
+    <p>Sorta also goes by a <code>.gitignore</code> or <code>.sortaignore</code> file in the folder, and always leaves <code>node_modules</code> alone. On a Mac and Windows, capitals don’t matter in these patterns.</p>
   </article>
 </section>
 
@@ -783,9 +791,9 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
   </div>
   <article>
     <h3>Sort files as they arrive</h3>
-    <p>Open a folder and tick <b class="ui">Watch for new files</b>. A finished download is sorted after about a second. Other new files wait until they haven’t changed for five seconds.</p>
+    <p>Open a folder and tick <b class="ui">Watch for new files</b>. A finished download is sorted after about a second. Other new files wait until they haven’t changed for five seconds, and a file that was seen to grow waits 30 seconds. On Linux, a file that a program is still writing to waits too.</p>
     <p>Want a new file to stay a while, so you can use it first? Give its rule the condition <b class="ui">Not used for</b> or <b class="ui">Age</b>, such as <code>2 hours</code>. It moves once it is old enough. If you used <b class="ui">Wait before sorting</b> in an older version, your rules already have this.</p>
-    <p>Files that were already there stay put. So does a file you put back yourself.</p>
+    <p>Files that were already there stay put. So does a file you put back yourself, or one that you rename.</p>
   </article>
   <article class="fold">
     <h3>Keep Sorta running</h3>
@@ -831,7 +839,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
   </article>
   <article class="fold">
     <h3>When a file can’t go back</h3>
-    <p>Sorta leaves a file alone if you moved it since, or if another file has taken its old place. It puts back the rest and tells you. Files you only edited still go back.</p>
+    <p>Sorta leaves a file alone if you moved it since, or if another file has taken its old place. It puts back the rest and tells you. Files you only edited still go back. Undo also works after you rename or move the folder that was sorted.</p>
     <p>Files in a Trash that was emptied are gone for good.</p>
   </article>
   <article class="fold">
@@ -851,11 +859,13 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
       <li><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#k-library"/></svg>Photo, music and video libraries</li>
       <li><svg viewBox="0 0 32 32" aria-hidden="true"><use href="#k-web"/></svg>The folder a browser saves next to a web page</li>
     </ul>
+    <p>The same goes for other work that finds its files by where they are: Unity games, music, video, 3D and design projects, LaTeX papers, websites, notebooks, notes with attachments, backups and catalogs.</p>
     <p>If you open one of them yourself, Sorta says why it stays as it is. Choose <b class="ui">Sort it anyway</b> if you are sure.</p>
   </article>
   <article>
     <h3>Always off limits</h3>
-    <p>Sorta never moves files in folders that belong to your system.</p>
+    <p>Sorta never moves files in folders that belong to your system, or in the folders where programs keep their settings, such as <code>~/.ssh</code>, <code>~/.config</code> and <code>AppData</code>.</p>
+    <p>It also puts nothing where files run by themselves or are trusted, such as the folder for programs that start at login, or a <code>.git</code> folder. A rule that tries says so as you type the folder, and can’t be saved.</p>
   </article>
   <article class="fold">
     <h3>Also skipped</h3>
