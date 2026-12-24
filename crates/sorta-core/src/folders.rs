@@ -912,6 +912,22 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_stays_if_the_rule_above_it_cannot_run_at_all() {
+        // A file is where the higher rule's folder should be.
+        let t = Bench::new(&["Trip/ticket.pdf", "Trip/beach.jpg", "Papers"]);
+        let plan = t.plan(ORDER);
+        assert_eq!(t.moves(&plan), Vec::<String>::new());
+        assert!(t.skipped(&plan, "Trip").starts_with("Trip/ticket.pdf: "));
+    }
+
+    #[test]
+    fn a_folder_rule_that_is_off_holds_nothing_back() {
+        let t = Bench::new(&["Trip/beach.jpg"]);
+        let off = ORDER.replace("fit: folders}", "fit: folders, priority: -1}");
+        assert_eq!(t.moves(&t.plan(&off)), ["Trip/beach.jpg > Images/beach.jpg"]);
+    }
+
+    #[test]
     fn files_renamed_or_trashed_first_come_back_with_their_folder() {
         let rules = "top_rule_wins: true\nrules:\n  - {trash: true, keywords: [junk], subfolders: true}\n  \
                      - {stay: true, keywords: [notes], case: snake, subfolders: true}\n  \

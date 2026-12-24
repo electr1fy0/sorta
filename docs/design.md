@@ -311,6 +311,11 @@ Some files are left where they are by every way of moving or renaming, and no ru
 
 They aren't written into the rules file, so every folder gets them, and **Never touch** holds only the user's own.
 
+Some folders can't be sorted at all: the system's, the ones that run or trust what is in them (`places.rs`), and
+those where programs keep their settings, such as `~/.config` and `AppData`. Rules that are inside a folder and came
+with a download are read as switched off (`Sorta::config`). This relies on the mark that browsers and unzip tools
+leave, which many Linux tools don't.
+
 ## Files that belong together
 
 `sorta-core/src/together.rs` finds the file that others follow, by name: the photo of a Live Photo, the JPEG of a RAW
@@ -323,6 +328,10 @@ gets a new name. A plan has all of them or none.
 - A rule that trashes JPEGs takes only the JPEG, and leaves the RAW photo and its notes. Other pairs go together.
 - While watching, none of them moves until all that are there are complete.
 - `sorta move` does exactly what the list says.
+
+A file that another one in the folder names stays, and so does the one that names it: saved web pages, `.m3u`
+playlists, `.cue` sheets and links in the folder (`linked.rs`). Links from elsewhere on the disk can't be found
+without reading the whole disk, so those still break when their file moves.
 
 ## Watching
 
