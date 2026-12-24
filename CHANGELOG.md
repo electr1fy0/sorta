@@ -13,6 +13,7 @@
 - **Not used for** is now part of **Age**: older than, newer than or **not opened for**. It counts the same things as before.
 - The rule builder has one **Rename** action, where each line says how: a new name, clean up, replace text or letter case.
 - The list in the rule builder says what will happen, such as **2 will move**. What fits but stays is in a closed **2 stay** line below, with the reason for each.
+- On a Mac, the **⋯** menu of the menu bar window opens over an app in full screen. It is now a frosted menu that Sorta draws itself.
 
 ## 0.15.0
 

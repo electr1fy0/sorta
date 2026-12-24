@@ -6,7 +6,7 @@ use sorta_core::{n, t};
 use std::path::Path;
 
 use jiff::tz::TimeZone;
-use rune::{Cx, El, PopupItem, PopupMenu, ScrollSpec, SurfaceFit, SystemMaterial, Tx, col, icon, row, text};
+use rune::{Cx, El, ScrollSpec, SurfaceFit, SystemMaterial, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonSkin, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Switch, glyphs};
 use sorta_core::Past;
 
@@ -36,7 +36,7 @@ const LONG_END: f32 = 148.0;
 pub const RADIUS: f32 = if GLASS { 12.0 } else { 0.0 };
 
 /// A Mac draws the window as glass, and a solid button sits on that like a hole. There a button is a light
-/// tint that lets the glass through, and the menu is the system's own.
+/// tint that lets the glass through, and the menu is frosted.
 const GLASS: bool = cfg!(target_os = "macos");
 
 fn button(k: &Kit, label: &'static str) -> Button {
@@ -296,19 +296,13 @@ fn bar(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
 /// What is rarely needed, behind three dots.
 fn more(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let dots = IconButton::new(&super::MORE).variant(IconButtonVariant::GhostMuted).help(t!("More"));
-    if GLASS && rune::popup_menu_supported() {
-        let dots = dots.on_press(|_: &mut App, tx: &mut Tx| {
-            let menu = PopupMenu::new().item(PopupItem::new(QUIT.0, tr(QUIT.1)));
-            tx.popup_menu(menu, "more", |_: &mut App, picked, tx| match picked {
-                Some(id) if id == QUIT.0 => tx.quit(),
-                _ => {}
-            });
-        });
-        return dots.build(k).key("more");
-    }
     let dots = dots.on_press(|app: &mut App| app.menu_bar.more = !app.menu_bar.more);
-    Menu::new("more")
-        .trigger(dots.build(k).key("more"))
+    let mut menu = Menu::new("more");
+    // Drawn in the window, because over an app in full screen a Mac never puts its own menu on screen.
+    if GLASS {
+        menu = menu.backdrop_blur(20.0).surface_fill(k.c.layer_01.alpha(0.6));
+    }
+    menu.trigger(dots.build(k).key("more"))
         .open(app.menu_bar.more)
         .on_close(|app: &mut App| app.menu_bar.more = false)
         .item(MenuItem::new(tr(QUIT.1)).key(QUIT.0).on_select_tx(|_: &mut App, tx| tx.quit()))
