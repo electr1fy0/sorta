@@ -657,10 +657,12 @@ fn condition(k: &Kit, asked: &Line, folders: bool) -> El {
         .key(key.clone());
     // There is only one way to ask some things.
     let how = (!ask.words().is_empty()).then(|| words_select(asked, folders).build_trigger(k));
+    // "not opened for" is long, and what is typed after it needs the room.
+    let column = if ask == Ask::Unused { FIELD - 34.0 } else { FIELD + longer().0 };
     let content = row()
         .gap(2.0)
         .center_y()
-        .child(row().w(FIELD + longer().0).min_w(FIELD + longer().0).child(field))
+        .child(row().w(column).min_w(column).child(field))
         .child_if(how)
         .child(input.grow(1.0).min_w(0.0));
     let line = line(k, ask_icon(ask), content, Some(remove)).key(format!("line:{key}"));
