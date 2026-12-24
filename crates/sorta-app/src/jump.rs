@@ -156,6 +156,8 @@ impl App {
     /// Whether the bar has somewhere to work: a folder that was opened, and nothing in the way.
     pub fn can_jump(&self) -> bool {
         let busy = self.is_applying() || self.is_building() || self.look.is_some();
+        // What is shown there is the past.
+        let busy = busy || self.looking_back().is_some();
         let setting_up = matches!(self.page, Page::Setup(_) | Page::Welcome) || self.lesson.is_some();
         let somewhere = self.folder.path.is_dir() || self.page == Page::All;
         !busy && !setting_up && somewhere
@@ -309,6 +311,8 @@ impl App {
         if self.jump.window {
             // The window stays, to say what happened and offer Undo.
             self.jump.sent = true;
+            // The window of Sorta may be looking at how a folder was, which this changes.
+            self.stop_looking_back();
             self.apply_many(changes);
         } else if self.page == Page::All {
             self.close_jump();

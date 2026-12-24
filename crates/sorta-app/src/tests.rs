@@ -3017,3 +3017,12 @@ fn the_bar_on_the_all_page_works_on_every_folder() {
     assert!(!ui.app().jump.open && ui.app().page == Page::All);
     assert!(desktop.join("Work/Plan.pdf").exists() && ui.downloads.join("Work/Invoice April.pdf").exists());
 }
+
+#[test]
+fn the_bar_stays_shut_while_looking_back() {
+    let mut ui = Ui::open();
+    ui.click("apply");
+    ui.look_back();
+    ui.shortcut(Key::Text("k".into()));
+    assert!(!ui.app().jump.open && ui.app().looking_back().is_some());
+}
