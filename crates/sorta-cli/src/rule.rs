@@ -82,6 +82,21 @@ pub struct Which {
     /// For folders: most files in it are of these types, such as "images"
     #[arg(long, value_name = "TYPES")]
     mostly: Vec<String>,
+    /// For folders: every file in it is of these types, such as "images"
+    #[arg(long, value_name = "TYPES")]
+    only_has: Vec<String>,
+    /// For folders: a file in it is of one of these types, such as ".psd"
+    #[arg(long, value_name = "TYPES")]
+    has_type: Vec<String>,
+    /// For folders: no file in it is of these types
+    #[arg(long, value_name = "TYPES")]
+    has_no_type: Vec<String>,
+    /// For folders: a file in it has one of these in its name
+    #[arg(long, value_name = "WORDS")]
+    has_name: Vec<String>,
+    /// For folders: there is no file in it
+    #[arg(long)]
+    empty: bool,
     /// With one of these Finder tags (Mac only)
     #[arg(long, value_name = "TAGS")]
     tag: Vec<String>,
@@ -172,6 +187,11 @@ pub enum Part {
     AddTag,
     Folders,
     Mostly,
+    OnlyHas,
+    HasType,
+    HasNoType,
+    HasName,
+    Empty,
     Tag,
     NotTag,
     Title,
@@ -248,6 +268,11 @@ impl Flags {
             || !which.not_text.is_empty()
             || which.extra_copy
             || !which.mostly.is_empty()
+            || !which.only_has.is_empty()
+            || !which.has_type.is_empty()
+            || !which.has_no_type.is_empty()
+            || !which.has_name.is_empty()
+            || which.empty
             || !which.tag.is_empty()
             || !which.not_tag.is_empty();
         rule.words.retain(|words| {
@@ -315,6 +340,28 @@ impl Flags {
         } else if drop(Part::Mostly) {
             only_if.mostly.clear();
         }
+        if !which.only_has.is_empty() {
+            only_if.only_has = Matcher::types(&which.only_has.join(","))?.iter().map(Matcher::text).collect();
+        } else if drop(Part::OnlyHas) {
+            only_if.only_has.clear();
+        }
+        if !which.has_type.is_empty() {
+            only_if.has_type = Matcher::types(&which.has_type.join(","))?.iter().map(Matcher::text).collect();
+        } else if drop(Part::HasType) {
+            only_if.has_type.clear();
+        }
+        if !which.has_no_type.is_empty() {
+            only_if.has_no_type = Matcher::types(&which.has_no_type.join(","))?.iter().map(Matcher::text).collect();
+        } else if drop(Part::HasNoType) {
+            only_if.has_no_type.clear();
+        }
+        if !which.has_name.is_empty() {
+            let words = which.has_name.iter().flat_map(|words| words.split(','));
+            only_if.has_name = words.map(str::trim).filter(|w| !w.is_empty()).map(str::to_owned).collect();
+        } else if drop(Part::HasName) {
+            only_if.has_name.clear();
+        }
+        only_if.empty = which.empty || only_if.empty && !drop(Part::Empty);
         rule.folders = which.folders || rule.folders && !drop(Part::Folders);
         rule.subfolders = which.subfolders || rule.subfolders && !drop(Part::Subfolders);
 
@@ -463,6 +510,16 @@ pub struct Shown {
     #[serde(skip_serializing_if = "Vec::is_empty")]
     mostly: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
+    only_has: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    has_type: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    has_no_type: Vec<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    has_name: Vec<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    empty: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
     tag: Vec<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     not_tag: Vec<String>,
@@ -502,6 +559,20 @@ impl Shown {
             run: rule.also.run.clone(),
             add_tag: rule.also.tags.clone(),
             folders: rule.folders,
+            only_has: name_types(&only_if.only_has)
+                .iter()
+                .map(|name| name.trim_start_matches('.').to_lowercase())
+                .collect(),
+            has_type: name_types(&only_if.has_type)
+                .iter()
+                .map(|name| name.trim_start_matches('.').to_lowercase())
+                .collect(),
+            has_no_type: name_types(&only_if.has_no_type)
+                .iter()
+                .map(|name| name.trim_start_matches('.').to_lowercase())
+                .collect(),
+            has_name: only_if.has_name.clone(),
+            empty: only_if.empty,
             mostly: name_types(&only_if.mostly)
                 .iter()
                 .map(|name| name.trim_start_matches('.').to_lowercase())
@@ -538,10 +609,15 @@ impl Shown {
     pub fn flags(&self) -> String {
         let mut out = Vec::new();
         let value = serde_json::to_value(self).unwrap_or_default();
-        const ORDER: [&str; 35] = [
+        const ORDER: [&str; 40] = [
             "folders",
             "every",
             "mostly",
+            "only_has",
+            "has_type",
+            "has_no_type",
+            "has_name",
+            "empty",
             "tag",
             "not_tag",
             "add_tag",

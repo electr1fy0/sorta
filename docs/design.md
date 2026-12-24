@@ -259,7 +259,9 @@ compared.
 
 A rule is about files or about folders (`fit: folders`, code in `sorta-core/src/folders.rs`). Older versions don't
 know that word and skip the whole rule. A folder rule takes the folders directly in the sorted folder. It can ask for
-the name, the total size, how long since anything inside arrived or changed, and what most of its files are. The
+the name, the total size, how long since anything inside arrived or changed, the files inside (mostly, all, some or none
+of a type, or one with a name: `mostly`, `only_has`, `has_type`, `has_no_type`, `has_name`), and whether it is empty (`empty`: no file in it,
+hidden ones count, empty folders inside don't). The
 folder is moved, renamed or trashed as one piece, and only within one disk.
 
 A mistake here costs a whole folder, so the folder is read all the way through, and it stays when it is, or holds:

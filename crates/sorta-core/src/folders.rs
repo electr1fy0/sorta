@@ -50,6 +50,8 @@ pub(crate) struct Inside {
     pub changed: i64,
     /// The names of the files in it, in lower case, but not the hidden ones.
     pub names: Vec<String>,
+    /// Whether there is any file in it, hidden ones too, other than what a system leaves everywhere.
+    pub has_files: bool,
     /// Changes when anything in it is added, removed, renamed or written.
     pub digest: String,
     /// Why it has to stay where it is, if it does.
@@ -138,6 +140,7 @@ pub(crate) fn survey(path: &Path, rel: &str, ignore: Option<&Ignore>, job: &Job)
                     folders.push((at, child));
                 }
                 _ => {
+                    inside.has_files = true;
                     lines.push(format!("{child}\0{}\0{}", found.size, found.mod_time));
                     if found.kind == FileKind::File {
                         inside.size = inside.size.saturating_add(found.size);
@@ -736,5 +739,30 @@ mod tests {
         // A rule that asks folders what only files can answer is left out.
         let wrong = Config::parse("rules:\n  - trash: true\n    fit: folders\n    text: [x]\n").unwrap();
         assert!(wrong.rules.is_empty() && !wrong.warnings.is_empty());
+    }
+
+    #[test]
+    fn folders_are_picked_by_what_is_in_them() {
+        let t = Bench::new(&[
+            "design/art/poster.psd",
+            "design/notes.txt",
+            "bills/Invoice March.pdf",
+            "hidden/.keep",
+            "empty/inner/",
+            "empty/.DS_Store",
+        ]);
+        let moved = |condition: &str| {
+            let plan = t.plan(&format!("rules:\n  - folder: Out\n    fit: folders\n    {condition}\n"));
+            t.moves(&plan)
+        };
+        assert_eq!(moved("has_type: [.psd]"), ["design > Out/design"]);
+        // Not design, which has notes beside the poster, and not the folders without a file to show.
+        assert_eq!(moved("only_has: [.pdf]"), ["bills > Out/bills"]);
+        assert_eq!(moved("only_has: [.psd]"), Vec::<String>::new());
+        assert_eq!(moved("has_name: [invoice]"), ["bills > Out/bills"]);
+        let without = moved("has_no_type: [.psd, .pdf]");
+        assert_eq!(without, ["empty > Out/empty", "hidden > Out/hidden"]);
+        // A folder with only a hidden file isn't empty: trashing it would lose that file.
+        assert_eq!(moved("empty: true"), ["empty > Out/empty"]);
     }
 }

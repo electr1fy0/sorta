@@ -67,7 +67,8 @@ fn ask_icon(ask: Ask) -> &'static Icon {
         "Website" => &GLOBE,
         "Text inside" => &glyphs::FILE_TEXT,
         "Is an extra copy" => &glyphs::COPY,
-        "Mostly" => &glyphs::FILE,
+        "Files inside" => &glyphs::FILE,
+        "Is empty" => &glyphs::FOLDER,
         "Tag" => &LABEL,
         _ => &glyphs::CHECK,
     }

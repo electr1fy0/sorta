@@ -185,6 +185,16 @@ pub struct Conditions {
     pub extra_copy: bool,
     /// Only for folders: most of the files in it have one of these endings, such as `.jpg`.
     pub mostly: Vec<String>,
+    /// Only for folders: every file in it has one of these endings, and there is one.
+    pub only_has: Vec<String>,
+    /// Only for folders: a file in it has one of these endings.
+    pub has_type: Vec<String>,
+    /// Only for folders: no file in it has one of these endings.
+    pub has_no_type: Vec<String>,
+    /// Only for folders: a file in it has one of these in its name.
+    pub has_name: Vec<String>,
+    /// Only for folders: there is no file in it, only folders with none, if any.
+    pub empty: bool,
     /// It has one of these Finder tags. Only a Mac has them, and elsewhere a rule that asks takes nothing.
     pub tags: Vec<String>,
     /// It has none of these.
@@ -260,11 +270,12 @@ impl Conditions {
             let tags = platform::tags(&file.path);
             wanted.iter().any(|wanted| tags.iter().any(|tag| squash(tag) == squash(wanted)))
         };
-        let holds_mostly = |endings: &[String]| {
-            let names = file.folder.as_ref().map(|inside| &inside.names[..]).unwrap_or_default();
-            let of_these = |name: &&String| endings.iter().any(|end| name.ends_with(&end.to_lowercase()));
-            names.iter().filter(of_these).count() * 2 > names.len()
-        };
+        let names = || file.folder.as_ref().map(|inside| &inside.names[..]).unwrap_or_default();
+        let ends_in = |name: &String, endings: &[String]| endings.iter().any(|end| name.ends_with(&end.to_lowercase()));
+        let holds_mostly =
+            |endings: &[String]| names().iter().filter(|name| ends_in(name, endings)).count() * 2 > names().len();
+        let has_name =
+            |words: &[String]| names().iter().any(|name| words.iter().any(|word| squash(name).contains(&squash(word))));
         let says = |list: &[String]| {
             let text = match look.unread {
                 Some(unread) => look.cache.known_text(file).unwrap_or_else(|| {
@@ -275,7 +286,7 @@ impl Conditions {
             };
             list.iter().any(|words| text.squashed.contains(&squash(words)))
         };
-        let asks: [&dyn Fn() -> Answer; 13] = [
+        let asks: [&dyn Fn() -> Answer; 18] = [
             &|| self.larger_than.map(|limit| (size > limit.0, "too small")),
             &|| self.smaller_than.map(|limit| (size < limit.0, "too large")),
             &|| self.extra_copy.then(|| (look.copies.is_extra(&file.rel, deep), "not an extra copy")),
@@ -283,6 +294,20 @@ impl Conditions {
             &|| self.newer_than.map(|age| (!past(age), "too old")),
             &|| self.unused_for.map(|age| (since(age, look.used(file)), "used too recently")),
             &|| (!self.mostly.is_empty()).then(|| (holds_mostly(&self.mostly), "mostly other files")),
+            &|| {
+                let all = || !names().is_empty() && names().iter().all(|name| ends_in(name, &self.only_has));
+                (!self.only_has.is_empty()).then(|| (all(), "other files inside too"))
+            },
+            &|| self.empty.then(|| (file.folder.as_ref().is_some_and(|inside| !inside.has_files), "not empty")),
+            &|| {
+                let has = || names().iter().any(|name| ends_in(name, &self.has_type));
+                (!self.has_type.is_empty()).then(|| (has(), "no file of that type inside"))
+            },
+            &|| {
+                let none = || !names().iter().any(|name| ends_in(name, &self.has_no_type));
+                (!self.has_no_type.is_empty()).then(|| (none(), "has a file of a type it leaves out"))
+            },
+            &|| (!self.has_name.is_empty()).then(|| (has_name(&self.has_name), "no file with that name inside")),
             &|| (!self.tags.is_empty()).then(|| (tagged(&self.tags), "without that tag")),
             &|| (!self.not_tags.is_empty()).then(|| (!tagged(&self.not_tags), "with a tag it leaves out")),
             &|| (!self.from.is_empty()).then(|| (came_from(&self.from), "from somewhere else")),
@@ -301,6 +326,22 @@ impl Conditions {
     pub fn describe(&self) -> Vec<String> {
         let mut out = Vec::new();
         out.extend(self.extra_copy.then(|| "that are extra copies".to_owned()));
+        if !self.only_has.is_empty() {
+            let kinds = crate::config::name_types(&self.only_has);
+            out.push(format!("that have only {}", kinds.join(" or ").to_lowercase()));
+        }
+        out.extend(self.empty.then(|| "that are empty".to_owned()));
+        if !self.has_type.is_empty() {
+            let kinds = crate::config::name_types(&self.has_type);
+            out.push(format!("that have a file of type {}", kinds.join(" or ").to_lowercase()));
+        }
+        if !self.has_no_type.is_empty() {
+            let kinds = crate::config::name_types(&self.has_no_type);
+            out.push(format!("that have no {}", kinds.join(" or ").to_lowercase()));
+        }
+        if !self.has_name.is_empty() {
+            out.push(format!("that have a file named {}", self.has_name.join(" or ")));
+        }
         if !self.mostly.is_empty() {
             let kinds = crate::config::name_types(&self.mostly);
             out.push(format!("that hold mostly {}", kinds.join(" or ").to_lowercase()));

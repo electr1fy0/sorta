@@ -43,13 +43,18 @@ pub enum Ask {
     NotText,
     ExtraCopy,
     Mostly,
+    OnlyHas,
+    HasType,
+    HasNoType,
+    HasName,
+    Empty,
     Tagged,
     NotTagged,
     Every,
 }
 
 impl Ask {
-    pub const ALL: [Ask; 22] = [
+    pub const ALL: [Ask; 27] = [
         Ask::Name,
         Ask::NotName,
         Ask::Starts,
@@ -69,13 +74,18 @@ impl Ask {
         Ask::NotText,
         Ask::ExtraCopy,
         Ask::Mostly,
+        Ask::OnlyHas,
+        Ask::HasType,
+        Ask::HasNoType,
+        Ask::HasName,
+        Ask::Empty,
         Ask::Tagged,
         Ask::NotTagged,
         Ask::Every,
     ];
 
     /// The first way to ask about each thing.
-    pub const FIRST: [Ask; 11] = [
+    pub const FIRST: [Ask; 12] = [
         Ask::Name,
         Ask::Type,
         Ask::OlderThan,
@@ -85,6 +95,7 @@ impl Ask {
         Ask::Text,
         Ask::ExtraCopy,
         Ask::Mostly,
+        Ask::Empty,
         Ask::Tagged,
         Ask::Every,
     ];
@@ -93,7 +104,7 @@ impl Ask {
     pub fn fits(self, folders: bool) -> bool {
         match self.field() {
             "Name" | "Size" | "Age" | "Every file" => true,
-            "Mostly" => folders,
+            "Files inside" | "Is empty" => folders,
             "Tag" => sorta_core::HAS_TAGS,
             _ => !folders,
         }
@@ -110,7 +121,8 @@ impl Ask {
             Ask::Text | Ask::NotText => "Text inside",
             Ask::ExtraCopy => "Is an extra copy",
             Ask::Every => "Every file",
-            Ask::Mostly => "Mostly",
+            Ask::Mostly | Ask::OnlyHas | Ask::HasType | Ask::HasNoType | Ask::HasName => "Files inside",
+            Ask::Empty => "Is empty",
             Ask::Tagged | Ask::NotTagged => "Tag",
         }
     }
@@ -129,7 +141,12 @@ impl Ask {
             Ask::NewerThan => "newer than",
             Ask::LargerThan => "larger than",
             Ask::SmallerThan => "smaller than",
-            Ask::Unused | Ask::ExtraCopy | Ask::Every | Ask::Mostly => "",
+            Ask::Mostly => "mostly",
+            Ask::OnlyHas => "all",
+            Ask::HasType => "some",
+            Ask::HasNoType => "none",
+            Ask::HasName => "named",
+            Ask::Unused | Ask::ExtraCopy | Ask::Every | Ask::Empty => "",
         }
     }
 
@@ -150,7 +167,11 @@ impl Ask {
             Ask::SmallerThan => "1 MB",
             Ask::From | Ask::NotFrom => "example.com",
             Ask::Text | Ask::NotText => "account statement",
-            Ask::ExtraCopy | Ask::Every => "",
+            Ask::ExtraCopy | Ask::Every | Ask::Empty => "",
+            Ask::OnlyHas => "images",
+            Ask::HasType => ".psd, videos",
+            Ask::HasNoType => "documents",
+            Ask::HasName => "invoice",
             Ask::Mostly => "images, videos",
             Ask::Tagged | Ask::NotTagged => "Red, Work",
         }
@@ -158,7 +179,7 @@ impl Ask {
 
     /// Whether there is something to fill in.
     pub fn takes_text(self) -> bool {
-        !matches!(self, Ask::ExtraCopy | Ask::Every)
+        !matches!(self, Ask::ExtraCopy | Ask::Every | Ask::Empty)
     }
 
     /// Whether it takes words with commas between them. An age or a size is only one.
@@ -533,6 +554,10 @@ fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Vec<Ve
             only_if.extra_copy = true;
             continue;
         }
+        if ask == Ask::Empty {
+            only_if.empty = true;
+            continue;
+        }
         if text.is_empty() {
             if finished {
                 let name = format!("{} {}", ask.field(), ask.words());
@@ -581,9 +606,13 @@ fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Vec<Ve
                 }
                 only_if.mostly = Matcher::types(text)?.iter().map(Matcher::text).collect();
             }
+            Ask::OnlyHas => only_if.only_has.extend(Matcher::types(text)?.iter().map(Matcher::text)),
+            Ask::HasType => only_if.has_type.extend(Matcher::types(text)?.iter().map(Matcher::text)),
+            Ask::HasNoType => only_if.has_no_type.extend(Matcher::types(text)?.iter().map(Matcher::text)),
+            Ask::HasName => only_if.has_name.extend(list()),
             Ask::Tagged => only_if.tags.extend(list()),
             Ask::NotTagged => only_if.not_tags.extend(list()),
-            Ask::ExtraCopy | Ask::Every => {}
+            Ask::ExtraCopy | Ask::Every | Ask::Empty => {}
         }
     }
     Ok((words, only_if))
@@ -656,6 +685,31 @@ impl RuleEditor {
                     .collect::<Vec<_>>()
                     .join(", "),
             ),
+            (
+                Ask::HasType,
+                name_types(&only_if.has_type)
+                    .into_iter()
+                    .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
+            (
+                Ask::OnlyHas,
+                name_types(&only_if.only_has)
+                    .into_iter()
+                    .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
+            (
+                Ask::HasNoType,
+                name_types(&only_if.has_no_type)
+                    .into_iter()
+                    .map(|name| if name.starts_with('.') { name } else { name.to_lowercase() })
+                    .collect::<Vec<_>>()
+                    .join(", "),
+            ),
+            (Ask::HasName, only_if.has_name.join(", ")),
             (Ask::Tagged, only_if.tags.join(", ")),
             (Ask::NotTagged, only_if.not_tags.join(", ")),
         ];
@@ -664,6 +718,9 @@ impl RuleEditor {
         }
         if only_if.extra_copy {
             editor.add(Ask::ExtraCopy, "");
+        }
+        if only_if.empty {
+            editor.add(Ask::Empty, "");
         }
         (editor.any, editor.subfolders) = (only_if.any, rule.subfolders);
         editor.folders = rule.folders;
@@ -1180,7 +1237,9 @@ impl App {
         }
         // An age or a size is asked for once in each way.
         let is_asked = |ask: &Ask| self.rule.lines.iter().any(|line| line.ask == *ask);
-        let ask = if ask.takes_words() { ask } else { ask.others().find(|ask| !is_asked(ask)).unwrap_or(ask) };
+        // So is each way of asking about the files inside.
+        let once = !ask.takes_words() || ask.field() == "Files inside";
+        let ask = if !once { ask } else { ask.others().find(|ask| !is_asked(ask)).unwrap_or(ask) };
         let key = self.rule.add(ask, "");
         self.try_rule();
         key
@@ -1220,11 +1279,13 @@ impl App {
         (rule.folders, rule.subfolders, rule.menu) = (folders, !folders, None);
         // A type of file is what a folder holds.
         for line in &mut rule.lines {
-            if folders && line.ask == Ask::Type {
-                line.ask = Ask::Mostly;
-            } else if !folders && line.ask == Ask::Mostly {
-                line.ask = Ask::Type;
-            }
+            line.ask = match line.ask {
+                Ask::Type if folders => Ask::Mostly,
+                Ask::NotType if folders => Ask::HasNoType,
+                Ask::Mostly | Ask::OnlyHas | Ask::HasType if !folders => Ask::Type,
+                Ask::HasNoType if !folders => Ask::NotType,
+                ask => ask,
+            };
         }
         rule.lines.retain(|line| line.ask.fits(folders));
         if folders {
@@ -1461,6 +1522,8 @@ rules:
   - {folder: Rest, catch_all: true}
   - {folder: Archive, older_than: 60 days, catch_all: true, fit: folders}
   - {folder: Albums, keywords: [trip], mostly: [images], larger_than: 1 MB, fit: folders}
+  - {folder: Design, has_type: [videos, .psd], has_name: [final, logo], only_has: [images], has_no_type: [documents], fit: folders}
+  - {trash: true, empty: true, fit: folders}
   - {trash: true, keywords: [old], fit: folders}
   - {stay: true, keywords: [.pdf], add_tag: [Red]}
   - {folder: Kept, tag: [Keep, not(Old)], fit: tags}"#;

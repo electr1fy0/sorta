@@ -78,7 +78,10 @@ Whole folders
 With --folders a rule takes the folders directly inside DIR, and moves, renames, tags or trashes each
 one as one piece, with everything in it. It can ask --name and the other name flags, --larger-than and
 --smaller-than (all that is in it), --older-than and --newer-than (the last time anything inside was
-added or changed), --mostly (more than half of its files are of these types), --tag and --any.
+added or changed), --mostly (more than half of its files are of these types), --has-type and
+--has-name (some file in it is of that type, or has that in its name), --only-has (every file in it
+is of these types), --has-no-type (no file in it is), --empty (no file in it),
+--tag and --any.
 Some folders always stay, and "skipped" says why: projects, apps and libraries, folders that hold one
 of those, folders that rules fill or that have rules of their own, your home folder's own folders
 (Desktop, Documents and so on), and folders with unfinished downloads, open documents, files only in

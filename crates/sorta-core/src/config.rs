@@ -311,7 +311,13 @@ impl Rule {
     fn folder_problem(&self) -> Option<&'static str> {
         let only_if = &self.only_if;
         if !self.folders {
-            return (!only_if.mostly.is_empty()).then_some("only a rule for folders can ask what is in them");
+            let inside = only_if.empty
+                || !only_if.mostly.is_empty()
+                || !only_if.only_has.is_empty()
+                || !only_if.has_type.is_empty()
+                || !only_if.has_no_type.is_empty()
+                || !only_if.has_name.is_empty();
+            return inside.then_some("only a rule for folders can ask what is in them");
         }
         let types = self.words.iter().flatten().any(|word| matches!(word.pattern, Pattern::Extension(_)));
         if types {
@@ -562,6 +568,24 @@ impl Config {
             if !only_if.mostly.is_empty() {
                 let kinds = name_types(&only_if.mostly).into_iter().map(|kind| kind.to_lowercase());
                 out += &format!("    mostly: [{}]\n", list(kinds.collect()));
+            }
+            if !only_if.only_has.is_empty() {
+                let kinds = name_types(&only_if.only_has).into_iter().map(|kind| kind.to_lowercase());
+                out += &format!("    only_has: [{}]\n", list(kinds.collect()));
+            }
+            if !only_if.has_type.is_empty() {
+                let kinds = name_types(&only_if.has_type).into_iter().map(|kind| kind.to_lowercase());
+                out += &format!("    has_type: [{}]\n", list(kinds.collect()));
+            }
+            if !only_if.has_no_type.is_empty() {
+                let kinds = name_types(&only_if.has_no_type).into_iter().map(|kind| kind.to_lowercase());
+                out += &format!("    has_no_type: [{}]\n", list(kinds.collect()));
+            }
+            if !only_if.has_name.is_empty() {
+                out += &format!("    has_name: [{}]\n", list(only_if.has_name.clone()));
+            }
+            if only_if.empty {
+                out += "    empty: true\n";
             }
             for (name, words, not) in [
                 ("from", &only_if.from, &only_if.not_from),
@@ -830,6 +854,16 @@ struct YamlRule {
     #[serde(default)]
     mostly: Option<Words>,
     #[serde(default)]
+    only_has: Option<Words>,
+    #[serde(default)]
+    has_type: Option<Words>,
+    #[serde(default)]
+    has_no_type: Option<Words>,
+    #[serde(default)]
+    has_name: Option<Words>,
+    #[serde(default)]
+    empty: Option<bool>,
+    #[serde(default)]
     tag: Option<Words>,
     #[serde(default)]
     add_tag: Option<Words>,
@@ -843,7 +877,12 @@ enum Words {
     Many(Vec<Option<String>>),
 }
 
-const RULE_FIELDS: [&str; 29] = [
+const RULE_FIELDS: [&str; 34] = [
+    "has_no_type",
+    "only_has",
+    "has_type",
+    "has_name",
+    "empty",
     "mostly",
     "tag",
     "add_tag",
@@ -947,7 +986,18 @@ fn conditions(rule: &mut YamlRule) -> std::result::Result<Conditions, String> {
     let (tags, not_tags) = wanted_and_not(condition_words("tag", rule.tag.take())?);
     let mostly = condition_words("mostly", rule.mostly.take())?.join(",");
     let mostly = Matcher::types(&mostly).map_err(|e| e.to_string())?;
+    let has_type = condition_words("has_type", rule.has_type.take())?.join(",");
+    let has_type = Matcher::types(&has_type).map_err(|e| e.to_string())?;
+    let only_has = condition_words("only_has", rule.only_has.take())?.join(",");
+    let only_has = Matcher::types(&only_has).map_err(|e| e.to_string())?;
+    let has_no_type = condition_words("has_no_type", rule.has_no_type.take())?.join(",");
+    let has_no_type = Matcher::types(&has_no_type).map_err(|e| e.to_string())?;
     Ok(Conditions {
+        has_no_type: has_no_type.iter().map(Matcher::text).collect(),
+        only_has: only_has.iter().map(Matcher::text).collect(),
+        has_type: has_type.iter().map(Matcher::text).collect(),
+        has_name: condition_words("has_name", rule.has_name.take())?,
+        empty: rule.empty.take().unwrap_or_default(),
         mostly: mostly.iter().map(Matcher::text).collect(),
         tags,
         not_tags,

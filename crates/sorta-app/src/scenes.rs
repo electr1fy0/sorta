@@ -659,6 +659,7 @@ fn rule_folders(app: &mut App) {
     app.new_rule(None);
     app.set_rule_folders(true);
     app.rule.add(Ask::Mostly, "images");
+    app.rule.add(Ask::HasNoType, "documents");
     app.rule.set(Act::Move, true);
     app.rule.folder = TextEdit::new("Albums");
     wait_for_rule(app);
