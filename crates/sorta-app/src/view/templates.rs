@@ -1,24 +1,204 @@
-//! The templates next to the rules of a folder, and the question after one was changed.
+//! The templates next to the rules of a folder, and the questions about them.
 
 use rune::{El, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Checkbox, Dialog, IconButton, IconButtonVariant, Kit, glyphs};
+use rune_kit::{
+    Button, ButtonVariant, Checkbox, Dialog, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement,
+    SortableItem, SortableList, TextInput, glyphs,
+};
+use sorta_core::Template;
 use sorta_core::config::Rule;
 
-use super::pages::{mark, summary, two_lines, when_near};
-use super::{ChildIf, divider, small};
+use super::pages::{ARROW, mark, summary, takes, two_lines, when_near};
+use super::{ChildIf, divider, drawings, small};
 use crate::rows::{self, file_name};
 use crate::rule::title_of;
 use crate::state::App;
 
-/// One template. Pressing it changes it, and the plus at its end gives the folder a copy.
-fn template(app: &App, k: &Kit, i: usize, rule: &Rule) -> El {
-    let here = app.has_rule(rule);
+/// The key of the list of rules of the open template, for dragging.
+const RULES: &str = "template-rules";
+
+/// Several rules, drawn like one: the kinds of files on top of each other, an arrow and a folder.
+fn set_mark(k: &Kit, rules: &[Rule], open: bool) -> El {
+    let mut kinds = row().w(26.0).min_w(26.0).h(24.0);
+    for (n, rule) in rules.iter().take(3).enumerate().rev() {
+        kinds = kinds.child(drawings::file_kind(&takes(rule), 18.0).absolute(n as f32 * 4.0, n as f32 * 3.0));
+    }
+    let arrow = row().w(12.0).min_w(12.0).justify_center();
+    let arrow = arrow.child(icon(&ARROW, 10.0).color(k.c.icon_muted.alpha(0.6)));
+    let folder = row().w(30.0).min_w(30.0).justify_center().child(drawings::folder(28.0, rules.len(), open));
+    let drawing = row().w(68.0).min_w(68.0).h(28.0).center_y().a11y_hidden();
+    drawing.child(kinds).child(arrow).child(folder)
+}
+
+/// The plus that gives the folder what it lacks, or the tick that says it has it.
+fn add_button(app: &App, k: &Kit, key: String, what: &str, here: bool, add: impl Fn(&mut App) + 'static) -> El {
     let owner = app.rules_owner();
+    if here {
+        let label = format!("{owner} has {what}");
+        let tick = icon(&glyphs::CHECK, 16.0).color(k.c.icon_muted);
+        let end = row().w(28.0).min_w(28.0).h(28.0).center_y().justify_center().role("img").label(label.clone());
+        return end.help(label).child(tick).key(format!("has-{key}"));
+    }
+    IconButton::new(&glyphs::PLUS)
+        .variant(IconButtonVariant::GhostMuted)
+        .help(format!("Add {what} to {owner}"))
+        .on_press(add)
+        .build(k)
+        .key(format!("use-{key}"))
+}
+
+fn menu_button(app: &App, k: &Kit, i: usize, name: &str, layer: &mut Vec<El>) -> El {
+    let button = IconButton::new(&super::MORE)
+        .variant(IconButtonVariant::GhostMuted)
+        .help(format!("Rename, duplicate or delete {name}"))
+        .on_press(move |app: &mut App| app.templates.menu = (app.templates.menu != Some(i)).then_some(i))
+        .build(k)
+        .key(format!("template-menu:{i}-trigger"));
+    if app.templates.menu != Some(i) {
+        return when_near(button);
+    }
+    let item = |label: &str, key: &str, act: fn(&mut App, usize, &mut Tx)| {
+        MenuItem::new(label.to_owned()).key(key.to_owned()).on_select_tx(move |app: &mut App, tx| {
+            app.templates.menu = None;
+            act(app, i, tx);
+        })
+    };
+    Menu::new(format!("template-menu:{i}"))
+        .label("Template")
+        .placement(Placement::BottomEnd)
+        .open(true)
+        .on_close(|app: &mut App| app.templates.menu = None)
+        .item(item("Rename", "rename-template", |app, i, tx| {
+            if app.templates.open != Some(i) {
+                app.open_template(i);
+            }
+            tx.focus("template-name", true);
+        }))
+        .item(item("Duplicate", "duplicate-template", |app, i, _| app.duplicate_template(i)))
+        .separator()
+        .item(item("Delete template", "delete-template", |app, i, _| app.delete_template(i)))
+        .build_overlay(k, layer);
+    row().child(button)
+}
+
+/// One rule of the open template.
+fn inner_rule(app: &App, k: &Kit, i: usize, at: usize, rule: &Rule, grip: Option<El>) -> El {
+    let here = app.has_rule(rule);
     let name = title_of(rule);
     let words = summary(rule, true);
-    let folders = app.templates.used.get(i).map(Vec::as_slice).unwrap_or_default();
-    let used = if folders.is_empty() { String::new() } else { format!(". {} has it", rows::folders(folders)) };
-    let used = if folders.len() > 1 { used.replace(" has it", " have it") } else { used };
+    let folders = app.templates.used.get(i).and_then(|used| used.get(at)).map(Vec::as_slice).unwrap_or_default();
+    let used = if folders.is_empty() {
+        String::new()
+    } else {
+        format!(". {} {} it", rows::folders(folders), if folders.len() == 1 { "has" } else { "have" })
+    };
+    let detail = small(k, words.clone()).truncate().shrink().min_w(0.0);
+    let drawing = grip.unwrap_or_else(|| mark(k, rule));
+    let open = row()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(10.0)
+        .center_y()
+        .py(7.0)
+        .role("button")
+        .label(format!("Change the {name} rule of this template: {words}"))
+        .help(format!("Change this rule{used}"))
+        .key(format!("change-template-rule:{at}"))
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.change_template_rule(i, at);
+            tx.focus("rule-search", false);
+        })
+        .child(two_lines(k, name.clone(), detail));
+    let remove = IconButton::new(&glyphs::CLOSE)
+        .variant(IconButtonVariant::GhostMuted)
+        .help(format!("Take {name} out of the template. Folders keep it"))
+        .on_press(move |app: &mut App| app.delete_template_rule(i, at))
+        .build(k)
+        .key(format!("delete-template-rule:{at}"));
+    let what = format!("the {name} rule");
+    let add = add_button(app, k, format!("template-rule:{at}"), &what, here, move |app| app.use_template_rule(i, at));
+    let line = row().w_full().pl(4.0).pr(4.0).gap(6.0).center_y().radius(k.radius.md).hover_fill(k.c.hover);
+    line.hover_group().child(drawing).child(open).child(when_near(remove)).child(add)
+}
+
+/// The name, the rules and what can be done with them.
+fn inside(app: &App, k: &Kit, i: usize, template: &Template) -> El {
+    let name = TextInput::new(&app.templates.name)
+        .label("Name of this template")
+        .placeholder("Name it")
+        .width(None)
+        .on_edit(|app: &mut App| &mut app.templates.name)
+        .on_submit(|app: &mut App, _| app.rename_template())
+        .on_blur(|app: &mut App, _| app.rename_template())
+        .build(k)
+        .key("template-name")
+        .w_full();
+    let several = template.rules.len() > 1;
+    let rules: Vec<El> =
+        template.rules.iter().enumerate().map(|(at, rule)| inner_rule(app, k, i, at, rule, None)).collect();
+    let list = if several {
+        let ids = super::pages::rule_ids(&template.rules);
+        let mut lines = rules.into_iter().map(Some).collect::<Vec<_>>();
+        let items = template.rules.iter().enumerate().map(|(at, rule)| {
+            let line = lines.get_mut(at).and_then(Option::take).unwrap_or_else(row);
+            let title = title_of(rule);
+            SortableItem::with_handle(ids[at].clone(), title, move |handle| {
+                handle.bind(line.cursor(rune::Cursor::Grab))
+            })
+        });
+        SortableList::new(RULES)
+            .label("Rules of this template, the one that wins first")
+            .gap(0.0)
+            .state(&app.templates.sorting, |app: &mut App| &mut app.templates.sorting)
+            .on_move_tx(move |app: &mut App, moved, tx| {
+                app.move_template_rule(i, moved.from_index, moved.to_index);
+                tx.instant();
+            })
+            .items(items)
+            .build(k)
+    } else {
+        col().w_full().children(rules)
+    };
+    let add = Button::new("Add a rule")
+        .icon(&glyphs::PLUS)
+        .variant(ButtonVariant::GhostMuted)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            app.add_template_rule(i);
+            tx.focus("rule-search", false);
+        })
+        .build(k)
+        .key("add-template-rule");
+    col()
+        .key("template-inside")
+        .w_full()
+        .px(8.0)
+        .pt(4.0)
+        .pb(8.0)
+        .gap(6.0)
+        .child(name)
+        .child(list)
+        .child(row().child(add))
+}
+
+/// One template. Pressing it shows its rules, and the plus at its end gives the folder copies of them.
+fn template(app: &App, k: &Kit, i: usize, template: &Template, layer: &mut Vec<El>) -> El {
+    let shown = app.templates.open == Some(i);
+    let has = template.rules.iter().filter(|rule| app.has_rule(rule)).count();
+    let here = has == template.rules.len();
+    let name = template.title().to_owned();
+    let (drawing, words, what) = match template.rules.as_slice() {
+        [rule] => (mark(k, rule), summary(rule, true), format!("the {name} rule")),
+        rules => {
+            let count = format!("{} rules", rules.len());
+            let count = match has {
+                0 => count,
+                _ if here => count,
+                has => format!("{count}, {has} here"),
+            };
+            let titles: Vec<String> = rules.iter().map(title_of).collect();
+            (set_mark(k, rules, shown), format!("{count}: {}", titles.join(", ")), format!("the {name} rules"))
+        }
+    };
     let detail = small(k, words.clone()).truncate().shrink().min_w(0.0);
     let open = row()
         .grow(1.0)
@@ -27,37 +207,19 @@ fn template(app: &App, k: &Kit, i: usize, rule: &Rule) -> El {
         .center_y()
         .py(9.0)
         .role("button")
-        .label(format!("Change the {name} template: {words}"))
-        .help(format!("Change this template{used}"))
-        .key(format!("change-template:{i}"))
-        .on_press(move |app: &mut App, tx: &mut Tx| {
-            app.change_template(i);
-            tx.focus("rule-search", false);
-        })
-        .child(mark(k, rule))
+        .label(format!("{} the {name} template: {words}", if shown { "Close" } else { "Open" }))
+        .key(format!("open-template:{i}"))
+        .on_press(move |app: &mut App| app.open_template(i))
+        .child(drawing)
         .child(two_lines(k, name.clone(), detail));
-    let delete = IconButton::new(&glyphs::CLOSE)
-        .variant(IconButtonVariant::GhostMuted)
-        .help(format!("Delete the {name} template. Folders keep their rules"))
-        .on_press(move |app: &mut App| app.delete_template(i))
-        .build(k)
-        .key(format!("delete-template:{i}"));
-    let end = if here {
-        let label = format!("{owner} has the {name} rule");
-        let tick = icon(&glyphs::CHECK, 16.0).color(k.c.icon_muted);
-        let end = row().w(28.0).h(28.0).center_y().justify_center().role("img").label(label.clone());
-        end.help(label).child(tick).key(format!("has-template:{i}"))
-    } else {
-        IconButton::new(&glyphs::PLUS)
-            .variant(IconButtonVariant::GhostMuted)
-            .help(format!("Add the {name} rule to {owner}"))
-            .on_press(move |app: &mut App| app.use_template(i))
-            .build(k)
-            .key(format!("use-template:{i}"))
-    };
-    let open = if here { open.opacity(0.6) } else { open };
+    let menu = menu_button(app, k, i, &name, layer);
+    let end = add_button(app, k, format!("template:{i}"), &what, here, move |app| app.use_template(i));
+    let open = if here && !shown { open.opacity(0.6) } else { open };
     let line = row().w_full().pl(8.0).pr(4.0).gap(2.0).center_y().radius(k.radius.md).hover_fill(k.c.hover);
-    line.hover_group().child(open).child(when_near(delete)).child(end).key(format!("template:{i}"))
+    let line = line.hover_group().child(open).child(menu).child(end);
+    let all = col().w_full().child(line).child_if(shown.then(|| inside(app, k, i, template)));
+    let all = if shown { all.radius(k.radius.lg).border(1.0, k.c.border_muted) } else { all };
+    all.key(format!("template:{i}"))
 }
 
 fn error(app: &App, k: &Kit) -> Option<El> {
@@ -66,11 +228,13 @@ fn error(app: &App, k: &Kit) -> Option<El> {
 }
 
 /// The templates, to pick from for the folder on the page.
-pub fn panel(app: &App, k: &Kit) -> El {
+pub fn panel(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let title = text("Templates").font(k.ty.ui_medium).color(k.c.text_base).role("heading");
     let about = format!("Rules you keep for any folder. {} gets its own copy.", app.rules_owner());
     let head = col().w_full().px(8.0).gap(4.0).child(title).child(small(k, about).wrap());
-    let templates = app.templates.rules().iter().enumerate().map(|(i, rule)| template(app, k, i, rule));
+    let templates: Vec<El> =
+        app.templates.list.iter().enumerate().map(|(i, one)| template(app, k, i, one, layer)).collect();
+    let none = templates.is_empty().then(|| small(k, "No templates yet.").px(8.0));
     let new = Button::new("New template")
         .icon(&glyphs::PLUS)
         .variant(ButtonVariant::GhostMuted)
@@ -87,14 +251,53 @@ pub fn panel(app: &App, k: &Kit) -> El {
         .py(20.0)
         .gap(10.0)
         .child(head)
-        .child(col().w_full().children(templates))
+        .child(col().w_full().children(templates).child_if(none))
         .child(divider(k))
         .child(row().child(new))
         .child_if(error(app, k).map(|error| row().px(8.0).child(error)))
 }
 
+/// Asks what to call a template with all rules of the folder.
+fn naming(app: &App, k: &Kit, layer: &mut Vec<El>) {
+    let Some(name) = &app.templates.naming else { return };
+    let count = app.rules.document.as_ref().map_or(0, |document| document.config.rules.len());
+    let close = |app: &mut App| {
+        app.templates.naming = None;
+        app.templates.error = None;
+    };
+    let field = TextInput::new(name)
+        .label("Name of the template")
+        .width(None)
+        .select_all_on_focus(true)
+        .on_edit_opt(|app: &mut App| app.templates.naming.as_mut())
+        .on_submit(|app: &mut App, _| app.save_folder_template())
+        .build(k)
+        .key("template-new-name")
+        .w_full();
+    let cancel = Button::new("Cancel").variant(ButtonVariant::Ghost).on_press(close).build(k).key("cancel-name");
+    let save = Button::new("Save template")
+        .variant(ButtonVariant::Contrast)
+        .disabled(name.text.trim().is_empty())
+        .on_press(|app: &mut App| app.save_folder_template())
+        .build(k)
+        .key("save-named-template");
+    Dialog::new("name-template", "Save as a template")
+        .open(true)
+        .fit()
+        .description(format!("The {count} rules of {}, to add to any folder.", app.rules_owner()))
+        .child(col().w_full().px(16.0).pb(16.0).gap(8.0).child(field).child_if(error(app, k)))
+        .footer(row().w_full().gap(8.0).justify_end().child(cancel).child(save))
+        .on_close(close)
+        .build(k, layer);
+}
+
 /// Asks about the folders that have a rule like the template was.
-pub fn question(app: &App, k: &Kit, layer: &mut Vec<El>) {
+pub fn dialogs(app: &App, k: &Kit, layer: &mut Vec<El>) {
+    naming(app, k, layer);
+    question(app, k, layer);
+}
+
+fn question(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let Some(changed) = &app.templates.changed else { return };
     let count = changed.folders.len();
     let folders = changed.folders.iter().enumerate().map(|(i, (folder, ticked))| {

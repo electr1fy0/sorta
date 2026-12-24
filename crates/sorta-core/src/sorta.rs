@@ -26,8 +26,8 @@ use crate::platform::stat;
 use crate::scan::{FoundFile, Scan, scan, scan_folder};
 use crate::together::{Together, follow};
 use crate::{
-    DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, duplicates, elsewhere, guard, paths,
-    trash,
+    DuplicateGroup, Error, Kind, Mode, Operation, Plan, Progress, Result, Skipped, Template, duplicates, elsewhere,
+    guard, paths, templates, trash,
 };
 
 const MAX_CONFIG_BYTES: u64 = 1 << 20;
@@ -323,15 +323,21 @@ impl Sorta {
         self.data_dir.join("templates")
     }
 
-    /// Rules that folders can get a copy of. At first, these are the ones that Sorta comes with.
-    pub fn templates(&self) -> Result<ConfigDocument> {
+    /// The templates, or the ones that Sorta comes with.
+    pub fn templates(&self) -> Result<Vec<Template>> {
         let path = self.templates_path();
-        let rules = if path.exists() { Rules::File(path) } else { Rules::Text(config::DEFAULT.to_owned()) };
-        self.config(None, &rules)
+        match std::fs::read_to_string(&path) {
+            Ok(text) => templates::parse(&text),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => templates::usual(),
+            Err(e) => Err(Error::io(&path, &e)),
+        }
     }
 
-    pub fn save_templates(&self, config: &Config) -> Result<()> {
-        self.save_config(&self.templates_path(), &config.to_yaml()).map(|_| ())
+    pub fn save_templates(&self, list: &[Template]) -> Result<()> {
+        let path = self.templates_path();
+        let text = templates::to_yaml(list);
+        templates::parse(&text)?;
+        write_atomic(&path, text.as_bytes()).map_err(|e| Error::io(&path, &e))
     }
 
     /// Checks the text, then replaces the file in one step.

@@ -756,6 +756,7 @@ fn footer(app: &App, k: &Kit) -> El {
             .key("rule-once")
     });
     let save = match (rule.template, rule.index) {
+        (true, None) if rule.into.is_some() => "Add to template",
         (true, _) => "Save template",
         (_, Some(_)) => "Save",
         _ => "Save as rule",
@@ -765,7 +766,7 @@ fn footer(app: &App, k: &Kit) -> El {
     let more = (!rule.template).then(|| {
         IconButton::new(&super::MORE)
             .variant(IconButtonVariant::GhostMuted)
-            .help("More")
+            .help("Keep as a template")
             .on_press(|app: &mut App| app.rule.toggle_menu(Open::More))
             .build(k)
             .key("rule-more-trigger")
@@ -788,7 +789,10 @@ fn footer(app: &App, k: &Kit) -> El {
 pub fn heading(app: &App) -> String {
     let owner = file_name(&app.rule.root.to_string_lossy()).to_owned();
     match app.rule.index {
-        None if app.rule.template => "New template".to_owned(),
+        None if app.rule.template => {
+            let template = app.rule.into.and_then(|into| app.templates.list.get(into));
+            template.map_or_else(|| "New template".to_owned(), |one| format!("Add a rule to {}", one.title()))
+        }
         _ if app.rule.template => "Change template".to_owned(),
         Some(_) => format!("Change rule for {owner}"),
         None if app.rule.for_now => owner,
@@ -901,13 +905,14 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
             }
             menu.build_overlay(k, layer);
         }
-        Open::More => menu("rule-more", "More")
-            .placement(Placement::TopEnd)
-            .item(MenuItem::new("Save as template").key("save-as-template").on_select_tx(|app: &mut App, _| {
+        Open::More => {
+            let more = menu("rule-more", "Keep as a template").placement(Placement::TopEnd);
+            super::pages::template_items(more, app, "save-as-template", |app, into| {
                 app.rule.menu = None;
-                app.save_as_template();
-            }))
-            .build_overlay(k, layer),
+                app.save_as_template(into);
+            })
+            .build_overlay(k, layer);
+        }
     }
 }
 

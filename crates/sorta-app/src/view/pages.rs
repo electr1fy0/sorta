@@ -67,7 +67,7 @@ fn rules_picker(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
 }
 
 /// The ending that stands for the kind of files a rule is about. Without one it is a plain page.
-fn takes(rule: &Rule) -> String {
+pub fn takes(rule: &Rule) -> String {
     let types = rule.words.iter().flatten().filter(|word| word.is_type());
     let endings = types.map(|word| word.text().trim_start_matches('.').to_lowercase());
     // Tables are documents here.
@@ -108,7 +108,7 @@ pub fn mark(k: &Kit, rule: &Rule) -> El {
         .child(place(result, 30.0))
 }
 
-static ARROW: Icon = Icon {
+pub static ARROW: Icon = Icon {
     name: "sorta-arrow",
     view: 16.0,
     body: r#"<path d="M1.5 8H14M9 3L14 8L9 13" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>"#,
@@ -150,8 +150,67 @@ pub fn when_near(button: El) -> El {
     row().group_opacity(0.0, 1.0).child(button)
 }
 
+/// The templates that a rule can go into, for a menu.
+pub fn template_items(
+    menu: Menu,
+    app: &App,
+    key: &str,
+    keep: impl Fn(&mut App, Option<usize>) + Clone + 'static,
+) -> Menu {
+    let new = keep.clone();
+    let item = MenuItem::new("New template").key(format!("{key}-new"));
+    let mut menu = menu.item(item.on_select_tx(move |app: &mut App, _| new(app, None)));
+    if !app.templates.list.is_empty() {
+        menu = menu.separator();
+    }
+    for (i, template) in app.templates.list.iter().enumerate() {
+        let keep = keep.clone();
+        let item = MenuItem::new(format!("Add to {}", template.title())).key(format!("{key}-{i}"));
+        menu = menu.item(item.on_select_tx(move |app: &mut App, _| keep(app, Some(i))));
+    }
+    menu
+}
+
+/// Puts a rule of the folder into the templates.
+fn keep_button(app: &App, k: &Kit, i: usize, rule: &Rule, layer: &mut Vec<El>) -> El {
+    let button = IconButton::new(&KEEP)
+        .variant(IconButtonVariant::GhostMuted)
+        .help(format!("Keep the {} rule as a template", title_of(rule)))
+        .on_press(move |app: &mut App| app.templates.keep = (app.templates.keep != Some(i)).then_some(i))
+        .build(k)
+        .key(format!("keep-rule:{i}-trigger"));
+    if app.templates.keep != Some(i) {
+        return when_near(button);
+    }
+    let menu = Menu::new(format!("keep-rule:{i}"))
+        .label("Keep as a template")
+        .placement(Placement::BottomEnd)
+        .open(true)
+        .on_close(|app: &mut App| app.templates.keep = None);
+    template_items(menu, app, "keep-into", move |app, into| {
+        app.templates.keep = None;
+        app.keep_folder_rule(i, into);
+    })
+    .build_overlay(k, layer);
+    row().child(button)
+}
+
+static KEEP: Icon = Icon {
+    name: "sorta-keep",
+    view: 16.0,
+    body: r#"<path d="M4 2.5H12V13.5L8 10.5L4 13.5V2.5Z" stroke="currentColor" stroke-linejoin="round"/>"#,
+};
+
 /// `subfolders` says whether a rule that looks into folders inside says so. It doesn't when they all do.
-fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: Option<El>, subfolders: bool) -> El {
+fn rule_line(
+    k: &Kit,
+    i: usize,
+    rule: &Rule,
+    verdict: Option<&Verdict>,
+    handle: Option<El>,
+    keep: El,
+    subfolders: bool,
+) -> El {
     let words = verdict.map_or_else(|| summary(rule, subfolders), verdict_words);
     let takes = verdict == Some(&Verdict::Takes);
     let remove = IconButton::new(&glyphs::CLOSE)
@@ -197,7 +256,7 @@ fn rule_line(k: &Kit, i: usize, rule: &Rule, verdict: Option<&Verdict>, handle: 
     let open = if quiet { open.opacity(0.55) } else { open };
     let line = row().w_full().pl(if handle.is_some() { 4.0 } else { 12.0 }).pr(12.0).gap(6.0).center_y();
     let line = if takes { line.fill(k.c.text_accent.alpha(0.14)) } else { line.hover_fill(k.c.hover) };
-    let line = line.hover_group().child_if(handle).child(open).child(when_near(remove)).child(switch);
+    let line = line.hover_group().child_if(handle).child(open).child(keep).child(when_near(remove)).child(switch);
     col().w_full().child_if((i > 0).then(|| divider(k).key("divider"))).child(line.key("line"))
 }
 
@@ -224,15 +283,19 @@ fn all_look_inside(config: &Config) -> bool {
     config.rules.len() > 1 && config.rules.iter().all(|rule| rule.subfolders)
 }
 
-fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
+fn rule_list(app: &App, k: &Kit, config: &Config, layer: &mut Vec<El>) -> El {
     let each = !all_look_inside(config);
     let ids = rule_ids(&config.rules);
     let trial = app.rules.trial.as_ref();
     let verdict = |i: usize| trial.and_then(|trial| trial.verdicts.get(i));
     let movable = if config.movable() > 1 { config.movable() } else { 0 };
     let (sorted, fixed) = config.rules.split_at(movable);
+    // Made up front, because a list draws its lines later, when the menu can't be put on the page any more.
+    let mut keeps: Vec<Option<El>> =
+        config.rules.iter().enumerate().map(|(i, rule)| Some(keep_button(app, k, i, rule, layer))).collect();
     let items = sorted.iter().enumerate().map(|(i, rule)| {
         let (kit, own, verdict) = (k.clone(), rule.clone(), verdict(i).cloned());
+        let keep = keeps.get_mut(i).and_then(Option::take).unwrap_or_else(row);
         SortableItem::with_handle(ids[i].clone(), title_of(rule), move |handle| {
             let keys =
                 if cfg!(target_os = "macos") { "\u{2325}\u{2191} and \u{2325}\u{2193}" } else { "Alt+Up and Alt+Down" };
@@ -246,7 +309,7 @@ fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
                 .label(format!("Move the {} rule", title_of(&own)))
                 .help(format!("Drag to move, or use {keys}"))
                 .child(icon(&super::GRIP, 16.0).color(kit.c.icon_muted));
-            rule_line(&kit, i, &own, verdict.as_ref(), Some(handle.bind(grip)), each)
+            rule_line(&kit, i, &own, verdict.as_ref(), Some(handle.bind(grip)), keep, each)
         })
     });
     let list = SortableList::new(RULES)
@@ -264,7 +327,15 @@ fn rule_list(app: &App, k: &Kit, config: &Config) -> El {
     let fixed = fixed.iter().enumerate().map(|(i, rule)| {
         // In line with the ones that have a handle.
         let space = (movable > 0).then(|| row().w(24.0));
-        rule_line(k, movable + i, rule, verdict(movable + i), space, each)
+        rule_line(
+            k,
+            movable + i,
+            rule,
+            verdict(movable + i),
+            space,
+            keeps.get_mut(movable + i).and_then(Option::take).unwrap_or_else(row),
+            each,
+        )
     });
     let list = (movable > 0).then_some(list);
     col().w_full().radius(k.radius.lg).border(1.0, k.c.border_base).child_if(list).children(fixed)
@@ -297,6 +368,10 @@ fn more_button(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
             .separator()
             .item(item("Import\u{2026}", "import-rules", pick_import))
             .item(item("Export\u{2026}", "export-rules", pick_export))
+            .item(item("Save these rules as a template\u{2026}", "save-folder-template", |app, tx| {
+                app.name_folder_template();
+                tx.focus("template-new-name", true);
+            }))
             .separator()
             .item(item("Start over", "start-over", |app, _| app.start_over()))
             .build_overlay(k, layer);
@@ -341,7 +416,7 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
         .w_full();
     let trial = page.trial.as_ref().zip(page.document.as_ref());
     let trial = trial.map(|(trial, document)| editor::trial(app, k, trial, &document.config));
-    let list = page.document.as_ref().map(|document| rule_list(app, k, &document.config));
+    let list = page.document.as_ref().map(|document| rule_list(app, k, &document.config, layer));
     let inside = page.document.as_ref().is_some_and(|document| all_look_inside(&document.config));
     let about = format!(
         "When two rules fit a file, the top one wins.{}",
@@ -368,7 +443,7 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
         );
     let beside = width >= BESIDE;
     let tint = k.c.text_base.alpha(0.03);
-    let templates = templates::panel(app, k);
+    let templates = templates::panel(app, k, layer);
     if !beside {
         let below = templates.fill(tint).border_sides([1.0, 0.0, 0.0, 0.0], k.c.border_muted);
         let all = col().w_full().child(content).child(below);
@@ -378,7 +453,7 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
     let middle = col().w_full().items_center().child(content);
     let rules = col().grow(1.0).flex_basis(0.0).min_w(0.0).h_full();
     let rules = rules.child(watch_scroll_viewport(scrolling(middle).key(PAGE), RULES).grow(1.0).min_h(0.0));
-    let panel = (width * 0.29).clamp(276.0, 330.0);
+    let panel = (width * 0.31).clamp(290.0, 340.0);
     let side = col().w(panel).min_w(panel).h_full().fill(tint).border_sides([0.0, 0.0, 0.0, 1.0], k.c.border_muted);
     let side = side.scroll(ScrollSpec { stick_bottom: false }).child(templates);
     row().w_full().h_full().child(rules).child(side)

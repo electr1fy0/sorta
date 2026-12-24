@@ -91,15 +91,28 @@ Every folder has its own rules, so a change to one can't surprise anyone in anot
 - A folder without rules, such as one that only `sorta sort` was used on, goes by that file if it exists, or else by the
   rules that Sorta comes with. The first change gives it a copy. A folder that is added in the app gets the latter.
 
-Templates are rules to pick from (`templates` in the data folder, the same format). They do nothing by themselves, and
-a folder gets its own copy.
-They stand beside the rules of a folder, or below them in a window narrower than 900 points.
+Templates are rules to pick from, one or several under a name (`templates` in the data folder,
+`sorta-core/src/templates.rs`). They do nothing by themselves, and a folder gets its own copies. The app shows them
+beside the rules of a folder, or below them in a window narrower than 900 points.
 
-- No rule remembers which template it came from. A folder has a template if one of its rules does the same
+```yaml
+templates:
+  - name: School
+    rules:
+      - folder: Notes
+        keywords: [.pdf]
+```
+
+- The rules in one are written as in a rules file, and the first wins. A template with several needs a name, which no
+  other has, ignoring case. A file with only `rules:`, as written before, is one template for each rule.
+- Adding a template to a folder adds the rules that the folder lacks, on top and in their order.
+- No rule remembers which template it came from. A folder has a rule of a template if one of its rules does the same
   (`Rule::same_as`), so a rule that was changed there is that folder's own business. Whether a folder can still take
   a copy (`App::has_rule`) doesn't count looking into folders inside.
-- When a template changes, the app asks which of the folders that have it should change too.
-- Until someone changes them, the templates are the rules that Sorta comes with.
+- When a rule of a template changes, the app asks which of the folders that have it should change too. Adding or
+  removing a rule of a template changes no folder.
+- Until someone changes them, there are two: `By type`, with the rules that Sorta comes with except Installers, and
+  `By month`, one rule that puts every file in a folder for its month.
 
 A rule can have a name (`name`), only for people. Without one it goes by its folder (`Rule::title`). `same_as` ignores
 it, so a folder can call its copy of a template something else.

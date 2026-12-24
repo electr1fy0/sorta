@@ -1223,18 +1223,18 @@ fn templates_are_copied_into_folders() {
     ui.ask("Name", "invoice");
     ui.type_in("rule-folder", "Invoices");
     ui.click("rule-more-trigger");
-    ui.click("save-as-template");
+    ui.click("save-as-template-new");
     assert!(ui.sees("rule-note"));
     ui.click("rule-save");
 
     ui.click("rules-for-trigger");
     ui.click(&format!("rules-for-option-{}", folders[1].display()));
     let before = rule_folders(&ui);
-    // The one that the folder has can't be added again.
-    assert!(!ui.sees("use-template:1"));
-    ui.click("use-template:0");
-    assert!(ui.rt.find("use-template:0").is_none());
-    assert_eq!(rule_folders(&ui)[0], "Invoices", "the one that was there is not added again");
+    // The folder has all of the first one, which can't be added again.
+    assert!(!ui.sees("use-template:0"));
+    ui.click("use-template:2");
+    assert!(!ui.sees("use-template:2"));
+    assert_eq!(rule_folders(&ui)[0], "Invoices");
     assert_eq!(rule_folders(&ui).len(), before.len() + 1);
 
     // Desktop goes its own way, so a change to the template is only for Downloads.
@@ -1244,7 +1244,10 @@ fn templates_are_copied_into_folders() {
             assert!(start.elapsed().as_secs() < 10, "nobody looked who has them");
             ui.wait();
         }
-        ui.click("change-template:0");
+        if ui.app().templates.open != Some(2) {
+            ui.click("open-template:2");
+        }
+        ui.click("change-template-rule:0");
         ui.rt.update(|app, _| app.rule.folder = rune::TextEdit::default());
         ui.type_in("rule-folder", folder);
         ui.click("rule-save");
@@ -1258,23 +1261,78 @@ fn templates_are_copied_into_folders() {
     let asked: Vec<_> = ui.app().templates.changed.as_ref().unwrap().folders.iter().map(|(path, _)| path).collect();
     assert_eq!(asked, [&folders[1]], "Downloads didn't want the last change");
     ui.click("only-template");
-    assert_eq!((rule_folders(&ui)[0].as_str(), ui.app().templates.rules()[0].folder.as_str()), ("Bills", "Money"));
+    let template = ui.app().templates.list[2].rules[0].folder.clone();
+    assert_eq!((rule_folders(&ui)[0].as_str(), template.as_str()), ("Bills", "Money"));
+}
+
+#[test]
+fn a_template_holds_several_rules() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    let names = |ui: &Ui| ui.app().templates.list.iter().map(|one| one.title().to_owned()).collect::<Vec<_>>();
+    let sizes = |ui: &Ui| ui.app().templates.list.iter().map(|one| one.rules.len()).collect::<Vec<_>>();
+    let rules = rule_folders(&ui);
+    assert_eq!(names(&ui), ["By type", "By month"]);
+
+    // All rules of a folder under one name.
+    ui.click("rules-more-trigger");
+    ui.click("save-folder-template");
+    ui.rt.update(|app, _| app.templates.naming = Some(rune::TextEdit::new("School")));
+    ui.click("save-named-template");
+    assert_eq!(
+        (names(&ui), sizes(&ui)),
+        (vec!["By type".to_owned(), "By month".to_owned(), "School".to_owned()], vec![5, 1, 6])
+    );
+
+    // One more rule from the page, and one that is made for it.
+    ui.click("open-template:2");
+    ui.click("delete-template-rule:0");
+    assert_eq!(sizes(&ui), [5, 1, 5]);
+    ui.click("keep-rule:0-trigger");
+    ui.click("keep-into-2");
+    assert_eq!(sizes(&ui), [5, 1, 6]);
+    ui.click("add-template-rule");
+    ui.ask("Name", "lecture");
+    ui.type_in("rule-folder", "Lectures");
+    ui.click("rule-save");
+    assert_eq!(sizes(&ui), [5, 1, 7]);
+    assert_eq!(rule_folders(&ui), rules, "no folder got it");
+
+    ui.rt.update(|app, _| app.move_template_rule(2, 0, 1));
+    assert_eq!(ui.app().templates.list[2].rules[1].folder, "Lectures");
+    ui.rt.update(|app, _| app.templates.name = rune::TextEdit::new("by TYPE"));
+    ui.rt.update(|app, _| app.rename_template());
+    assert!(ui.app().templates.error.is_some(), "two can't have one name");
+    ui.rt.update(|app, _| app.templates.name = rune::TextEdit::new("Uni"));
+    ui.rt.update(|app, _| app.rename_template());
+    assert_eq!(names(&ui), ["By type", "By month", "Uni"]);
+
+    ui.click("use-template:2");
+    assert_eq!(rule_folders(&ui)[0], "Lectures");
+    assert_eq!(rule_folders(&ui).len(), rules.len() + 1, "only what it lacked");
+
+    ui.click("template-menu:2-trigger");
+    ui.click("duplicate-template");
+    assert_eq!(names(&ui), ["By type", "By month", "Uni", "Uni copy"]);
+    ui.click("template-menu:3-trigger");
+    ui.click("delete-template");
+    assert_eq!(names(&ui), ["By type", "By month", "Uni"]);
 }
 
 #[test]
 fn a_template_can_be_made_next_to_the_rules() {
     let mut ui = Ui::open();
     ui.click("rules");
-    let (templates, rules) = (ui.app().templates.rules().len(), rule_folders(&ui));
+    let (templates, rules) = (ui.app().templates.list.len(), rule_folders(&ui));
     ui.click("new-template");
     ui.ask("Name", "invoice");
     ui.type_in("rule-folder", "Invoices");
     ui.click("rule-save");
-    assert_eq!(ui.app().templates.rules().len(), templates + 1);
+    assert_eq!(ui.app().templates.list.len(), templates + 1);
     assert_eq!(rule_folders(&ui), rules, "no folder got it");
-    ui.click("use-template:0");
+    ui.click("use-template:2");
     assert_eq!(rule_folders(&ui)[0], "Invoices");
-    assert!(!ui.sees("use-template:0"), "it has it now");
+    assert!(!ui.sees("use-template:2"), "it has it now");
 }
 
 #[test]
@@ -1293,12 +1351,12 @@ fn a_rule_can_have_a_name() {
     ui.click("rule:0");
     ui.type_in("rule-name", "What I owe");
     ui.click("rule-more-trigger");
-    ui.click("save-as-template");
+    ui.click("save-as-template-new");
     ui.click("rule-save");
     assert_eq!(name(&ui).as_deref(), Some("What I owe"));
 
     // Another name doesn't make it another rule.
-    let template = ui.app().templates.rules()[0].clone();
+    let template = ui.app().templates.list[2].rules[0].clone();
     assert_eq!(template.name.as_deref(), Some("What I owe"));
     assert!(ui.app().has_rule(&sorta_core::config::Rule { name: Some("Debts".into()), ..template }));
     ui.click("rule:0");

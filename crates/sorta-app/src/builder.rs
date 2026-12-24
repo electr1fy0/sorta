@@ -318,6 +318,8 @@ pub struct RuleEditor {
     pub index: Option<usize>,
     /// It is a template, and not a rule of the folder.
     pub template: bool,
+    /// The template that the rule is in, or is added to. Without one it becomes a template of its own.
+    pub into: Option<usize>,
     /// The page that it was opened from and is shown on.
     pub page: Page,
     /// The folder with the files to show.
@@ -392,6 +394,7 @@ impl Default for RuleEditor {
             open: false,
             index: None,
             template: false,
+            into: None,
             page: Page::Rules,
             root: PathBuf::new(),
             query: TextEdit::default(),
@@ -851,6 +854,7 @@ impl App {
         let root = self.rules.root.clone().filter(|_| self.page != Page::Folder);
         let root = root.unwrap_or_else(|| self.folder.path.clone());
         self.rule = RuleEditor { open: true, page: self.page, root, ..editor };
+        self.load_templates();
         self.try_rule();
     }
 
@@ -888,10 +892,10 @@ impl App {
         self.open_builder(editor);
     }
 
-    /// Opens a template in the builder, or a new one.
-    pub fn build_template(&mut self, old: Option<(usize, &Rule)>) {
+    /// Opens a rule of a template in the builder, or a new one.
+    pub fn build_template(&mut self, into: Option<usize>, old: Option<(usize, &Rule)>) {
         let editor = old.map(|(index, rule)| RuleEditor { index: Some(index), ..RuleEditor::of(rule) });
-        self.open_builder(RuleEditor { template: true, ..editor.unwrap_or_default() });
+        self.open_builder(RuleEditor { template: true, into, ..editor.unwrap_or_default() });
     }
 
     pub fn close_rule(&mut self) {
@@ -904,7 +908,7 @@ impl App {
         let editor = &self.rule;
         let old = match (editor.index, editor.template) {
             (None, _) => None,
-            (Some(index), true) => self.templates.rules().get(index),
+            (Some(index), true) => editor.into.and_then(|into| self.templates.list.get(into)?.rules.get(index)),
             (Some(index), false) => self.rules.document.as_ref().and_then(|doc| doc.config.rules.get(index)),
         };
         let is_same = match old {
@@ -928,10 +932,8 @@ impl App {
     pub fn save_rule(&mut self) {
         let index = self.rule.index;
         if self.rule.template {
-            let saved = self.rule.rule(false).and_then(|rule| match index {
-                Some(index) => self.save_template(index, rule),
-                None => self.add_template(rule),
-            });
+            let into = self.rule.into;
+            let saved = self.rule.rule(false).and_then(|rule| self.save_template_rule(into, index, rule));
             match saved {
                 Ok(()) => self.close_rule(),
                 Err(e) => self.rule.error = Some(sentence(&e)),

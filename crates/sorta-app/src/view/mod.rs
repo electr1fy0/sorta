@@ -68,7 +68,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     if app.is_building() {
         rule::menus(app, &k, &mut layer);
     }
-    templates::question(app, &k, &mut layer);
+    templates::dialogs(app, &k, &mut layer);
     dialogs::delete_for_good(app, &k, &mut layer);
     files::menu(app, &k, &mut layer);
     files::look(app, &k, &mut layer);

@@ -384,7 +384,7 @@ fn templates(app: &mut App) {
     rules(app);
     app.change_rule(0);
     app.rule.title = TextEdit::new("What I owe");
-    app.save_as_template();
+    app.save_as_template(None);
     app.close_rule();
     let desktop = app.settings.folders[1].path.clone();
     app.open_rules(Some(desktop.clone()));
@@ -398,10 +398,22 @@ fn templates(app: &mut App) {
     }
 }
 
+/// The rules of a template are shown.
+fn template_open(app: &mut App) {
+    templates(app);
+    app.open_template(0);
+}
+
+/// A name for all rules of a folder.
+fn template_naming(app: &mut App) {
+    templates(app);
+    app.name_folder_template();
+}
+
 /// A template was changed that two folders have.
 fn changed_template(app: &mut App) {
     templates(app);
-    app.change_template(5);
+    app.change_template_rule(0, 4);
     app.rule.folder = TextEdit::new("Old archives");
     app.save_rule();
 }
@@ -780,6 +792,8 @@ pub const ALL: &[Scene] = &[
     ("rules-waiting", rules_waiting),
     ("rules-picker", rules_picker),
     ("templates", templates),
+    ("template-open", template_open),
+    ("template-naming", template_naming),
     ("changed-template", changed_template),
     ("conditions", conditions),
     ("rule-conditions", rule_conditions),

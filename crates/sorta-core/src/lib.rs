@@ -27,6 +27,7 @@ mod previews;
 mod review;
 mod scan;
 mod sorta;
+mod templates;
 mod together;
 mod transactions;
 mod trash;
@@ -41,5 +42,6 @@ pub use plan::{DuplicateGroup, Fingerprint, Kind, Mode, Operation, Plan, Progres
 pub use platform::is_here;
 pub use review::review_token;
 pub use sorta::{ConfigDocument, Job, Request, Rules, Sorta, Trial, Trying, Verdict, count_files};
+pub use templates::Template;
 pub use transactions::{Record, Status};
 pub use watch::Watch;
