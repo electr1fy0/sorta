@@ -73,7 +73,6 @@
  "a copy": "一份副本",
  "your command": "你的命令",
  "tag {tags}": "标签 {tags}",
- "Stays: {reason}": "保留原处：{reason}",
  "Sorting {files}…": "正在整理 {files}…",
  "Sorta opens one folder at a time. Drop the others again.": "Sorta 一次打开一个文件夹。请重新拖入其余的。",
  "Add a folder to Sorta first, so it knows where to put these files.": "请先给 Sorta 添加一个文件夹，它才知道这些文件放哪里。",
@@ -513,8 +512,6 @@
  "Nothing left to do. Every folder that fits is in its place.": "无事可做。符合的文件夹都已就位。",
  "Nothing left to do. Every file that fits is in its place.": "无事可做。符合的文件都已就位。",
  "Nothing to rename. Every name already looks like that.": "没有要重命名的。名称都已如此。",
- "{files} already in place, left alone": "{files}已就位，保持不动",
- "{files} won't change": "{files}不会更改",
  "Remove “{what}”": "移除“{what}”",
  "{field}: how to compare": "{field}：比较方式",
  "Counted from when anything inside was last added or changed.": "从内部最后一次添加或更改起算。",
@@ -868,6 +865,29 @@
   "没有适用于 {names} 的规则，所以保持原处。",
   "没有适用于 {names} 的规则，所以保持原处。"
  ],
+ "{n} will move": [
+  "1 个将移动",
+  "{n} 个将移动"
+ ],
+ "{n} will be renamed": [
+  "1 个将重命名",
+  "{n} 个将重命名"
+ ],
+ "{n} will go to the Trash": [
+  "1 个将移到废纸篓",
+  "{n} 个将移到废纸篓"
+ ],
+ "{n} will get a tag": [
+  "1 个将加上标签",
+  "{n} 个将加上标签"
+ ],
+ "{n} stay": [
+  "1 个保持不动",
+  "{n} 个保持不动"
+ ],
+ "Nothing will change.": "什么都不会改变。",
+ "Already has that name": "已经是这个名字",
+ "Already in place": "已经在目标位置",
  "{n} new files": [
   "{n} 个新文件",
   "{n} 个新文件"

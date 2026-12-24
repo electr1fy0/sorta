@@ -183,10 +183,19 @@ impl Ui {
         }
     }
 
-    /// Adds an action from the menu.
+    /// Adds an action from the menu. A way of renaming is picked on the line that the menu adds.
     fn act(&mut self, key: &str) {
+        use crate::builder::Act;
         self.click("add-act-trigger");
-        self.click(&format!("add-{key}"));
+        if !Act::NAMING.iter().any(|way| way.key() == key) {
+            return self.click(&format!("add-{key}"));
+        }
+        let added = Act::NAMING.into_iter().find(|way| !self.app().rule.has(*way)).expect("a way").key();
+        self.click("add-rename");
+        if added != key {
+            self.click(&format!("way-{added}-trigger"));
+            self.click(&format!("way-{added}-option-{key}"));
+        }
     }
 
     /// Adds a condition from the menu, and fills it in.
@@ -1593,9 +1602,7 @@ fn a_rule_can_rename_files_where_they_are() {
     ui.ask("Name", "IMG_");
     ui.compare("starts with");
     ui.click("remove-act:move");
-    ui.act("rename");
-    ui.click("way-rename-trigger");
-    ui.click("way-rename-option-replace");
+    ui.act("replace");
     ui.type_keys("IMG_");
     ui.type_in("rule-with", "Goa ");
     ui.wait_for_files(&["Goa 2041.HEIC", "Goa 2042.HEIC"]);

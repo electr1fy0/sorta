@@ -359,6 +359,8 @@ pub struct Hit {
 /// What the rule does to the files that are there now.
 pub struct Preview {
     pub hits: Vec<Hit>,
+    /// Files that fit and can't be changed, each with why.
+    pub stayed: Vec<Hit>,
     /// Files that fit and are left as they are.
     pub settled: Vec<String>,
     /// Nothing says yet which files it is for, so these are all of them.
@@ -1416,7 +1418,7 @@ impl App {
                 Some(t!("The {rule} rule takes it first", rule = titles.get(by)?))
             };
             let result = result.as_ref().map(|trying| {
-                let mut hits: Vec<Hit> = trying
+                let hits: Vec<Hit> = trying
                     .plan
                     .operations
                     .iter()
@@ -1444,14 +1446,12 @@ impl App {
                     })
                     .collect();
                 let stays = |skipped: &sorta_core::Skipped| {
-                    let note = Some(t!("Stays: {reason}", reason = skipped.reason));
+                    let note = Some(skipped.reason.clone());
                     Hit { file: skipped.path.clone(), to: None, note, changes: false, optional: false }
                 };
-                if !everything {
-                    hits.extend(trying.plan.skipped.iter().map(stays));
-                }
+                let stayed = if everything { Vec::new() } else { trying.plan.skipped.iter().map(stays).collect() };
                 let settled = if everything { Vec::new() } else { trying.settled.clone() };
-                Preview { hits, settled, everything, plan: trying.plan.clone() }
+                Preview { hits, stayed, settled, everything, plan: trying.plan.clone() }
             });
             let result = result.map_err(sentence);
             let token = search.clone();

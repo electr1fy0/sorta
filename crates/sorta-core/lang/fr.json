@@ -73,7 +73,6 @@
  "a copy": "une copie",
  "your command": "votre commande",
  "tag {tags}": "tag {tags}",
- "Stays: {reason}": "Reste : {reason}",
  "Sorting {files}…": "Tri de {files}…",
  "Sorta opens one folder at a time. Drop the others again.": "Sorta ouvre un seul dossier à la fois. Déposez à nouveau les autres.",
  "Add a folder to Sorta first, so it knows where to put these files.": "Ajoutez d’abord un dossier à Sorta, pour qu’il sache où mettre ces fichiers.",
@@ -513,8 +512,6 @@
  "Nothing left to do. Every folder that fits is in its place.": "Plus rien à faire. Chaque dossier concerné est à sa place.",
  "Nothing left to do. Every file that fits is in its place.": "Plus rien à faire. Chaque fichier concerné est à sa place.",
  "Nothing to rename. Every name already looks like that.": "Rien à renommer. Tous les noms sont déjà ainsi.",
- "{files} already in place, left alone": "{files} déjà en place, laissés tels quels",
- "{files} won't change": "{files} sans changement",
  "Remove “{what}”": "Retirer « {what} »",
  "{field}: how to compare": "{field} : comment comparer",
  "Counted from when anything inside was last added or changed.": "Compté depuis le dernier ajout ou changement à l’intérieur.",
@@ -868,6 +865,29 @@
   "Aucune règle ne convient à {names}, qui est donc resté.",
   "Aucune règle ne convient à {names}, qui sont donc restés."
  ],
+ "{n} will move": [
+  "1 sera déplacé",
+  "{n} seront déplacés"
+ ],
+ "{n} will be renamed": [
+  "1 sera renommé",
+  "{n} seront renommés"
+ ],
+ "{n} will go to the Trash": [
+  "1 ira à la corbeille",
+  "{n} iront à la corbeille"
+ ],
+ "{n} will get a tag": [
+  "1 recevra un tag",
+  "{n} recevront un tag"
+ ],
+ "{n} stay": [
+  "1 reste",
+  "{n} restent"
+ ],
+ "Nothing will change.": "Rien ne changera.",
+ "Already has that name": "A déjà ce nom",
+ "Already in place": "Déjà à sa place",
  "{n} new files": [
   "{n} nouveau fichier",
   "{n} nouveaux fichiers"

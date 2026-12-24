@@ -73,7 +73,6 @@
  "a copy": "コピー",
  "your command": "コマンド",
  "tag {tags}": "タグ {tags}",
- "Stays: {reason}": "残ります：{reason}",
  "Sorting {files}…": "{files}を整理中…",
  "Sorta opens one folder at a time. Drop the others again.": "Sortaが開くフォルダは一度に1つです。ほかはもう一度ドロップしてください。",
  "Add a folder to Sorta first, so it knows where to put these files.": "ファイルの行き先がわかるように、まずSortaにフォルダを追加してください。",
@@ -513,8 +512,6 @@
  "Nothing left to do. Every folder that fits is in its place.": "することはありません。対象のフォルダはすべて所定の場所にあります。",
  "Nothing left to do. Every file that fits is in its place.": "することはありません。対象のファイルはすべて所定の場所にあります。",
  "Nothing to rename. Every name already looks like that.": "変更する名前はありません。すべてこの形です。",
- "{files} already in place, left alone": "{files}は移動済みのためそのまま",
- "{files} won't change": "{files}は変更なし",
  "Remove “{what}”": "「{what}」を削除",
  "{field}: how to compare": "{field}：比べ方",
  "Counted from when anything inside was last added or changed.": "中で最後に追加や変更があった時から数えます。",
@@ -868,6 +865,29 @@
   "{names}に当てはまるルールがないため、残りました。",
   "{names}に当てはまるルールがないため、残りました。"
  ],
+ "{n} will move": [
+  "1件を移動",
+  "{n}件を移動"
+ ],
+ "{n} will be renamed": [
+  "1件の名前を変更",
+  "{n}件の名前を変更"
+ ],
+ "{n} will go to the Trash": [
+  "1件をゴミ箱へ",
+  "{n}件をゴミ箱へ"
+ ],
+ "{n} will get a tag": [
+  "1件にタグを追加",
+  "{n}件にタグを追加"
+ ],
+ "{n} stay": [
+  "1件はそのまま",
+  "{n}件はそのまま"
+ ],
+ "Nothing will change.": "何も変わりません。",
+ "Already has that name": "すでにその名前です",
+ "Already in place": "すでに移動先にあります",
  "{n} new files": [
   "{n}個の新しいファイル",
   "{n}個の新しいファイル"

@@ -11,10 +11,11 @@ use rune_kit::{
     SelectOption, Spinner, TextInput, glyphs,
 };
 use sorta_core::FolderCopy;
+use sorta_core::Kind as Change;
 use sorta_core::case::Case;
 
 use super::{ChildIf, SEARCH, centered_under, divider, drawings, files, folder, label, muted, rename, small};
-use crate::builder::{Act, Ask, Hit, Line, Menu as Open, PAGE, Preview, Split};
+use crate::builder::{Act, Ask, Hit, Line, Menu as Open, PAGE, Preview, RuleEditor, Split};
 use crate::ideas::Idea;
 use crate::rows::{self, GroupIcon, file_name};
 use crate::rule::rule_sentence;
@@ -444,8 +445,15 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
                 _ => tn!(sure, "1 extra copy, {size}", "{n} extra copies, {size}", size = rows::size(bytes)),
             }
         }
-        _ if rule.folders => tn!(count, "1 folder fits", "{n} folders fit"),
-        _ => tn!(count, "1 file fits", "{n} files fit"),
+        // Nothing says yet what happens to them, or a template, which does nothing by itself.
+        _ if rule.template || !preview.hits.iter().any(|hit| hit.changes) => {
+            if rule.folders {
+                tn!(count, "1 folder fits", "{n} folders fit")
+            } else {
+                tn!(count, "1 file fits", "{n} files fit")
+            }
+        }
+        _ => what_will_happen(preview, rule),
     };
     let mut list = col().w_full().gap(16.0);
     if count > 0 {
@@ -472,7 +480,7 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
             same_files(app, k, preview, head)
         };
         list = list.child(list_of_files.key("rule-matches"));
-    } else if asks_copies && preview.settled.is_empty() {
+    } else if asks_copies && preview.settled.is_empty() && preview.stayed.is_empty() {
         let nothing = centered_under(
             k,
             drawings::twins(92.0).mb(4.0),
@@ -481,7 +489,9 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
         );
         list = list.child(nothing.pt(48.0).key("rule-nothing"));
     } else {
-        let why = if preview.settled.is_empty() {
+        let why = if !preview.stayed.is_empty() {
+            t!("Nothing will change.").to_owned()
+        } else if preview.settled.is_empty() {
             t!("Nothing in {folder} fits now. The rule can still wait for new files.", folder = name)
         } else if !rule.stays() {
             let done = match rule.folders {
@@ -494,17 +504,10 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
         };
         list = list.child(muted(k, why).wrap().px(8.0).key("rule-nothing"));
     }
-    if !preview.settled.is_empty() {
-        let quiet = |file: &String| {
-            let settled = Hit { file: file.clone(), to: None, note: None, changes: false, optional: false };
-            hit(app, k, &settled, Look::Quiet)
-        };
-        let count = preview.settled.len();
+    let stays = preview.stayed.len() + preview.settled.len();
+    if stays > 0 {
         let open = rule.settled_open;
-        let said = match rule.stays() {
-            false => t!("{files} already in place, left alone", files = rows::files(count)),
-            true => t!("{files} won't change", files = rows::files(count)),
-        };
+        let said = tn!(stays, "1 stays", "{n} stay");
         let arrow = if open { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT };
         let head = row()
             .w_full()
@@ -522,11 +525,36 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
             .key("rule-settled")
             .child(icon(arrow, 16.0).color(k.c.icon_muted))
             .child(small(k, said));
-        let lines: Vec<El> =
-            if open { preview.settled.iter().take(rule.shown).map(quiet).collect() } else { Vec::new() };
-        list = list.child(if open { group(k, head, lines, count) } else { head });
+        list = list.child(if open {
+            // Those with something in the way come first, as the others are fine as they are.
+            let why = if rule.stays() { t!("Already has that name") } else { t!("Already in place") };
+            let settled = preview.settled.iter().map(|file| {
+                let note = Some(why.to_owned());
+                Hit { file: file.clone(), to: None, note, changes: false, optional: false }
+            });
+            let lines = preview.stayed.iter().cloned().chain(settled).take(rule.shown);
+            let lines = lines.map(|one| hit(app, k, &one, Look::Quiet)).collect();
+            group(k, head, lines, stays)
+        } else {
+            head
+        });
     }
     list
+}
+
+/// How many files the list will change, and in which way. Those that are unticked stay out.
+fn what_will_happen(preview: &Preview, rule: &RuleEditor) -> String {
+    let ops = || preview.plan.operations.iter().filter(|op| !op.optional);
+    let count = ops().filter(|op| rule.is_ticked(&op.source)).count();
+    if ops().all(|op| op.kind == Change::Rename) {
+        tn!(count, "1 will be renamed", "{n} will be renamed")
+    } else if ops().all(|op| op.kind == Change::Trash) {
+        tn!(count, "1 will go to the Trash", "{n} will go to the Trash")
+    } else if ops().all(|op| op.kind == Change::Tag) {
+        tn!(count, "1 will get a tag", "{n} will get a tag")
+    } else {
+        tn!(count, "1 will move", "{n} will move")
+    }
 }
 
 fn results(app: &App, k: &Kit) -> El {

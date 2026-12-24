@@ -73,7 +73,6 @@
  "a copy": "एक कॉपी",
  "your command": "आपका कमांड",
  "tag {tags}": "टैग {tags}",
- "Stays: {reason}": "वहीं रहेगी: {reason}",
  "Sorting {files}…": "{files} छाँटी जा रही हैं…",
  "Sorta opens one folder at a time. Drop the others again.": "Sorta एक बार में एक ही फ़ोल्डर खोलता है। बाकी दोबारा छोड़ें।",
  "Add a folder to Sorta first, so it knows where to put these files.": "पहले Sorta में एक फ़ोल्डर जोड़ें, ताकि उसे पता हो कि ये फ़ाइलें कहाँ रखनी हैं।",
@@ -513,8 +512,6 @@
  "Nothing left to do. Every folder that fits is in its place.": "करने को कुछ नहीं बचा। लागू होने वाला हर फ़ोल्डर अपनी जगह है।",
  "Nothing left to do. Every file that fits is in its place.": "करने को कुछ नहीं बचा। लागू होने वाली हर फ़ाइल अपनी जगह है।",
  "Nothing to rename. Every name already looks like that.": "नाम बदलने को कुछ नहीं। हर नाम पहले से ऐसा ही है।",
- "{files} already in place, left alone": "{files} पहले से जगह पर, छोड़ी गईं",
- "{files} won't change": "{files} नहीं बदलेंगी",
  "Remove “{what}”": "“{what}” हटाएँ",
  "{field}: how to compare": "{field}: कैसे मिलाएँ",
  "Counted from when anything inside was last added or changed.": "अंदर आख़िरी बार कुछ जुड़ने या बदलने से गिना जाता है।",
@@ -868,6 +865,29 @@
   "{names} पर कोई नियम लागू नहीं, इसलिए वह रही।",
   "{names} पर कोई नियम लागू नहीं, इसलिए वे रहीं।"
  ],
+ "{n} will move": [
+  "1 जाएगी",
+  "{n} जाएँगी"
+ ],
+ "{n} will be renamed": [
+  "1 का नाम बदलेगा",
+  "{n} के नाम बदलेंगे"
+ ],
+ "{n} will go to the Trash": [
+  "1 ट्रैश में जाएगी",
+  "{n} ट्रैश में जाएँगी"
+ ],
+ "{n} will get a tag": [
+  "1 पर टैग लगेगा",
+  "{n} पर टैग लगेगा"
+ ],
+ "{n} stay": [
+  "1 वहीं रहेगी",
+  "{n} वहीं रहेंगी"
+ ],
+ "Nothing will change.": "कुछ नहीं बदलेगा।",
+ "Already has that name": "नाम पहले से यही है",
+ "Already in place": "पहले से अपनी जगह पर",
  "{n} new files": [
   "{n} नई फ़ाइल",
   "{n} नई फ़ाइलें"

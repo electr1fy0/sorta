@@ -73,7 +73,6 @@
  "a copy": "una copia",
  "your command": "tu comando",
  "tag {tags}": "etiqueta {tags}",
- "Stays: {reason}": "Se queda: {reason}",
  "Sorting {files}…": "Ordenando {files}…",
  "Sorta opens one folder at a time. Drop the others again.": "Sorta abre una carpeta cada vez. Vuelve a soltar las demás.",
  "Add a folder to Sorta first, so it knows where to put these files.": "Primero añade una carpeta a Sorta, para que sepa dónde poner estos archivos.",
@@ -513,8 +512,6 @@
  "Nothing left to do. Every folder that fits is in its place.": "No queda nada por hacer. Cada carpeta que encaja está en su sitio.",
  "Nothing left to do. Every file that fits is in its place.": "No queda nada por hacer. Cada archivo que encaja está en su sitio.",
  "Nothing to rename. Every name already looks like that.": "Nada que renombrar. Todos los nombres ya son así.",
- "{files} already in place, left alone": "{files} ya en su sitio, sin tocar",
- "{files} won't change": "{files} sin cambios",
  "Remove “{what}”": "Quitar “{what}”",
  "{field}: how to compare": "{field}: cómo comparar",
  "Counted from when anything inside was last added or changed.": "Se cuenta desde la última vez que se añadió o cambió algo dentro.",
@@ -868,6 +865,29 @@
   "Ninguna regla corresponde a {names}, así que se quedó.",
   "Ninguna regla corresponde a {names}, así que se quedaron."
  ],
+ "{n} will move": [
+  "1 se moverá",
+  "{n} se moverán"
+ ],
+ "{n} will be renamed": [
+  "1 se renombrará",
+  "{n} se renombrarán"
+ ],
+ "{n} will go to the Trash": [
+  "1 irá a la Papelera",
+  "{n} irán a la Papelera"
+ ],
+ "{n} will get a tag": [
+  "1 recibirá una etiqueta",
+  "{n} recibirán una etiqueta"
+ ],
+ "{n} stay": [
+  "1 se queda",
+  "{n} se quedan"
+ ],
+ "Nothing will change.": "No cambiará nada.",
+ "Already has that name": "Ya tiene ese nombre",
+ "Already in place": "Ya está en su sitio",
  "{n} new files": [
   "1 archivo nuevo",
   "{n} archivos nuevos"
