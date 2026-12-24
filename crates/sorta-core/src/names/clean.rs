@@ -10,9 +10,9 @@ fn regex(source: &str) -> Regex {
     Regex::new(source).expect("a valid regex")
 }
 
-/// `(1)`, `copy`, `copy 2`, `final` at the end. Years and other long numbers in brackets stay.
+/// `(1)` to `(9)`, `copy`, `copy 2`, `final` at the end. Other numbers in brackets stay, as in `Catch (22)`.
 static LEFTOVER: LazyLock<Regex> = LazyLock::new(|| {
-    regex(r"(?i)^(?<rest>.*[^-_ ])(?:[-_ ]*\(\d{1,2}\)|[-_ ]+copy(?:[-_ ]+\d{1,2})?|[-_ ]+final(?:[-_ ]?\d{1,2})?)$")
+    regex(r"(?i)^(?<rest>.*[^-_ ])(?:[-_ ]*\([1-9]\)|[-_ ]+copy(?:[-_ ]+\d{1,2})?|[-_ ]+final(?:[-_ ]?\d{1,2})?)$")
 });
 /// A version counts as a leftover only next to one, as in `final_v3`. `Contract v2` keeps it.
 static VERSION: LazyLock<Regex> = LazyLock::new(|| regex(r"(?i)^(?<rest>.*[^-_ ])[-_ ]+v\d+(?:\.\d+)*$"));
@@ -33,7 +33,21 @@ pub(crate) fn copy_marks(stem: &str) -> usize {
 /// The name without the last thing that says it is a copy, if something does.
 pub(crate) fn without_copy_mark(stem: &str) -> Option<&str> {
     let found = COPY_OF.captures(stem).or_else(|| COPY.captures(stem))?;
-    Some(found.name("rest")?.as_str())
+    let rest = found.name("rest")?.as_str();
+    (!is_a_kind_of_copy(rest, stem)).then_some(rest)
+}
+
+/// Whether `copy` is what the file is, as in `Hard copy` or `Fair Copy`, and not what a system added.
+fn is_a_kind_of_copy(rest: &str, stem: &str) -> bool {
+    let word = rest.rsplit([' ', '-', '_']).next().unwrap_or_default().to_lowercase();
+    ["hard", "fair", "true", "carbon", "master", "soft"].contains(&word.as_str())
+        && stem.to_lowercase().ends_with("copy")
+}
+
+/// The name without a leftover at its end, if it has one.
+fn without_leftover(text: &str) -> Option<&str> {
+    let shorter = LEFTOVER.captures(text)?.name("rest")?.as_str();
+    (!is_a_kind_of_copy(shorter, text)).then_some(shorter)
 }
 
 /// Removes leftovers and writes dates one way. A name that is nothing else stays as it is.
@@ -44,13 +58,12 @@ pub(crate) fn clean(stem: &str) -> String {
     while let Some(found) = COPY_OF.captures(rest).and_then(|found| found.name("rest")) {
         rest = found.as_str();
     }
-    let leftover = |text| Some(LEFTOVER.captures(text)?.name("rest")?.as_str());
     let version = |text| Some(VERSION.captures(text)?.name("rest")?.as_str());
     let mut found_any = false;
     loop {
-        rest = match (leftover(rest), version(rest)) {
+        rest = match (without_leftover(rest), version(rest)) {
             (Some(shorter), _) => shorter,
-            (None, Some(shorter)) if found_any || leftover(shorter).is_some() => shorter,
+            (None, Some(shorter)) if found_any || without_leftover(shorter).is_some() => shorter,
             _ => break,
         };
         found_any = true;
@@ -126,6 +139,9 @@ mod tests {
             "Contract v2",
             "Dune (1984)",
             "Dune (2021)",
+            "Catch (22)",
+            "Hard copy",
+            "Fair Copy",
             "final",
             "copy",
             "(1)",

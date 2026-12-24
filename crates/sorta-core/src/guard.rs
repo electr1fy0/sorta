@@ -88,7 +88,8 @@ const CODE: [&str; 25] = [
 
 /// Files of one kind of work that needs the files around it, by ending: music, video, 3D, design, maps and
 /// research. In the folder that someone opened, one only counts with a folder next to it, as one can be downloaded.
-const WORK_ENDINGS: [&str; 17] = [
+const WORK_ENDINGS: [&str; 18] = [
+    ".ipynb",
     ".als",
     ".rpp",
     ".flp",
@@ -131,7 +132,11 @@ const WORK_FILES: [&str; 17] = [
 
 /// What makes a folder one thing only all together, whatever it is called: a Unity game, a git repository without a
 /// working copy, a backup by restic or of a phone, a Minecraft world.
-const LAYOUTS: [&[&str]; 5] = [
+const LAYOUTS: [&[&str]; 7] = [
+    // Pictures and what was marked on them, to train on.
+    &["images", "labels"],
+    // Hyper-V.
+    &["virtual machines", "virtual hard disks"],
     &["assets", "projectsettings"],
     &["head", "objects", "refs"],
     &["config", "data", "index", "keys", "snapshots"],
@@ -162,6 +167,9 @@ const PERSONAL: [&str; 19] = [
     "escritorio",
     "schreibtisch",
 ];
+
+/// Folders people keep their projects in. A project there can be called `music`.
+const CODE_HOMES: [&str; 7] = ["code", "dev", "projects", "repos", "src", "workspace", "developer"];
 
 /// Folders that a Mac shows as a single file, by ending.
 const PACKAGES: [&str; 44] = [
@@ -315,7 +323,10 @@ pub(crate) fn whole(path: &Path, names: &Names, certain: bool) -> Option<&'stati
     if PERSONAL.contains(&name.as_str()) {
         // A project can be called `music` too. One in the home folder is the folder that the name says.
         let inside_home = std::env::home_dir().is_some_and(|home| path.parent() == Some(home.as_path()));
-        return (!inside_home && names.any(&MANIFESTS) && names.any(&["src"])).then_some(t!("a project"));
+        let under = path.parent().and_then(Path::file_name).map(|name| name.to_string_lossy().to_lowercase());
+        let among_code = under.is_some_and(|under| CODE_HOMES.contains(&under.as_str()));
+        let project = !inside_home && names.any(&MANIFESTS) && (among_code || names.any(&["src"]));
+        return project.then_some(t!("a project"));
     }
     let manifests = MANIFESTS.iter().filter(|name| names.0.contains(**name)).count();
     let confirmed = names.any(&SIGNS) || names.count(&CODE) > 0;
@@ -327,11 +338,13 @@ pub(crate) fn whole(path: &Path, names: &Names, certain: bool) -> Option<&'stati
     if project {
         return Some(t!("a project"));
     }
-    if names.count(&[".vmx", ".vbox"]) > 0 {
+    if names.count(&[".vmx", ".vbox", ".vmcx", ".qcow2"]) > 0 {
         return Some(t!("a virtual machine"));
     }
     let program = names.any(&["pyvenv.cfg", "conda-meta", "steamapps", "steam_appid.txt", "cachedir.tag"])
         || names.count(&[".exe"]) > 0 && names.count(&[".dll"]) >= if certain { 3 } else { 1 }
+        // A program that runs from its folder, without being installed.
+        || names.count(&[".exe"]) > 0 && names.any(&["data", "resources", "plugins", "locales"])
         || names.any(&["contents"]) && path.join("Contents").join("Info.plist").exists();
     program.then_some(t!("a program's own folder"))
 }
@@ -341,7 +354,11 @@ fn is_work(path: &Path, names: &Names, certain: bool) -> bool {
     let site = names.any(&["index.html"]) && names.any(&["css", "js", "style.css", "styles.css", "script.js"]);
     let paper = names.count(&[".tex"]) > 0 && names.count(&[".bib"]) > 0;
     let pairs = [["project.toml", "manifest.toml"], ["description", "namespace"]];
-    if site || paper || pairs.iter().any(|pair| names.all(pair)) {
+    // A MATLAB script and its data, a Java library and what describes it, notes and what is attached to them.
+    let matlab = names.count(&[".m"]) > 0 && names.count(&[".mat"]) > 0;
+    let library = names.count(&[".jar"]) > 0 && names.count(&[".pom"]) > 0;
+    let notes = names.count(&[".md"]) > 0 && names.any(&["attachments", "_attachments", "_resources"]);
+    if site || paper || matlab || library || notes || pairs.iter().any(|pair| names.all(pair)) {
         return true;
     }
     let has_folder = || {
@@ -522,6 +539,32 @@ mod tests {
         assert!(message.starts_with("“site” is a project."), "{message}");
         assert!(check("site/docs").unwrap_err().1.starts_with("“site” holds this folder and is a project."));
         assert!(check("Photos.photoslibrary/originals").is_err());
+    }
+
+    #[test]
+    fn more_work_is_recognized() {
+        let whole_of = |files: &[&str]| {
+            let mut names = Names::default();
+            files.iter().for_each(|file| names.add(file));
+            whole(Path::new("/x/thing"), &names, false).is_some()
+        };
+        for files in [
+            &["analysis.ipynb", "data.csv"][..],
+            &["fit.m", "points.mat"],
+            &["images", "labels", "data.yaml"],
+            &["Virtual Machines", "Virtual Hard Disks"],
+            &["disk.qcow2"],
+            &["tool.exe", "resources"],
+            &["a-1.0.jar", "a-1.0.pom"],
+            &["trip.md", "attachments"],
+        ] {
+            assert!(whole_of(files), "{files:?}");
+        }
+        assert!(!whole_of(&["setup.exe", "photo.jpg", "notes.md"]));
+        let mut names = Names::default();
+        names.add("Cargo.toml");
+        assert!(whole(Path::new("/x/code/music"), &names, true).is_some());
+        assert!(whole(Path::new("/x/stuff/music"), &names, true).is_none());
     }
 
     #[test]
