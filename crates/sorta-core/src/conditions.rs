@@ -4,6 +4,8 @@
 
 use std::fmt;
 use std::str::FromStr;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 use jiff::{Span, Timestamp, Zoned};
 use unicode_normalization::UnicodeNormalization;
@@ -189,6 +191,9 @@ pub(crate) struct Look<'a> {
     pub now: &'a Zoned,
     pub copies: &'a Copies,
     pub opened: platform::Opened,
+    /// Don't read inside files. A question that needs text which wasn't read before sets this instead, and
+    /// then the answer means nothing.
+    pub unread: Option<&'a AtomicBool>,
 }
 
 impl Conditions {
@@ -241,7 +246,13 @@ impl Conditions {
             sites.iter().any(|site| sources.iter().any(|source| is_from(source, site)))
         };
         let says = |list: &[String]| {
-            let text = look.cache.text(file);
+            let text = match look.unread {
+                Some(unread) => look.cache.known_text(file).unwrap_or_else(|| {
+                    unread.store(true, Ordering::Relaxed);
+                    Arc::default()
+                }),
+                None => look.cache.text(file),
+            };
             list.iter().any(|words| text.squashed.contains(&squash(words)))
         };
         let asks: [&dyn Fn() -> Answer; 10] = [

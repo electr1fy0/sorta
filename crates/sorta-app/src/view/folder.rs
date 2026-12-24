@@ -339,6 +339,13 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
             let content = base().child(indent()).child(picture).child(name).child(row().grow(1.0)).child(add);
             files::can_be_dragged(k, &rel, files::line(app, k, &line.key(plan), &rel, content))
         }
+        Row::Pending(i) => {
+            let rel = &plan.pending[*i];
+            let name = label(k, file_name(rel).to_owned()).truncate_middle().shrink();
+            let picture = files::thumbnail(app, k, rel);
+            let content = base().child(indent()).child(picture).child(name);
+            files::line(app, k, &line.key(plan), rel, content)
+        }
         Row::Skipped(i) => {
             let skipped = &plan.skipped[*i];
             let name = label(k, file_name(&skipped.path).to_owned()).truncate_middle().shrink();
@@ -372,17 +379,7 @@ pub fn footer(app: &App, k: &Kit) -> Option<El> {
     }
     let bar = row().w_full().min_h(BAR).px(24.0).py(12.0).gap(16.0).center_y();
     let shown = |work: &&Work| app.is_applying() || work.is_slow();
-    if let Some(work) = folder.work.as_ref().filter(|_| folder.plan.is_some()).filter(shown) {
-        let part = (work.total > 0).then(|| work.completed as f32 / work.total as f32);
-        let stop = Button::new("Stop").on_press(|app: &mut App| app.cancel()).build(k).key("stop");
-        let bar = bar
-            .child(muted(k, work.label.clone()).key("working").role("status"))
-            .child(Progress::new(part).label(work.label.clone()).build(k).grow(1.0))
-            .child(stop);
-        return Some(bar);
-    }
-    let ready = app.selected() > 0;
-    let go = ready.then(|| {
+    let go = (app.selected() > 0).then(|| {
         Button::new(app.action())
             .variant(ButtonVariant::Contrast)
             .shortcut(Command::Apply.keys())
@@ -391,6 +388,16 @@ pub fn footer(app: &App, k: &Kit) -> Option<El> {
             .build(k)
             .key("apply")
     });
+    if let Some(work) = folder.work.as_ref().filter(|_| folder.plan.is_some()).filter(shown) {
+        let part = (work.total > 0).then(|| work.completed as f32 / work.total as f32);
+        let stop = Button::new("Stop").on_press(|app: &mut App| app.cancel()).build(k).key("stop");
+        let bar = bar
+            .child(muted(k, work.label.clone()).key("working").role("status"))
+            .child(Progress::new(part).label(work.label.clone()).build(k).grow(1.0))
+            .child(stop);
+        // The files that are settled don't have to wait for the others.
+        return Some(bar.child_if(go.filter(|_| app.is_reading())));
+    }
     // In a narrow window the buttons go below the choices.
     Some(bar.flex_wrap().child(options(app, k).grow(1.0)).child(row().gap(8.0).child_if(go).grow(1.0).justify_end()))
 }

@@ -190,9 +190,15 @@ opened when a rule with a condition could win.
 ## Pictures and scans
 
 `sorta-read` reads the text in pictures, and in the first 3 pages of a PDF that has hardly any text of its own.
+A PDF with a little text and no picture on those pages is only nearly empty, and isn't read that way.
 Nothing leaves the computer and nothing is downloaded. A Mac uses Vision, Windows its own `Windows.Media.Ocr`,
 and Linux runs `tesseract` (and `pdftoppm` for PDFs) if they are installed. If a rule needs text and it can't
 be read, the plan says what to install. What was read is kept while the program runs, not on disk.
+
+Reading can take long, and the first time a Mac reads a scan it spends about a minute getting Vision ready. So
+the app first asks for a quick plan (`Request::quick`), which reads inside no file. A file that a rule can't be
+sure of without that is in `Plan::pending` and has no operation, so it can't be moved. The others can be moved at
+once. The list fills in while the full plan is made.
 
 A name can take `{found date}`, the first date written in the file, and `{after:WORDS}`
 (`names/found.rs`). Dates that could be two days, such as 03-04-2026, are not guessed.

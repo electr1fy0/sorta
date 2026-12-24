@@ -192,6 +192,9 @@ pub struct Plan {
     /// Files that no rule wants, or whose names stay the same in a rename.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub unmatched: Vec<String>,
+    /// Files that no operation is for yet, because they weren't read. See [`crate::Request::quick`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub pending: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]

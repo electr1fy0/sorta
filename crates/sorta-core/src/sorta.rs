@@ -149,6 +149,9 @@ pub struct Request {
     /// Also propose extra copies that may be there on purpose, for someone to pick. See
     /// [`Operation::optional`]. Rules that run by themselves never take those.
     pub also: bool,
+    /// Sort without reading inside files, to have something to show at once. Files that a rule can't be
+    /// sure of without that are in [`Plan::pending`] and are not moved.
+    pub quick: bool,
 }
 
 /// The rules in effect and where they came from.
@@ -505,7 +508,7 @@ impl Sorta {
         })?;
         let found: Vec<FoundFile> = found.into_iter().flatten().collect();
         let copies = self.copies(&root.path, "", &config, &found, (&BTreeMap::new(), false), job)?;
-        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default() };
+        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
         let fits = job.each("rules", &found, |file| {
             config.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look)).map(|_| file.rel.clone())
         })?;
@@ -642,7 +645,7 @@ impl Sorta {
         });
         let first: Vec<FoundFile> = first.collect();
         let copies = self.copies(&root.path, "", &before, &first, (&BTreeMap::new(), false), job)?;
-        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default() };
+        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
         let taken = job.each("rules", &first, |file| {
             let deep = file.rel.contains('/') && request.max_depth == 0;
             let by = before.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look))?;
@@ -672,7 +675,7 @@ impl Sorta {
             (&BTreeMap::new(), false),
             &Job::default(),
         )?;
-        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default() };
+        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
         let mut takes = None;
         let mut verdicts = Vec::new();
         for (i, rule) in config.rules.iter().enumerate() {
@@ -815,6 +818,7 @@ pub(crate) struct Draft {
     pub operations: Vec<Operation>,
     pub groups: Vec<DuplicateGroup>,
     pub skipped: Vec<Skipped>,
+    pub pending: Vec<String>,
     pub unmatched: Vec<String>,
     pub warnings: Vec<String>,
     pub together: Together,
@@ -867,6 +871,7 @@ impl Draft {
             groups: Vec::new(),
             skipped: std::mem::take(&mut scan.skipped),
             unmatched: Vec::new(),
+            pending: Vec::new(),
             warnings,
             scan,
             inner: HashSet::new(),
@@ -878,7 +883,7 @@ impl Draft {
     pub(crate) fn due(&self, files: &[FoundFile], sorta: &Sorta) -> Vec<(String, Duration)> {
         let now = (sorta.clock)();
         let copies = Copies::default();
-        let look = Look { cache: &sorta.details, now: &now, copies: &copies, opened: Default::default() };
+        let look = Look { cache: &sorta.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
         let due = |file: &FoundFile| {
             let rules = self.config.rules.iter().filter(|rule| !rule.off);
             let due = rules.filter_map(|rule| rule.only_if.due(file, &look)).min()?;
@@ -970,16 +975,34 @@ impl Draft {
         let copies =
             sorta.copies(&self.root.path, &self.into, &self.config, &files, (&request.keepers, request.also), job)?;
         self.folder_copies.clone_from(&copies.folders);
-        let look = Look { cache: &sorta.details, now: &now, copies: &copies, opened: Default::default() };
-        let choose = |file: &FoundFile| self.config.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look));
-        let chosen = if rules.iter().any(|rule| rule.only_if.read_the_file()) {
+        // The winning rule of each file, and whether that is still open because the file wasn't read.
+        let choose = |file: &FoundFile| {
+            let unread = AtomicBool::new(false);
+            let look = Look {
+                cache: &sorta.details,
+                now: &now,
+                copies: &copies,
+                opened: Default::default(),
+                unread: request.quick.then_some(&unread),
+            };
+            // A rule that needs the text ends the search, as it may turn out to be the one.
+            let rule = self
+                .config
+                .rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look) || unread.load(Ordering::Relaxed));
+            // A new name can also come from the text.
+            let named = rule.is_some_and(|rule| rules[rule].names.needs_text());
+            let open = unread.into_inner() || request.quick && named && sorta.details.known_text(file).is_none();
+            (rule, open)
+        };
+        let chosen: Vec<(Option<usize>, bool)> = if rules.iter().any(|rule| rule.only_if.read_the_file()) {
             job.each("rules", &files, choose)?
         } else {
             files.iter().map(choose).collect()
         };
 
         // What goes to the Trash. A file that belongs with an extra copy only goes along if it is one too.
-        let thrown = files.iter().zip(&chosen).filter_map(|(file, rule)| {
+        let thrown = files.iter().zip(&chosen).filter_map(|(file, (rule, open))| {
+            let rule = rule.filter(|_| !open);
             let rule = rule.map(|rule| &rules[rule]).filter(|rule| rule.trash)?;
             Some((file.rel.clone(), rule.only_if.extra_copy))
         });
@@ -987,7 +1010,13 @@ impl Draft {
         let mut wanted = Vec::new();
         let mut moved_by_hand = Vec::new();
         let mut with_rule = HashSet::new();
-        for (i, (file, rule)) in files.into_iter().zip(chosen).enumerate() {
+        for (i, (file, (rule, open))) in files.into_iter().zip(chosen).enumerate() {
+            if open && !by_hand.contains_key(file.rel.as_str()) {
+                if i < asked && !self.inner.contains(&file.rel) {
+                    self.pending.push(file.rel);
+                }
+                continue;
+            }
             let by_age = rule.is_some_and(|rule| rules[rule].only_if.by_age());
             let is_inner = self.inner.contains(&file.rel);
             let deep = rule.is_some_and(|rule| rules[rule].subfolders);
@@ -1035,6 +1064,12 @@ impl Draft {
                 None => self.unmatched.push(file.rel),
             }
         }
+
+        // What belongs with a file that is still open waits with it.
+        let open: HashSet<String> = self.pending.iter().cloned().collect();
+        let waiting = self.following.extract_if(.., |(_, leader)| open.contains(leader));
+        self.pending.extend(waiting.map(|(file, _)| file.rel));
+        self.pending.sort();
 
         let no_rule: HashSet<String> = self.unmatched.iter().cloned().collect();
         for (file, leader) in self.following.extract_if(.., |(_, leader)| no_rule.contains(leader)) {
@@ -1285,6 +1320,7 @@ impl Draft {
                 operations: self.operations,
                 skipped: self.skipped,
                 unmatched: self.unmatched,
+                pending: self.pending,
                 warnings: self.warnings,
                 duplicate_groups: self.groups,
                 folder_copies,

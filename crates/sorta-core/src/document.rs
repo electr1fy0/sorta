@@ -44,8 +44,12 @@ pub(crate) fn text_of(path: &Path, ending: &str, size: u64) -> String {
 }
 
 fn pdf(path: &Path) -> String {
-    let written = written_in_pdf(path).unwrap_or_default();
-    if written.chars().filter(|c| c.is_alphanumeric()).take(FEW_LETTERS).count() == FEW_LETTERS {
+    let file = lopdf::Document::load(path).ok();
+    let written = file.as_ref().map(written_in_pdf).unwrap_or_default();
+    let letters = written.chars().filter(|c| c.is_alphanumeric()).take(FEW_LETTERS).count();
+    // A page with a little writing and no picture is only nearly empty. Reading it from how it looks finds
+    // nothing more, and the first time a Mac does that it takes a minute.
+    if letters == FEW_LETTERS || letters > 0 && file.is_some_and(|file| !has_pictures(&file)) {
         return written;
     }
     match sorta_read::pages(path, SCAN_PAGES) {
@@ -54,8 +58,7 @@ fn pdf(path: &Path) -> String {
     }
 }
 
-fn written_in_pdf(path: &Path) -> Option<String> {
-    let file = lopdf::Document::load(path).ok()?;
+fn written_in_pdf(file: &lopdf::Document) -> String {
     let pages: Vec<u32> = file.get_pages().into_keys().take(TEXT_PAGES).collect();
     let mut text = String::new();
     for part in file.extract_text_chunks(&pages).into_iter().flatten() {
@@ -64,7 +67,22 @@ fn written_in_pdf(path: &Path) -> Option<String> {
             break;
         }
     }
-    Some(text)
+    text
+}
+
+/// Whether a page that would be read from how it looks has a picture, or anything that could be one. A page
+/// that can't be looked into counts as having one.
+fn has_pictures(file: &lopdf::Document) -> bool {
+    file.get_pages().into_values().take(SCAN_PAGES as usize).any(|page| {
+        let Ok((own, inherited)) = file.get_page_resources(page) else { return true };
+        let inherited = inherited.into_iter().filter_map(|id| file.get_dictionary(id).ok());
+        let placed = own.into_iter().chain(inherited).any(|resources| resources.has(b"XObject"));
+        // Small pictures can be written into the page itself.
+        placed
+            || file
+                .get_and_decode_page_content(page)
+                .map_or(true, |content| content.operations.iter().any(|operation| operation.operator == "BI"))
+    })
 }
 
 /// The start of a text file, which may be UTF-16 if Windows wrote it.
@@ -194,6 +212,14 @@ mod tests {
         let path = dir.path().join(name);
         std::fs::write(&path, data).unwrap();
         text_of(&path, name.rsplit_once('.').unwrap().1, data.len() as u64)
+    }
+
+    #[test]
+    fn a_nearly_empty_pdf_is_not_taken_for_a_scan() {
+        let written = crate::names::details::samples::pdf_with_text("Probe");
+        assert!(!has_pictures(&lopdf::Document::load_mem(written.as_bytes()).unwrap()));
+        let scan = include_bytes!("../../sorta-read/testdata/scan.pdf");
+        assert!(has_pictures(&lopdf::Document::load_mem(scan).unwrap()));
     }
 
     #[test]

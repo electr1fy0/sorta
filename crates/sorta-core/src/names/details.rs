@@ -6,7 +6,7 @@ use std::collections::HashMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::Path;
 use std::str::FromStr;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 
 use jiff::civil::DateTime;
 use jiff::tz::TimeZone;
@@ -117,7 +117,7 @@ pub(crate) struct Text {
 #[derive(Debug, Default)]
 pub(crate) struct Cache {
     details: Mutex<HashMap<Key, Arc<Details>>>,
-    texts: Mutex<HashMap<Key, Arc<Text>>>,
+    texts: Mutex<HashMap<Key, Arc<OnceLock<Arc<Text>>>>>,
 }
 
 type Key = (u64, u64, u64, i64);
@@ -146,16 +146,21 @@ impl Cache {
         Ok(files.iter().map(|file| known.get(&key(file)).cloned().unwrap_or_default()).collect())
     }
 
-    /// The text near the start of a file. Empty if it has none, or it can't be read.
+    /// The text near the start of a file. Empty if it has none, or it can't be read. Whoever asks while it
+    /// is being read waits for it, so a preview that replaces another one doesn't read the file twice.
     pub fn text(&self, file: &FoundFile) -> Arc<Text> {
-        if let Some(text) = lock(&self.texts).get(&key(file)) {
-            return text.clone();
-        }
-        let read = || document::text_of(&file.path, &ending(&file.rel), file.fingerprint.size);
-        let written = catch_unwind(AssertUnwindSafe(read)).unwrap_or_default();
-        let text = Arc::new(Text { squashed: squash(&written), written });
-        lock(&self.texts).insert(key(file), text.clone());
-        text
+        let slot = lock(&self.texts).entry(key(file)).or_default().clone();
+        slot.get_or_init(|| {
+            let read = || document::text_of(&file.path, &ending(&file.rel), file.fingerprint.size);
+            let written = catch_unwind(AssertUnwindSafe(read)).unwrap_or_default();
+            Arc::new(Text { squashed: squash(&written), written })
+        })
+        .clone()
+    }
+
+    /// The text of a file if it was read before. Never waits.
+    pub fn known_text(&self, file: &FoundFile) -> Option<Arc<Text>> {
+        lock(&self.texts).get(&key(file)).and_then(|slot| slot.get().cloned())
     }
 }
 

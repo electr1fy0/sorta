@@ -2151,3 +2151,37 @@ fn a_folder_of_the_sidebar_can_have_another_icon() {
     ui.click("usual-icon");
     assert_eq!(saved(&data), None);
 }
+
+#[test]
+fn files_that_are_read_fill_in_while_the_others_can_already_move() {
+    let mut ui = Ui::open();
+    let downloads = ui.downloads.clone();
+    std::fs::write(downloads.join("letter.txt"), "account statement").unwrap();
+    let rules =
+        "rules:\n  - {folder: Bank, keywords: [.txt], text: [statement]}\n  - {folder: Images, keywords: [.png, .jpg]}";
+    let request = sorta_core::Request {
+        root: downloads.clone(),
+        rules: sorta_core::Rules::Text(rules.into()),
+        quick: true,
+        ..Default::default()
+    };
+    let shown = std::sync::Mutex::new(Vec::new());
+    let sorta = sorta_core::Sorta::new(downloads.parent().unwrap().join("steps"));
+    let full = crate::state::plan_in_steps(&sorta, request, &Default::default(), |plan| {
+        shown.lock().unwrap().push(plan);
+    })
+    .unwrap();
+    assert!(full.pending.is_empty());
+    assert!(full.operations.iter().any(|op| op.destination == "Bank/letter.txt"));
+    let first = shown.into_inner().unwrap().remove(0);
+    assert_eq!(first.pending, ["letter.txt"]);
+
+    ui.rt.update(|app, _| {
+        app.folder.work = Some(crate::state::Work::new("Reading inside 1 file…".into()).0);
+        app.folder.plan = Some(first);
+        app.toggle_group("pending");
+    });
+    ui.rt.frame(FRAME);
+    assert!(ui.sees("pending:letter.txt"), "the file that isn't read yet has its own line");
+    assert!(ui.app().is_reading() && ui.app().is_ready());
+}

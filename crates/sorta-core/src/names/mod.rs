@@ -77,6 +77,11 @@ pub struct Recipe {
 }
 
 impl Recipe {
+    /// Whether a name takes something from the text of the file.
+    pub(crate) fn needs_text(&self) -> bool {
+        self.pattern.as_ref().is_some_and(|pattern| pattern.blocks().any(Block::needs_text))
+    }
+
     pub fn changes_nothing(&self) -> bool {
         !self.clean && self.replace.is_none() && self.pattern.is_none() && self.case.is_none()
     }

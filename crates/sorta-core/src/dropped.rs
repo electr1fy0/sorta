@@ -130,6 +130,7 @@ impl Sorta {
             groups: Vec::new(),
             skipped,
             unmatched: Vec::new(),
+            pending: Vec::new(),
             warnings: document.warnings,
             together,
             following: Vec::new(),

@@ -34,6 +34,8 @@ pub enum Row {
     Copy(usize, usize),
     Unmatched(usize),
     Skipped(usize),
+    /// A file that wasn't read yet, so there is no telling where it goes.
+    Pending(usize),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -56,6 +58,7 @@ impl Row {
             Row::Copy(group, i) => format!("copy:{}", plan.duplicate_groups[*group].members[*i]),
             Row::Unmatched(i) => format!("unmatched:{}", plan.unmatched[*i]),
             Row::Skipped(i) => format!("skipped:{}", plan.skipped[*i].path),
+            Row::Pending(i) => format!("pending:{}", plan.pending[*i]),
         }
     }
 
@@ -67,6 +70,7 @@ impl Row {
             Row::Copy(group, i) => Some(&plan.duplicate_groups[*group].members[*i]),
             Row::Unmatched(i) => Some(&plan.unmatched[*i]),
             Row::Skipped(i) => Some(&plan.skipped[*i].path),
+            Row::Pending(i) => Some(&plan.pending[*i]),
         }
     }
 }
@@ -227,6 +231,12 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
         hint: hint(names.into_iter()),
         icon: GroupIcon::Stays,
     };
+    if !plan.pending.is_empty() {
+        rows.push(stays("pending", "Not read yet", plan.pending.iter().map(String::as_str).collect()));
+        if toggled.contains("pending") {
+            rows.extend((0..plan.pending.len()).map(Row::Pending));
+        }
+    }
     if !plan.unmatched.is_empty() {
         let renaming = plan.mode == Mode::Rename;
         let (key, title) = if renaming { ("unchanged", "Won't change") } else { ("unmatched", "No rule yet") };

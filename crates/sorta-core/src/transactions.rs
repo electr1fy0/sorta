@@ -550,6 +550,7 @@ impl Sorta {
             operations,
             skipped,
             unmatched: Vec::new(),
+            pending: Vec::new(),
             warnings: Vec::new(),
             duplicate_groups: Vec::new(),
             folder_copies: Vec::new(),
@@ -1035,7 +1036,7 @@ fn describe(e: &io::Error) -> String {
 #[cfg(test)]
 mod tests {
     use std::cell::Cell;
-    use std::collections::BTreeMap;
+    use std::collections::{BTreeMap, BTreeSet};
     use std::sync::atomic::{AtomicBool, Ordering};
 
     use super::*;
@@ -1110,6 +1111,43 @@ mod tests {
 
     fn later() -> jiff::Zoned {
         jiff::Zoned::now().checked_add(jiff::Span::new().days(40)).unwrap()
+    }
+
+    #[test]
+    fn a_quick_plan_moves_only_what_is_settled_without_reading() {
+        const READING: &str = "top_rule_wins: true\nrules:
+  - {folder: Named, keywords: [invoice]}
+  - {folder: Kept, keywords: [.txt], text: ['!draft']}
+  - {folder: Bank, keywords: [.md], text: [statement]}
+  - {folder: Other, keywords: [.txt, .md, .jpg, .xmp]}";
+        let bench = Bench::new(&[
+            ("invoice.txt", "statement"),
+            ("notes.txt", "final"),
+            ("may.md", "a statement"),
+            ("photo.jpg", "p"),
+            ("photo.xmp", "x"),
+        ]);
+        let request = Request { rules: Rules::Text(READING.into()), max_depth: 0, ..bench.request() };
+        let quick = Request { quick: true, ..request.clone() };
+        let plan = |request: &Request| bench.sorta.plan_sort(request, &Job::default()).unwrap();
+        let moving = |plan: &Plan| plan.operations.iter().map(|op| op.destination.clone()).collect::<BTreeSet<_>>();
+
+        let first = plan(&quick);
+        // A rule that leaves text out is as open as one that asks for it.
+        assert_eq!(first.pending, ["may.md", "notes.txt"]);
+        let settled = ["Named/invoice.txt", "Other/photo.jpg", "Other/photo.xmp"];
+        assert_eq!(moving(&first), settled.map(str::to_owned).into());
+        assert!(first.unmatched.is_empty());
+
+        // Once read, the quick plan knows as much as any.
+        let full = plan(&request);
+        assert!(full.pending.is_empty());
+        assert_eq!(moving(&plan(&quick)), moving(&full));
+        assert!(plan(&quick).pending.is_empty());
+
+        bench.apply(&first).unwrap();
+        assert!(bench.root.join("may.md").is_file() && bench.root.join("notes.txt").is_file());
+        assert!(bench.root.join("Named/invoice.txt").is_file());
     }
 
     #[test]

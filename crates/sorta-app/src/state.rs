@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::mpsc::{Receiver, Sender, channel};
+use std::sync::mpsc::{Receiver, RecvTimeoutError, Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
@@ -38,6 +38,8 @@ use crate::update::Updates;
 
 /// Older changes are still in the command's history.
 const SHOWN_CHANGES: usize = 2000;
+/// How often the list fills in while files are read.
+const FILL_IN: Duration = Duration::from_millis(600);
 
 type Message = Box<dyn FnOnce(&mut App) + Send>;
 
@@ -679,13 +681,17 @@ impl App {
             root: self.folder.path.clone(),
             rules: Rules::Automatic,
             folders: self.folder.chosen.clone(),
+            // What can be said without reading inside files comes first.
+            quick: true,
             ..Request::default()
         };
         let cancel = self.start(label);
         self.run(move |sorta, link| {
             let progress = folder_reporter(link.clone(), request_number);
             let job = Job { cancelled: Some(&cancel), progress: Some(&progress) };
-            let result = sorta.plan_sort(&request, &job);
+            let result = plan_in_steps(sorta, request, &job, |plan| {
+                link.send(move |app| app.show_so_far(request_number, plan));
+            });
             link.send(move |app| {
                 if app.folder.request != request_number {
                     return;
@@ -713,6 +719,17 @@ impl App {
                 }
             });
         });
+    }
+
+    /// Shows the files that are settled while the others are still being read.
+    fn show_so_far(&mut self, request: u64, plan: Plan) {
+        let Some(work) = &mut self.folder.work else { return };
+        if self.folder.request != request {
+            return;
+        }
+        let waiting = plan.pending.len();
+        work.label = format!("Reading inside {}…", files(waiting));
+        self.show(Some(plan));
     }
 
     fn show(&mut self, plan: Option<Plan>) {
@@ -941,9 +958,16 @@ impl App {
         }
     }
 
-    /// Whether the list on screen is what would happen now.
+    /// Whether the files on screen can be changed now. While some are still being read, the others can: a
+    /// plan has no changes for a file until it is sure.
     pub fn is_ready(&self) -> bool {
-        self.folder.work.is_none() && self.selected() > 0
+        (self.folder.work.is_none() || self.is_reading()) && self.selected() > 0
+    }
+
+    /// Whether the list is up, but files are still being read for it.
+    pub fn is_reading(&self) -> bool {
+        let waiting = self.folder.plan.as_ref().is_some_and(|plan| !plan.pending.is_empty());
+        waiting && self.folder.work.is_some() && !self.is_applying()
     }
 
     /// Makes the checked changes.
@@ -1222,6 +1246,7 @@ impl App {
                     let (name, reason) = match row {
                         Row::Change(op) => (describe(&plan.operations[*op]), String::new()),
                         Row::Skipped(i) => (file_name(file).to_owned(), plan.skipped[*i].reason.clone()),
+                        Row::Pending(_) => (file_name(file).to_owned(), String::new()),
                         _ => (file.to_owned(), String::new()),
                     };
                     let ticked = match row {
@@ -1643,6 +1668,44 @@ fn next_request() -> u64 {
 }
 
 /// Passes progress on, but not more often than anyone can see.
+/// Sorts in two steps if files have to be read: `so_far` gets the files that are settled without that, and
+/// again as more are read. The result has all of them.
+pub(crate) fn plan_in_steps(
+    sorta: &Sorta,
+    mut request: Request,
+    job: &Job,
+    so_far: impl Fn(Plan) + Sync,
+) -> Result<Plan> {
+    let quiet = Job { cancelled: job.cancelled, progress: None };
+    let first = sorta.plan_sort(&request, &quiet)?;
+    if first.pending.is_empty() {
+        return Ok(first);
+    }
+    let mut waiting = first.pending.len();
+    so_far(first);
+    let again = request.clone();
+    request.quick = false;
+    std::thread::scope(|scope| {
+        let (done, finished) = channel::<()>();
+        let so_far = &so_far;
+        let quiet = &quiet;
+        scope.spawn(move || {
+            while finished.recv_timeout(FILL_IN) == Err(RecvTimeoutError::Timeout) {
+                match sorta.plan_sort(&again, quiet) {
+                    Ok(plan) if plan.pending.len() < waiting && !plan.pending.is_empty() => {
+                        waiting = plan.pending.len();
+                        so_far(plan);
+                    }
+                    _ => {}
+                }
+            }
+        });
+        let result = sorta.plan_sort(&request, job);
+        drop(done);
+        result
+    })
+}
+
 fn folder_reporter(link: Link, request: u64) -> impl Fn(Progress) + Sync {
     reporter(link, move |app| app.folder.work.as_mut().filter(|_| app.folder.request == request))
 }
