@@ -1010,5 +1010,20 @@
  "Purple": "Moradas",
  "New folder": "Carpeta nueva",
  "Set aside {files}##done": "Apartado: {files}",
- "Put back {files}##done": "Devuelto: {files}"
+ "Put back {files}##done": "Devuelto: {files}",
+ "All folders": "Todas las carpetas",
+ "Ask me for each": "Preguntarme en cada caso",
+ "Choose how to sort…": "Elegir cómo ordenar…",
+ "Each folder goes by its own rules.": "Cada carpeta sigue sus propias reglas.",
+ "Every file in your folders is where your rules want it.": "Todos los archivos de tus carpetas están donde tus reglas los quieren.",
+ "Extra copies can't be an either-or here": "Aquí las copias de más no pueden ser una alternativa",
+ "Find files in all your folders": "Buscar archivos en todas tus carpetas",
+ "Keep the one in": "Conservar la de",
+ "Looking through your folders…": "Revisando tus carpetas…",
+ "No rules yet": "Sin reglas todavía",
+ "Not picked, as they may be needed where they are.": "Sin seleccionar, ya que pueden hacer falta donde están.",
+ "Nothing to move": "Nada que mover",
+ "Reading…": "Leyendo…",
+ "{names} left out: {reason}": "{names} se dejó fuera: {reason}",
+ "{n} files that are in more than one place": ["{n} archivo que está en más de un sitio", "{n} archivos que están en más de un sitio"]
 }

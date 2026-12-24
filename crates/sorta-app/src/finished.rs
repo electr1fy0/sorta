@@ -42,6 +42,10 @@ pub struct Stayed {
 }
 
 impl Stayed {
+    pub fn new(name: String, others: usize, reason: String) -> Self {
+        Stayed { name, others, reason }
+    }
+
     pub fn sentence(&self) -> String {
         let Stayed { name, others, reason } = self;
         match *others {
@@ -71,7 +75,8 @@ pub struct Finished {
     /// The word before the places.
     to: &'static str,
     pub stayed: Option<Stayed>,
-    pub undo: Option<String>,
+    /// The changes that Undo takes back, newest first.
+    pub undo: Vec<String>,
     /// The files went into their folders in the list already, so they don't do it again in the toast.
     pub still: bool,
     /// Another one each time, so that its files land once.
@@ -93,7 +98,7 @@ impl Finished {
             places: Vec::new(),
             to: "to",
             stayed: None,
-            undo: None,
+            undo: Vec::new(),
             still: false,
             number: NEXT.fetch_add(1, Ordering::Relaxed),
             at: Instant::now(),
@@ -115,7 +120,8 @@ impl Finished {
             }
             _ => record.summary(),
         };
-        let mut done = Finished { undo: record.can_undo().then(|| record.id.clone()), ..Finished::of(title, &record) };
+        let undo = record.can_undo().then(|| record.id.clone()).into_iter().collect();
+        let mut done = Finished { undo, ..Finished::of(title, &record) };
         if record.mode == Mode::Undo {
             done.to = "in";
         }
@@ -129,7 +135,36 @@ impl Finished {
             several if record.dropped => t!("Sorted {files}", files = files(several.len())),
             several => t!("Sorted {files}", files = tn!(several.len(), "1 new file", "{n} new files")),
         };
-        Finished { undo: record.can_undo().then(|| record.id.clone()), to: "into", ..Finished::of(title, record) }
+        let undo = record.can_undo().then(|| record.id.clone()).into_iter().collect();
+        Finished { undo, to: "into", ..Finished::of(title, record) }
+    }
+
+    /// One press that changed several folders, as if it were one change.
+    pub fn several(records: &[Record]) -> Self {
+        let mut all: Vec<Finished> = records.iter().cloned().map(Finished::change).collect();
+        let Some(mut done) = all.pop() else { return Finished::new(t!("Nothing changed")) };
+        if all.is_empty() {
+            return done;
+        }
+        let ops = || records.iter().flat_map(|record| &record.operations);
+        done.title = if records[0].mode == Mode::Undo {
+            t!("Put back {files}##done", files = crate::rows::items(ops()))
+        } else {
+            t!("Moved {files}", files = crate::rows::items(ops()))
+        };
+        let mut counts: BTreeMap<Place, usize> = done.places.into_iter().collect();
+        for one in all.iter_mut().rev() {
+            for (place, count) in one.places.drain(..) {
+                *counts.entry(place).or_default() += count;
+            }
+            done.stayed = done.stayed.take().or(one.stayed.take());
+            done.detail = done.detail.take().or(one.detail.take());
+        }
+        done.places = counts.into_iter().collect();
+        done.places.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
+        // The last to be made is the first to be taken back.
+        done.undo = records.iter().rev().filter(|record| record.can_undo()).map(|record| record.id.clone()).collect();
+        done
     }
 
     fn of(title: String, record: &Record) -> Self {
@@ -156,7 +191,7 @@ impl Finished {
 
     /// Whether the user has hardly had time to use its Undo.
     pub fn is_fresh(&self) -> bool {
-        self.undo.is_some() && self.at.elapsed() < Duration::from_secs(60)
+        !self.undo.is_empty() && self.at.elapsed() < Duration::from_secs(60)
     }
 
     /// Whether the toast may go by itself. One with something to read or decide stays until it is closed.

@@ -15,6 +15,9 @@ use crate::system::{self, Trouble};
 /// What stays until the user does something about it.
 pub fn standing(app: &App, k: &Kit) -> Option<El> {
     let mut lines: Vec<El> = recovery(app, k).into_iter().collect();
+    if app.page == Page::All {
+        lines.extend(warnings(Some(&app.all.warnings()), k));
+    }
     if app.page == Page::Folder {
         lines.extend(not_watching(app, k));
         lines.extend(warnings(app.folder.plan.as_ref().map(|plan| &plan.warnings), k));
@@ -40,7 +43,7 @@ pub fn toasts(app: &App, k: &Kit) -> Option<El> {
         add("drop-note", app.drops.note.as_ref(), None, |app| app.drops.note = None);
     }
     match app.page {
-        Page::Folder => {
+        Page::Folder | Page::All => {
             let done = app.folder.finished.as_ref().and_then(|done| result(app, k, done));
             toasts.extend(folder_error(app, k).into_iter().chain(done));
         }
@@ -189,9 +192,10 @@ fn result(app: &App, k: &Kit, done: &Finished) -> Option<El> {
     }));
 
     let mut buttons = row().gap(4.0).center_y();
-    if let Some(id) = done.undo.clone() {
+    if !done.undo.is_empty() {
+        let ids = done.undo.clone();
         let undo = Button::new(t!("Undo")).variant(ButtonVariant::Ghost).shortcut(Command::Undo.keys());
-        let undo = undo.disabled(app.is_applying()).on_press(move |app: &mut App| app.undo(&id));
+        let undo = undo.disabled(app.is_applying()).on_press(move |app: &mut App| app.undo_changes(ids.clone()));
         buttons = buttons.child(undo.build(k).key("undo"));
     }
     let hide = move |app: &mut App| {

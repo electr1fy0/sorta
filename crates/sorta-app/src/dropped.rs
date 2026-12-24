@@ -109,7 +109,7 @@ impl App {
             self.arrived(record);
             // The window says it once, on whatever page it is.
             if let Some(said) = said {
-                self.folder.finished.take_if(|done| done.undo.as_ref() == Some(&id));
+                self.folder.finished.take_if(|done| done.undo.contains(&id));
                 self.drops.done.push(said);
             }
         }

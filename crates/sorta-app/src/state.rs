@@ -24,6 +24,7 @@ use sorta_core::{
     Sorta, Status,
 };
 
+use crate::all::{All, Outcome};
 use crate::builder::RuleEditor;
 use crate::dropped::Drops;
 use crate::finished::Finished;
@@ -72,6 +73,8 @@ pub enum Page {
     #[default]
     Welcome,
     Folder,
+    /// What is waiting in every folder.
+    All,
     Rules,
     History,
     Settings,
@@ -147,17 +150,17 @@ pub struct Folder {
     /// Folders that someone chose instead of the proposed ones, by the file that leads its set.
     pub chosen: BTreeMap<String, String>,
     /// What `chosen` was before each of these choices, so they can be taken back.
-    chosen_before: Vec<BTreeMap<String, String>>,
+    pub(crate) chosen_before: Vec<BTreeMap<String, String>>,
     /// The files of the last choice, by those that lead their sets, until it is clear that they can go there.
-    trying: Option<(Vec<String>, String)>,
+    pub(crate) trying: Option<(Vec<String>, String)>,
     /// The files that are selected, to go to another folder together. Ticking a file is something else.
     pub marked: HashSet<String>,
     /// The file that a selection with Shift starts from.
-    anchor: Option<String>,
+    pub(crate) anchor: Option<String>,
     /// The key of the line that has the keyboard's attention, if it is about a file.
     pub current: Option<String>,
     /// The files that Undo just put back, and for how many frames the list with them has been there.
-    putting_back: Option<(HashSet<String>, usize)>,
+    pub(crate) putting_back: Option<(HashSet<String>, usize)>,
     /// The file that is being dragged, and the line and folder that it is over.
     pub dragged: Option<String>,
     pub over: Option<(String, String)>,
@@ -175,10 +178,29 @@ pub struct Folder {
     /// The files slipping into their folders, for a moment after a sort.
     pub show: Option<Show>,
     /// Results of an older request are ignored.
-    request: u64,
+    pub(crate) request: u64,
 }
 
 impl Folder {
+    /// Checks all of these changes, or unchecks them if they all were.
+    pub fn check(&mut self, operations: &[usize]) {
+        let folder = self;
+        let Some(plan) = &folder.plan else { return }; // Files that belong together are checked together.
+        let sets: HashSet<&str> =
+            operations.iter().filter_map(|i| plan.operations.get(*i)).map(|op| op.set(false)).collect();
+        let chosen: Vec<_> = plan.operations.iter().filter(|op| sets.contains(op.set(false))).collect();
+        if chosen.iter().any(|op| folder.unchecked.contains(&op.id)) {
+            for op in chosen {
+                folder.unchecked.remove(&op.id);
+                folder.left_out.remove(&op.source);
+            }
+        } else {
+            folder.unchecked.extend(chosen.iter().map(|op| op.id.clone()));
+            folder.left_out.extend(chosen.iter().map(|op| op.source.clone()));
+        }
+        folder.version += 1;
+    }
+
     /// Why there is no list to show.
     pub fn unreadable(&self) -> Option<&str> {
         let nothing = self.plan.is_none() && self.work.is_none() && self.closed.is_none();
@@ -226,6 +248,7 @@ pub struct App {
     pub sidebar: PaneState,
     pub page: Page,
     pub folder: Folder,
+    pub all: All,
     /// Opens when the files that are being moved have arrived.
     pub next_folder: Option<PathBuf>,
     pub rules: RulesPage,
@@ -330,6 +353,7 @@ impl App {
             sidebar_order: Reorder::new().landing(ReorderLanding::HalfRow),
             page: if settings.setup_due { Page::Setup(Step::Hello) } else { Page::Welcome },
             folder: Folder::default(),
+            all: All::default(),
             next_folder: None,
             rules: RulesPage {
                 more: false,
@@ -578,6 +602,10 @@ impl App {
                 return;
             }
         }
+        // The page with all folders waits for its files to arrive.
+        if self.page == Page::All && self.is_applying() {
+            return;
+        }
         self.remember_folder(&path);
         self.end_setup();
         self.page = Page::Folder;
@@ -615,7 +643,7 @@ impl App {
         // What is on screen was worded in the old one.
         (self.notice, self.history_note, self.rules.note, self.folder.finished) = (None, None, None, None);
         self.history_version += 1;
-        self.preview();
+        self.refresh();
         if self.lesson.is_none() {
             self.load_templates();
         }
@@ -675,6 +703,9 @@ impl App {
                 self.page = Page::Welcome;
             }
         }
+        if self.page == Page::All {
+            self.refresh();
+        }
     }
 
     /// Sorts a project or an app after all, until the folder is removed from the list.
@@ -726,7 +757,7 @@ impl App {
         self.folder.work.is_some() && self.folder.request == u64::MAX
     }
 
-    fn stop(&mut self) {
+    pub(crate) fn stop(&mut self) {
         if let Some(work) = self.folder.work.take() {
             work.cancel.store(true, Ordering::Relaxed);
         }
@@ -1097,6 +1128,9 @@ impl App {
 
     /// The file of the line that has the keyboard's attention.
     pub fn current_file(&self) -> Option<&str> {
+        if self.page == Page::All {
+            return self.all.current_path.as_deref();
+        }
         let (current, plan) = (self.folder.current.as_ref()?, self.folder.plan.as_ref()?);
         let row = self.folder.rows.iter().find(|row| row.key(plan) == *current)?;
         row.file(plan)
@@ -1138,22 +1172,7 @@ impl App {
 
     /// Checks all of these changes, or unchecks them if they all were.
     pub fn check(&mut self, operations: &[usize]) {
-        let folder = &mut self.folder;
-        let Some(plan) = &folder.plan else { return };
-        // Files that belong together are checked together.
-        let sets: HashSet<&str> =
-            operations.iter().filter_map(|i| plan.operations.get(*i)).map(|op| op.set(false)).collect();
-        let chosen: Vec<_> = plan.operations.iter().filter(|op| sets.contains(op.set(false))).collect();
-        if chosen.iter().any(|op| folder.unchecked.contains(&op.id)) {
-            for op in chosen {
-                folder.unchecked.remove(&op.id);
-                folder.left_out.remove(&op.source);
-            }
-        } else {
-            folder.unchecked.extend(chosen.iter().map(|op| op.id.clone()));
-            folder.left_out.extend(chosen.iter().map(|op| op.source.clone()));
-        }
-        folder.version += 1;
+        self.folder.check(operations);
     }
 
     /// The changes that would be made now.
@@ -1216,11 +1235,43 @@ impl App {
         self.undo_changes(vec![id.to_owned()]);
     }
 
-    /// Puts back what is left of these changes, newest first.
+    /// Puts back what is left of these changes, newest first. They can be of several folders, and one that
+    /// can't be reached doesn't keep the others waiting.
     pub fn undo_changes(&mut self, ids: Vec<String>) {
-        if !self.is_applying() {
-            self.change(t!("Putting files back…"), move |sorta, job| each(&ids, |id| put_back(sorta, id, None, job)));
+        if self.is_applying() || ids.is_empty() {
+            return;
         }
+        let label = t!("Putting files back…").to_owned();
+        let cancel = self.begin(label);
+        self.run(move |sorta, link| {
+            let progress = folder_reporter(link.clone(), u64::MAX);
+            let job = Job { cancelled: Some(&cancel), progress: Some(&progress) };
+            let records = sorta.records(None).unwrap_or_default();
+            let folder = |id: &str| records.iter().find(|r| r.id == id).map(|r| r.folder().into_owned());
+            // Changes of one folder are said as one.
+            let mut folders: Vec<(Option<String>, Vec<String>)> = Vec::new();
+            for id in ids {
+                let folder = folder(&id);
+                match folders.iter_mut().find(|(other, _)| *other == folder) {
+                    Some((_, ids)) => ids.push(id),
+                    None => folders.push((folder, vec![id])),
+                }
+            }
+            if let [(_, ids)] = folders.as_slice() {
+                let result = each(ids, |id| put_back(sorta, id, None, &job));
+                link.send(move |app| app.changed(result));
+                return;
+            }
+            let mut outcome = Outcome::default();
+            for (folder, ids) in &folders {
+                let name = folder.as_deref().map_or("?", file_name);
+                outcome.add(name, each(ids, |id| put_back(sorta, id, None, &job)));
+                if outcome.cancelled {
+                    break;
+                }
+            }
+            link.send(move |app| app.changed_many(outcome));
+        });
     }
 
     /// Puts one file of a change back. The others stay where they are.
@@ -1248,7 +1299,17 @@ impl App {
 
     /// Runs something that moves files. Only one runs at a time, and it is stopped only by its own button.
     fn change(&mut self, label: &str, work: impl FnOnce(&Sorta, &Job) -> Result<Record> + Send + 'static) {
-        let cancel = self.start(label.to_owned());
+        let cancel = self.begin(label.to_owned());
+        self.run(move |sorta, link| {
+            let progress = folder_reporter(link.clone(), u64::MAX);
+            let result = work(sorta, &Job { cancelled: Some(&cancel), progress: Some(&progress) });
+            link.send(move |app| app.changed(result));
+        });
+    }
+
+    /// Gets the window ready for files to be moved, and returns how to stop that.
+    fn begin(&mut self, label: String) -> Arc<AtomicBool> {
+        let cancel = self.start(label);
         self.folder.request = u64::MAX;
         self.folder.picked = None;
         self.folder.finished = None;
@@ -1256,10 +1317,16 @@ impl App {
         self.folder.show = None;
         self.folder.putting_back = None;
         self.history_note = None;
+        cancel
+    }
+
+    /// The same for several folders.
+    pub(crate) fn change_many(&mut self, label: &str, work: impl FnOnce(&Sorta, &Job) -> Outcome + Send + 'static) {
+        let cancel = self.begin(label.to_owned());
         self.run(move |sorta, link| {
             let progress = folder_reporter(link.clone(), u64::MAX);
-            let result = work(sorta, &Job { cancelled: Some(&cancel), progress: Some(&progress) });
-            link.send(move |app| app.changed(result));
+            let outcome = work(sorta, &Job { cancelled: Some(&cancel), progress: Some(&progress) });
+            link.send(move |app| app.changed_many(outcome));
         });
     }
 
@@ -1283,10 +1350,10 @@ impl App {
         }
         self.folder.show = result.as_ref().ok().and_then(|record| self.show_of(record));
         self.folder.putting_back = result.as_ref().ok().and_then(|record| self.put_back_by(record));
-        self.preview();
+        self.refresh();
         let went_well = result.is_ok();
         match result {
-            Ok(record) if !self.shows(&record) => {}
+            Ok(record) if !self.shows(&record) && self.page != Page::All => {}
             Ok(record) => {
                 let still = self.folder.show.is_some();
                 let mut finished = Finished::change(record);
@@ -1311,6 +1378,9 @@ impl App {
         let mut dropped = false;
         for done in &mut self.drops.done {
             dropped |= done.tick(tx);
+        }
+        if self.page == Page::All {
+            return self.folder.finished.as_mut().is_some_and(|done| done.tick(tx)) | dropped;
         }
         if self.page != Page::Folder {
             self.folder.show = None;
@@ -1540,8 +1610,8 @@ impl App {
     pub fn arrived(&mut self, record: Record) {
         tray::bounce(self, record.dropped);
         self.load_history();
-        if self.shows(&record) && self.folder.work.is_none() {
-            self.preview();
+        if (self.shows(&record) || self.page == Page::All) && self.folder.work.is_none() {
+            self.refresh();
             // News must not take away the way back from what the user just did.
             if !self.folder.finished.as_ref().is_some_and(Finished::is_fresh) {
                 self.folder.finished = Some(Finished::arrival(&record));
@@ -1565,7 +1635,7 @@ impl App {
 
     /// Whether the record is about the folder on screen. Records have the real path, and the folder may
     /// have been opened through a link.
-    fn shows(&self, record: &Record) -> bool {
+    pub(crate) fn shows(&self, record: &Record) -> bool {
         let root = record.folder();
         let root = Path::new(&*root);
         self.folder.path == root || dunce::canonicalize(&self.folder.path).is_ok_and(|path| path == root)
@@ -1707,7 +1777,7 @@ impl App {
                     app.page = Page::History;
                 }
                 app.load_history();
-                app.preview();
+                app.refresh();
             });
         });
     }
@@ -1874,7 +1944,7 @@ pub fn short(path: &Path, home: &Path) -> String {
     }
 }
 
-fn next_request() -> u64 {
+pub(crate) fn next_request() -> u64 {
     static NEXT: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(1);
     NEXT.fetch_add(1, Ordering::Relaxed)
 }

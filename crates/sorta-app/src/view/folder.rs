@@ -18,7 +18,7 @@ use crate::state::{App, Work};
 use crate::system::Trouble;
 
 /// As tall as with its buttons, which come and go.
-const BAR: f32 = 52.0;
+pub const BAR: f32 = 52.0;
 /// How wide the folder of a group is, as wide as the picture of a file.
 const FOLDER: f32 = 28.0;
 pub fn reveal_button(app: &App, k: &Kit) -> El {
@@ -64,11 +64,15 @@ pub fn page(app: &App, k: &Kit) -> El {
     // A folder that Sorta can't or won't look into has nothing to find.
     let find = folder.closed.is_none() && folder.unreadable().is_none() && !folder.asks;
     let picked = find.then(|| ways::picked(app, k)).flatten();
-    col().w_full().child_if(find.then(|| find_bar(k))).child_if(picked).child(panel)
+    col()
+        .w_full()
+        .child_if(find.then(|| find_bar(k, t!("Find files to move, rename or clear out"))))
+        .child_if(picked)
+        .child(panel)
 }
 
 /// The way in to everything else that someone can do here.
-fn find_bar(k: &Kit) -> El {
+pub fn find_bar(k: &Kit, words: &str) -> El {
     let find = row()
         .grow(1.0)
         .min_w(0.0)
@@ -81,14 +85,14 @@ fn find_bar(k: &Kit) -> El {
         .cursor(Cursor::Text)
         .role("button")
         .focusable(true)
-        .label(t!("Find files to move, rename or clear out"))
+        .label(words.to_owned())
         .on_press(|app: &mut App, tx: &mut Tx| {
             app.start_search();
             tx.focus("rule-search", false);
         })
         .key("find-files")
         .child(icon(&glyphs::SEARCH, 16.0).color(k.c.icon_muted))
-        .child(muted(k, t!("Find files to move, rename or clear out")).truncate().shrink());
+        .child(muted(k, words.to_owned()).truncate().shrink());
     let find = k.elevate(find, k.elevation.input());
     row().w_full().px(24.0).py(12.0).child(find)
 }

@@ -1,5 +1,6 @@
 //! Drawing. Nothing here changes state except through a method on [`App`].
 
+mod all;
 pub mod arrivals;
 mod drawings;
 mod files;
@@ -43,12 +44,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Page::Setup(step) => (String::new(), setup::page(app, step, &k, cx.window_size().1)),
         Page::Welcome => ("Sorta".to_owned(), pages::welcome(&k)),
         Page::Folder => (crate::state::short(&app.folder.path, &app.home), folder::page(app, &k)),
+        Page::All => (t!("All folders").to_owned(), all::page(app, &k)),
         Page::Rules => (t!("Rules").to_owned(), pages::rules(app, &k, cx.window_size().0, &mut layer)),
         Page::History => (t!("History").to_owned(), history::page(app, &k)),
         Page::Settings => (t!("Settings").to_owned(), pages::settings(app, &k, &mut layer)),
     };
     let standing = messages::standing(app, &k);
-    let footer = (app.page == Page::Folder && !app.is_building()).then(|| folder::footer(app, &k)).flatten();
+    let footer = match app.page {
+        Page::Folder if !app.is_building() => folder::footer(app, &k),
+        Page::All if !app.is_building() => all::footer(app, &k),
+        _ => None,
+    };
     let coach = lesson::strip(app, &k);
     // Toasts float over the end of the page, and never move it.
     let page = col().w_full().grow(1.0).min_h(0.0).child(page.grow(1.0).min_h(0.0));

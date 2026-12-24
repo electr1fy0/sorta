@@ -61,8 +61,19 @@ fn is_shown(past: &Past) -> bool {
 pub fn entries(past: &[Past]) -> Vec<Entry> {
     let mut entries: Vec<Entry> = Vec::new();
     let mut arrivals: HashMap<(Cow<str>, Date), usize> = HashMap::new();
+    // What one press did in several folders is one line.
+    let mut batches: HashMap<&str, usize> = HashMap::new();
     for (i, past) in past.iter().enumerate().filter(|(_, past)| is_shown(past)) {
         let record = &past.record;
+        if let Some(batch) = record.batch.as_deref().filter(|_| record.status == Status::Done) {
+            if let Some(entry) = batches.get(batch) {
+                entries[*entry].changes.push(i);
+            } else {
+                batches.insert(batch, entries.len());
+                entries.push(Entry { key: format!("batch:{batch}"), changes: vec![i] });
+            }
+            continue;
+        }
         if !record.arrivals || record.status != Status::Done {
             entries.push(Entry { key: record.id.clone(), changes: vec![i] });
             continue;
@@ -98,6 +109,12 @@ impl Entry {
         self.changes.iter().all(|c| past[*c].record.status == Status::Done)
     }
 
+    /// Whether it changed more than one folder.
+    pub fn is_of_several(&self, past: &[Past]) -> bool {
+        let folder = past[self.changes[0]].record.folder();
+        self.changes.iter().any(|c| past[*c].record.folder() != folder)
+    }
+
     pub fn can_undo(&self, past: &[Past]) -> bool {
         self.changes.iter().any(|c| past[*c].can_undo())
     }
@@ -126,8 +143,10 @@ impl Entry {
             return t!("Set aside {files}", files = what(tn!(count, "1 extra copy", "{n} extra copies")));
         }
         let mut counts: BTreeMap<String, usize> = BTreeMap::new();
-        for op in ops().filter(|op| !matches!(op.kind, Kind::Rename | Kind::Tag)) {
-            *counts.entry(place(record, op)).or_default() += 1;
+        for record in self.changes.iter().map(|c| &past[*c].record) {
+            for op in record.operations.iter().filter(|op| !matches!(op.kind, Kind::Rename | Kind::Tag)) {
+                *counts.entry(place(record, op)).or_default() += 1;
+            }
         }
         let mut places: Vec<_> = counts.into_iter().collect();
         places.sort_by_key(|(_, count)| std::cmp::Reverse(*count));
@@ -193,7 +212,12 @@ impl Entry {
         let folder = |(c, file): At| {
             let record = &past[c].record;
             let op = &record.operations[file];
-            matches!(op.kind, Kind::Move | Kind::Trash).then(|| place(record, op)).unwrap_or_default()
+            let name = matches!(op.kind, Kind::Move | Kind::Trash).then(|| place(record, op)).unwrap_or_default();
+            // Folders of the same name in two places are two.
+            if name.is_empty() || !self.is_of_several(past) {
+                return name;
+            }
+            format!("{} \u{203a} {name}", file_name(&record.folder()))
         };
         let mut all: Vec<_> = self.files(past).map(|at| (folder(at), at)).collect();
         all.sort_by_cached_key(|(folder, (c, file))| {

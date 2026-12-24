@@ -1010,5 +1010,20 @@
  "Purple": "Roxas",
  "New folder": "Nova pasta",
  "Set aside {files}##done": "Separado: {files}",
- "Put back {files}##done": "Devolvido: {files}"
+ "Put back {files}##done": "Devolvido: {files}",
+ "All folders": "Todas as pastas",
+ "Ask me for each": "Perguntar em cada caso",
+ "Choose how to sort…": "Escolher como ordenar…",
+ "Each folder goes by its own rules.": "Cada pasta segue as próprias regras.",
+ "Every file in your folders is where your rules want it.": "Todos os arquivos das suas pastas estão onde suas regras querem.",
+ "Extra copies can't be an either-or here": "Aqui as cópias a mais não podem ser uma alternativa",
+ "Find files in all your folders": "Encontrar arquivos em todas as suas pastas",
+ "Keep the one in": "Manter a que está em",
+ "Looking through your folders…": "Examinando suas pastas…",
+ "No rules yet": "Ainda sem regras",
+ "Not picked, as they may be needed where they are.": "Não selecionados, pois podem ser necessários onde estão.",
+ "Nothing to move": "Nada para mover",
+ "Reading…": "Lendo…",
+ "{names} left out: {reason}": "{names} ficou de fora: {reason}",
+ "{n} files that are in more than one place": ["{n} arquivo que está em mais de um lugar", "{n} arquivos que estão em mais de um lugar"]
 }

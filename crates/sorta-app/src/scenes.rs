@@ -937,7 +937,102 @@ fn updating(app: &mut App) {
 
 type Scene = (&'static str, fn(&mut App));
 
+/// Three folders, with a file that is in two of them.
+pub fn three_folders(app: &mut App) {
+    *app = demo();
+    let home = app.home.clone();
+    let documents = home.join("Documents");
+    let photos = home.join("Photos");
+    for folder in [&documents, &photos] {
+        fs::create_dir_all(folder).expect("a temporary folder");
+    }
+    let downloads = app.settings.folders[0].path.clone();
+    for name in ["Lease agreement.docx", "Invoice March.pdf"] {
+        fs::copy(downloads.join(name), documents.join(name)).expect("a temporary file");
+    }
+    fs::write(documents.join("Tax return.pdf"), "tax").expect("a temporary file");
+    fs::write(home.join("Desktop/Screenshot 2026-12-11 at 08.02.png"), "shot").expect("a temporary file");
+    app.remember_folder(&documents);
+    give_usual_rules(app, &documents);
+    app.remember_folder(&photos);
+}
+
+fn all_folders(app: &mut App) {
+    three_folders(app);
+    app.open_all();
+    app.settle();
+    draw_pictures(app);
+}
+
+fn all_folders_open(app: &mut App) {
+    all_folders(app);
+    let group = app.all.parts[0].list.rows.iter().find_map(|row| match row {
+        crate::rows::Row::Group { key, .. } => Some(key.clone()),
+        _ => None,
+    });
+    app.toggle_part_group(0, &group.expect("a folder"));
+}
+
+fn all_folders_sorted(app: &mut App) {
+    all_folders(app);
+    app.apply_all();
+    app.settle();
+}
+
+fn all_copies(app: &mut App) {
+    all_folders(app);
+    app.new_rule();
+    app.add_ask(Ask::ExtraCopy);
+    app.set_act(Act::Trash, true);
+    wait_for_fresh(app);
+    draw_pictures(app);
+}
+
+fn all_copies_kept(app: &mut App) {
+    all_copies(app);
+    app.keep_folder(Some(app.home.join("Documents")));
+    wait_for_fresh(app);
+}
+
+fn all_search(app: &mut App) {
+    all_folders(app);
+    app.new_rule();
+    app.rule.query = TextEdit::new("invoice");
+    app.search_changed();
+    wait_for_fresh(app);
+    while app.rule.ideas.iter().any(|idea| idea.count.is_none() && idea.ask != Ask::Text) {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        app.receive();
+    }
+    draw_pictures(app);
+}
+
+/// Until the rule builder shows what the rule as it is now does.
+fn wait_for_fresh(app: &mut App) {
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !app.rule.is_fresh && std::time::Instant::now() < deadline {
+        std::thread::sleep(std::time::Duration::from_millis(2));
+        app.receive();
+    }
+}
+
+fn all_history(app: &mut App) {
+    all_folders_sorted(app);
+    app.open_history();
+    app.read_history();
+    let key = app.entries.first().map(|entry| entry.key.clone()).expect("a change");
+    app.toggle_entry(&key);
+    app.read_history();
+}
+
 pub const ALL: &[Scene] = &[
+    ("all", all_folders),
+    ("all-open", all_folders_open),
+    ("all-sorted", all_folders_sorted),
+    ("all-copies", all_copies),
+    ("all-copies-kept", all_copies_kept),
+    ("all-search", all_search),
+    ("all-history", all_history),
     ("setup", setup),
     ("setup-more", setup_more),
     ("setup-agents", setup_agents),

@@ -1010,5 +1010,20 @@
  "Purple": "Violets",
  "New folder": "Nouveau dossier",
  "Set aside {files}##done": "{files} : mis de côté",
- "Put back {files}##done": "{files} : remis en place"
+ "Put back {files}##done": "{files} : remis en place",
+ "All folders": "Tous les dossiers",
+ "Ask me for each": "Me demander à chaque fois",
+ "Choose how to sort…": "Choisir comment trier…",
+ "Each folder goes by its own rules.": "Chaque dossier suit ses propres règles.",
+ "Every file in your folders is where your rules want it.": "Chaque fichier de vos dossiers est là où vos règles le veulent.",
+ "Extra copies can't be an either-or here": "Les copies en trop ne peuvent pas être une alternative ici",
+ "Find files in all your folders": "Chercher des fichiers dans tous vos dossiers",
+ "Keep the one in": "Garder celle de",
+ "Looking through your folders…": "Examen de vos dossiers…",
+ "No rules yet": "Pas encore de règles",
+ "Not picked, as they may be needed where they are.": "Non sélectionnés, car ils peuvent être utiles là où ils sont.",
+ "Nothing to move": "Rien à déplacer",
+ "Reading…": "Lecture…",
+ "{names} left out: {reason}": "{names} laissé de côté : {reason}",
+ "{n} files that are in more than one place": ["{n} fichier présent à plusieurs endroits", "{n} fichiers présents à plusieurs endroits"]
 }

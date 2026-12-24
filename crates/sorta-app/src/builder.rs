@@ -15,7 +15,7 @@ use sorta_core::case::Case;
 use sorta_core::conditions::Conditions;
 use sorta_core::config::{Config, Matcher, Pattern as Word, Place, Rule, name_types, split_words};
 use sorta_core::names::{Block, Finder, Pattern, Recipe, Replace, split};
-use sorta_core::{Error, Extras, Job, Kind as Change, Operation, Plan, Request, Result, shown};
+use sorta_core::{Error, Extras, Job, Kind as Change, Operation, Plan, Request, Result, Trying, shown};
 
 use crate::ideas::{Idea, ideas};
 use crate::lesson::Task;
@@ -366,6 +366,10 @@ pub struct Preview {
     /// Nothing says yet which files it is for, so these are all of them.
     pub everything: bool,
     pub plan: Plan,
+    /// On the page with all folders, the changes of each, which `plan` has together.
+    pub parts: Vec<Plan>,
+    /// Folders that couldn't be searched, by name, and why.
+    pub left_out: Vec<(String, String)>,
 }
 
 /// How many files the list shows before someone asks for more.
@@ -383,6 +387,13 @@ pub struct RuleEditor {
     pub page: Page,
     /// The folder with the files to show.
     pub root: PathBuf,
+    /// It searches every folder. Then files are known by their full paths, and nothing can be kept as a rule.
+    pub all: bool,
+    /// Which folders those are, with their real paths.
+    pub folders_searched: Vec<(PathBuf, String)>,
+    /// The folder whose copies are kept, of the same files in several folders.
+    pub keep: Option<PathBuf>,
+    pub keep_menu: SelectState,
     /// What is typed in the search box, and what it can mean.
     pub query: TextEdit,
     pub ideas: Vec<Idea>,
@@ -461,6 +472,10 @@ impl Default for RuleEditor {
             open: false,
             index: None,
             template: false,
+            all: false,
+            folders_searched: Vec::new(),
+            keep: None,
+            keep_menu: SelectState::default(),
             into: None,
             page: Page::Rules,
             root: PathBuf::new(),
@@ -951,7 +966,14 @@ impl RuleEditor {
         let root = (!self.template).then_some(self.root.as_path());
         let moves = self.moves.then_some(&self.folder);
         let mut typed = moves.into_iter().chain(&self.copy_to);
-        typed.find_map(|folder| sorta_core::refused_folder(root, &folder.text))
+        typed.find_map(|folder| {
+            if !self.all {
+                return sorta_core::refused_folder(root, &folder.text);
+            }
+            // A folder inside each one has to be fine in all of them.
+            let mut roots = self.folders_searched.iter();
+            roots.find_map(|(path, _)| sorta_core::refused_folder(Some(path), &folder.text))
+        })
     }
 
     /// Whether nothing says yet which files it is for.
@@ -969,7 +991,18 @@ impl RuleEditor {
 
     /// Whether doing it now would leave this change out.
     fn is_out(&self, op: &Operation) -> bool {
-        if op.optional { !self.ticked.contains(op.set(false)) } else { self.unticked.contains(op.set(false)) }
+        self.is_left_out(op.set(false), op.optional)
+    }
+
+    fn is_left_out(&self, set: &str, optional: bool) -> bool {
+        if optional { !self.ticked.contains(set) } else { self.unticked.contains(set) }
+    }
+
+    /// Takes back what was ticked and unticked by hand.
+    pub fn forget_picks(&mut self) {
+        self.ticked.clear();
+        self.unticked.clear();
+        self.keepers.clear();
     }
 
     /// How many files would change.
@@ -1006,6 +1039,47 @@ impl RuleEditor {
     }
 }
 
+/// A line for each file that a rule is about.
+fn hits_of(
+    trying: &Trying,
+    says: bool,
+    everything: bool,
+    first: impl Fn(&str) -> Option<String>,
+) -> (Vec<Hit>, Vec<Hit>) {
+    let hits: Vec<Hit> = trying
+        .plan
+        .operations
+        .iter()
+        .map(|op| {
+            let to = says.then(|| match op.kind {
+                Change::Trash => t!("Trash").to_owned(),
+                Change::Tag => t!("Tag {tags}", tags = op.tags.join(", ")),
+                _ => shown(&op.destination),
+            });
+            let extras = [
+                (!op.copy.is_empty()).then(|| t!("a copy").to_owned()),
+                (!op.run.is_empty()).then(|| t!("your command").to_owned()),
+                (!op.tags.is_empty() && op.kind != Change::Tag).then(|| t!("tag {tags}", tags = op.tags.join(", "))),
+            ];
+            let extras: Vec<String> = extras.into_iter().flatten().filter(|_| says).collect();
+            let extras = (!extras.is_empty()).then(|| format!("+ {}", extras.join(", ")));
+            Hit {
+                file: op.source.clone(),
+                to,
+                note: first(&op.source).or(extras),
+                changes: says,
+                optional: op.optional,
+            }
+        })
+        .collect();
+    let stays = |skipped: &sorta_core::Skipped| {
+        let note = Some(skipped.reason.clone());
+        Hit { file: skipped.path.clone(), to: None, note, changes: false, optional: false }
+    };
+    let stayed = if everything { Vec::new() } else { trying.plan.skipped.iter().map(stays).collect() };
+    (hits, stayed)
+}
+
 /// Stands for a folder that has no name yet.
 const NEW_FOLDER: &str = n!("New folder");
 
@@ -1021,6 +1095,13 @@ impl App {
         let root = self.rules.root.clone().filter(|_| self.page != Page::Folder);
         let root = root.unwrap_or_else(|| self.folder.path.clone());
         self.rule = RuleEditor { open: true, page: self.page, root, ..editor };
+        if self.page == Page::All {
+            self.rule.all = true;
+            self.rule.root.clone_from(&self.home);
+            self.rule.folders_searched = self.searched_folders();
+            // There is no folder whose rule it could be.
+            self.rule.for_now = true;
+        }
         self.load_templates();
         self.try_rule();
     }
@@ -1030,10 +1111,10 @@ impl App {
         let editor = RuleEditor::default();
         if self.page == Page::Folder {
             self.load_rules(Some(self.folder.path.clone()));
-        } else if self.page != Page::Rules {
+        } else if !matches!(self.page, Page::Rules | Page::All) {
             self.open_rules(None);
         }
-        if self.rules.document.is_none() {
+        if self.rules.document.is_none() && self.page != Page::All {
             return;
         }
         self.open_builder(editor);
@@ -1041,6 +1122,9 @@ impl App {
 
     /// Opens the builder on the folder's page for something to do now.
     pub fn start_search(&mut self) {
+        if self.page == Page::All {
+            return self.new_rule();
+        }
         self.open_folder(self.folder.path.clone());
         self.new_rule();
         self.rule.for_now = self.rule.open;
@@ -1083,6 +1167,9 @@ impl App {
 
     /// The rules besides this one that can change places with it.
     pub fn other_rules(&self) -> Vec<Rule> {
+        if self.rule.all {
+            return Vec::new();
+        }
         let config = self.rules.document.as_ref().map(|document| &document.config);
         let own = self.rule.index.filter(|_| !self.rule.template);
         let others = config.into_iter().flat_map(|config| config.rules.iter().take(config.movable()).enumerate());
@@ -1149,6 +1236,18 @@ impl App {
             return;
         }
         let Some(preview) = self.rule.preview.take() else { return };
+        if self.rule.all {
+            let parts = preview.parts.into_iter().filter_map(|plan| {
+                let picked = plan.operations.iter().filter(|op| {
+                    !self.rule.is_left_out(&sorta_core::full_path(&plan.root, op.set(false)), op.optional)
+                });
+                let ids: HashSet<String> = picked.map(|op| op.id.clone()).collect();
+                (!ids.is_empty()).then_some((plan, ids))
+            });
+            let parts = parts.collect();
+            self.close_rule();
+            return self.apply_many(parts);
+        }
         let root = self.rule.root.clone();
         let left_out = preview.plan.operations.iter().filter(|op| self.rule.is_out(op));
         let left_out = left_out.map(|op| op.source.clone()).collect();
@@ -1240,7 +1339,8 @@ impl App {
     /// Puts a folder that someone picked into the builder. One inside the folder of the rules is written from there.
     pub fn choose_place(&mut self, path: &Path) {
         let root = self.rule.root.clone();
-        let inside = path.strip_prefix(&root).ok().filter(|rest| !self.rule.template && !rest.as_os_str().is_empty());
+        let relative = !self.rule.template && !self.rule.all;
+        let inside = path.strip_prefix(&root).ok().filter(|rest| relative && !rest.as_os_str().is_empty());
         let place = inside.map_or_else(|| shown(&path.to_string_lossy()), |rest| rest.to_string_lossy().into_owned());
         self.rule.folder = TextEdit::new(if cfg!(windows) { place.replace('\\', "/") } else { place });
         self.try_rule();
@@ -1359,6 +1459,9 @@ impl App {
     /// Finds the files that the rule takes and what becomes of them. That can mean reading files, so it happens
     /// elsewhere.
     pub fn try_rule(&mut self) {
+        if self.rule.all {
+            self.rule.folders_searched = self.searched_folders();
+        }
         let others = self.other_rules();
         let editor = &mut self.rule;
         editor.search.store(true, Ordering::Relaxed);
@@ -1404,6 +1507,9 @@ impl App {
         let (files, any) = (editor.files.clone(), editor.any);
         let titles: Vec<String> = others.iter().map(title_of).collect();
         let ignore = self.rules.document.as_ref().map(|document| document.config.ignore.clone()).unwrap_or_default();
+        if self.rule.all {
+            return self.try_rule_all(rule, everything, says, asks);
+        }
         let config = Config { rules: others, ignore, ..Config::default() };
         let (keepers, names) = (self.rule.keepers.clone(), self.rule.names.clone());
         let request = Request { root: root.clone(), keepers, names, ..Request::default() };
@@ -1418,59 +1524,14 @@ impl App {
                 Some(t!("The {rule} rule takes it first", rule = titles.get(by)?))
             };
             let result = result.as_ref().map(|trying| {
-                let hits: Vec<Hit> = trying
-                    .plan
-                    .operations
-                    .iter()
-                    .map(|op| {
-                        let to = says.then(|| match op.kind {
-                            Change::Trash => t!("Trash").to_owned(),
-                            Change::Tag => t!("Tag {tags}", tags = op.tags.join(", ")),
-                            _ => shown(&op.destination),
-                        });
-                        let extras = [
-                            (!op.copy.is_empty()).then(|| t!("a copy").to_owned()),
-                            (!op.run.is_empty()).then(|| t!("your command").to_owned()),
-                            (!op.tags.is_empty() && op.kind != Change::Tag)
-                                .then(|| t!("tag {tags}", tags = op.tags.join(", "))),
-                        ];
-                        let extras: Vec<String> = extras.into_iter().flatten().filter(|_| says).collect();
-                        let extras = (!extras.is_empty()).then(|| format!("+ {}", extras.join(", ")));
-                        Hit {
-                            file: op.source.clone(),
-                            to,
-                            note: first(&op.source).or(extras),
-                            changes: says,
-                            optional: op.optional,
-                        }
-                    })
-                    .collect();
-                let stays = |skipped: &sorta_core::Skipped| {
-                    let note = Some(skipped.reason.clone());
-                    Hit { file: skipped.path.clone(), to: None, note, changes: false, optional: false }
-                };
-                let stayed = if everything { Vec::new() } else { trying.plan.skipped.iter().map(stays).collect() };
+                let (hits, stayed) = hits_of(trying, says, everything, first);
                 let settled = if everything { Vec::new() } else { trying.settled.clone() };
-                Preview { hits, stayed, settled, everything, plan: trying.plan.clone() }
+                let plan = trying.plan.clone();
+                Preview { hits, stayed, settled, everything, plan, parts: Vec::new(), left_out: Vec::new() }
             });
             let result = result.map_err(sentence);
             let token = search.clone();
-            link.send(move |app| {
-                // Something else may have been typed since.
-                if app.rule.open && Arc::ptr_eq(&app.rule.search, &token) {
-                    let rule = &mut app.rule;
-                    rule.is_fresh = result.is_ok();
-                    match result {
-                        Ok(preview) => {
-                            if preview.everything && rule.files.is_empty() {
-                                rule.files = Arc::new(preview.hits.iter().map(|hit| hit.file.clone()).collect());
-                            }
-                            (rule.preview, rule.stuck) = (Some(preview), None);
-                        }
-                        Err(why) => (rule.preview, rule.stuck) = (None, Some(why)),
-                    }
-                }
-            });
+            link.send(move |app| app.show_preview(&token, result));
             // How many files each idea leaves. Text is only read for the one that is picked.
             let mut files = files;
             // Counting is only for files.
@@ -1498,6 +1559,160 @@ impl App {
                         && let Some(idea) = app.rule.ideas.get_mut(i)
                     {
                         idea.count = Some(found.len());
+                    }
+                });
+            }
+        });
+    }
+}
+
+impl App {
+    /// Shows what was found, unless something else was typed since.
+    fn show_preview(&mut self, search: &Arc<AtomicBool>, result: std::result::Result<Preview, String>) {
+        if !self.rule.open || !Arc::ptr_eq(&self.rule.search, search) {
+            return;
+        }
+        let rule = &mut self.rule;
+        rule.is_fresh = result.is_ok();
+        match result {
+            Ok(preview) => {
+                if preview.everything && rule.files.is_empty() {
+                    rule.files = Arc::new(preview.hits.iter().map(|hit| hit.file.clone()).collect());
+                }
+                (rule.preview, rule.stuck) = (Some(preview), None);
+            }
+            Err(why) => (rule.preview, rule.stuck) = (None, Some(why)),
+        }
+    }
+
+    /// The same as [`App::try_rule`] in every folder. Copies are the same files anywhere in them.
+    fn try_rule_all(&mut self, mut rule: Rule, everything: bool, says: bool, mut asks: Vec<(Ask, String)>) {
+        let editor = &mut self.rule;
+        let copies = asks.iter().any(|(ask, _)| *ask == Ask::ExtraCopy);
+        if copies && !everything {
+            // Which files are copies is found across the folders, so each is only asked about the rest.
+            let mixed = editor.any && asks.len() > 1;
+            asks.retain(|(ask, _)| *ask != Ask::ExtraCopy);
+            if asks.is_empty() {
+                asks.push((Ask::Every, String::new()));
+            }
+            let rest: std::result::Result<(), String> =
+                if mixed { Err(t!("Extra copies can't be an either-or here").to_owned()) } else { Ok(()) };
+            match rest.and_then(|()| editor.rule_with(&asks, false, false).map_err(|e| sentence(&e))) {
+                Ok(other) => rule = other,
+                Err(why) => {
+                    (editor.preview, editor.stuck) = (None, Some(why));
+                    return;
+                }
+            }
+        }
+        let folders = editor.folders_searched.clone();
+        let (search, keepers, typed) = (editor.search.clone(), editor.keepers.clone(), editor.names.clone());
+        let keep = editor.keep.as_ref().and_then(|keep| folders.iter().position(|(path, _)| path == keep));
+        let (guesses, mut own_asks) = (editor.ideas.clone(), editor.asks());
+        own_asks.retain(|(ask, text)| !ask.takes_text() || !text.trim().is_empty());
+        let (files, any, only_folders) = (editor.files.clone(), editor.any, editor.folders);
+        self.run(move |sorta, link| {
+            let job = Job { cancelled: Some(&search), progress: None };
+            let names: Vec<String> = folders.iter().map(|(_, root)| root.clone()).collect();
+            let paths: Vec<PathBuf> = folders.iter().map(|(path, _)| path.clone()).collect();
+            let across = match copies.then(|| sorta.copies_across(&paths, rule.subfolders, &job)).transpose() {
+                Ok(across) => across,
+                Err(e) if e.code == "cancelled" => return,
+                Err(e) => {
+                    let why = sentence(&e);
+                    let token = search.clone();
+                    return link.send(move |app| app.show_preview(&token, Err(why)));
+                }
+            };
+            let (mut hits, mut stayed, mut settled) = (Vec::new(), Vec::new(), Vec::new());
+            let (mut parts, mut left_out) = (Vec::new(), Vec::new());
+            for (at, (path, root)) in folders.iter().enumerate() {
+                let full = |rel: &str| sorta_core::full_path(root, rel);
+                let typed = typed.iter().filter(|(file, _)| sorta_core::owner(&names, file) == Some(at));
+                let typed = typed.map(|(file, name)| (file[full("").len()..].to_owned(), name.clone()));
+                let request = Request { root: path.clone(), names: typed.collect(), ..Request::default() };
+                let tried = sorta.config(Some(path), &sorta_core::Rules::Automatic).and_then(|document| {
+                    let config = Config { ignore: document.config.ignore, ..Config::default() };
+                    sorta.try_rule(&request, &rule, &config, 0, &job)
+                });
+                let mut trying = match tried {
+                    Ok(trying) => trying,
+                    Err(e) if e.code == "cancelled" => return,
+                    Err(e) => {
+                        left_out.push((file_name(&path.to_string_lossy()).to_owned(), sentence(&e)));
+                        continue;
+                    }
+                };
+                sorta_core::own(&names, at, &mut trying.plan);
+                if let Some(across) = &across {
+                    across.pick(at, &mut trying.plan, keep, &keepers);
+                    trying.settled.clear();
+                }
+                trying.settled.retain(|file| sorta_core::owner(&names, &full(file)) == Some(at));
+                if !everything {
+                    settled.extend(trying.settled.iter().map(|file| full(file)));
+                }
+                let (mine, kept) = hits_of(&trying, says, everything, |_| None);
+                let in_full = |mut hit: Hit| {
+                    hit.file = full(&hit.file);
+                    hit
+                };
+                hits.extend(mine.into_iter().map(in_full));
+                stayed.extend(kept.into_iter().map(in_full));
+                parts.push(trying.plan);
+            }
+            let result = match crate::all::merged(&parts) {
+                Some(plan) => Ok(Preview { hits, stayed, settled, everything, plan, parts, left_out }),
+                None => {
+                    Err(left_out.into_iter().map(|(name, why)| format!("{name}: {why}")).collect::<Vec<_>>().join("\n"))
+                }
+            };
+            let token = search.clone();
+            link.send(move |app| app.show_preview(&token, result));
+            // How many files each idea leaves.
+            if only_folders || guesses.is_empty() {
+                return;
+            }
+            let Ok((words, _)) = question(&[(Ask::Every, String::new())], false, false) else { return };
+            let every = Rule { folder: tr(NEW_FOLDER).into(), words, ..Rule::default() };
+            // The files of each folder, by their paths in it.
+            let mut inside: Vec<Vec<String>> = vec![Vec::new(); folders.len()];
+            for (at, (path, root)) in folders.iter().enumerate() {
+                if files.is_empty() {
+                    let request = Request { root: path.clone(), ..Request::default() };
+                    let Ok(all) = sorta.try_rule(&request, &every, &Config::default(), 0, &job) else { continue };
+                    let mut plan = all.plan;
+                    sorta_core::own(&names, at, &mut plan);
+                    inside[at] = plan.operations.iter().map(|op| op.source.clone()).collect();
+                } else {
+                    let mine = files.iter().filter(|file| sorta_core::owner(&names, file) == Some(at));
+                    let start = sorta_core::full_path(root, "").len();
+                    inside[at] = mine.map(|file| file[start..].to_owned()).collect();
+                }
+            }
+            for (i, idea) in guesses.iter().enumerate() {
+                let mut asks = own_asks.clone();
+                with_idea(&mut asks, idea);
+                if asks.iter().any(|(ask, _)| matches!(ask, Ask::Text | Ask::NotText | Ask::ExtraCopy)) {
+                    continue;
+                }
+                let Ok((words, only_if)) = question(&asks, any, false) else { continue };
+                let rule = Rule { folder: tr(NEW_FOLDER).into(), words, only_if, ..Rule::default() };
+                let mut count = 0;
+                for ((path, _), files) in folders.iter().zip(&inside) {
+                    match sorta.matches(path, files, &rule, &job) {
+                        Ok(found) => count += found.len(),
+                        Err(e) if e.code == "cancelled" => return,
+                        Err(_) => {}
+                    }
+                }
+                let token = search.clone();
+                link.send(move |app| {
+                    if Arc::ptr_eq(&app.rule.search, &token)
+                        && let Some(idea) = app.rule.ideas.get_mut(i)
+                    {
+                        idea.count = Some(count);
                     }
                 });
             }

@@ -230,21 +230,22 @@ fn hit(app: &App, k: &Kit, hit: &Hit, look: Look) -> El {
     let rule = &app.rule;
     let path = rule.root.join(&hit.file).to_string_lossy().into_owned();
     let ticked = rule.is_ticked(&hit.file);
+    let called = if rule.all { app.in_folder(&hit.file) } else { hit.file.clone() };
     let check = (hit.changes && !rule.template).then(|| {
         let file = hit.file.clone();
         Checkbox::new(ticked)
-            .label(t!("Do it to {name}", name = hit.file))
+            .label(t!("Do it to {name}", name = called))
             .hide_label()
             .on_toggle(move |app: &mut App| app.tick_file(&file))
             .build(k)
             .key(format!("tick:{}", hit.file))
     });
     // A faint tint and no other ink, so the new names stay what the eye goes to. It also shows spaces.
-    let start = hit.file.len() - file_name(&hit.file).len();
+    let start = called.len() - file_name(&hit.file).len();
     let mark =
         |range: Range<usize>| Span::new(start + range.start, start + range.end).bg(k.c.text_base.alpha(0.1), 0.0);
     let found: Vec<Span> = rule.found(file_name(&hit.file)).into_iter().map(mark).collect();
-    let name = label(k, hit.file.clone()).spans(found).truncate_middle().shrink();
+    let name = label(k, called.clone()).spans(found).truncate_middle().shrink();
     let name = if ticked { name } else { name.color(k.c.text_faint) };
     let to = typed_name(app, k, &hit.file).or_else(|| {
         let to = hit.to.as_ref()?;
@@ -401,6 +402,39 @@ fn copied_folder(app: &App, k: &Kit, preview: &Preview, copy: &FolderCopy) -> El
     col().w_full().child(line).child_if(files)
 }
 
+/// Whether some of the same files are in more than one of the folders.
+fn in_several(app: &App, preview: &Preview) -> bool {
+    let rule = &app.rule;
+    let names: Vec<String> = rule.folders_searched.iter().map(|(_, root)| root.clone()).collect();
+    let mut groups = preview.plan.duplicate_groups.iter();
+    rule.all
+        && groups.any(|group| {
+            let mut owners = group.members.iter().map(|member| sorta_core::owner(&names, member));
+            let first = owners.next();
+            owners.any(|owner| Some(owner) != first)
+        })
+}
+
+/// Which folder's copies to keep. None is picked until someone does.
+fn keep_select(app: &App) -> Select {
+    let rule = &app.rule;
+    let folders: Vec<_> = rule.folders_searched.iter().map(|(path, _)| path.clone()).collect();
+    let none = SelectOption::new("", t!("Ask me for each"));
+    let options = folders
+        .iter()
+        .enumerate()
+        .map(|(i, path)| SelectOption::new(i.to_string(), file_name(&path.to_string_lossy()).to_owned()));
+    let selected = rule.keep.as_ref().and_then(|keep| folders.iter().position(|path| path == keep));
+    Select::options("rule-keep-folder", std::iter::once(none).chain(options))
+        .label(t!("Keep the one in"))
+        .current(Some(&selected.map_or_else(String::new, |i| i.to_string())))
+        .open_state(&rule.keep_menu, |app: &mut App| &mut app.rule.keep_menu)
+        .on_choose(move |app: &mut App, value, _| {
+            let folder = value.parse::<usize>().ok().and_then(|i| folders.get(i).cloned());
+            app.keep_folder(folder);
+        })
+}
+
 /// What the preview shows for rules about extra copies: copied folders, then the clear extras, and last what may
 /// be there on purpose.
 fn same_files(app: &App, k: &Kit, preview: &Preview, head: El) -> El {
@@ -414,7 +448,11 @@ fn same_files(app: &App, k: &Kit, preview: &Preview, head: El) -> El {
         row().child(more.on_press(|app: &mut App| app.rule.shown += PAGE).build(k).key("rule-more"))
     });
     let also = (also_count > 0).then(|| {
-        let why = t!("Not picked, as they may be needed where they are. A saved rule leaves them.");
+        let why = if app.rule.all {
+            t!("Not picked, as they may be needed where they are.")
+        } else {
+            t!("Not picked, as they may be needed where they are. A saved rule leaves them.")
+        };
         col()
             .w_full()
             .pt(12.0)
@@ -422,7 +460,12 @@ fn same_files(app: &App, k: &Kit, preview: &Preview, head: El) -> El {
             .child(col().w_full().px(8.0).pb(4.0).child(label(k, t!("Also identical"))).child(muted(k, why).wrap()))
             .children(also)
     });
-    col().w_full().child(head.pb(4.0)).children(folders).children(sure).child_if(also).child_if(more)
+    let keep = in_several(app, preview).then(|| {
+        let words = small(k, t!("Keep the one in")).color(k.c.text_base);
+        let row = row().w_full().px(8.0).py(4.0).gap(8.0).center_y().child(words);
+        row.child(keep_select(app).build_trigger(k)).key("rule-keep")
+    });
+    col().w_full().child(head.pb(4.0)).child_if(keep).children(folders).children(sure).child_if(also).child_if(more)
 }
 
 fn found(app: &App, k: &Kit, preview: &Preview) -> El {
@@ -432,6 +475,7 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
     let groups = &preview.plan.duplicate_groups;
     let sure = preview.hits.iter().filter(|hit| !hit.optional).count();
     let asks_copies = rule.lines.iter().any(|line| line.ask == Ask::ExtraCopy);
+    let name = if rule.all { t!("All folders").to_owned() } else { name };
     let title = match count {
         _ if preview.everything && rule.folders => {
             t!("{files} in {folder}", files = rows::count_items(0, count), folder = name)
@@ -441,6 +485,11 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
         _ if !groups.is_empty() => {
             let bytes = preview.plan.operations.iter().filter(|op| !op.optional).map(|op| op.size).sum();
             match sure {
+                0 if rule.all => tn!(
+                    groups.len(),
+                    "1 file that is in more than one place",
+                    "{n} files that are in more than one place"
+                ),
                 0 => t!("Nothing here is clearly an extra copy").to_owned(),
                 _ => tn!(sure, "1 extra copy, {size}", "{n} extra copies, {size}", size = rows::size(bytes)),
             }
@@ -503,6 +552,10 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
             t!("Nothing to rename. Every name already looks like that.").to_owned()
         };
         list = list.child(muted(k, why).wrap().px(8.0).key("rule-nothing"));
+    }
+    for (folder, why) in &preview.left_out {
+        let said = t!("{names} left out: {reason}", names = folder, reason = why);
+        list = list.child(muted(k, said).wrap().px(8.0).key(format!("left-out:{folder}")));
     }
     let stays = preview.stayed.len() + preview.settled.len();
     if stays > 0 {
@@ -977,7 +1030,7 @@ fn footer(app: &App, k: &Kit) -> El {
     };
     let kind = if now { ButtonVariant::default() } else { ButtonVariant::Contrast };
     let save = button(save.into(), kind, "rule-save", App::save_rule);
-    let more = (!rule.template).then(|| {
+    let more = (!rule.template && !rule.all).then(|| {
         IconButton::new(&super::MORE)
             .variant(IconButtonVariant::GhostMuted)
             .help(t!("Keep as a template"))
@@ -996,12 +1049,26 @@ fn footer(app: &App, k: &Kit) -> El {
         .child(button(t!("Cancel").into(), ButtonVariant::Ghost, "rule-cancel", App::close_rule))
         .child(row().grow(1.0).min_w(0.0).justify_end().child_if(error).child_if(note))
         .child_if(more)
-        .children(if now { [Some(save), once] } else { [once, Some(save)] }.into_iter().flatten())
+        // A rule belongs to one folder.
+        .children(
+            if rule.all {
+                [None, once]
+            } else if now {
+                [Some(save), once]
+            } else {
+                [once, Some(save)]
+            }
+            .into_iter()
+            .flatten(),
+        )
 }
 
 /// What the builder is open for.
 pub fn heading(app: &App) -> String {
     let owner = file_name(&app.rule.root.to_string_lossy()).to_owned();
+    if app.rule.all {
+        return t!("All folders").to_owned();
+    }
     match app.rule.index {
         None if app.rule.template => {
             let template = app.rule.into.and_then(|into| app.templates.list.get(into));
@@ -1067,6 +1134,9 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
     }
     if rule.case.is_some() {
         case_select(app).build_overlay(k, layer);
+    }
+    if rule.all {
+        keep_select(app).build_overlay(k, layer);
     }
     let Some(open) = rule.menu else { return };
     let menu = |key: &str, name: &str| {

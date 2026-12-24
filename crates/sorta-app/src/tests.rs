@@ -2524,3 +2524,87 @@ fn renamed_files_are_sorted_again_only_if_someone_switches_it_on() {
     ui.click("sort-renamed");
     assert!(ui.app().settings.sort_renamed);
 }
+
+/// The window with Downloads, Desktop, Documents and Photos in the sidebar. Photos has no rules yet.
+fn with_several_folders() -> Ui {
+    let mut ui = Ui::new();
+    let unused = ui.downloads.parent().unwrap().to_path_buf();
+    ui.rt.update(|app, _| scenes::three_folders(app));
+    std::fs::remove_dir_all(unused).unwrap();
+    ui.downloads = ui.app().settings.folders[0].path.clone();
+    ui.wait();
+    ui
+}
+
+#[test]
+fn all_folders_are_sorted_with_one_press_and_put_back() {
+    let mut ui = with_several_folders();
+    let home = ui.app().home.clone();
+    ui.click("all-folders");
+    assert!(ui.sees("apply") && ui.has("beach.jpg"), "looking moves nothing");
+    let (invoice, shot) =
+        (home.join("Documents/Invoice March.pdf"), home.join("Desktop/Screenshot 2026-12-11 at 08.02.png"));
+    assert!(invoice.exists() && shot.exists());
+
+    ui.click("apply");
+    assert!(!ui.has("beach.jpg") && !invoice.exists() && !shot.exists());
+    assert!(home.join("Documents/Documents/Invoice March.pdf").exists(), "by the folder's own rules, inside it");
+    ui.click("undo");
+    assert!(ui.has("beach.jpg") && invoice.exists() && shot.exists() && !ui.has("Images"));
+    assert!(ui.app().folder.error.is_none());
+}
+
+#[test]
+fn a_folder_that_is_gone_does_not_stop_the_others_from_going_back() {
+    let mut ui = with_several_folders();
+    let home = ui.app().home.clone();
+    ui.click("all-folders");
+    ui.click("apply");
+    let (documents, away) = (home.join("Documents"), home.join("Away"));
+    std::fs::rename(&documents, &away).unwrap();
+    ui.click("undo");
+    assert!(ui.has("beach.jpg"));
+    assert!(away.join("Documents/Invoice March.pdf").exists(), "nothing happens to what can't be reached");
+    let said = ui.app().history_note.clone().or_else(|| ui.app().folder.error.clone());
+    let said = said.or_else(|| ui.app().folder.finished.as_ref().map(|done| done.sentence()));
+    assert!(said.as_deref().is_some_and(|said| said.contains("Documents")), "{said:?}");
+}
+
+#[test]
+fn copies_in_different_folders_go_once_the_user_says_which_folder_keeps_them() {
+    let mut ui = with_several_folders();
+    let home = ui.app().home.clone();
+    let (mine, theirs) = (home.join("Documents/Invoice March.pdf"), ui.downloads.join("Invoice March.pdf"));
+    ui.click("all-folders");
+    ui.start(scenes::find_copies);
+    assert_eq!(ui.app().rule.ready(), 3, "only the ones next to each other");
+    ui.rt.update(move |app, _| app.keep_folder(Some(app.home.join("Documents"))));
+    ui.look();
+    assert_eq!(ui.app().rule.ready(), 5);
+    ui.click("rule-once");
+    assert!(mine.exists() && !theirs.exists() && !ui.has("beach copy.jpg"));
+    ui.click("undo");
+    assert!(mine.exists() && theirs.exists() && ui.has("beach copy.jpg"));
+}
+
+#[test]
+fn files_found_in_all_folders_move_within_their_own_and_are_one_line_of_history() {
+    let mut ui = with_several_folders();
+    let home = ui.app().home.clone();
+    ui.click("all-folders");
+    ui.start(App::new_rule);
+    ui.type_in("rule-search", "invoice");
+    ui.press(Key::Enter);
+    ui.click("rule-folder");
+    ui.type_keys("Bills");
+    ui.wait_for_files(&["Invoice April.pdf", "Invoice March.pdf", "Invoice March.pdf"]);
+    ui.click("rule-once");
+    assert!(ui.has("Bills/Invoice April.pdf") && home.join("Documents/Bills/Invoice March.pdf").exists());
+
+    ui.history();
+    let entries = &ui.app().entries;
+    assert_eq!(entries.len(), 1, "one press is one line");
+    let undo = format!("undo:{}", entries[0].key);
+    ui.click(&undo);
+    assert!(ui.has("Invoice April.pdf") && home.join("Documents/Invoice March.pdf").exists() && !ui.has("Bills"));
+}

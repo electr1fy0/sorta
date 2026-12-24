@@ -46,7 +46,11 @@ impl Bench {
                 let files = files_in(&self.roots[at]);
                 let moves: BTreeMap<String, String> =
                     files.into_iter().map(|file| (file.clone(), format!("Same/{file}"))).collect();
-                let request = Request { root: self.roots[at].clone(), rules: Rules::Text("rules: []".into()), ..Request::default() };
+                let request = Request {
+                    root: self.roots[at].clone(),
+                    rules: Rules::Text("rules: []".into()),
+                    ..Request::default()
+                };
                 let mut plan = self.sorta.plan_moves(&request, &moves, &Job::default()).unwrap();
                 own(&names, at, &mut plan);
                 across.pick(at, &mut plan, keep, &BTreeMap::new());
@@ -118,7 +122,8 @@ fn naming_a_folder_picks_the_copies_elsewhere() {
 fn applying_needs_the_kept_file_to_be_there_still() {
     let bench = two();
     let plans = bench.plans(Some(1));
-    let tax = |plan: &Plan| plan.operations.iter().filter(|op| op.source == "tax.pdf").map(|op| op.id.clone()).collect();
+    let tax =
+        |plan: &Plan| plan.operations.iter().filter(|op| op.source == "tax.pdf").map(|op| op.id.clone()).collect();
     let ids: HashSet<String> = tax(&plans[0]);
     fs::write(bench.roots[1].join("tax.pdf"), "changed").unwrap();
     let error = bench.sorta.apply_in_batch(&plans[0], &ids, "b", &Job::default()).unwrap_err();

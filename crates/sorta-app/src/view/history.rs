@@ -157,7 +157,12 @@ fn entry(app: &App, entry: &Entry, k: &Kit) -> El {
         return line(app, at, &entry.title(past), when(app, entry.state(past), record), entry.is_undone(past), 0.0, k);
     }
     let (record, title, undone) = (&past[entry.changes[0]].record, entry.title(past), entry.is_undone(past));
-    let when = when(app, entry.state(past), record);
+    let mut when = when(app, entry.state(past), record);
+    if entry.is_of_several(past) {
+        let time = record.created_at.to_zoned(jiff::tz::TimeZone::system()).strftime("%H:%M").to_string();
+        let place = format!("{}, {time}", t!("All folders"));
+        when = entry.state(past).map(|state| format!("{state}  {place}")).unwrap_or(place);
+    }
     let ids = entry.ids(past);
     let button = if entry.can_undo(past) {
         let undo = Button::new(t!("Undo")).on_press(move |app: &mut App| app.undo_changes(ids.clone()));

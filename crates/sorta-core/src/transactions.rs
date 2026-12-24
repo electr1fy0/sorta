@@ -203,13 +203,7 @@ impl Sorta {
     }
 
     /// The same as one of several folders that are changed together.
-    pub fn apply_in_batch(
-        &self,
-        plan: &Plan,
-        selected: &HashSet<String>,
-        batch: &str,
-        job: &Job,
-    ) -> Result<Record> {
+    pub fn apply_in_batch(&self, plan: &Plan, selected: &HashSet<String>, batch: &str, job: &Job) -> Result<Record> {
         let record = self.apply_with(plan, Some(selected), false, Some(batch), job, &|_| Ok(()))?;
         self.run_commands(record, job)
     }

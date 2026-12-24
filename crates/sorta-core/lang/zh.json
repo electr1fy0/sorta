@@ -1010,5 +1010,20 @@
  "Purple": "紫色",
  "New folder": "新建文件夹",
  "Set aside {files}##done": "已另放 {files}",
- "Put back {files}##done": "已放回 {files}"
+ "Put back {files}##done": "已放回 {files}",
+ "All folders": "所有文件夹",
+ "Ask me for each": "每次都问我",
+ "Choose how to sort…": "选择整理方式…",
+ "Each folder goes by its own rules.": "每个文件夹按自己的规则整理。",
+ "Every file in your folders is where your rules want it.": "文件夹中的每个文件都在规则指定的位置。",
+ "Extra copies can't be an either-or here": "这里不能把多余副本作为“任一”条件",
+ "Find files in all your folders": "在所有文件夹中查找文件",
+ "Keep the one in": "保留此处的那份",
+ "Looking through your folders…": "正在查看你的文件夹…",
+ "No rules yet": "尚无规则",
+ "Not picked, as they may be needed where they are.": "未选中，因为它们在原处可能仍需要。",
+ "Nothing to move": "没有可移动的内容",
+ "Reading…": "正在读取…",
+ "{names} left out: {reason}": "已略过 {names}：{reason}",
+ "{n} files that are in more than one place": ["{n} 个文件存在于多个位置", "{n} 个文件存在于多个位置"]
 }

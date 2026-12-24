@@ -1010,5 +1010,20 @@
  "Purple": "紫",
  "New folder": "新規フォルダ",
  "Set aside {files}##done": "{files}をよけました",
- "Put back {files}##done": "{files}を戻しました"
+ "Put back {files}##done": "{files}を戻しました",
+ "All folders": "すべてのフォルダ",
+ "Ask me for each": "毎回たずねる",
+ "Choose how to sort…": "整理方法を選ぶ…",
+ "Each folder goes by its own rules.": "フォルダごとに、それぞれのルールに従います。",
+ "Every file in your folders is where your rules want it.": "フォルダ内のすべてのファイルが、ルールどおりの場所にあります。",
+ "Extra copies can't be an either-or here": "ここでは余分なコピーを「いずれか」の条件にできません",
+ "Find files in all your folders": "すべてのフォルダからファイルを探す",
+ "Keep the one in": "残すコピーの場所",
+ "Looking through your folders…": "フォルダを確認中…",
+ "No rules yet": "ルール未設定",
+ "Not picked, as they may be needed where they are.": "今の場所で必要かもしれないため、選択していません。",
+ "Nothing to move": "移動するものはありません",
+ "Reading…": "読み取り中…",
+ "{names} left out: {reason}": "{names}は対象外です：{reason}",
+ "{n} files that are in more than one place": ["複数の場所にあるファイル{n}個", "複数の場所にあるファイル{n}個"]
 }

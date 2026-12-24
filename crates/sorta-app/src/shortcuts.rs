@@ -106,9 +106,9 @@ impl Command {
         match self {
             Command::Open => app.lesson.is_none(),
             Command::NewRule if app.lesson.is_some() => app.page == Page::Folder && !app.folder.asks,
-            Command::Apply => app.page == Page::Folder && app.is_ready(),
-            Command::Undo => app.page == Page::Folder && app.can_unchoose() || self.undoes(app).is_some(),
-            Command::Look => app.page == Page::Folder && app.current_file().is_some(),
+            Command::Apply => app.page == Page::Folder && app.is_ready() || app.is_all_ready(),
+            Command::Undo => app.page == Page::Folder && app.can_unchoose() || !self.undoes(app).is_empty(),
+            Command::Look => matches!(app.page, Page::Folder | Page::All) && app.current_file().is_some(),
             Command::MoveTo => app.page == Page::Folder && app.can_choose() && app.current_file().is_some(),
             Command::Files => !in_setup && !app.folder.path.as_os_str().is_empty(),
             _ => !in_setup,
@@ -116,13 +116,13 @@ impl Command {
     }
 
     /// The change that was just made, also after its toast is gone.
-    fn undoes(self, app: &App) -> Option<String> {
+    fn undoes(self, app: &App) -> Vec<String> {
         if app.is_applying() || matches!(app.page, Page::Setup(_)) {
-            return None;
+            return Vec::new();
         }
         // What was dropped on the window came after anything else.
-        let folder = app.folder.finished.as_ref().filter(|_| app.page == Page::Folder);
-        app.drops.done.last().or(folder)?.undo.clone()
+        let folder = app.folder.finished.as_ref().filter(|_| matches!(app.page, Page::Folder | Page::All));
+        app.drops.done.last().or(folder).map_or_else(Vec::new, |done| done.undo.clone())
     }
 
     /// Does it, and returns whether there was anything to do.
@@ -137,14 +137,11 @@ impl Command {
         match self {
             Command::Open => pick_folder(app, tx),
             Command::Apply if app.is_building() => app.do_once(),
+            Command::Apply if app.page == Page::All => app.apply_all(),
             Command::Apply => app.apply(),
             // A folder that was chosen after a move is what was done last.
             Command::Undo if app.can_unchoose() => app.unchoose(),
-            Command::Undo => {
-                if let Some(id) = self.undoes(app) {
-                    app.undo(&id);
-                }
-            }
+            Command::Undo => app.undo_changes(self.undoes(app)),
             Command::Look => {
                 if let Some(file) = app.current_file().map(str::to_owned) {
                     app.look_at(&file, tx);

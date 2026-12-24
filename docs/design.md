@@ -517,6 +517,25 @@ traits to guess which ones matter.
 Below the files of a folder, a switch says what happens to new ones: watching, not watching, paused from the menu
 bar, or a folder that can't be watched now. Turning it on during a pause ends the pause for this folder only.
 
+## All folders
+
+With two folders or more, **All folders** is the first item of the sidebar. It lists what is waiting in every
+folder, grouped by folder, with one button that moves it all. Every folder keeps its own plan and goes by its own
+rules. There is no **Save as rule** and no watching switch there, as both belong to one folder.
+
+- A folder inside another one in the sidebar owns its files: no file is in the list twice.
+- A folder with no rules yet asks for them, and one that can't be read says why. Neither holds the others back.
+- The search above looks through all of them, and names say which folder a file is in. A folder to move to that is
+  given by name is made inside the folder each file is in.
+- Extra copies are compared across folders. Copies in different folders are never picked by themselves: the user
+  says which folder keeps them, or picks them one by one.
+- One press is one **Undo** and one line in History. Each folder still has its own record, and they share a `batch`.
+  A folder that can't be reached stays as it is, the others go back, and Sorta says what is missing. A change that
+  was interrupted is picked up folder by folder, as any other.
+- **Stop** keeps what was already done, which **Undo** takes back.
+
+The code is in `sorta-core/src/across.rs`, `sorta-app/src/all.rs` and `view/all.rs`.
+
 ## The right-click menu of folders
 
 **Sort with Sorta** starts the app with `--sort <folder>`, or sends that to the app that is open

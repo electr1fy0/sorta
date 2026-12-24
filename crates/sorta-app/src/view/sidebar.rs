@@ -32,6 +32,16 @@ pub fn pick_folder(_: &mut App, tx: &mut Tx) {
 pub fn view(app: &App, k: &Kit) -> El {
     let mut sidebar = Sidebar::new().label(t!("Folders"));
     let count = app.settings.folders.len();
+    if app.has_all() {
+        let mut all = SidebarRow::new(t!("All folders"))
+            .icon(&super::all::FOLDERS)
+            .selected(app.page == Page::All)
+            .on_select(|app: &mut App, _| app.open_all());
+        if app.page == Page::All && app.folder.work.is_some() {
+            all = all.status(RowStatus::Busy);
+        }
+        sidebar = sidebar.child(all.build(k).key("all-folders"));
+    }
     for (at, folder) in app.settings.folders.iter().enumerate() {
         let shown = app.page == Page::Folder && app.folder.path == folder.path;
         let name = file_name(&folder.path.to_string_lossy()).to_owned();

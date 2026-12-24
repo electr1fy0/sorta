@@ -1010,5 +1010,20 @@
  "Purple": "बैंगनी",
  "New folder": "नया फ़ोल्डर",
  "Set aside {files}##done": "{files} अलग रखीं",
- "Put back {files}##done": "{files} वापस रखीं"
+ "Put back {files}##done": "{files} वापस रखीं",
+ "All folders": "सभी फ़ोल्डर",
+ "Ask me for each": "हर बार मुझसे पूछें",
+ "Choose how to sort…": "छाँटने का तरीका चुनें…",
+ "Each folder goes by its own rules.": "हर फ़ोल्डर अपने नियमों पर चलता है।",
+ "Every file in your folders is where your rules want it.": "आपके फ़ोल्डरों की हर फ़ाइल वहीं है जहाँ आपके नियम उसे चाहते हैं।",
+ "Extra copies can't be an either-or here": "यहाँ फ़ालतू कॉपी 'या तो यह, या वह' नहीं हो सकती",
+ "Find files in all your folders": "अपने सभी फ़ोल्डरों में फ़ाइलें खोजें",
+ "Keep the one in": "इसमें वाली रखें",
+ "Looking through your folders…": "आपके फ़ोल्डर देखे जा रहे हैं…",
+ "No rules yet": "अभी कोई नियम नहीं",
+ "Not picked, as they may be needed where they are.": "चुनी नहीं गईं, क्योंकि जहाँ हैं वहाँ इनकी ज़रूरत हो सकती है।",
+ "Nothing to move": "हटाने को कुछ नहीं",
+ "Reading…": "पढ़ा जा रहा है…",
+ "{names} left out: {reason}": "{names} छोड़ा गया: {reason}",
+ "{n} files that are in more than one place": ["{n} फ़ाइल जो एक से ज़्यादा जगह पर है", "{n} फ़ाइलें जो एक से ज़्यादा जगह पर हैं"]
 }
