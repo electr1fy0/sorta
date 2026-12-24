@@ -885,6 +885,8 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
     <h3>My Mac won’t open Sorta</h3>
     <p>This happens the first time with a copy downloaded in a browser, because Sorta has no Apple certificate yet. The <a href="#install">install command</a> avoids it.</p>
     <p>To allow your copy, try to open it once. Then go to System Settings, Privacy &amp; Security, scroll down and choose <b>Open Anyway</b>.</p>
+    <p class="label">Or move Sorta to Applications and run this in Terminal:</p>
+    <pre>xattr -dr com.apple.quarantine /Applications/Sorta.app</pre>
   </article>
   <article class="fold" id="folder-access">
     <h3>My Mac keeps Sorta out of a folder</h3>
