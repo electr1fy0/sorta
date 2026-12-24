@@ -123,9 +123,13 @@ impl Updater {
     }
 
     /// Switches to the version that is ready, if there is one, and starts it with `args`. Call this
-    /// first thing. Returns whether this process should end. On a Mac and Linux it becomes the new
-    /// version instead of returning.
+    /// first thing. Returns whether this process should end. On Linux it becomes the new version
+    /// instead of returning.
     pub fn switch(&self, args: Vec<OsString>) -> bool {
+        if self.app.came_by_exec() {
+            // If it can't be opened again, going on without an icon is better than not at all.
+            return self.app.open_after_exit(&args).is_ok();
+        }
         let Saved { ready: Some(ready), .. } = self.load() else { return false };
         // Forgotten first, so a problem can't come back on every start.
         if self.save(&Saved::default()).is_err() || ready.app != self.app.path() || ready.version <= current() {
@@ -197,6 +201,18 @@ mod tests {
         assert_eq!(std::fs::read_to_string(updater.app.program()).unwrap(), "new");
         updater.clean();
         assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 1, "nothing is left behind");
+    }
+
+    #[test]
+    fn only_a_mac_app_that_left_the_old_one_behind_came_by_exec() {
+        let dir = tempfile::tempdir().unwrap();
+        let app = App::Mac(dir.path().join("Sorta.app"));
+        assert!(!app.came_by_exec());
+        let old = app.workspace("app").join("old");
+        std::fs::create_dir_all(&old).unwrap();
+        assert!(!App::Unpacked(dir.path().join("Sorta.app")).came_by_exec());
+        assert!(app.came_by_exec());
+        assert!(!app.came_by_exec(), "it never starts over twice");
     }
 
     #[test]

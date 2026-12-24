@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- On a Mac, the icon no longer goes missing from the menu bar after **Restart to update**. Sorta now closes and opens again, instead of turning into the new version where it is. The first start after updating from 0.12.0 or earlier opens it once more by itself.
 - **Advanced** is gone from the rule builder, and what was in it is where it belongs. **Include subfolders** is next to **Condition**, and **Regular expression** is below the text to replace. With two or more conditions, choose above them whether all or any have to fit. How to split a folder by date is below **Move to**. Copying, unzipping and commands are at the end of the **Action** menu.
 - Click the title of a rule to name it. **Save as template** is under ⋯, and you drag rules into order on **Rules**.
 - **Rename files** and **Find extra copies** are gone from above a folder's files. The search there does both: type `copies`, or add **Rename** under **Action**. So **Rules** is Cmd/Ctrl+2 now, and **History** Cmd/Ctrl+3.

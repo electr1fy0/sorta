@@ -206,7 +206,37 @@ impl App {
             return start(&mut command);
         }
         self.replace(new, version)?;
+        if let App::Mac(_) = self {
+            // The running program is in there, which a Mac doesn't mind. See `came_by_exec`.
+            std::fs::remove_dir_all(new.with_file_name("old")).ok();
+            return self.open_after_exit(&args);
+        }
         become_program(Command::new(self.program()).args(args))
+    }
+
+    /// Whether this process took over from the old version by `exec`, which is how 0.12.0 and
+    /// earlier updated. A Mac keeps such a process apart from the program it now runs, and shows
+    /// no icon in the menu bar for it. They left the old app behind, which tells it apart.
+    pub(crate) fn came_by_exec(&self) -> bool {
+        let old = self.workspace("app").join("old");
+        // Only true once: if it can't be deleted, starting again would never end.
+        matches!(self, App::Mac(_)) && old.is_dir() && std::fs::remove_dir_all(old).is_ok()
+    }
+
+    /// Opens the app, as Finder would, once this process has ended. Only for a Mac.
+    pub(crate) fn open_after_exit(&self, args: &[OsString]) -> Result<()> {
+        // `$0` is this process and `$1` the app. It gives up after a minute. `open` would only
+        // bring the old process forward while the system still lists it.
+        let script = r#"app=$1; shift; i=0
+while kill -0 "$0" 2>/dev/null && [ $i -lt 600 ]; do sleep 0.1; i=$((i+1)); done
+i=0
+while /usr/bin/lsappinfo find "pid=$0" 2>/dev/null | grep -q ASN && [ $i -lt 100 ]; do sleep 0.02; i=$((i+1)); done
+if [ -n "${SORTA_DIR:-}" ]; then exec /usr/bin/open --env "SORTA_DIR=$SORTA_DIR" "$app" --args "$@"; fi
+exec /usr/bin/open "$app" --args "$@"
+"#;
+        let mut command = Command::new("/bin/sh");
+        command.args(["-c", script]).arg(std::process::id().to_string()).arg(self.path()).args(args);
+        start(&mut command)
     }
 
     /// Linux loses track of a program whose folder was replaced while it ran, so this uses the path.
