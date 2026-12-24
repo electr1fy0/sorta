@@ -269,15 +269,25 @@ impl Act {
     pub const ALL: [Act; 9] =
         [Act::CleanUp, Act::Replace, Act::Rename, Act::Case, Act::Move, Act::Trash, Act::Copy, Act::Run, Act::Tag];
     /// What most rules do. The others are at the end of the menu.
-    pub const USUAL: [Act; 6] = [Act::Move, Act::Rename, Act::CleanUp, Act::Replace, Act::Case, Act::Trash];
+    pub const USUAL: [Act; 3] = [Act::Move, Act::Rename, Act::Trash];
     pub const RARE: [Act; 3] = [Act::Tag, Act::Copy, Act::Run];
+    /// The ways to rename. They are one entry in the menu, and each line says which way it is.
+    pub const NAMING: [Act; 4] = [Act::Rename, Act::CleanUp, Act::Replace, Act::Case];
+
+    /// Which way of renaming it is, if it is one.
+    pub fn way(self) -> Option<&'static str> {
+        match self {
+            Act::Rename => Some(n!("New name")),
+            Act::CleanUp => Some(n!("Clean up")),
+            Act::Replace => Some(n!("Replace text")),
+            Act::Case => Some(n!("Letter case")),
+            Act::Move | Act::Trash | Act::Copy | Act::Run | Act::Tag => None,
+        }
+    }
 
     pub fn label(self) -> &'static str {
         match self {
-            Act::CleanUp => n!("Clean up the name"),
-            Act::Replace => n!("Replace text"),
-            Act::Rename => n!("Rename"),
-            Act::Case => n!("Letter case"),
+            Act::CleanUp | Act::Replace | Act::Rename | Act::Case => n!("Rename"),
             Act::Move => n!("Move to a folder"),
             Act::Trash => n!("Move to Trash"),
             Act::Copy => n!("Keep a copy"),
@@ -397,6 +407,8 @@ pub struct RuleEditor {
     pub replace: Option<Swap>,
     pub case: Option<Case>,
     pub case_menu: SelectState,
+    /// The menu on each line that renames, in the order of [`Act::NAMING`].
+    pub way_menus: [SelectState; 4],
     pub renames: bool,
     pub name: NameField,
     /// The folder that also gets a copy, if the rule has one.
@@ -470,6 +482,7 @@ impl Default for RuleEditor {
             replace: None,
             case: None,
             case_menu: SelectState::default(),
+            way_menus: Default::default(),
             renames: false,
             name: NameField::new("{date} {name}", Kind::All),
             copy_to: None,

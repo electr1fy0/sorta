@@ -774,10 +774,35 @@ fn part(k: &Kit, input: TextInput, key: &str) -> El {
         .min_w(0.0)
 }
 
+/// Which way a line renames. Another line can't be the same way.
+fn way_select(app: &App, act: Act) -> Option<Select> {
+    let i = Act::NAMING.iter().position(|one| *one == act)?;
+    let offered = Act::NAMING.into_iter().filter(|one| *one == act || !app.rule.has(*one));
+    let options: Vec<_> =
+        offered.filter_map(|one| one.way().map(|way| SelectOption::new(one.key(), tr(way)))).collect();
+    let select = Select::options(format!("way-{}", act.key()), options)
+        .label(t!("Rename"))
+        .placement(Placement::BottomStart)
+        .current(Some(act.key()))
+        .open_state(&app.rule.way_menus[i], move |app: &mut App| &mut app.rule.way_menus[i])
+        .on_choose(move |app: &mut App, id, tx| {
+            let Some(other) = Act::NAMING.into_iter().find(|one| one.key() == id && *one != act) else { return };
+            app.set_act(act, false);
+            app.set_act(other, true);
+            if let Some(field) = other.field() {
+                tx.focus(field, true);
+            }
+        });
+    Some(select)
+}
+
 fn act(app: &App, k: &Kit, act: Act) -> El {
     let rule = &app.rule;
     let verb = |words: &str| text(words.to_owned()).font(k.ty.ui_medium).color(k.c.text_base);
-    let content = row().gap(2.0).center_y();
+    let mut content = row().gap(2.0).center_y();
+    if let Some(way) = way_select(app, act) {
+        content = content.child(verb(t!("Rename"))).child(way.build_trigger(k));
+    }
     let note = |words: &str| small(k, words.to_owned()).wrap().pl(10.0);
     let mut below = None;
     let content = match act {
@@ -815,7 +840,7 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
                 .on_press(|app: &mut App| app.rule.toggle_menu(Open::Parts))
                 .build(k)
                 .key("add-part-trigger");
-            content.child(verb(t!("Rename to"))).child(part(k, name, "rule-pattern")).child(parts)
+            content.child(part(k, name, "rule-pattern")).child(parts)
         }
         Act::Replace => {
             let Some(swap) = &rule.replace else { return row() };
@@ -831,17 +856,13 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
             });
             let regex = regex.build(k).key("rule-regex").help(tr(rename::REGEX_HELP));
             below = Some(row().pl(10.0).py(2.0).child(regex));
-            content
-                .child(verb(t!("Replace")))
-                .child(part(k, find, "rule-find"))
-                .child(muted(k, t!("with")))
-                .child(part(k, with, "rule-with"))
+            content.child(part(k, find, "rule-find")).child(muted(k, t!("with"))).child(part(k, with, "rule-with"))
         }
         Act::CleanUp => {
             below = Some(note(t!("\u{201c}Report copy (1)\u{201d} becomes \u{201c}Report\u{201d}.")));
-            content.child(verb(tr(act.label())))
+            content
         }
-        Act::Case => content.child(verb(tr(act.label()))).child(case_select(app).build_trigger(k)),
+        Act::Case => content.child(case_select(app).build_trigger(k)),
         Act::Trash => content.child(verb(tr(act.label()))),
         Act::Tag => {
             let empty = TextEdit::default();
@@ -873,7 +894,9 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
             content.child(verb(t!("Run"))).child(part(k, command, "rule-command"))
         }
     };
-    let remove = remover(k, tr(act.label()), format!("remove-act:{}", act.key()), move |app| app.set_act(act, false));
+    let remove = remover(k, tr(act.way().unwrap_or(act.label())), format!("remove-act:{}", act.key()), move |app| {
+        app.set_act(act, false)
+    });
     col()
         .w_full()
         .gap(4.0)
@@ -1003,6 +1026,9 @@ pub fn page(app: &App, k: &Kit, width: f32) -> El {
 /// The menus of the builder.
 pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let rule = &app.rule;
+    for way in Act::NAMING.into_iter().filter(|act| rule.has(*act)).filter_map(|act| way_select(app, act)) {
+        way.build_overlay(k, layer);
+    }
     for line in rule.lines.iter().filter(|line| !line.ask.words().is_empty()) {
         words_select(line, rule.folders).build_overlay(k, layer);
     }
@@ -1036,19 +1062,25 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
         Open::Acts => {
             let mut menu = menu("add-act", t!("Add an action"));
             for (i, acts) in [&Act::USUAL[..], &Act::RARE[..]].into_iter().enumerate() {
-                let offered: Vec<Act> =
-                    acts.iter().copied().filter(|act| !rule.has(*act) && rule.allows(*act)).collect();
+                // Renaming is offered as long as there is another way to do it.
+                let next = |act: Act| {
+                    let ways = if act == Act::Rename { &Act::NAMING[..] } else { std::slice::from_ref(&act) };
+                    ways.iter().copied().find(|act| !rule.has(*act) && rule.allows(*act))
+                };
+                let offered: Vec<(Act, Act)> =
+                    acts.iter().filter_map(|act| next(*act).map(|next| (*act, next))).collect();
                 if i > 0 && !offered.is_empty() {
                     menu = menu.separator();
                 }
-                for act in offered {
+                for (entry, act) in offered {
                     let add = move |app: &mut App, tx: &mut Tx| {
                         app.set_act(act, true);
                         if let Some(field) = act.field() {
                             tx.focus(field, true);
                         }
                     };
-                    let item = MenuItem::new(tr(act.label())).key(format!("add-{}", act.key())).icon(act_icon(act));
+                    let item =
+                        MenuItem::new(tr(entry.label())).key(format!("add-{}", entry.key())).icon(act_icon(entry));
                     menu = menu.item(item.on_select_tx(add));
                 }
             }

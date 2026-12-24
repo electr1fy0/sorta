@@ -1593,8 +1593,9 @@ fn a_rule_can_rename_files_where_they_are() {
     ui.ask("Name", "IMG_");
     ui.compare("starts with");
     ui.click("remove-act:move");
-    ui.click("add-act-trigger");
-    ui.click("add-replace");
+    ui.act("rename");
+    ui.click("way-rename-trigger");
+    ui.click("way-rename-option-replace");
     ui.type_keys("IMG_");
     ui.type_in("rule-with", "Goa ");
     ui.wait_for_files(&["Goa 2041.HEIC", "Goa 2042.HEIC"]);

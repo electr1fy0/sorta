@@ -9,6 +9,7 @@
 - **Try a file**, **Import** and **Export** on the Rules page, and **Delete for good** are gone, and so are `sorta rules export` and `import`. `sorta why` still says which rule takes a file. A file that you drop on **Rules** is sorted, like anywhere else in the window.
 - **Settings** no longer has a watch switch for each folder, and the menu bar window no longer has **Folders…**. Each folder's page has its switch. **Dropped files** is under **General**.
 - **Not used for** is now part of **Age**: older than, newer than or **not opened for**. It counts the same things as before.
+- The rule builder has one **Rename** action, where each line says how: a new name, clean up, replace text or letter case.
 
 ## 0.15.0
 
