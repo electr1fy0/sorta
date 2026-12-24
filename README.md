@@ -94,7 +94,7 @@ each file would go. Untick what should stay, then move the rest.
 
 ### It can keep watch
 
-Turn on **Watch for new files** and Sorta sorts them as they arrive. It stays in the menu bar or system
+Turn on the switch below a folder’s files and Sorta sorts them as they arrive. It stays in the menu bar or system
 tray after you close its window. Click it there to see what arrived today and where it is now, to put a
 file back, or to pause watching.
 

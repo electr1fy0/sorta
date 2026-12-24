@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Describes Sorta 0.15.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<!-- Describes Sorta 0.16.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -352,7 +352,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
     <h3>Everything in Settings</h3>
     <p>Open <b class="ui">Settings</b> in the sidebar, or press <kbd>⌘ ,</kbd> or <kbd>Ctrl ,</kbd>.</p>
     <dl class="tiles">
-      <div><dt><b class="ui">Watch for new files</b></dt><dd>A switch for each folder. <a href="#watch">More</a></dd></div>
+      <div><dt><b class="ui">Sort from any app</b></dt><dd>The keys that open <a href="#typing">the typing bar</a>. Backspace turns them off.</dd></div>
       <div><dt><b class="ui">Sort renamed files</b></dt><dd>Sorts a file in a watched folder again when you rename it. Off at first.</dd></div>
       <div><dt><b class="ui">Open at login</b></dt><dd>Starts Sorta with your computer.</dd></div>
       <div><dt><b class="ui">Right-click menu</b></dt><dd>On Windows and Linux, <a href="#right-click">Sort with Sorta</a> on folders.</dd></div>
@@ -386,7 +386,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   </article>
   <article>
     <h3>Files under “No rule yet”</h3>
-    <p>No rule fits these files, so they stay where they are. Choose <b class="ui">Add a rule…</b> next to one to give its kind a place.</p>
+    <p>No rule fits these files, so they stay where they are. To give them a place, make a rule with <b class="ui">New rule</b> on the <b class="ui">Rules</b> page, or move them by hand.</p>
   </article>
   <article class="fold" id="preview">
     <h3>Look at a file first</h3>
@@ -396,6 +396,8 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   <article class="fold" id="other-folder">
     <h3>Send a file somewhere else</h3>
     <p>Is a file going to the wrong folder? Before you press <b class="ui">Move</b>, drag it onto the right one in the list. Or right-click it and choose a folder under <b class="ui">Move to</b>.</p>
+    <p>To send several at once, click one and <kbd>Shift</kbd>-click another to select all between them, or add one at a time with <kbd>⌘</kbd>-click or <kbd>Ctrl</kbd>-click. Then drag any of them, or right-click for <b class="ui">Move to</b>. From the keyboard, hold <kbd>Shift</kbd> with the arrows. Selecting doesn’t tick or untick anything.</p>
+    <p>The same menu has <b class="ui">Open</b> and <b class="ui">Show in Finder</b> (<b class="ui">Show in Explorer</b> on Windows) for a single file.</p>
     <p>Undo takes your choice back. It counts for this one move, and your rules stay as they are.</p>
   </article>
   <article class="fold" id="right-click">
@@ -413,6 +415,18 @@ article.fold + article:not(.fold) { margin-top: 34px; }
     <p>Drag files from anywhere onto Sorta’s window. Your rules sort them right away, without a preview, and a note with <b class="ui">Undo</b> says what happened. On a Mac you can drop them on Sorta’s icon in the menu bar too, and on Linux on <b class="ui">Today’s Files</b>.</p>
     <p>Files that are in one of your folders stay in that folder. Files from anywhere else go into Downloads, or the folder you choose under <b class="ui">Dropped files</b> in <b class="ui">Settings</b>.</p>
     <p>A file stays where it is if no rule fits it, or if it is in a project or on another disk, and Sorta says so. A folder that you drop opens, so you see what would move first. On <b class="ui">Rules</b>, a file that you drop is only tried. One drop has one <b class="ui">Undo</b>, however many files it has.</p>
+  </article>
+  <article class="fold" id="typing" data-words="command bar quick type global shortcut hotkey any app sentence once ctrl k">
+    <h3>Type what to sort</h3>
+    <p>Press <kbd>⌘ K</kbd> (<kbd>Ctrl K</kbd>) and type what to do, such as <code>move last week’s PDFs to Work</code>. You see the files, can leave any out, and press Return. No rule is saved, and <b class="ui">Undo</b> takes it back. Words that only say which files, such as <code>PDFs over 50 MB</code>, list them. On <b class="ui">All folders</b> it works on every folder. <b class="ui">Keep as a rule</b> opens it in the rule builder, when the files are all in one folder.</p>
+    <p><kbd>Ctrl Option K</kbd> (<kbd>Ctrl Alt K</kbd>) opens the same bar from any app, over every folder, without Sorta’s window. Sorta has to be running. Change the keys or turn them off in <b class="ui">Settings</b>. On Linux with Wayland, your desktop may ask first, pick other keys, or not offer this at all.</p>
+  </article>
+  <article class="fold">
+    <h3>All folders at once</h3>
+    <p>With two folders or more, <b class="ui">All folders</b> is at the top of the sidebar. It shows what is waiting in every folder, and one button moves it all. Each folder goes by its own rules. A folder without rules asks for them, and the others don’t wait for it.</p>
+    <p>The search there looks through every folder, so you can move, rename or trash what it finds in one go. A folder that you name is made inside the folder each file is in.</p>
+    <p>Type <code>copies</code> to find the same file in different folders. Those aren’t ticked until you choose a folder under <b class="ui">Keep the one in</b>, or tick them yourself.</p>
+    <p>One <b class="ui">Undo</b> takes it all back. If a folder or its disk can’t be reached, the others still go back, and Sorta says what stayed.</p>
   </article>
   <article class="fold" id="subfolders">
     <h3>Folders inside the folder</h3>
@@ -460,21 +474,21 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   <h2>Rename</h2>
   <div class="play plum" data-play="rename">
     <div class="picks" role="group" aria-label="Ways to rename, to try">
-      <button type="button" aria-pressed="true" data-was="essay_final_v3.docx" data-now="essay.docx">Clean up the name</button>
+      <button type="button" aria-pressed="true" data-was="essay_final_v3.docx" data-now="essay.docx">Clean up</button>
       <button type="button" aria-pressed="false" data-was="holiday 004.jpg" data-now="trip 004.jpg">Replace text</button>
-      <button type="button" aria-pressed="false" data-was="IMG_2041.jpg" data-now="2026-08-14 Lisbon.jpg">Rename to</button>
+      <button type="button" aria-pressed="false" data-was="IMG_2041.jpg" data-now="2026-08-14 Lisbon.jpg">New name</button>
       <button type="button" aria-pressed="false" data-was="My File.txt" data-now="my-file.txt">Letter case</button>
     </div>
     <div class="renamed" role="status"><s>essay_final_v3.docx</s><b><span class="sr">becomes </span>essay.docx</b></div>
   </div>
   <article>
     <h3>Rename many files at once</h3>
-    <p>Search for the files above a folder’s list, then add <b class="ui">Rename</b>, <b class="ui">Clean up the name</b>, <b class="ui">Replace text</b> or <b class="ui">Letter case</b> with <b class="ui">Action</b>. Leave the folder empty, and the files stay where they are. For all of them, choose <b class="ui">Every file</b> under <b class="ui">Condition</b>. You see every new name before anything changes. The end of a name, such as <code>.pdf</code>, always stays.</p>
-    <p>Add what should happen with <b class="ui">Action</b>. Several work together.</p>
+    <p>Search for the files above a folder’s list, then add <b class="ui">Rename</b> with <b class="ui">Action</b> and pick a way on its line. Leave the folder empty, and the files stay where they are. For all of them, choose <b class="ui">Every file</b> under <b class="ui">Condition</b>. You see every new name before anything changes. The end of a name, such as <code>.pdf</code>, always stays.</p>
+    <p>These are the ways. Add <b class="ui">Rename</b> again for another one, as several work together.</p>
     <dl class="tiles">
-      <div><dt><b class="ui">Clean up the name</b></dt><dd>Takes out leftovers such as “copy” and “final_v3”, and writes dates one way.</dd></div>
+      <div><dt><b class="ui">Clean up</b></dt><dd>Takes out leftovers such as “copy” and “final_v3”, and writes dates one way.</dd></div>
       <div><dt><b class="ui">Replace text</b></dt><dd>Changes a word in every name.</dd></div>
-      <div><dt><b class="ui">Rename to</b></dt><dd>Puts names together from <a href="#build">parts</a>, such as the date and place of a photo.</dd></div>
+      <div><dt><b class="ui">New name</b></dt><dd>Puts names together from <a href="#build">parts</a>, such as the date and place of a photo.</dd></div>
       <div><dt><b class="ui">Letter case</b></dt><dd>Writes names like “my file”, “My File” or “my-file”.</dd></div>
     </dl>
     <p>Then press the button that says how many files are renamed. To rename files like these from now on, choose <b class="ui">Save as rule</b>. Files that keep their names are in a closed line at the end of the list.</p>
@@ -486,13 +500,13 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   </article>
   <article class="fold" id="replace" data-words="find and replace remove word regex">
     <h3>Replace text</h3>
-    <p>Add <b class="ui">Replace text</b> and write what to find. Leave the second field empty to remove it. Capitals don’t matter, unless <b class="ui">Regular expression</b> is ticked. For patterns such as “any number”, see <a href="#regex">regular expressions</a>.</p>
+    <p>Add <b class="ui">Rename</b>, pick <b class="ui">Replace text</b> and write what to find. Leave the second field empty to remove it. Capitals don’t matter, unless <b class="ui">Regular expression</b> is ticked. For patterns such as “any number”, see <a href="#regex">regular expressions</a>.</p>
     <div class="names">
       <s>holiday 004.jpg</s><i>→</i><b>trip 004.jpg</b>
     </div>
   </article>
   <article class="fold" id="clean" data-words="clean up tidy copy final version dates duplicate suffix">
-    <h3>What Clean up the name does</h3>
+    <h3>What Clean up does</h3>
     <p>It takes “(1)” to “(9)”, “copy”, “Copy of” and “final” off a name, and a version such as “v3” next to them. “Catch (22)”, “Hard copy” and “Fair Copy” stay as they are, and “final” stays if the plain name is taken. It writes dates as 2026-12-22, and removes double spaces and <code>%20</code>. A plain “Contract v2” keeps its version.</p>
     <div class="names">
       <s>Copy of notes.txt</s><i>→</i><b>notes.txt</b>
@@ -504,7 +518,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   </article>
   <article class="fold" id="case" data-words="capitals uppercase lowercase title case snake kebab camel pascal underscores dashes spaces">
     <h3>Letter case</h3>
-    <p>Add <b class="ui">Letter case</b> and pick one. This is “My File” in each:</p>
+    <p>Add <b class="ui">Rename</b>, pick <b class="ui">Letter case</b> and then a case. This is “My File” in each:</p>
     <dl class="tiles">
       <div><dt>my file</dt><dd>Lower case, with spaces.</dd></div>
       <div><dt>My File</dt><dd>Title case.</dd></div>
@@ -586,7 +600,51 @@ article.fold + article:not(.fold) { margin-top: 34px; }
       <li>Choose <b class="ui">Save as rule</b>.</li>
     </ol>
     <p>After a search above a folder’s files, the main button does it just this time, such as <b class="ui">Move 3 files once</b>. No rule is kept, and you can undo it. <b class="ui">Save as rule</b> is next to it.</p>
-    <p>When you add a rule instead, with <b class="ui">New rule</b> on the <b class="ui">Rules</b> page, <b class="ui">Add a rule…</b> next to a file, or with <kbd>⌘ N</kbd> or <kbd>Ctrl N</kbd>, <b class="ui">Save as rule</b> is the main button. To change a rule, click it on <b class="ui">Rules</b>.</p>
+    <p>When you add a rule instead, with <b class="ui">New rule</b> on the <b class="ui">Rules</b> page or with <kbd>⌘ N</kbd> or <kbd>Ctrl N</kbd>, <b class="ui">Save as rule</b> is the main button. To change a rule, click it on <b class="ui">Rules</b>.</p>
+  </article>
+  <article class="fold" id="sentences" data-words="sentence natural language typing type a rule plain words example examples todoist syntax spanish german french portuguese hindi japanese chinese">
+    <h3>Type a rule as a sentence</h3>
+    <p>The search above a folder’s files also takes a whole rule. Type it as you would say it. The words Sorta understands light up, the conditions and actions fill in beside them, and the list shows what would happen. Nothing moves until you say so.</p>
+    <dl class="tiles">
+      <div><dt><code>screenshots older than 30 days to Trash</code></dt><dd>Old screenshots go to the Trash.</dd></div>
+      <div><dt><code>pdf from amazon.com to Bills</code></dt><dd>PDFs downloaded from that website move to Bills.</dd></div>
+      <div><dt><code>images and videos to Media by month</code></dt><dd>Two kinds of file, in a folder for each month.</dd></div>
+      <div><dt><code>photos larger than 5 MB to ~/Pictures/Big</code></dt><dd>A size, and a folder somewhere else.</dd></div>
+      <div><dt><code>zips not opened in 3 months to Trash</code></dt><dd>Archives that you haven’t used.</dd></div>
+      <div><dt><code>documents mentioning invoice to Invoices</code></dt><dd>Looks at the words inside.</dd></div>
+      <div><dt><code>images except gif to Pictures</code></dt><dd><code>not</code> and <code>except</code> leave things out.</dd></div>
+      <div><dt><code>images to Pictures and keep a copy in ~/Backup</code></dt><dd>Two things happen.</dd></div>
+      <div><dt><code>rename photos to date name</code></dt><dd>A new name from <a href="#rename">parts</a>.</dd></div>
+      <div><dt><code>empty folders to Trash</code></dt><dd>Rules about whole folders work too.</dd></div>
+    </dl>
+    <p>These are the words to use.</p>
+    <dl class="tiles">
+      <div><dt><code>older than 2 weeks</code></dt><dd>Also <code>newer than 3 hours</code>, <code>from last week</code> and <code>not opened in a year</code>.</dd></div>
+      <div><dt><code>larger than 100 MB</code></dt><dd>Also <code>smaller than 10kb</code>.</dd></div>
+      <div><dt><code>from github.com</code></dt><dd>The website it was downloaded from.</dd></div>
+      <div><dt><code>named invoice or receipt</code></dt><dd>Also <code>starting with IMG</code> and <code>ending with final</code>.</dd></div>
+      <div><dt><code>tagged Red</code></dt><dd>Finder tags, on a Mac.</dd></div>
+      <div><dt><code>to Bills</code></dt><dd>Where they go. <code>-&gt; Bills</code> does the same.</dd></div>
+      <div><dt><code>copy to ~/Dropbox/Scans</code></dt><dd>Leaves a copy there.</dd></div>
+      <div><dt><code>tag them Red</code></dt><dd>Adds a Finder tag, on a Mac.</dd></div>
+      <div><dt><code>replace IMG_ with Scan_</code></dt><dd>Changes part of the name. Also <code>clean up the names</code> and <code>lowercase</code>.</dd></div>
+      <div><dt><code>by year</code></dt><dd>Or <code>by month</code>, <code>by day</code>.</dd></div>
+      <div><dt><code>including subfolders</code></dt><dd>Looks in the folders inside too.</dd></div>
+      <div><dt><code>named &quot;to do&quot;</code></dt><dd>Quotes keep words together that would otherwise mean something.</dd></div>
+    </dl>
+    <p>Sorta doesn’t guess. Words that it doesn’t know are listed under the search as <b class="ui">Not used</b>, and the rule isn’t saved or run until you change or clear them. Parts that can’t go together, such as <code>pdfs to Trash and lowercase</code>, are not used at all.</p>
+    <p>A sentence has at least two parts, or says what to do. A single word such as <code>invoice</code> is still a search. When you type the start of a folder or website that Sorta knows, it offers the rest, and <kbd>Tab</kbd> takes it.</p>
+    <p>You can change the filled-in lines by hand, and your changes stay. Clearing the search takes back what the sentence said.</p>
+    <p>It works in the app’s <a href="#language">language</a> and in English. For example:</p>
+    <dl class="tiles">
+      <div><dt>Español</dt><dd><code lang="es">pdf de más de 30 días a la papelera</code></dd></div>
+      <div><dt>Deutsch</dt><dd><code lang="de">PDFs älter als 30 Tage in den Papierkorb</code></dd></div>
+      <div><dt>Français</dt><dd><code lang="fr">pdf de plus de 30 jours à la corbeille</code></dd></div>
+      <div><dt>Português</dt><dd><code lang="pt">pdf com mais de 30 dias para a lixeira</code></dd></div>
+      <div><dt>हिन्दी</dt><dd><code lang="hi">30 दिन से पुरानी pdf ट्रैश में डालें</code></dd></div>
+      <div><dt>日本語</dt><dd><code lang="ja">30日より古いpdfをゴミ箱へ</code></dd></div>
+      <div><dt>中文</dt><dd><code lang="zh">超过30天的pdf移到废纸篓</code></dd></div>
+    </dl>
   </article>
   <article class="fold" id="search-words" data-words="search box type examples syntax filter not without exclude">
     <h3>What you can type in the search</h3>
@@ -596,7 +654,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
       <div><dt><code>pdf</code> or <code>.psd</code></dt><dd>A type of file.</dd></div>
       <div><dt><code>images</code></dt><dd>A whole kind of file.</dd></div>
       <div><dt><code>not draft</code></dt><dd>Leaves names with that word out. <code>-pdf</code> leaves out a type.</dd></div>
-      <div><dt><code>30 days</code></dt><dd>Older than, newer than or not used for.</dd></div>
+      <div><dt><code>30 days</code></dt><dd>Older than, newer than or not opened for.</dd></div>
       <div><dt><code>under 2 weeks</code></dt><dd>Newer than. <code>over 6 months</code> is older than.</dd></div>
       <div><dt><code>100mb</code></dt><dd>Larger or smaller than. <code>&lt; 1 MB</code> is smaller than.</dd></div>
       <div><dt><code>example.com</code></dt><dd>The website it was downloaded from.</dd></div>
@@ -655,15 +713,14 @@ article.fold + article:not(.fold) { margin-top: 34px; }
     <p>The top one wins, also between a rule about files and a rule about folders. A file rule with <b class="ui">Include subfolders</b> that is above takes its files out first, and then the folder moves. A folder rule above keeps the whole folder together, and when the folder has to stay, the rules below leave its files alone.</p>
     <p>To change the order, drag a rule by its dots. From the keyboard, go to the dots and press <kbd>⌥ ↑</kbd> or <kbd>⌥ ↓</kbd>, or Alt with the arrows on Windows and Linux.</p>
     <p>A new rule goes to the top. Each rule has a switch: a rule that is off keeps its place and takes no files.</p>
-    <p>Not sure why a file goes where it does? Choose <b class="ui">Try a file…</b> under <b>⋯</b>, or drop a file on <b class="ui">Rules</b>. You see which rule takes it and why the others don’t. The file stays where it is.</p>
+    <p>Not sure why a file goes where it does? <code>sorta why</code> in a <a href="#command">terminal</a> says which rule takes it and why the others don’t. The file stays where it is.</p>
   </article>
   <article id="conditions">
     <h3>Conditions</h3>
     <dl class="tiles">
       <div><dt><b class="ui">Name</b></dt><dd>Contains, starts with, ends with or is some words, or doesn’t contain them. It can also match a <a href="#regex">regular expression</a>.</dd></div>
       <div><dt><b class="ui">Type</b></dt><dd>Such as <code>.pdf</code> or <code>images</code>.</dd></div>
-      <div><dt><b class="ui">Age</b></dt><dd>Older or newer than, say, <code>30 minutes</code>, <code>30 days</code> or <code>6 months</code>, since the file arrived or last changed.</dd></div>
-      <div><dt><b class="ui">Not used for</b></dt><dd>Such as <code>2 days</code>. Opening a file starts the time again, so what you are still working with stays put. A Mac notes every time you open a file. Windows and Linux don’t always, and there it counts from the last change too.</dd></div>
+      <div><dt><b class="ui">Age</b></dt><dd>Older or newer than, say, <code>30 minutes</code>, <code>30 days</code> or <code>6 months</code>, since the file arrived or last changed. Or <b class="ui">not opened for</b>, such as <code>2 days</code>: opening a file starts the time again, so what you are still working with stays put. A Mac notes every time you open a file. Windows and Linux don’t always, and there it counts from the last change.</dd></div>
       <div><dt><b class="ui">Size</b></dt><dd>Larger or smaller than, say, <code>100 MB</code>.</dd></div>
       <div><dt><b class="ui">Website</b></dt><dd>Where it was downloaded from, such as <code>example.com</code>. Few browsers on Linux note this.</dd></div>
       <div><dt><b class="ui">Text inside</b></dt><dd>Words written inside the file, such as <code>account statement</code>. <a href="#reading">What Sorta can read</a></dd></div>
@@ -673,7 +730,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   <article class="fold" id="regex" data-words="regex regexp regular expression expressions pattern matches wildcard advanced capture group">
     <h3>Regular expressions (regex)</h3>
     <p>A regular expression, or regex, describes the shape of a text instead of the exact words, such as “IMG_ and then some numbers”. You never need one for ordinary words or types.</p>
-    <p>There are two places for it. To <b>find files</b>, add the condition <b class="ui">Name</b> and choose <b class="ui">matches pattern</b>. To <b>rename</b> them, add <b class="ui">Replace text</b> and tick <b class="ui">Regular expression</b>.</p>
+    <p>There are two places for it. To <b>find files</b>, add the condition <b class="ui">Name</b> and choose <b class="ui">matches pattern</b>. To <b>rename</b> them, add <b class="ui">Rename</b>, pick <b class="ui">Replace text</b> and tick <b class="ui">Regular expression</b>.</p>
     <p>Letters and numbers mean themselves. These signs mean something more:</p>
     <dl class="tiles">
       <div><dt><code>\d</code></dt><dd>Any one digit, 0 to 9.</dd></div>
@@ -756,8 +813,8 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
     <p>Rules that arrive inside a folder you downloaded start switched off, so they can’t move anything until you turn them on. Read them first. Many tools on Linux don’t mark what was downloaded, so there Sorta can’t tell.</p>
   </article>
   <article class="fold">
-    <h3>Share your rules</h3>
-    <p>In the <b>⋯</b> menu on <b class="ui">Rules</b>, <b class="ui">Export…</b> saves a folder’s rules to a file, and <b class="ui">Import…</b> adds the rules from one on top. <b class="ui">Start over</b> takes every rule of the folder away, so you can choose again.</p>
+    <h3>Start over</h3>
+    <p>In the <b>⋯</b> menu on <b class="ui">Rules</b>, <b class="ui">Start over</b> takes every rule of the folder away, so you can choose again.</p>
   </article>
   <article class="fold">
     <h3>Files to never touch</h3>
@@ -792,8 +849,8 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
   </div>
   <article>
     <h3>Sort files as they arrive</h3>
-    <p>Open a folder and tick <b class="ui">Watch for new files</b>. A finished download is sorted after about a second. Other new files wait until they haven’t changed for five seconds, and a file that was seen to grow waits 30 seconds. On Windows and Linux, a file that a program is still writing to waits too. On a Mac, a file whose writing pauses for longer than that can still move.</p>
-    <p>Want a new file to stay a while, so you can use it first? Give its rule the condition <b class="ui">Not used for</b> or <b class="ui">Age</b>, such as <code>2 hours</code>. It moves once it is old enough. If you used <b class="ui">Wait before sorting</b> in an older version, your rules already have this.</p>
+    <p>Open a folder and turn on the switch below its files, which then reads <b class="ui">Watching. New files here get sorted.</b> A finished download is sorted after about a second. Other new files wait until they haven’t changed for five seconds, and a file that was seen to grow waits 30 seconds. On Windows and Linux, a file that a program is still writing to waits too. On a Mac, a file whose writing pauses for longer than that can still move.</p>
+    <p>Want a new file to stay a while, so you can use it first? Give its rule the condition <b class="ui">Age</b>, with <b class="ui">older than</b> or <b class="ui">not opened for</b>, such as <code>2 hours</code>. It moves once it is old enough. If you used <b class="ui">Wait before sorting</b> in an older version, your rules already have this.</p>
     <p>Files that were already there stay put. So does a file you put back yourself, or one that you rename. To have renamed files sorted again, turn on <b class="ui">Sort renamed files</b> in <b class="ui">Settings</b>.</p>
   </article>
   <article class="fold">
@@ -805,7 +862,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
     <h3>See what arrived today</h3>
     <p>Click Sorta’s icon in the menu bar or tray. On Linux, choose <b class="ui">Today’s Files</b> in its menu. You see each new file on one line, with where it went. Point at a line, or reach it with the keyboard, for the time and <b class="ui">Undo</b>. Click a file to show it in its folder. Ten or more files that were sorted together are one line, with one <b class="ui">Undo</b>.</p>
     <p>If you moved a file yourself, it says so, and <b class="ui">Sort again</b> hands the file back to your rules.</p>
-    <p>The switch below turns watching on or off for all your folders. <b class="ui">Folders…</b>, in the <b>⋯</b> menu next to <b class="ui">Open Sorta</b>, opens <b class="ui">Settings</b>, where each folder has its own. <b class="ui">Quit</b> is there too.</p>
+    <p>The switch below turns watching on or off for all your folders. Each folder has its own switch on its page. <b class="ui">Quit</b> is in the <b>⋯</b> menu next to <b class="ui">Open Sorta</b>.</p>
   </article>
 </section>
 
@@ -825,6 +882,12 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
     <h3>Put files back</h3>
     <p>Right after a change, press <b class="ui">Undo</b> in the small note over the list. When the note is gone, <kbd>⌘ Z</kbd> or <kbd>Ctrl Z</kbd> still does it. For anything older, open <b class="ui">History</b> and choose <b class="ui">Undo</b> next to the change. It doesn’t matter how long ago it was.</p>
     <p><b class="ui">History</b> is a short list by day. New files that were sorted in one folder on one day are one line. After an undo, the change says so, such as “1 put back”.</p>
+  </article>
+  <article class="fold" id="back-in-time">
+    <h3>Go back in time</h3>
+    <p>On a folder’s page, press the clock button or <kbd>⌘ Y</kbd> (<kbd>Ctrl Y</kbd>). Drag the slider to see how the folder looked before earlier sorts. Nothing moves while you look.</p>
+    <p><b class="ui">Put files back</b> makes the folder look that way again. <b class="ui">Undo</b> right after sorts the files again.</p>
+    <p>Only what Sorta moved goes back. Files that arrived later stay where they are, and a file that can’t return is drawn with a dashed line and says why.</p>
   </article>
   <article class="fold" id="one-file">
     <h3>Put back just one file</h3>
@@ -889,6 +952,8 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
     <table>
       <thead><tr><th>To</th><th>Mac</th><th>Windows, Linux</th></tr></thead>
       <tbody>
+        <tr><td><a href="#typing">Type what to sort</a></td><td><kbd>⌘ K</kbd></td><td><kbd>Ctrl K</kbd></td></tr>
+        <tr><td>The same, from any app</td><td><kbd>Ctrl Option K</kbd></td><td><kbd>Ctrl Alt K</kbd></td></tr>
         <tr><td>Open a folder</td><td><kbd>⌘ O</kbd></td><td><kbd>Ctrl O</kbd></td></tr>
         <tr><td>Move or rename the ticked files. After a search, do it once</td><td><kbd>⌘ Return</kbd></td><td><kbd>Ctrl Enter</kbd></td></tr>
         <tr><td>Preview the selected file</td><td><kbd>Space</kbd></td><td><kbd>Space</kbd></td></tr>
@@ -898,6 +963,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
         <tr><td>The files of the folder</td><td><kbd>⌘ 1</kbd></td><td><kbd>Ctrl 1</kbd></td></tr>
         <tr><td><b class="ui">Rules</b></td><td><kbd>⌘ 2</kbd></td><td><kbd>Ctrl 2</kbd></td></tr>
         <tr><td><b class="ui">History</b></td><td><kbd>⌘ 3</kbd></td><td><kbd>Ctrl 3</kbd></td></tr>
+        <tr><td>Go back in time on a folder’s page</td><td><kbd>⌘ Y</kbd></td><td><kbd>Ctrl Y</kbd></td></tr>
         <tr><td>Find a file in History</td><td><kbd>⌘ F</kbd></td><td><kbd>Ctrl F</kbd></td></tr>
         <tr><td>Add a rule</td><td><kbd>⌘ N</kbd></td><td><kbd>Ctrl N</kbd></td></tr>
         <tr><td><b class="ui">Settings</b></td><td><kbd>⌘ ,</kbd></td><td><kbd>Ctrl ,</kbd></td></tr>
@@ -1018,10 +1084,8 @@ sorta rules on Invoices
 sorta rules remove Invoices</pre>
     <p class="label">Sort new files as they arrive. Saving a rule doesn’t do that:</p>
     <pre>sorta watch ~/Downloads</pre>
-    <p class="label">Share rules, or open them in your editor:</p>
-    <pre>sorta rules export rules.yaml
-sorta rules import rules.yaml
-sorta rules open</pre>
+    <p class="label">Open your rules in your editor:</p>
+    <pre>sorta rules open</pre>
     <p class="label">Leave files alone:</p>
     <pre>sorta rules ignore "*.iso"</pre>
     <p>The list shows the rule that wins first, and a new one goes to the top. In a YAML rules file that you wrote yourself, the lower rule wins unless you add <code>top_rule_wins: true</code>.</p>
@@ -1156,16 +1220,16 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
   <article class="fold">
     <h3>New files aren’t sorted</h3>
     <ul>
-      <li>Is <b class="ui">Watch for new files</b> ticked for that folder, and is Sorta’s icon in the menu bar or tray?</li>
+      <li>Is the switch below that folder’s files on, and is Sorta’s icon in the menu bar or tray?</li>
       <li>Was the file there before you turned it on? Those stay put. Move them from the folder’s page.</li>
       <li>Does a rule fit the file? If not, it is listed under <b class="ui">No rule yet</b>.</li>
-      <li>Does the rule ask for <b class="ui">Not used for</b> or an age? Then the file moves once it is old enough.</li>
+      <li>Does the rule ask for an age? Then the file moves once it is old enough.</li>
       <li>Did it land in a subfolder? Only files directly in the folder are sorted as they arrive.</li>
     </ul>
   </article>
   <article class="fold">
     <h3>A file went to the wrong folder</h3>
-    <p>Undo it, then look at the folder’s <b class="ui">Rules</b>. <b class="ui">Try a file…</b>, under <b>⋯</b> there, shows which rule takes it. If two rules fit, the top one wins, so drag the right one up. Words also match inside longer words, so <code>art</code> also fits <code>party.jpg</code>.</p>
+    <p>Undo it, then look at the folder’s <b class="ui">Rules</b>. <code>sorta why</code> in a terminal says which rule takes it. If two rules fit, the top one wins, so drag the right one up. Words also match inside longer words, so <code>art</code> also fits <code>party.jpg</code>.</p>
   </article>
   <article class="fold">
     <h3>A file is left alone</h3>
