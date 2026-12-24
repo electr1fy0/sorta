@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Press ⌘K (Ctrl+K) and type what to do, such as **move last week's PDFs to Work**. You see the files, leave out any, and press Return. No rule is saved, and words that only say which files list them.
+- **Ctrl+Option+K** (Ctrl+Alt+K) opens the same bar from any app, for every folder, without Sorta's window. Change it or turn it off in **Settings**.
 - Drag the arrows beside an age or a size in the rule builder, and the list of files follows.
 - Type a rule as a sentence in the search of the rule builder, such as **pdfs older than 30 days to Trash**. The words Sorta understands light up and become the rule, in all eight languages. It goes by fixed words, not by guessing.
 - **All folders** in the sidebar shows what is waiting in every folder and moves it with one press, each folder by its own rules. Search, move, rename, trash and find extra copies across them, and undo it all at once.
