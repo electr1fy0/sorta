@@ -47,9 +47,9 @@ pub fn apply(k: &mut Kit, accent: Color) {
     (k.c.text_accent, k.c.icon_accent) = (ink, ink);
 }
 
-/// Marked words on glass, which is grayer than the page: light gray in the light theme, and lighter in the dark one.
+/// Marked words on glass, which is grayer than the page. Over a white window, the system's dark glass is a middle gray.
 pub fn on_glass(k: &mut Kit) {
-    let glass = Color::srgb(if k.dark { 0x2c2c30 } else { 0xd8d8dc });
+    let glass = Color::srgb(if k.dark { 0x4c4c4f } else { 0xd8d8dc });
     k.c.text_accent = legible(k.c.text_accent, glass, 4.5);
 }
 

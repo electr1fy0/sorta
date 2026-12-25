@@ -211,6 +211,7 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
         // Grays get lost on glass, which can be any color. These take some of it on, as the system's do.
         k.c.text_muted = k.c.text_base.alpha(0.75);
         k.c.text_faint = k.c.text_base.alpha(0.6);
+        k.c.border_muted = k.c.text_base.alpha(0.14);
         accent::on_glass(&mut k);
     }
     if let Some((words, changes)) = &app.jump.done {
@@ -250,7 +251,8 @@ pub fn overlay(app: &App, k: &Kit, window: f32, frosted: bool, layer: &mut Vec<E
         return;
     }
     let mut k = k.clone();
-    if frosted {
+    // In the dark theme, what is behind it here is dark too.
+    if frosted && !k.dark {
         accent::on_glass(&mut k);
     }
     let k = &k;
