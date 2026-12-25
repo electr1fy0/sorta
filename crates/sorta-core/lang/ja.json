@@ -1155,5 +1155,9 @@
   "bookmark, saved, later, reference": "しおり, 保存, 資料",
   "data, database, server, datasets": "データ, データベース, サーバー",
   "Search icons": "アイコンを検索",
-  "No icon matches": "一致するアイコンはありません"
+  "No icon matches": "一致するアイコンはありません",
+ "In {folder}, ": "{folder}の",
+ "There is no folder “{name}” to look in": "「{name}」というフォルダはありません",
+ "no folder is left to look in": "調べるフォルダが残っていません",
+ "Only files with “{words}” in their name.": "名前に「{words}」を含むファイルだけ。"
 }

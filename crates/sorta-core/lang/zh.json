@@ -1155,5 +1155,9 @@
   "bookmark, saved, later, reference": "书签, 已保存, 参考",
   "data, database, server, datasets": "数据, 数据库, 服务器",
   "Search icons": "搜索图标",
-  "No icon matches": "没有匹配的图标"
+  "No icon matches": "没有匹配的图标",
+ "In {folder}, ": "{folder}里的",
+ "There is no folder “{name}” to look in": "没有可查找的文件夹“{name}”",
+ "no folder is left to look in": "没有剩下可查找的文件夹",
+ "Only files with “{words}” in their name.": "只找名称中有“{words}”的文件。"
 }

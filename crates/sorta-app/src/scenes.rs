@@ -752,19 +752,30 @@ fn type_in_bar(app: &mut App, words: &str) {
 }
 
 fn jump(app: &mut App) {
-    type_in_bar(app, "move PDFs to Work");
+    type_in_bar(app, "In Downloads, move PDFs to Work");
 }
 
 fn jump_find(app: &mut App) {
-    type_in_bar(app, "PDFs under 50 MB");
+    type_in_bar(app, "PDFs under 50 MB in Downloads");
 }
 
 fn jump_trash(app: &mut App) {
-    type_in_bar(app, "trash screenshots");
+    type_in_bar(app, "trash screenshots on my desktop");
 }
 
 fn jump_unknown(app: &mut App) {
-    type_in_bar(app, "move PDFs gently to Work");
+    type_in_bar(app, "In Downloads, old PDFs to Work");
+}
+
+/// As it opens over a folder.
+fn jump_empty(app: &mut App) {
+    open(app);
+    app.open_jump();
+    app.settle();
+}
+
+fn jump_names(app: &mut App) {
+    type_in_bar(app, "invoices to Work");
 }
 
 /// The bar by itself, as the keys open it. Draw these with `--window jump`.
@@ -1245,6 +1256,8 @@ pub const ALL: &[Scene] = &[
     ("rule-more", rule_more),
     ("rule-search", rule_search),
     ("jump", jump),
+    ("jump-empty", jump_empty),
+    ("jump-names", jump_names),
     ("jump-trash", jump_trash),
     ("jump-find", jump_find),
     ("jump-unknown", jump_unknown),

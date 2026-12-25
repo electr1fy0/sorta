@@ -1155,5 +1155,9 @@
   "bookmark, saved, later, reference": "बुकमार्क, सहेजा, संदर्भ",
   "data, database, server, datasets": "डेटा, डेटाबेस, सर्वर",
   "Search icons": "आइकन खोजें",
-  "No icon matches": "कोई आइकन नहीं मिला"
+  "No icon matches": "कोई आइकन नहीं मिला",
+ "In {folder}, ": "{folder} में ",
+ "There is no folder “{name}” to look in": "देखने के लिए “{name}” नाम का कोई फ़ोल्डर नहीं है",
+ "no folder is left to look in": "देखने के लिए कोई फ़ोल्डर नहीं बचा",
+ "Only files with “{words}” in their name.": "सिर्फ़ वे फ़ाइलें जिनके नाम में “{words}” है।"
 }

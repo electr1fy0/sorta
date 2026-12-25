@@ -26,11 +26,218 @@ fn check(lang: Lang, cases: &[(&str, &str)]) {
     let wrong: Vec<String> = cases
         .iter()
         .filter_map(|(text, wanted)| {
-            let got = say(&read_in(text, lang, true), text);
+            let got = say(&read_in(text, lang, true, &[]), text);
             (got != *wanted).then(|| format!("{text:?}\n   wanted {wanted}\n   got    {got}"))
         })
         .collect();
     assert!(wrong.is_empty(), "{} of {}:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
+}
+
+/// The folders of a sidebar, and two inside them.
+fn sidebar() -> Vec<Place> {
+    let place = |names: &[&str], saved| Place { names: names.iter().map(|name| (*name).to_owned()).collect(), saved };
+    vec![
+        place(&["Downloads", "~/Downloads"], true),
+        place(&["Desktop"], true),
+        place(&["Work"], true),
+        place(&["Documents"], true),
+        place(&["Receipts", "Downloads/Receipts"], false),
+        place(&["Pictures"], true),
+    ]
+}
+
+/// The same, with the folders to look in, the way the bar reads it.
+fn say_bar(text: &str, lang: Lang) -> String {
+    let places = sidebar();
+    let mut reading = read_in(text, lang, true, &places);
+    reading.look_in_names(text);
+    let mut out: Vec<String> = Vec::new();
+    let names = |all: &[usize]| all.iter().map(|i| places[*i].names[0].clone()).collect::<Vec<_>>().join("+");
+    for (word, found) in [("in", &reading.places), ("not in", &reading.not_places), ("inside", &reading.inside)] {
+        out.extend((!found.is_empty()).then(|| format!("{word}:{}", names(found))));
+    }
+    out.extend(reading.no_place.as_ref().map(|name| format!("no:{name}")));
+    out.push(say(&reading, text));
+    out.join("; ")
+}
+
+fn check_bar(lang: Lang, cases: &[(&str, &str)]) {
+    let wrong: Vec<String> = cases
+        .iter()
+        .filter_map(|(text, wanted)| {
+            let got = say_bar(text, lang);
+            (got != *wanted).then(|| format!("{text:?}\n   wanted {wanted}\n   got    {got}"))
+        })
+        .collect();
+    assert!(wrong.is_empty(), "{} of {}:\n{}", wrong.len(), cases.len(), wrong.join("\n"));
+}
+
+#[test]
+fn everyday_words_say_which_folder_to_look_in() {
+    check_bar(
+        Lang::English,
+        &[
+            ("PDFs in Downloads to Work", "in:Downloads; Type=.pdf; to=Work"),
+            ("In Downloads, documents to Work", "in:Downloads; Type=documents; to=Work"),
+            ("move all the pdfs from my downloads folder to work", "in:Downloads; Type=.pdf; to=work"),
+            ("move pdfs from downloads to work", "in:Downloads; Type=.pdf; to=work"),
+            ("put PDFs in Work", "Type=.pdf; to=Work"),
+            ("put the PDFs from Downloads in Work", "in:Downloads; Type=.pdf; to=Work"),
+            ("screenshots on my desktop to trash", "in:Desktop; Name=screenshot, screen shot; trash"),
+            ("clean up my desktop", "in:Desktop; ?clean up"),
+            ("delete everything in Downloads older than 6 months", "in:Downloads; Every=; OlderThan=6 months; trash"),
+            ("downloads older than a year to trash", "in:Downloads; OlderThan=1 year; trash"),
+            ("old downloads to trash", "trash; ?old downloads"),
+            ("big files in downloads", "in:Downloads; ?big"),
+            ("show me videos over 500 mb", "Type=videos; LargerThan=500 MB"),
+            ("find invoices from last year", "NewerThan=1 year; Name=invoices, invoice"),
+            ("invoices in Downloads to Work", "in:Downloads; Name=invoices, invoice; to=Work"),
+            ("where is my resume", "Name=resume"),
+            ("today's screenshots", "NewerThan=1 day; Name=screenshot, screen shot"),
+            ("word documents in documents", "in:Documents; Type=.docx, .doc, .pages, .odt"),
+            (
+                "excel files older than a year to Archive",
+                "Type=.xlsx, .xls, .csv, .numbers, .ods; OlderThan=1 year; to=Archive",
+            ),
+            ("group pictures by year in Pictures", "Type=images; to=Pictures; split=Year"),
+            ("copy pdfs in Downloads to Backup", "in:Downloads; Type=.pdf; copy=Backup"),
+            ("get rid of duplicate photos", "ExtraCopy=; Type=images; trash"),
+            ("delete empty folders in downloads", "in:Downloads; Empty=; folders; trash"),
+            ("everything in Receipts to Work", "in:Receipts; Every=; to=Work"),
+            ("pdfs in Downloads/Receipts to Work", "in:Receipts; Type=.pdf; to=Work"),
+            ("pdfs in Downloads and Desktop to Work", "in:Downloads+Desktop; Type=.pdf; to=Work"),
+            ("pdfs everywhere to Work", "Type=.pdf; to=Work"),
+            ("pdfs except in Work to Documents", "not in:Work; Type=.pdf; to=Documents"),
+            ("pdfs not in Downloads to Work", "not in:Downloads; Type=.pdf; to=Work"),
+            ("pdfs in Recipts to Work", "no:Recipts; Type=.pdf; Name=Recipts, Recipt; to=Work; ?in"),
+            ("pdfs from amazon to Work", "Type=.pdf; From=amazon; to=Work"),
+            ("move pdfs to Receipts on my desktop", "in:Desktop; Type=.pdf; to=Receipts"),
+            (
+                "move pdfs in Downloads to Receipts on my desktop",
+                "in:Downloads; inside:Desktop; Type=.pdf; to=Receipts",
+            ),
+            ("files that i haven't opened in 6 months in downloads to trash", "in:Downloads; Unused=6 months; trash"),
+            ("anything with invoice in it to Bills", "Every=; Text=invoice; to=Bills"),
+            ("take all images out of Downloads and put them in Pictures", "in:Downloads; Type=images; to=Pictures"),
+            ("photos of vacation", "Type=images; Name=vacation"),
+            ("my vacation photos to Pictures", "Type=images; Name=vacation; to=Pictures"),
+            ("pdfs into a folder called Taxes", "Type=.pdf; to=Taxes"),
+            ("don't move pdfs to Work", "Type=.pdf; to=Work; ?don't"),
+            ("pdfs or invoices to Work", "Type=.pdf; to=Work; ?invoices"),
+            ("delete downloads", "in:Downloads; trash"),
+            ("In Downloads, pdfs on my desktop to Work", "in:Desktop; Type=.pdf; to=Work"),
+            ("In Downloads, pdfs everywhere to Work", "Type=.pdf; to=Work"),
+            ("in Downloads, in Desktop, pdfs", "in:Downloads+Desktop; Type=.pdf"),
+            ("photos to Pictures in Recipes", "Type=images; Name=Recipes, Recipe; to=Pictures; ?in"),
+            ("pdfs to my Work folder", "Type=.pdf; to=Work"),
+        ],
+    );
+    check_bar(
+        Lang::German,
+        &[
+            ("PDFs in Downloads nach Work", "in:Downloads; Type=.pdf; to=Work"),
+            ("verschiebe alle PDFs aus dem Ordner Downloads nach Work", "in:Downloads; Type=.pdf; to=Work"),
+            (
+                "lösche Bildschirmfotos auf dem Schreibtisch älter als 30 Tage",
+                "in:Desktop; Name=screenshot, screen shot, bildschirmfoto; OlderThan=30 days; trash",
+            ),
+            ("Rechnungen in Downloads nach Work", "in:Downloads; Name=Rechnungen, Rechnung; to=Work"),
+            ("lege PDFs in Work", "Type=.pdf; to=Work"),
+            ("PDFs außer in Work nach Documents", "not in:Work; Type=.pdf; to=Documents"),
+            ("kopiere PDFs nach Backup", "Type=.pdf; copy=Backup"),
+            ("PDFs überall nach Work", "Type=.pdf; to=Work"),
+        ],
+    );
+    check_bar(
+        Lang::Spanish,
+        &[
+            ("mueve todos los PDF de la carpeta Descargas a Work", "in:Downloads; Type=.pdf; to=Work"),
+            (
+                "borra las capturas de pantalla del escritorio",
+                "in:Desktop; Name=screenshot, screen shot, captura de pantalla; trash",
+            ),
+            ("facturas en Descargas a Work", "in:Downloads; Name=facturas, factura; to=Work"),
+            ("pon los PDF en Work", "Type=.pdf; to=Work"),
+            ("copia los PDF a Backup", "Type=.pdf; copy=Backup"),
+            ("PDF en Descargas y Escritorio a Work", "in:Downloads+Desktop; Type=.pdf; to=Work"),
+        ],
+    );
+    check_bar(
+        Lang::French,
+        &[
+            ("déplace tous les PDF du dossier Téléchargements vers Work", "in:Downloads; Type=.pdf; to=Work"),
+            (
+                "supprime les captures d'écran du bureau",
+                "in:Desktop; Name=screenshot, screen shot, capture d’écran; trash",
+            ),
+            ("factures dans Téléchargements vers Work", "in:Downloads; Name=factures, facture; to=Work"),
+            ("mets les PDF dans Work", "Type=.pdf; to=Work"),
+            ("vidéos de plus de 1 Go dans Téléchargements", "in:Downloads; Type=videos; LargerThan=1 GB"),
+            ("copie les PDF vers Backup", "Type=.pdf; copy=Backup"),
+        ],
+    );
+    check_bar(
+        Lang::Portuguese,
+        &[
+            ("mova todos os PDFs da pasta Downloads para Work", "in:Downloads; Type=.pdf; to=Work"),
+            (
+                "apague as capturas de tela da área de trabalho",
+                "in:Desktop; Name=screenshot, screen shot, captura de tela, captura de ecrã; trash",
+            ),
+            ("faturas em Downloads para Work", "in:Downloads; Name=faturas, fatura; to=Work"),
+            ("coloque os PDFs em Work", "Type=.pdf; to=Work"),
+            ("copie os PDFs para Backup", "Type=.pdf; copy=Backup"),
+        ],
+    );
+    check_bar(
+        Lang::Hindi,
+        &[
+            ("Downloads में PDF को Work में ले जाएँ", "in:Downloads; Type=.pdf; to=Work"),
+            ("डाउनलोड से PDF को Work में डाल दो", "in:Downloads; Type=.pdf; to=Work"),
+            ("डेस्कटॉप के स्क्रीनशॉट हटाओ", "in:Desktop; Name=screenshot, screen shot, स्क्रीनशॉट; trash"),
+            ("इस महीने की फ़ोटो", "NewerThan=1 month; Type=images"),
+            ("PDF को Backup में कॉपी करें", "Type=.pdf; copy=Backup"),
+        ],
+    );
+    check_bar(
+        Lang::Japanese,
+        &[
+            ("DownloadsのPDFをWorkに移動", "in:Downloads; Type=.pdf; to=Work"),
+            ("ダウンロードフォルダのPDFをWorkに移動して", "in:Downloads; Type=.pdf; to=Work"),
+            (
+                "デスクトップのスクリーンショットをゴミ箱に入れて",
+                "in:Desktop; Name=screenshot, screen shot, スクリーンショット; trash",
+            ),
+            ("Downloadsの請求書をWorkに移動", "in:Downloads; Name=請求書; to=Work"),
+            ("すべてのフォルダのPDFをWorkに移動", "Type=.pdf; to=Work"),
+        ],
+    );
+    check_bar(
+        Lang::Chinese,
+        &[
+            ("Downloads里的PDF移到Work", "in:Downloads; Type=.pdf; to=Work"),
+            ("把下载里的PDF移到Work", "in:Downloads; Type=.pdf; to=Work"),
+            ("桌面上的截图放进废纸篓", "in:Desktop; Name=screenshot, screen shot, 截屏, 屏幕截图; trash"),
+            ("Downloads里的发票移到Work", "in:Downloads; Name=发票; to=Work"),
+            ("把PDF放到Work里", "Type=.pdf; to=Work"),
+            ("所有文件夹里的PDF移到Work", "Type=.pdf; to=Work"),
+        ],
+    );
+}
+
+/// The bar starts with the open folder on it, in the app's language.
+#[test]
+fn what_the_bar_starts_with_is_understood_in_every_language() {
+    let places = sidebar();
+    for lang in Lang::ALL {
+        let starts = lang.say("In {folder}, ").replace("{folder}", "Downloads");
+        for (rest, lines) in [("", 0), ("PDF", 1), ("PDFs older than a year to Work", 2)] {
+            let text = format!("{starts}{rest}");
+            let reading = read_in(&text, lang, true, &places);
+            assert!(reading.places == [0] && reading.unknown.is_empty(), "{lang:?} {text:?}: {reading:?}");
+            assert_eq!(reading.said.lines.len(), lines, "{lang:?} {text:?}");
+        }
+    }
 }
 
 #[test]
@@ -139,13 +346,13 @@ fn english() {
 
 #[test]
 fn what_is_a_sentence() {
-    let sentence = |text: &str| read_in(text, Lang::English, true).is_sentence();
+    let sentence = |text: &str| read_in(text, Lang::English, true, &[]).is_sentence();
     for text in ["screenshots", "all pdfs", "pdf to Bills", "to Bills", "trash", "images older than a week"] {
         assert!(sentence(text), "{text}");
     }
     // These are what someone types to find one thing to ask about.
     for text in ["pdf", "invoice", "older than 30 days", "amazon.com", "imag", "report.pdf", "annual report", ""] {
-        assert!(!sentence(text), "{text}: {:?}", read_in(text, Lang::English, true));
+        assert!(!sentence(text), "{text}: {:?}", read_in(text, Lang::English, true, &[]));
     }
 }
 
@@ -153,11 +360,11 @@ fn what_is_a_sentence() {
 fn nothing_is_applied_in_part() {
     // Dropping what doesn't fit would leave a rule that takes far more.
     for text in ["folders from amazon.com to Old", "pdfs to Trash and lowercase", "folders to A and keep a copy in B"] {
-        let reading = read_in(text, Lang::English, true);
+        let reading = read_in(text, Lang::English, true, &[]);
         assert_eq!(reading.said, Said::default(), "{text}");
         assert!(!reading.unknown.is_empty(), "{text}");
     }
-    let reading = read_in("pdfs tagged Red to Trash", Lang::English, false);
+    let reading = read_in("pdfs tagged Red to Trash", Lang::English, false, &[]);
     assert!(reading.said.lines.iter().all(|(ask, _)| *ask != Ask::Tagged));
     assert!(!reading.unknown.is_empty());
 }
@@ -177,7 +384,7 @@ fn what_is_being_typed() {
 #[test]
 fn what_is_understood_is_lit() {
     let lit = |text: &str| {
-        let reading = read_in(text, Lang::English, true);
+        let reading = read_in(text, Lang::English, true, &[]);
         reading.lit.iter().map(|range| text[range.clone()].to_owned()).collect::<Vec<_>>().join(" ")
     };
     assert_eq!(lit("move PDFs to Work"), "move PDFs to Work");
@@ -194,7 +401,7 @@ fn every_prefix_of_a_sentence_reads() {
             "replace a with b with c in {date} .. , , \"x",
         ] {
             for (end, _) in text.char_indices() {
-                let reading = read_in(&text[..end], lang, true);
+                let reading = read_in(&text[..end], lang, true, &[]);
                 for range in reading.lit.iter().chain(&reading.unknown) {
                     assert!(text[..end].get(range.clone()).is_some(), "{lang:?} {:?} {range:?}", &text[..end]);
                 }
@@ -370,7 +577,7 @@ fn the_hint_in_the_box_is_understood() {
         (Lang::Japanese, "30日より古いpdfをゴミ箱へ"),
         (Lang::Chinese, "超过30天的pdf移到废纸篓"),
     ] {
-        let reading = read_in(text, lang, true);
+        let reading = read_in(text, lang, true, &[]);
         let said = say(&reading, text);
         assert!(reading.unknown.is_empty() && reading.said.trash, "{lang:?}: {said}");
         assert!(said.contains("OlderThan=30 days") && said.contains("Type=.pdf"), "{lang:?}: {said}");

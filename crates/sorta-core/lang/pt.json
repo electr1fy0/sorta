@@ -1155,5 +1155,9 @@
   "bookmark, saved, later, reference": "marcador, salvos, referência",
   "data, database, server, datasets": "dados, banco de dados, servidor",
   "Search icons": "Buscar ícones",
-  "No icon matches": "Nenhum ícone corresponde"
+  "No icon matches": "Nenhum ícone corresponde",
+ "In {folder}, ": "Em {folder}, ",
+ "There is no folder “{name}” to look in": "Não há nenhuma pasta “{name}” onde procurar",
+ "no folder is left to look in": "não resta nenhuma pasta onde procurar",
+ "Only files with “{words}” in their name.": "Só arquivos com “{words}” no nome."
 }

@@ -241,7 +241,13 @@ impl RuleEditor {
         if let Some(typed) = self.typed.take() {
             self.put(&typed.before);
         }
-        let mut reading = sentence::read(&self.query.text);
+        // The rule is for this folder, so `in Downloads` says nothing new there.
+        let name = crate::rows::file_name(&self.root.to_string_lossy()).to_owned();
+        let own = (!name.is_empty()).then(|| sentence::Place { names: vec![name], saved: true });
+        let mut reading = sentence::read_with(&self.query.text, own.as_slice());
+        if !reading.not_places.is_empty() || !reading.inside.is_empty() {
+            reading = sentence::read(&self.query.text);
+        }
         // A folder that is there is written as it is.
         reading.spell(&self.known_folders);
         // Words that only say what happens could also be looked for in names.

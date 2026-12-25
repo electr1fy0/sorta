@@ -258,6 +258,8 @@ pub struct App {
     pub rule: RuleEditor,
     /// The ⌘K bar.
     pub jump: Jump,
+    /// The changes on their way were typed in the bar, which says how they went on any page.
+    pub typed_sort: bool,
     /// The keys that open it from any app.
     pub hotkey: Hotkey,
     pub templates: Templates,
@@ -380,6 +382,7 @@ impl App {
             },
             rule: RuleEditor::default(),
             jump: Jump::default(),
+            typed_sort: false,
             hotkey: Hotkey::new(&settings),
             templates: Templates::default(),
             back: None,

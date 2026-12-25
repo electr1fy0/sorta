@@ -157,18 +157,14 @@ fn done(k: &Kit, words: &str, can_undo: bool) -> El {
 
 fn footer(app: &App, k: &Kit) -> El {
     let jump = &app.jump;
-    let folder = match jump.roots.as_slice() {
-        [root] => file_name(&root.to_string_lossy()).to_owned(),
-        _ => t!("All folders").to_owned(),
-    };
     let place = row()
         .gap(6.0)
         .center_y()
         .min_w(0.0)
         .child(icon(&glyphs::FOLDER, 14.0).color(k.c.icon_muted))
-        .child(small(k, folder).truncate())
+        .child(small(k, jump.place()).truncate())
         .child_if(jump.found().map(|count| small(k, rows::files(count)).key("jump-count")));
-    let keepable = !jump.read.finds && jump.one_folder().is_some();
+    let keepable = !jump.read.finds && jump.rule_folder().is_some();
     let keep = jump.read.rule.as_ref().filter(|_| keepable).map(|_| {
         Button::new(t!("Keep as a rule"))
             .variant(ButtonVariant::GhostMuted)

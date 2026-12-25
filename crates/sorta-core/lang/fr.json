@@ -1155,5 +1155,9 @@
   "bookmark, saved, later, reference": "signet, enregistrés, référence",
   "data, database, server, datasets": "données, base de données, serveur",
   "Search icons": "Rechercher une icône",
-  "No icon matches": "Aucune icône ne correspond"
+  "No icon matches": "Aucune icône ne correspond",
+ "In {folder}, ": "Dans {folder}, ",
+ "There is no folder “{name}” to look in": "Il n’y a pas de dossier « {name} » où chercher",
+ "no folder is left to look in": "il ne reste aucun dossier où chercher",
+ "Only files with “{words}” in their name.": "Seulement les fichiers avec « {words} » dans leur nom."
 }

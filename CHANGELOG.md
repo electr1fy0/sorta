@@ -4,6 +4,11 @@
 
 - The switch for watching a folder stays in place: it now comes before the words that say what happens to new files.
 - There are many more icons to pick for a folder in the sidebar, and a search to find one, in your language or in English.
+- When you type a sort, name the folder to look in: **PDFs in Downloads to Work** or **screenshots on my desktop to Trash**. It works in all eight languages, also for folders inside those in the sidebar, and leaves some out with **except in Work**.
+- ⌘K (Ctrl+K) and Ctrl+Option+K (Ctrl+Alt+K) now open the same bar. It looks in every folder unless you name one. Over an open folder, ⌘K starts with **In Downloads,** typed already; delete it to look everywhere. It opens on every page.
+- **to Work** goes to the folder called Work in the sidebar, if there is one.
+- The bar understands many more everyday words, such as **today's screenshots**, **excel files**, **copy PDFs to Backup** and **get rid of duplicates**. Other words are looked for in names, so **invoices to Bills** works, and the bar says so.
+- **clean up** by itself no longer means to clean up names. Say **clean up the names**.
 
 ## 0.16.0
 

@@ -26,6 +26,8 @@ pub(crate) enum Tag {
     Not,
     /// A kind of file, by its English name.
     Kind(&'static str),
+    /// Kinds that go by their endings, such as spreadsheets.
+    Types(&'static str),
     Screenshots,
     Copies,
     Every,
@@ -35,6 +37,11 @@ pub(crate) enum Tag {
     Mostly,
     Subfolders,
     NoSubfolders,
+    /// Where to look: one of the folders that Sorta knows.
+    In,
+    /// The same for words that can also mean something else, such as `from {}`. Only for folders of the sidebar.
+    InSaved,
+    Everywhere,
     Older,
     Newer,
     Unused,
@@ -53,6 +60,8 @@ pub(crate) enum Tag {
     Trash,
     To,
     CopyTo,
+    /// `copy`, which needs a `to` after the files.
+    Copy,
     Label,
     RenameTo,
     /// `rename`, which needs a `to` after the files.
@@ -71,6 +80,7 @@ enum Value {
     Age,
     Size,
     Site,
+    Place,
     /// Any text.
     Free,
 }
@@ -81,6 +91,7 @@ impl Tag {
             Tag::Older | Tag::Newer | Tag::Unused => Value::Age,
             Tag::Larger | Tag::Smaller => Value::Size,
             Tag::From | Tag::NotFrom => Value::Site,
+            Tag::In | Tag::InSaved => Value::Place,
             _ => Value::Free,
         }
     }
@@ -94,6 +105,7 @@ impl Tag {
                 | Tag::And
                 | Tag::Or
                 | Tag::Kind(_)
+                | Tag::Types(_)
                 | Tag::Screenshots
                 | Tag::Copies
                 | Tag::Every
@@ -108,6 +120,86 @@ pub enum Slot {
     Folder,
     Site,
     Tag,
+}
+
+/// A folder that a sentence can say to look in.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Place {
+    /// What it can be called.
+    pub names: Vec<String>,
+    /// It is in the sidebar, and not just inside one that is.
+    pub saved: bool,
+}
+
+/// What the text is read with.
+struct Known<'a> {
+    langs: Vec<words::Lexicon>,
+    places: &'a [Place],
+    /// `in {}` says where files go, as in `put PDFs in Work`.
+    puts: bool,
+}
+
+impl Known<'_> {
+    fn new(lang: Lang, places: &[Place]) -> Known<'_> {
+        let mut langs = vec![words::of(lang)];
+        if lang != Lang::English {
+            langs.push(words::of(Lang::English));
+        }
+        Known { langs, places, puts: false }
+    }
+
+    /// The end of the longest name of a folder at this place, and the folders that are called that.
+    fn place(&self, text: &str, at: usize, saved: bool) -> Option<(usize, Vec<usize>)> {
+        if let Some((inside, end)) = quoted_at(text, at) {
+            let (stop, found) = self.place(&text[..inside.end], inside.start, saved)?;
+            return (stop == inside.end).then_some((end, found));
+        }
+        let mut best: Option<(usize, Vec<usize>)> = None;
+        for (i, place) in self.places.iter().enumerate().filter(|(_, place)| place.saved || !saved) {
+            // Finder calls `Downloads` what the language does.
+            let own = self.langs.iter().flat_map(|lang| lang.places);
+            let own = own.filter(|(_, english)| place.saved && place.names.iter().any(|name| name == english));
+            let names = place.names.iter().map(String::as_str).chain(own.map(|(own, _)| *own));
+            let Some(end) = names.filter(|name| !name.is_empty()).filter_map(|name| literal(text, at, name)).max()
+            else {
+                continue;
+            };
+            match &mut best {
+                Some((longest, found)) if *longest == end => found.push(i),
+                Some((longest, _)) if *longest > end => {}
+                _ => best = Some((end, vec![i])),
+            }
+        }
+        best
+    }
+
+    /// The folder that these words are the whole name of.
+    fn place_called(&self, words: &str, saved: bool) -> Option<Vec<usize>> {
+        self.place(words, 0, saved).filter(|(end, _)| *end == words.len()).map(|(_, found)| found)
+    }
+
+    /// `Downloads and Desktop`. A comma doesn't join, because what comes after it can be about the files.
+    fn places_at(&self, text: &str, at: usize, saved: bool) -> Option<(usize, Vec<usize>)> {
+        let (mut end, mut found) = self.place(text, at, saved)?;
+        let joins = |at: usize| {
+            let phrases = self.langs.iter().flat_map(|lang| lang.phrases);
+            let joins =
+                phrases.filter(|(tag, _)| matches!(tag, Tag::And | Tag::Or)).flat_map(|(_, all)| all.split('|'));
+            joins.filter_map(|word| literal(text, at, word)).max()
+        };
+        while let Some(next) = joins(skip_spaces(text, end))
+            && let Some((later, more)) = self.place(text, skip_spaces(text, next), saved)
+        {
+            end = later;
+            found.extend(more);
+        }
+        Some((end, found))
+    }
+
+    fn is_small(&self, word: &str) -> bool {
+        let word = word.to_lowercase();
+        self.langs.iter().any(|lang| lang.small.split('|').any(|small| small == word))
+    }
 }
 
 /// What the sentence says about the rule.
@@ -166,6 +258,15 @@ pub struct Reading {
     pieces: usize,
     /// There were words such as `all` or `files`, which nobody types to find one name.
     talks: bool,
+    /// The folders to look in and those to leave out, by their number. Without any, it is all of them.
+    pub places: Vec<usize>,
+    pub not_places: Vec<usize>,
+    /// The folder that the one to move to is in, as in `to Work on my Desktop`.
+    pub inside: Vec<usize>,
+    /// It names a folder to look in that there isn't.
+    pub no_place: Option<String>,
+    /// The words that could be part of a name: they are in no phrase, and no phrase is missing them.
+    names: Vec<Range<usize>>,
 }
 
 impl Reading {
@@ -188,10 +289,44 @@ impl Reading {
         }
     }
 
+    /// Looks for the words that mean nothing else in the names of files, so that `invoices to Bills` does what it
+    /// says. It can only leave files out, never take more. Says which words they are.
+    pub fn look_in_names(&mut self, text: &str) -> Vec<String> {
+        // After `or`, one more condition would take more files.
+        if self.said.any || self.said.folders && !self.asks() {
+            return Vec::new();
+        }
+        let mut found = Vec::new();
+        for range in std::mem::take(&mut self.names) {
+            let words = text[range.clone()].trim_matches(|c: char| !in_word(c)).to_owned();
+            self.unknown.retain(|other| *other != range);
+            self.lit.push(range);
+            let one = singular(&words);
+            let names = if one == words { words.clone() } else { format!("{words}, {one}") };
+            self.said.lines.push((Ask::Name, names));
+            found.push(one);
+        }
+        self.lit.sort_by_key(|range| range.start);
+        found
+    }
+
     /// Whether it says which files, and not only what happens to them.
     pub fn asks(&self) -> bool {
         !self.said.lines.is_empty()
     }
+}
+
+/// One of what the word says many of: `invoice` for `invoices`. The name of a file has one more often.
+fn singular(words: &str) -> String {
+    let lower = words.to_lowercase();
+    let end = match () {
+        () if lower.ends_with("ies") => return format!("{}y", &words[..words.len() - 3]),
+        () if ["ches", "shes", "xes", "sses", "ngen"].iter().any(|end| lower.ends_with(end)) => 2,
+        () if lower.ends_with('s') && !lower.ends_with("ss") => 1,
+        () => 0,
+    };
+    let one = &words[..words.len() - end];
+    if one.chars().count() < 4 { words.to_owned() } else { one.to_owned() }
 }
 
 /// Chinese and Japanese are written without spaces.
@@ -297,7 +432,12 @@ fn size(text: &str, at: usize) -> Option<(usize, String)> {
         return None;
     }
     let number = rest[..number].replace(',', ".");
-    let size: Size = format!("{number} {}", &text[start..end]).parse().ok()?;
+    let unit = match &text[start..end] {
+        // As French writes them.
+        unit @ ("Ko" | "Mo" | "Go") => format!("{}B", &unit[..1]),
+        unit => unit.to_owned(),
+    };
+    let size: Size = format!("{number} {unit}").parse().ok()?;
     Some((end, size.to_string()))
 }
 
@@ -329,6 +469,8 @@ struct Found {
     read: Option<String>,
     /// A `{}` that still needs its text: after the phrase, or before it.
     takes: Option<Side>,
+    /// The folders that it names.
+    places: Vec<usize>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -338,44 +480,81 @@ enum Side {
 }
 
 /// The longest phrase at this place.
-fn phrase_at(text: &str, at: usize, langs: &[words::Lexicon], inside: bool) -> Option<Found> {
+fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found> {
     let mut best: Option<Found> = None;
     let mut offer = |found: Found| {
         let len = |found: &Found| found.at.end - found.at.start;
-        if best.as_ref().is_none_or(|best| len(&found) > len(best)) {
+        let place = |found: &Found| found.tag.value() == Value::Place;
+        // `from Downloads` is about the folder, though a website could be called that.
+        let better =
+            |best: &Found| len(&found) > len(best) || len(&found) == len(best) && place(&found) && !place(best);
+        if best.as_ref().is_none_or(better) {
             best = Some(found);
         }
     };
-    for lang in langs {
+    for lang in &known.langs {
         for (tag, patterns) in lang.phrases {
             let tag = *tag;
+            if tag == Tag::In && known.puts {
+                continue;
+            }
             for pattern in patterns.split('|') {
                 // `last week` says its age itself: `last week{=1 week}`.
                 if let Some((words, value)) = pattern.split_once("{=") {
                     let read = value.trim_end_matches('}').parse::<Age>().ok();
                     if let Some((end, read)) = literal(text, at, words).zip(read) {
-                        offer(Found { tag, at: at..end, value: None, read: Some(read.words()), takes: None });
+                        offer(Found {
+                            tag,
+                            at: at..end,
+                            value: None,
+                            read: Some(read.words()),
+                            takes: None,
+                            places: Vec::new(),
+                        });
                     }
                     continue;
                 }
                 let Some((before, after)) = pattern.split_once("{}") else {
                     if let Some(end) = literal(text, at, pattern) {
-                        offer(Found { tag, at: at..end, value: None, read: None, takes: None });
+                        offer(Found { tag, at: at..end, value: None, read: None, takes: None, places: Vec::new() });
                     }
                     continue;
                 };
                 let (before, after) = (before.trim(), after.trim());
                 let Some(start) = literal(text, at, before) else { continue };
+                // `to My Papers` is a folder's whole name, and `to my Papers` isn't.
+                let own = before.rsplit_once(' ').filter(|(_, last)| matches!(*last, "my" | "the"));
+                if tag == Tag::To
+                    && own.is_some_and(|(_, last)| {
+                        !text[at..start].ends_with(last) && text[at..].starts_with(char::is_lowercase)
+                    })
+                {
+                    continue;
+                }
                 let start = if before.is_empty() { at } else { skip_spaces(text, start) };
                 if tag.value() == Value::Free {
                     match (before.is_empty(), after.is_empty()) {
                         (false, true) => {
                             let end = literal(text, at, before).unwrap_or(start);
-                            offer(Found { tag, at: at..end, value: None, read: None, takes: Some(Side::After) });
+                            offer(Found {
+                                tag,
+                                at: at..end,
+                                value: None,
+                                read: None,
+                                takes: Some(Side::After),
+                                places: Vec::new(),
+                            });
                         }
                         (true, false) => {
                             if let Some(end) = literal(text, at, after) {
-                                offer(Found { tag, at: at..end, value: None, read: None, takes: Some(Side::Before) });
+                                offer(Found {
+                                    tag,
+                                    at: at..end,
+                                    value: None,
+                                    read: None,
+                                    takes: Some(Side::Before),
+                                    places: Vec::new(),
+                                });
                             }
                         }
                         // Both sides are known, so the text is between them.
@@ -389,27 +568,63 @@ fn phrase_at(text: &str, at: usize, langs: &[words::Lexicon], inside: bool) -> O
                                 let value = start..start + text[start..close].trim_end().len();
                                 let held = text[value.clone()].char_indices().map(|(i, _)| value.start + i);
                                 let mut held = held.filter(|i| edge(text, *i));
-                                let breaks =
-                                    |i| phrase_at(text, i, langs, true).is_some_and(|found| found.tag.breaks());
+                                let breaks = |i| {
+                                    // `放到Work里` has no `Work里` in it.
+                                    phrase_at(text, i, known, true).is_some_and(|found| {
+                                        let past = found.tag.value() == Value::Place && found.at.end > value.end;
+                                        found.tag.breaks() && !past
+                                    })
+                                };
                                 if value.len() <= 80 && !held.any(breaks) {
-                                    offer(Found { tag, at: at..end, value: Some(value), read: None, takes: None });
+                                    offer(Found {
+                                        tag,
+                                        at: at..end,
+                                        value: Some(value),
+                                        read: None,
+                                        takes: None,
+                                        places: Vec::new(),
+                                    });
                                 }
                             }
                         }
                     }
                     continue;
                 }
+                if tag.value() == Value::Place {
+                    let Some((stop, places)) = known.places_at(text, start, tag == Tag::InSaved) else { continue };
+                    let next = skip_spaces(text, stop);
+                    let Some(end) = (if after.is_empty() { Some(stop) } else { literal(text, next, after) }) else {
+                        continue;
+                    };
+                    // `Work में` is where to look, but `Work में ले जाएँ` is where to put it.
+                    let longer = |found: Found| found.takes == Some(Side::Before) && found.at.end > end;
+                    if before.is_empty() && !inside && phrase_at(text, next, known, true).is_some_and(longer) {
+                        continue;
+                    }
+                    let value = Some(start..stop);
+                    offer(Found { tag, at: at..end, value, read: None, takes: None, places });
+                    continue;
+                }
                 let value = match tag.value() {
                     Value::Age => age(text, start, lang),
                     Value::Size => size(text, start),
-                    Value::Site => site(text, start, !before.is_empty() || !after.is_empty()),
-                    Value::Free => None,
+                    Value::Site => site(text, start, !before.is_empty() || !after.is_empty())
+                        // `from March` isn't about a website.
+                        .filter(|(_, name)| !known.is_small(name)),
+                    Value::Place | Value::Free => None,
                 };
                 let Some((value_end, read)) = value else { continue };
                 let end =
                     if after.is_empty() { Some(value_end) } else { literal(text, skip_spaces(text, value_end), after) };
                 if let Some(end) = end {
-                    offer(Found { tag, at: at..end, value: Some(start..value_end), read: Some(read), takes: None });
+                    offer(Found {
+                        tag,
+                        at: at..end,
+                        value: Some(start..value_end),
+                        read: Some(read),
+                        takes: None,
+                        places: Vec::new(),
+                    });
                 }
             }
         }
@@ -481,7 +696,7 @@ impl Piece {
     }
 }
 
-fn pieces(text: &str, langs: &[words::Lexicon]) -> Vec<Piece> {
+fn pieces(text: &str, known: &Known) -> Vec<Piece> {
     let mut pieces: Vec<Piece> = Vec::new();
     let mut other: Option<usize> = None;
     let mut at = 0;
@@ -498,9 +713,10 @@ fn pieces(text: &str, langs: &[words::Lexicon]) -> Vec<Piece> {
                 value: None,
                 read: None,
                 takes: None,
+                places: Vec::new(),
             }))
         } else {
-            let phrase = phrase_at(text, at, langs, false);
+            let phrase = phrase_at(text, at, known, false);
             let ending = ending_at(text, at);
             match (phrase, ending) {
                 (Some(found), Some((end, ending))) if end > found.at.end => Some(Piece::Ending(at..end, ending)),
@@ -508,8 +724,14 @@ fn pieces(text: &str, langs: &[words::Lexicon]) -> Vec<Piece> {
                 (None, Some((end, ending))) => Some(Piece::Ending(at..end, ending)),
                 // A website on its own.
                 (None, None) => site(text, at, false).map(|(end, read)| {
-                    let found =
-                        Found { tag: Tag::From, at: at..end, value: Some(at..end), read: Some(read), takes: None };
+                    let found = Found {
+                        tag: Tag::From,
+                        at: at..end,
+                        value: Some(at..end),
+                        read: Some(read),
+                        takes: None,
+                        places: Vec::new(),
+                    };
                     Piece::Phrase(found)
                 }),
             }
@@ -570,7 +792,11 @@ fn taken_before(text: &str, pieces: &[Piece], used: &[bool], i: usize) -> Range<
     let mut start = i;
     let other = |j: usize| matches!(pieces[j], Piece::Other(_) | Piece::Quoted(..));
     // A name in Japanese or Chinese can have a particle such as `の` in the middle.
-    let particle = |j: usize| pieces[j].is(&[Tag::Filler, Tag::And]) && text[pieces[j].at()].starts_with(unspaced);
+    let particle = |j: usize| {
+        pieces[j].is(&[Tag::Filler, Tag::And]) && text[pieces[j].at()].starts_with(unspaced)
+        // What is before `を` are the files, not the folder.
+        && &text[pieces[j].at()] != "を"
+    };
     // `書類箱` is one name, though it starts with a word for documents.
     let joined = |j: usize| {
         let (at, next) = (pieces[j].at(), pieces[j + 1].at());
@@ -668,24 +894,55 @@ fn pattern(text: &str) -> String {
 
 /// What the text says, in the app's language and in English.
 pub fn read(text: &str) -> Reading {
-    read_in(text, language(), sorta_core::HAS_TAGS)
+    read_with(text, &[])
+}
+
+/// The same for a text that can also say in which of these folders to look.
+pub fn read_with(text: &str, places: &[Place]) -> Reading {
+    read_in(text, language(), sorta_core::HAS_TAGS, places)
+}
+
+/// The folders of the sidebar that these words are the whole name of, in the app's language or in English.
+pub fn place_called(words: &str, places: &[Place]) -> Option<Vec<usize>> {
+    Known::new(language(), places).place_called(words, true)
 }
 
 /// `tags` says whether this computer has tags on files.
-fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
-    let mut langs = vec![words::of(lang)];
-    if lang != Lang::English {
-        langs.push(words::of(Lang::English));
+fn read_in(text: &str, lang: Lang, tags: bool, places: &[Place]) -> Reading {
+    let mut known = Known::new(lang, places);
+    let reading = read_once(text, lang, tags, &known);
+    let puts = || {
+        let starts = text.char_indices().map(|(at, _)| at).filter(|at| edge(text, *at));
+        let verbs = || known.langs.iter().flat_map(|lang| lang.puts.split('|')).filter(|verb| !verb.is_empty());
+        starts.into_iter().any(|at| verbs().any(|verb| literal(text, at, verb).is_some()))
+    };
+    let only_splits = reading.said.split.is_some() && !Said { split: None, ..reading.said.clone() }.acts();
+    if !reading.places.is_empty() && (only_splits || !reading.said.acts() && puts()) {
+        known.puts = true;
+        let other = read_once(text, lang, tags, &known);
+        if other.said.folder.is_some() {
+            return other;
+        }
     }
-    let pieces = pieces(text, &langs);
+    reading
+}
+
+fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
+    let pieces = pieces(text, known);
     let mut used = vec![false; pieces.len()];
     let mut reading = Reading::default();
     let said = &mut reading.said;
     // Whether the next condition is ruled out, and whether `or` came after the last one.
     let (mut not, mut or) = (None::<usize>, false);
     let mut last_field: Option<&str> = None;
-    // `rename … to …`.
+    // `rename … to …` and `copy … to …`.
     let mut renaming: Option<usize> = None;
+    let mut copying: Option<usize> = None;
+    // The folders that were named, and whether that was right after where files go.
+    let mut places: Vec<(Vec<usize>, bool)> = Vec::new();
+    let mut to_ends: Option<usize> = None;
+    // `in Work`, which was taken for where files go because no folder to look in is called that.
+    let mut loose: Option<(usize, Range<usize>)> = None;
     // The words of a `{}` that comes before its phrase belong to it, whatever else they could mean.
     let mut claimed = vec![false; pieces.len()];
     let mut held: Vec<Range<usize>> = vec![0..0; pieces.len()];
@@ -728,7 +985,10 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                     let range = words_after(&pieces, start);
                     let words = list(text, &pieces, &range);
                     for word in words.split(", ") {
-                        add(said, Ask::NotName, word.to_owned());
+                        match known.place_called(word, true) {
+                            Some(found) => reading.not_places.extend(found),
+                            None => add(said, Ask::NotName, word.to_owned()),
+                        }
                     }
                     used[range].fill(true);
                     reading.pieces += 1;
@@ -787,6 +1047,11 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                         let ask = if ruled { Ask::NotType } else { Ask::Type };
                         add(said, ask, kind_word(kind));
                     }
+                    Tag::Types(endings) => {
+                        for ending in endings.split(", ") {
+                            add(said, if ruled { Ask::NotType } else { Ask::Type }, ending.to_owned());
+                        }
+                    }
                     Tag::Screenshots => {
                         let ask = if ruled { Ask::NotName } else { Ask::Name };
                         add(said, ask, screenshot_names(lang));
@@ -805,6 +1070,9 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                         said.folders = true;
                         add(said, Ask::Empty, String::new());
                     }
+                    Tag::In | Tag::InSaved if ruled => reading.not_places.extend(&found.places),
+                    Tag::In | Tag::InSaved => places.push((found.places.clone(), to_ends == Some(here))),
+                    Tag::Everywhere => {}
                     Tag::Subfolders => said.subfolders = Some(true),
                     Tag::NoSubfolders => said.subfolders = Some(false),
                     Tag::Older | Tag::Newer | Tag::Unused | Tag::Larger | Tag::Smaller => {
@@ -843,7 +1111,11 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                             Piece::Phrase(Found { tag: Tag::Kind(kind), .. }) => Some(kind_word(kind)),
                             _ => None,
                         });
-                        match (kind.flatten(), words) {
+                        let place = words.as_ref().filter(|_| ask == Ask::NotName);
+                        match (kind.flatten(), words.clone()) {
+                            _ if let Some(found) = place.and_then(|words| known.place_called(words, true)) => {
+                                reading.not_places.extend(found);
+                            }
                             (Some(kind), _) => add(said, Ask::NotType, kind),
                             (None, Some(words)) => add(said, ask, words),
                             (None, None) => understood = false,
@@ -859,6 +1131,10 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                     Tag::Trash if said.folder.is_none() => said.trash = true,
                     Tag::Rename => {
                         renaming = Some(here);
+                        continue;
+                    }
+                    Tag::Copy => {
+                        copying = Some(here);
                         continue;
                     }
                     // `tag pdfs` doesn't name a tag.
@@ -877,9 +1153,30 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                             }
                             other => {
                                 renaming = other;
-                                found.tag
+                                match copying.take() {
+                                    Some(verb) if found.tag == Tag::To => {
+                                        used[verb] = true;
+                                        Tag::CopyTo
+                                    }
+                                    other => {
+                                        copying = other;
+                                        found.tag
+                                    }
+                                }
                             }
                         };
+                        let word = text[found.at.clone()].to_lowercase();
+                        let is_loose = known.langs.iter().any(|lang| lang.loose.split('|').any(|one| one == word));
+                        // `PDFs in Recipts to Work`: what it called `in` was meant to be where to look.
+                        if tag == Tag::To
+                            && !is_loose
+                            && let Some((was, held)) = loose.take()
+                        {
+                            reading.no_place = text_of(text, &pieces, &held).map(str::to_owned);
+                            used[was] = false;
+                            used[held].fill(false);
+                            said.folder = None;
+                        }
                         let free = free.map(|free| free.trim_end_matches(['.', '。']).to_owned());
                         let free = free.filter(|free| !free.is_empty());
                         let trash = said.trash;
@@ -893,6 +1190,10 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
                             // Only one of each.
                             Some(free) if target.is_none() && !(tag == Tag::To && trash) => {
                                 *target = Some(if tag == Tag::RenameTo { pattern(&free) } else { free });
+                                to_ends = Some(took.end.max(here + 1));
+                                if tag == Tag::To && is_loose && !known.places.is_empty() {
+                                    loose = Some((here, took.clone()));
+                                }
                             }
                             _ => understood = false,
                         }
@@ -938,6 +1239,42 @@ fn read_in(text: &str, lang: Lang, tags: bool) -> Reading {
             not = None;
         }
     }
+    for (i, piece) in pieces.iter().enumerate() {
+        let Piece::Other(at) = piece else { continue };
+        if used[i] {
+            continue;
+        }
+        let words = &text[at.clone()];
+        if let Some(found) = known.place_called(words, true) {
+            // `downloads older than a year`.
+            places.push((found, false));
+            reading.pieces += 1;
+            used[i] = true;
+        } else if words.chars().all(|c| ".:;!?\u{2026}。！？".contains(c)) {
+            used[i] = true;
+        } else if ![i.wrapping_sub(1), i + 1].iter().any(|j| pieces.get(*j).is_some_and(|piece| piece.is(&[Tag::Or])))
+            // With `or`, they would have to add files.
+            && words.chars().filter(|c| in_word(*c)).count() > 1
+            && !words.split(|c: char| !in_word(c) && c != '\'').any(|word| known.is_small(word))
+        {
+            reading.names.push(at.clone());
+        }
+    }
+    // With more than one, the one right after where files go is part of that.
+    if places.len() > 1 && places.iter().filter(|(_, after)| *after).count() == 1 {
+        let at = places.iter().position(|(_, after)| *after).unwrap_or_default();
+        reading.inside = places.remove(at).0;
+    }
+    // `In Downloads, PDFs on my Desktop`: the bar writes the first by itself, and what is said after it counts.
+    let place = |piece: &Piece| matches!(piece, Piece::Phrase(found) if found.tag.value() == Value::Place);
+    let next = pieces.iter().skip(1).find(|piece| !piece.is(&[Tag::And]));
+    if places.len() > 1 && pieces.first().is_some_and(place) && !next.is_some_and(place) {
+        places.remove(0);
+    }
+    if pieces.iter().any(|piece| piece.is(&[Tag::Everywhere])) {
+        places.clear();
+    }
+    reading.places = places.into_iter().flat_map(|(found, _)| found).collect();
     // Everything that did something is lit, with the words that join it, and the rest is not understood.
     reading.lit.clear();
     for (i, piece) in pieces.iter().enumerate() {
@@ -986,11 +1323,7 @@ fn screenshot_names(lang: Lang) -> String {
 
 /// The folder, website or tag that the text ends in the middle of, and where what there is of it starts.
 pub fn unfinished(text: &str) -> Option<(Slot, usize)> {
-    let lang = language();
-    let mut langs = vec![words::of(lang)];
-    if lang != Lang::English {
-        langs.push(words::of(Lang::English));
-    }
+    let langs = Known::new(language(), &[]).langs;
     let slot = |tag: Tag| match tag {
         Tag::To | Tag::CopyTo => Some(Slot::Folder),
         Tag::From | Tag::NotFrom => Some(Slot::Site),

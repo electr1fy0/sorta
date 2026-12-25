@@ -1155,5 +1155,9 @@
   "bookmark, saved, later, reference": "Lesezeichen, gespeichert, Nachschlagen",
   "data, database, server, datasets": "Daten, Datenbank, Server",
   "Search icons": "Symbole suchen",
-  "No icon matches": "Kein Symbol passt"
+  "No icon matches": "Kein Symbol passt",
+ "In {folder}, ": "In {folder}, ",
+ "There is no folder “{name}” to look in": "Es gibt keinen Ordner „{name}“ zum Durchsuchen",
+ "no folder is left to look in": "es bleibt kein Ordner zum Durchsuchen übrig",
+ "Only files with “{words}” in their name.": "Nur Dateien mit „{words}“ im Namen."
 }

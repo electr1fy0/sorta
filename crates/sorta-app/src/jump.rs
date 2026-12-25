@@ -1,4 +1,7 @@
 //! The ⌘K bar: type what to do, see the files, press Return. It happens once, and no rule is saved.
+//!
+//! It works on every folder of the sidebar, unless the words name the ones to look in. Over the window and from any
+//! other app it is the same bar.
 
 use std::collections::HashSet;
 use std::ops::Range;
@@ -14,8 +17,8 @@ use crate::all;
 use crate::builder::RuleEditor;
 use crate::finished::{Finished, Stayed};
 use crate::lesson::Task;
-use crate::rows::count_items;
-use crate::sentence;
+use crate::rows::{count_items, file_name};
+use crate::sentence::{self, Place};
 use crate::state::{App, Page, sentence as sentence_of};
 use crate::typed::folders_of;
 
@@ -33,27 +36,157 @@ pub struct Understood {
     pub why_not: Option<String>,
     /// Only the word at the end isn't understood, which may not be finished yet.
     pub typing: bool,
+    /// The folders to look in, by their number among the spots. Without any, it is all of them.
+    pub places: Vec<usize>,
+    /// The words that are only looked for in names.
+    pub names: Vec<String>,
 }
 
 /// A folder that nobody has, so that no file counts as being there already.
 const NOWHERE: &str = "Sorta \u{2063}found";
 
+/// A folder that the words can name.
+#[derive(Debug, Clone)]
+pub struct Spot {
+    pub path: PathBuf,
+    /// The folder of the sidebar that it is in, if it isn't one itself.
+    pub inside: Option<PathBuf>,
+}
+
+/// The folders that the words can name, and what each can be called.
+#[derive(Debug, Clone, Default)]
+pub struct Spots {
+    pub all: Vec<Spot>,
+    places: Vec<Place>,
+}
+
+impl Spots {
+    /// The folders of the sidebar, and those right inside them.
+    fn of(roots: &[PathBuf]) -> Self {
+        let mut spots = Spots::default();
+        for path in roots {
+            let names = vec![name_of(path), longer_name(path), written(path), path.to_string_lossy().into_owned()];
+            spots.all.push(Spot { path: path.clone(), inside: None });
+            spots.places.push(Place { names, saved: true });
+        }
+        let saved: Vec<String> = roots.iter().map(|path| name_of(path).to_lowercase()).collect();
+        for root in roots {
+            for name in folders_of(root, std::iter::empty()) {
+                let path = root.join(&name);
+                if roots.contains(&path) {
+                    continue;
+                }
+                let mut names = vec![longer_name(&path), written(&path), path.to_string_lossy().into_owned()];
+                // A folder of the sidebar is meant by its name first.
+                if !saved.contains(&name.to_lowercase()) {
+                    names.push(name);
+                }
+                spots.all.push(Spot { path, inside: Some(root.clone()) });
+                spots.places.push(Place { names, saved: false });
+            }
+        }
+        spots
+    }
+
+    fn saved(&self) -> impl Iterator<Item = usize> {
+        self.all.iter().enumerate().filter(|(_, spot)| spot.inside.is_none()).map(|(at, _)| at)
+    }
+
+    /// The folder of the sidebar that these words name, such as `Work` or `work/2025`, and what comes after it.
+    fn saved_called<'a>(&self, words: &'a str) -> Option<(&Path, &'a str)> {
+        let words = words.trim_end_matches(['/', '\\']);
+        let (name, rest) = words.split_once(['/', '\\']).unwrap_or((words, ""));
+        let found = sentence::place_called(name, &self.places)?;
+        let [at] = found.as_slice() else { return None };
+        Some((&self.all[*at].path, rest))
+    }
+
+    /// Where files go that are sorted to `folder`, which was said with these folders to look in.
+    fn destination(&self, folder: &str, places: &[usize], inside: &[usize]) -> String {
+        if sorta_core::is_elsewhere(folder) {
+            return folder.to_owned();
+        }
+        let full = |path: &Path, rest: &str| {
+            let path = if rest.is_empty() { path.to_path_buf() } else { path.join(rest) };
+            path.to_string_lossy().into_owned()
+        };
+        if let [at] = inside {
+            return full(&self.all[*at].path, folder);
+        }
+        if let [at] = places {
+            let spot = &self.all[*at];
+            // What is there already is meant before a folder of the same name elsewhere.
+            if spot.path.join(folder).is_dir() {
+                return folder.to_owned();
+            }
+            if let Some(beside) = spot.inside.as_ref().map(|root| root.join(folder)).filter(|path| path.is_dir()) {
+                return full(&beside, "");
+            }
+        }
+        match self.saved_called(folder) {
+            Some((path, rest)) => full(path, rest),
+            None => folder.to_owned(),
+        }
+    }
+}
+
+fn name_of(path: &Path) -> String {
+    file_name(&path.to_string_lossy()).to_owned()
+}
+
+/// Its name with that of the folder that it is in, which tells two of the same name apart.
+fn longer_name(path: &Path) -> String {
+    match path.parent().and_then(Path::file_name) {
+        Some(parent) => format!("{}/{}", parent.to_string_lossy(), name_of(path)),
+        None => name_of(path),
+    }
+}
+
+/// As people write it, with `~`.
+fn written(path: &Path) -> String {
+    sorta_core::shown(&path.to_string_lossy())
+}
+
 /// Reads what was typed. The sentences are the rule builder's, so there is one way to read them.
-fn understand(text: &str, root: &Path, folders: &[String]) -> Understood {
-    let mut reading = sentence::read(text);
+fn understand(text: &str, spots: &Spots, folders: &[String]) -> Understood {
+    let mut reading = sentence::read_with(text, &spots.places);
+    let names = reading.look_in_names(text);
     reading.spell(folders);
+    let mut places = reading.places.clone();
+    if !reading.not_places.is_empty() {
+        if places.is_empty() {
+            places = spots.saved().collect();
+        }
+        places.retain(|at| !reading.not_places.contains(at));
+    }
+    places.sort_unstable();
+    places.dedup();
+    for target in [&mut reading.said.folder, &mut reading.said.copy_to].into_iter().flatten() {
+        *target = spots.destination(target, &reading.places, &reading.inside);
+    }
     // The word that is still being typed isn't a mistake yet.
     let lost = reading.unknown.iter().find(|range| range.end < text.len()).or_else(|| reading.unknown.first());
-    let typing = lost.is_some_and(|range| range.end == text.len());
-    let why_not = lost.map(|range| {
-        t!("Sorta doesn't understand \u{201c}{words}\u{201d}", words = text.get(range.clone()).unwrap_or_default())
-    });
-    let mut read = Understood { known: reading.lit.clone(), rule: None, finds: false, why_not, typing };
+    let says_nothing = !reading.asks() && !reading.said.acts();
+    let typing = lost.map_or(says_nothing, |range| range.end == text.len());
+    let why_not = match &reading.no_place {
+        Some(name) => Some(t!("There is no folder \u{201c}{name}\u{201d} to look in", name = name)),
+        None => lost.map(|range| {
+            let words = text.get(range.clone()).unwrap_or_default();
+            t!("Sorta doesn't understand \u{201c}{words}\u{201d}", words = words)
+        }),
+    };
+    let known = reading.lit.clone();
+    let mut read = Understood { known, why_not, typing, names, places, ..Understood::default() };
     if !reading.unknown.is_empty() {
         return read;
     }
+    if read.places.is_empty() && !reading.not_places.is_empty() {
+        read.why_not = Some(t!("no folder is left to look in").to_owned());
+        return read;
+    }
     let mut editor = RuleEditor::of_said(&reading.said);
-    editor.root = root.to_path_buf();
+    let first = read.places.first().copied().unwrap_or_default();
+    editor.root = spots.all.get(first).map(|spot| spot.path.clone()).unwrap_or_default();
     read.finds = reading.asks() && !reading.said.acts();
     if read.finds {
         // A rule has to say where files go. Nothing goes there: Return and the button stay off.
@@ -79,8 +212,9 @@ pub struct Jump {
     pub window: bool,
     pub query: TextEdit,
     pub read: Understood,
-    /// The folders that it works on: the open one, or every folder of the sidebar.
+    /// The folders that the words are about: the ones they name, or every folder of the sidebar.
     pub roots: Vec<PathBuf>,
+    spots: Spots,
     /// The folders that a name in the words can mean.
     folders: Vec<String>,
     /// What would happen, one for each folder that could be looked at.
@@ -150,17 +284,35 @@ impl Jump {
         let (only, None) = (with.next()?, with.next()) else { return None };
         Some(Path::new(&only.root))
     }
+
+    /// The folder that a rule with these words would be for. Rules belong to the folders of the sidebar.
+    pub fn rule_folder(&self) -> Option<&Path> {
+        let folder = self.one_folder()?;
+        let real = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
+        let own = real(folder);
+        let mut saved = self.spots.all.iter().filter(|spot| spot.inside.is_none());
+        saved.find(|spot| real(&spot.path) == own).map(|spot| spot.path.as_path())
+    }
+
+    /// The folders that it looks in, in a few words.
+    pub fn place(&self) -> String {
+        match self.roots.as_slice() {
+            roots if roots.len() < 4 && !self.read.places.is_empty() || roots.len() == 1 => {
+                roots.iter().map(|root| name_of(root)).collect::<Vec<_>>().join(", ")
+            }
+            _ => t!("All folders").to_owned(),
+        }
+    }
 }
 
 impl App {
-    /// Whether the bar has somewhere to work: a folder that was opened, and nothing in the way.
+    /// Whether the bar has somewhere to work, and nothing in the way.
     pub fn can_jump(&self) -> bool {
         let busy = self.is_applying() || self.is_building() || self.look.is_some();
         // What is shown there is the past.
         let busy = busy || self.looking_back().is_some();
-        let setting_up = matches!(self.page, Page::Setup(_) | Page::Welcome) || self.lesson.is_some();
-        let somewhere = self.folder.path.is_dir() || self.page == Page::All;
-        !busy && !setting_up && somewhere
+        let setting_up = matches!(self.page, Page::Setup(_)) || self.lesson.is_some();
+        !busy && !setting_up && !self.bar_roots().is_empty()
     }
 
     /// Opens the bar, or closes it.
@@ -177,11 +329,30 @@ impl App {
         self.folder.menu = None;
         self.icon_picker = None;
         self.close_bar_window();
-        let roots = match self.page {
-            Page::All => self.saved_roots(),
-            _ => vec![self.folder.path.clone()],
-        };
+        let roots = self.bar_roots();
+        // What is open is what is meant, most of the time. It is written there, so it can be seen and taken away.
+        let here = roots.iter().filter(|_| self.page == Page::Folder).find(|root| **root == self.folder.path);
+        let starts = here.map(|here| {
+            let same = roots.iter().filter(|root| name_of(root) == name_of(here)).count();
+            let name = if same > 1 { longer_name(here) } else { name_of(here) };
+            // The words go on after it.
+            t!("In {folder}, ", folder = name)
+        });
         self.open_jump_in(roots);
+        if let Some(starts) = starts {
+            self.jump.query = TextEdit::new(starts);
+            self.jump_typed();
+        }
+    }
+
+    /// Where the bar looks: the folders of the sidebar, and one that is only open.
+    fn bar_roots(&self) -> Vec<PathBuf> {
+        let mut roots = self.saved_roots();
+        let open = &self.folder.path;
+        if self.page == Page::Folder && open.is_dir() && !roots.contains(open) {
+            roots.push(open.clone());
+        }
+        roots
     }
 
     /// The folders of the sidebar that are there now.
@@ -201,7 +372,8 @@ impl App {
             used.into_iter().flat_map(|(root, rules)| folders_of(root, rules.into_iter())).collect();
         folders.sort();
         folders.dedup();
-        self.jump = Jump { open: true, roots, folders, ..Jump::default() };
+        let spots = Spots::of(&roots);
+        self.jump = Jump { open: true, roots, spots, folders, ..Jump::default() };
     }
 
     /// Gets the bar ready for a window of its own, unless there is no folder to work in yet.
@@ -224,10 +396,7 @@ impl App {
 
     /// Something was typed in the bar.
     pub fn jump_typed(&mut self) {
-        let read = {
-            let root = self.jump.roots.first().cloned().unwrap_or_default();
-            understand(&self.jump.query.text, &root, &self.jump.folders)
-        };
+        let read = understand(&self.jump.query.text, &self.jump.spots, &self.jump.folders);
         self.jump_understood(read);
     }
 
@@ -240,15 +409,21 @@ impl App {
         jump.plans.clear();
         (jump.unticked, jump.ticked) = Default::default();
         jump.read = read;
+        let places = &jump.read.places;
+        let all: Vec<usize> = if places.is_empty() { jump.spots.saved().collect() } else { places.clone() };
+        jump.roots = all.into_iter().map(|at| jump.spots.all[at].path.clone()).collect();
         jump.asked = false;
         // A command only runs for a rule that someone saved with it.
         let Some(rule) = jump.read.rule.clone().filter(|rule| rule.also.run.is_none()) else { return self.fit_bar() };
         jump.working = true;
         let (roots, search) = (jump.roots.clone(), jump.search.clone());
+        let saved: Vec<PathBuf> = jump.spots.saved().map(|at| jump.spots.all[at].path.clone()).collect();
         self.run(move |sorta, link| {
             let job = Job { cancelled: Some(&search), progress: None };
+            // Also the folders that aren't looked in keep their files.
+            let names: Vec<String> =
+                all::roots(roots.iter().cloned().chain(saved)).into_iter().map(|(_, root)| root).collect();
             let real = all::roots(roots.into_iter());
-            let names: Vec<String> = real.iter().map(|(_, root)| root.clone()).collect();
             let (mut plans, mut stuck) = (Vec::new(), None);
             for (at, (root, _)) in real.iter().enumerate() {
                 let request = Request { root: root.clone(), ..Request::default() };
@@ -314,16 +489,28 @@ impl App {
             // The window of Sorta may be looking at how a folder was, which this changes.
             self.stop_looking_back();
             self.apply_many(changes);
-        } else if self.page == Page::All {
-            self.close_jump();
-            self.apply_many(changes);
-        } else if let Some((plan, ids)) = changes.into_iter().next() {
-            let left_out = plan.operations.iter().filter(|op| !ids.contains(&op.id)).map(|op| op.source.clone());
-            let left_out = left_out.collect();
-            let root = std::mem::take(&mut self.jump.roots).swap_remove(0);
-            self.close_jump();
-            self.open_folder(root);
-            self.apply_plan(plan, left_out);
+            return;
+        }
+        if self.page == Page::Welcome {
+            // Nothing is on screen yet, so it shows where this happens.
+            match self.jump.rule_folder().map(Path::to_path_buf).filter(|_| changes.len() == 1) {
+                Some(folder) => self.open_folder(folder),
+                None if self.has_all() => self.open_all(),
+                None => {}
+            }
+        }
+        let real = dunce::canonicalize(&self.folder.path).unwrap_or_else(|_| self.folder.path.clone());
+        self.close_jump();
+        match changes.as_slice() {
+            // The files of the folder on screen are seen moving.
+            [(plan, ids)] if self.page == Page::Folder && Path::new(&plan.root) == real => {
+                let left_out = plan.operations.iter().filter(|op| !ids.contains(&op.id)).map(|op| op.source.clone());
+                self.apply_plan(plan.clone(), left_out.collect());
+            }
+            _ => {
+                self.typed_sort = true;
+                self.apply_many(changes);
+            }
         }
     }
 
@@ -356,7 +543,7 @@ impl App {
     /// Opens the typed words as a rule, to be looked at and saved there.
     pub fn jump_keep(&mut self) {
         let Some(rule) = self.jump.read.rule.clone().filter(|_| !self.jump.read.finds) else { return };
-        let Some(root) = self.jump.one_folder().map(Path::to_path_buf) else { return };
+        let Some(root) = self.jump.rule_folder().map(Path::to_path_buf) else { return };
         let outside = self.close_bar_window();
         self.close_jump();
         self.open_folder(root);
@@ -375,14 +562,14 @@ impl App {
         let nothing = !jump.plans.is_empty()
             && jump.operations().next().is_none()
             && (jump.read.finds || jump.plans.iter().all(|plan| plan.skipped.is_empty()));
-        jump.stuck.clone().or_else(|| jump.read.why_not.clone().filter(|_| jump.asked || !jump.read.typing)).or_else(
-            || {
-                let name = match jump.roots.as_slice() {
-                    [root] => crate::rows::file_name(&root.to_string_lossy()).to_owned(),
-                    _ => t!("All folders").to_owned(),
-                };
-                nothing.then(|| t!("Nothing in {folder} fits.", folder = name))
-            },
-        )
+        let names = jump.read.names.join("\u{201d}, \u{201c}");
+        let names =
+            (!names.is_empty()).then(|| t!("Only files with \u{201c}{words}\u{201d} in their name.", words = names));
+        let in_the_way = jump.read.why_not.clone().filter(|_| jump.asked || !jump.read.typing);
+        jump.stuck.clone().or(in_the_way).or_else(|| {
+            let nothing = nothing.then(|| t!("Nothing in {folder} fits.", folder = jump.place()));
+            let said: Vec<String> = [nothing, names].into_iter().flatten().collect();
+            (!said.is_empty()).then(|| said.join(" "))
+        })
     }
 }

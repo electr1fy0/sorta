@@ -363,12 +363,23 @@ impl App {
         let failed = done.is_none().then(|| self.history_note.clone()).flatten();
         let note = self.history_note.clone();
         self.jump_finished(done.as_ref(), note.as_deref());
-        let here = self.page == Page::All || self.page == Page::Folder && outcome.records.iter().any(|r| self.shows(r));
-        self.folder.finished = done.filter(|_| here);
+        let on_list = matches!(self.page, Page::Folder | Page::All);
+        // What was typed in the bar is said on whatever page that was.
+        let typed = std::mem::take(&mut self.typed_sort);
+        if typed && !on_list {
+            self.drops.here = true;
+            self.drops.done.extend(done);
+            self.folder.finished = None;
+        } else {
+            let here = typed || self.page == Page::All || on_list && outcome.records.iter().any(|r| self.shows(r));
+            self.folder.finished = done.filter(|_| here);
+        }
         self.refresh();
         match self.page {
             // Nothing is read there that could clear it.
             Page::Folder | Page::All => self.folder.error = failed,
+            // History has the note itself.
+            Page::Rules | Page::Settings if typed => self.notice = failed,
             _ => {}
         }
         self.load_history();

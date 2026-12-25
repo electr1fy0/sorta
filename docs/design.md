@@ -609,10 +609,26 @@ at the menu bar icon. If there is no icon to come back from, ⌘Q quits too.
 
 ## Sorting by typing
 
-⌘K (Ctrl+K) opens a bar over the window, on the folder that is open, or on every folder from All. What is typed there is read by the same
-`sentence.rs` as the search of the rule builder, so there is no second way to read words and no model. The bar
-turns it into a rule that is never saved, shows what `Sorta::plan_once` would do, and Return applies that plan
-like any other change, so it is in History and can be undone.
+⌘K (Ctrl+K) opens a bar over the window, on any page. What is typed there is read by the same `sentence.rs` as the
+search of the rule builder, so there is no second way to read words and no model. The bar turns it into a rule that
+is never saved, shows what `Sorta::plan_once` would do, and Return applies that plan like any other change, so it is
+in History and can be undone.
+
+It looks in every folder of the sidebar, unless the words name the ones to look in: `PDFs in Downloads to Work`,
+`screenshots on my desktop to Trash`, `PDFs except in Work to Documents`. A folder right inside one of them can be
+named too. Over an open folder the bar starts with `In Downloads, ` typed already, which can be seen and deleted. A
+folder that is named later in the words counts instead of that one. Naming a folder doesn't add the folders inside
+it: `including subfolders` does, and those that are in the sidebar themselves keep their files.
+
+- `in Work` is where to look. After `put`, `save` and the like it is where files go, unless the words also say `to`.
+- `to Work` goes to the folder of the sidebar with that name, and otherwise to one of that name inside the folder the
+  files are in. A folder that is named and has a `Work` inside it already uses that one. `~/Documents/Work` always
+  means itself.
+- `in Recipts to Work`, with no such folder, does nothing and says so.
+- Words that mean nothing else are looked for in names: `invoices to Bills` takes files with `invoice` in their name,
+  and the bar says so below the field. It can only take fewer files. Next to `or`, and for words such as `old` and
+  `big` that say something Sorta can't measure, it does nothing instead. The rule builder doesn't do this, because a
+  rule is kept.
 
 Words that only say which files, such as `PDFs over 50 MB`, list them. Nothing can be ticked or moved until
 the words also say what happens.
@@ -620,15 +636,14 @@ the words also say what happens.
 Nothing is guessed. Return does nothing while a word isn't understood, while the words don't say which files
 and what happens to them, or while the plan is still on its way. A command is never run from the bar.
 **Keep as a rule** opens the rule in the builder, where it is saved or not. It is offered while the files are all
-in one folder.
+in one folder of the sidebar.
 
 On several folders, each is planned by itself and keeps its files to itself, also when one is inside another. One
 press moves them all and one Undo takes them back.
 
 ### From any app
 
-A shortcut (Ctrl+Option+K, or Ctrl+Alt+K) opens the bar in a window of its own, over every folder of the sidebar
-(`global.rs`). Sorta's window stays closed. The window is as tall as what is in it, closes on Escape or a click
+A shortcut (Ctrl+Option+K, or Ctrl+Alt+K) opens the same bar in a window of its own (`global.rs`). It starts empty. Sorta's window stays closed. The window is as tall as what is in it, closes on Escape or a click
 elsewhere, and after Return it says what it did, with Undo. Settings changes the shortcut or turns it off
 (Backspace). If another app has the keys, Settings says so there. Before there is a folder to sort, the keys open
 Sorta's window.

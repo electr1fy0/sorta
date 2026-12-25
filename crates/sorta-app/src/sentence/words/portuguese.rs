@@ -6,6 +6,19 @@ use crate::sentence::Tag;
 
 pub(super) const LEXICON: Lexicon = Lexicon {
     phrases: &[
+        (
+            Tag::In,
+            "em {}|no {}|na {}|nos {}|nas {}|na pasta {}|na pasta de {}|na minha pasta {}|no meu {}|nos meus {}|dentro de {}|que estão em {}|que estão no {}|só em {}|só no {}|apenas em {}",
+        ),
+        (
+            Tag::InSaved,
+            "de {}|do {}|da {}|dos {}|das {}|da pasta {}|da pasta de {}|da minha pasta {}|do meu {}|dos meus {}|pasta {}|meus {}|meu {}",
+        ),
+        (
+            Tag::Everywhere,
+            "em todo lugar|em todos os lugares|em todo o lado|em todas as pastas|em todas as minhas pastas|em qualquer pasta|de todas as pastas",
+        ),
+        (Tag::Copy, "copiar|copie|copia|faça uma cópia de"),
         (Tag::Kind("Images"), "imagens|imagem|fotos|foto"),
         (Tag::Kind("Documents"), "documentos|documento"),
         (Tag::Kind("Videos"), "vídeos|vídeo|filmes|filme"),
@@ -26,7 +39,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         ),
         (
             Tag::Newer,
-            "mais novos que {}|mais recentes que {}|mais novo que {}|dos últimos {}|das últimas {}|nos últimos {}|com menos de {} de idade|da semana passada{=1 week}|da última semana{=1 week}|do mês passado{=1 month}|de ontem{=1 day}",
+            "mais novos que {}|mais recentes que {}|mais novo que {}|dos últimos {}|das últimas {}|nos últimos {}|com menos de {} de idade|da semana passada{=1 week}|da última semana{=1 week}|do mês passado{=1 month}|de ontem{=1 day}|de hoje{=1 day}|hoje{=1 day}|ontem{=1 day}|desta semana{=1 week}|dessa semana{=1 week}|esta semana{=1 week}|semana passada{=1 week}|deste mês{=1 month}|desse mês{=1 month}|este mês{=1 month}|mês passado{=1 month}|deste ano{=1 year}|este ano{=1 year}",
         ),
         (
             Tag::Unused,
@@ -49,7 +62,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Tagged, "com a etiqueta {}|com a tag {}|etiquetados como {}|marcados como {}"),
         (
             Tag::Trash,
-            "mover para a lixeira|mover para o lixo|para a lixeira|para o lixo|na lixeira|excluir|exclui|apagar|apaga|eliminar|deletar",
+            "mover para a lixeira|mover para o lixo|para a lixeira|para o lixo|na lixeira|excluir|exclui|apagar|apaga|eliminar|deletar|exclua|apague|elimine|remova|remover|jogue fora|jogar fora|delete|livre-se de|mande para a lixeira|para a reciclagem",
         ),
         (Tag::Split(Split::Year), "por ano|uma pasta por ano|em pastas por ano"),
         (Tag::Split(Split::Month), "por mês|uma pasta por mês|em pastas por mês|mensalmente"),
@@ -59,7 +72,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Label, "etiquetar como {}|marcar como {}|adicionar a etiqueta {}|adicionar a tag {}"),
         (
             Tag::To,
-            "para a pasta {}|na pasta {}|para uma pasta chamada {}|mover para {}|mova para {}|para {}|em {}|-> {}|→ {}",
+            "para a pasta {}|na pasta {}|para uma pasta chamada {}|mover para {}|mova para {}|para {}|em {}|-> {}|→ {}|para a pasta de {}|para a minha pasta {}|para minha pasta {}|para o {}|para os {}|para meu {}|para uma nova pasta chamada {}|numa pasta chamada {}|em uma pasta chamada {}|na minha pasta {}",
         ),
         (Tag::Clean, "limpar os nomes|limpar nomes|limpar o nome"),
         (Tag::Case(Case::Lower), "em minúsculas|minúsculas"),
@@ -69,9 +82,23 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::And, "e|e depois|depois"),
         (
             Tag::Filler,
-            "mover|mova|colocar|coloque|pôr|organizar|organize|quero|por favor|todos|todas|os|as|o|a|meus|minhas|estes|um|uma|arquivos|arquivo|ficheiros|ficheiro|que são|que estão|também",
+            "mover|mova|colocar|coloque|pôr|organizar|organize|quero|por favor|todos|todas|os|as|o|a|meus|minhas|estes|um|uma|arquivos|arquivo|ficheiros|ficheiro|que são|que estão|também|procure|procurar|busque|buscar|encontre|encontrar|mostre|mostrar|mostre-me|leve|levar|envie|enviar|mande|mandar|guarde|guardar|ponha|coloca|move|arrume|arrumar|meu|minha|só|apenas|onde estão|baixados|baixadas|que baixei|quero mover|do|da|dos|das|de",
         ),
     ],
+    places: &[
+        ("Transferências", "Downloads"),
+        ("Mesa", "Desktop"),
+        ("Área de Trabalho", "Desktop"),
+        ("Documentos", "Documents"),
+        ("Imagens", "Pictures"),
+        ("Música", "Music"),
+        ("Músicas", "Music"),
+        ("Filmes", "Movies"),
+        ("Vídeos", "Movies"),
+    ],
+    puts: "coloque|colocar|coloca|ponha|pôr|guarde|guardar",
+    small: "de|do|da|em|no|na|a|ao|com|por|para|desde|até|que|se|quando|entre|nunca|nenhum|velho|velhos|velha|velhas|antigo|antigos|antiga|antigas|novo|novos|nova|novas|recente|recentes|grande|grandes|pequeno|pequenos|pequena|pequenas|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|segunda|terça|quarta|quinta|sexta|sábado|domingo|renomear",
+    loose: "em|na pasta|dentro de",
     numbers: &[
         ("alguns", 3),
         ("um", 1),

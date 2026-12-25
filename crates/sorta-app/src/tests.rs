@@ -2870,6 +2870,16 @@ fn a_sentence_stays_in_the_box_whatever_its_files_are() {
     }
 }
 
+#[test]
+fn a_rule_can_name_the_folder_that_it_is_for() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_keys("pdfs in Downloads to Bills");
+    assert_eq!(ui.app().rule.folder.text, "Bills");
+    assert!(ui.app().rule.is_said() && ui.app().rule.lines.len() == 1);
+}
+
 /// Opens the bar with its keys and types into it.
 fn typed_in_bar(words: &str) -> Ui {
     let mut ui = Ui::open();
@@ -2903,7 +2913,7 @@ fn a_file_that_is_left_out_of_a_typed_sort_stays() {
 
 #[test]
 fn return_does_nothing_until_every_word_is_understood() {
-    for words in ["move PDFs gently to Work", "move to Work", "move PDFs to Work and trash"] {
+    for words in ["don't move PDFs to Work", "move to Work", "move PDFs to Work and trash", "PDFs in Recipts to Work"] {
         let mut ui = typed_in_bar(words);
         ui.press(Key::Enter);
         assert!(ui.app().jump.open && ui.app().jump.plans.is_empty(), "{words}");
@@ -2919,7 +2929,7 @@ fn escape_closes_the_bar_and_nothing_else_listens_while_it_is_open() {
     ui.press(Key::Escape);
     assert!(!ui.app().jump.open && !ui.downloads.join("Work").exists());
     ui.shortcut(Key::Text("k".into()));
-    assert!(ui.app().jump.open && ui.app().jump.query.text.is_empty(), "it starts empty again");
+    assert!(ui.app().jump.open && ui.app().jump.query.text == "In Downloads, ", "it starts again");
 }
 
 #[test]
@@ -3021,6 +3031,124 @@ fn the_bar_on_the_all_page_works_on_every_folder() {
     ui.press(Key::Enter);
     assert!(!ui.app().jump.open && ui.app().page == Page::All);
     assert!(desktop.join("Work/Plan.pdf").exists() && ui.downloads.join("Work/Invoice April.pdf").exists());
+}
+
+impl Ui {
+    /// Opens the bar over the first folder and types this in place of what it starts with.
+    fn type_instead(&mut self, words: &str) {
+        self.rt.update(|app, _| {
+            app.open_folder(app.settings.folders[0].path.clone());
+            app.settle();
+        });
+        self.shortcut(Key::Text("k".into()));
+        self.rt.update(|app, _| app.jump.query = TextEdit::default());
+        self.type_keys(words);
+    }
+}
+
+/// The bar over the window, with a PDF in each of the first two folders and these words in place of what it starts with.
+fn bar_with_two_pdfs(words: &str) -> (Ui, PathBuf) {
+    let app = scenes::demo();
+    let desktop = app.settings.folders[1].path.clone();
+    std::fs::write(desktop.join("Plan.pdf"), "plan").unwrap();
+    let mut ui = Ui::with(app);
+    ui.type_instead(words);
+    (ui, desktop)
+}
+
+#[test]
+fn the_bar_over_an_open_folder_starts_with_its_name_and_covers_all_without_it() {
+    let mut ui = Ui::open();
+    ui.shortcut(Key::Text("k".into()));
+    assert_eq!(ui.app().jump.query.text, "In Downloads, ");
+    assert!(ui.app().jump.roots.len() == 1 && !ui.sees("jump-note"));
+    let (mut ui, desktop) = bar_with_two_pdfs("PDFs to Taxes");
+    assert!(ui.sees("jump-hit:0:Invoice April.pdf") && ui.sees("jump-hit:1:Plan.pdf"));
+    ui.click("jump-go");
+    assert!(desktop.join("Taxes/Plan.pdf").exists() && ui.downloads.join("Taxes/Invoice April.pdf").exists());
+    assert!(ui.app().folder.finished.is_some() && ui.app().page == Page::Folder);
+}
+
+#[test]
+fn a_folder_that_is_named_is_the_only_one_that_is_looked_in() {
+    for words in ["PDFs in Desktop to Taxes", "PDFs not in Downloads to Taxes"] {
+        let (mut ui, desktop) = bar_with_two_pdfs(words);
+        ui.click("jump-go");
+        assert!(desktop.join("Taxes/Plan.pdf").exists() && ui.downloads.join("Invoice April.pdf").exists(), "{words}");
+        // What happened is said here too, though the files are in another folder.
+        assert!(ui.app().folder.finished.is_some(), "{words}");
+    }
+}
+
+#[test]
+fn files_can_be_sent_to_another_folder_of_the_sidebar_by_its_name() {
+    let (mut ui, desktop) = bar_with_two_pdfs("PDFs in Downloads to desktop");
+    ui.click("jump-go");
+    assert!(desktop.join("Invoice April.pdf").exists() && !ui.downloads.join("Invoice April.pdf").exists());
+    assert!(!ui.downloads.join("desktop").exists());
+    // Those that are there already stay.
+    let (mut ui, desktop) = bar_with_two_pdfs("PDFs to Desktop");
+    assert!(ui.sees("jump-hit:0:Invoice April.pdf") && !ui.sees("jump-hit:1:Plan.pdf"));
+    ui.click("jump-go");
+    assert!(desktop.join("Invoice April.pdf").exists() && desktop.join("Plan.pdf").exists());
+}
+
+#[test]
+fn a_folder_inside_one_of_the_sidebar_can_be_named_too() {
+    let app = scenes::demo();
+    let downloads = app.settings.folders[0].path.clone();
+    std::fs::create_dir_all(downloads.join("Taxes")).unwrap();
+    std::fs::create_dir_all(downloads.join("Bills")).unwrap();
+    std::fs::write(downloads.join("Taxes/Old.pdf"), "old").unwrap();
+    let mut ui = Ui::with(app);
+    ui.type_instead("PDFs in Taxes to Bills");
+    assert!(ui.sees("jump-hit:Old.pdf") && !ui.sees("jump-keep"), "rules are for folders of the sidebar");
+    ui.click("jump-go");
+    assert!(downloads.join("Bills/Old.pdf").exists() && downloads.join("Invoice April.pdf").exists());
+}
+
+#[test]
+fn other_words_are_looked_for_in_names() {
+    let mut ui = typed_in_bar("april invoices to Work");
+    assert!(ui.sees("jump-note"), "it says so");
+    ui.press(Key::Enter);
+    assert!(!ui.downloads.join("Work").exists(), "the month could be the date");
+    let mut ui = typed_in_bar("invoices to Work");
+    assert!(ui.sees("jump-note") && ui.sees("jump-hit:Invoice April.pdf"));
+    ui.click("jump-go");
+    assert!(ui.downloads.join("Work/Invoice April.pdf").exists());
+}
+
+#[test]
+fn the_bar_opens_before_any_folder_is_and_shows_where_it_sorted() {
+    for (words, page) in [("PDFs in Downloads to Taxes", Page::Folder), ("PDFs to Taxes", Page::All)] {
+        let app = scenes::demo();
+        let desktop = app.settings.folders[1].path.clone();
+        std::fs::write(desktop.join("Plan.pdf"), "plan").unwrap();
+        let mut ui = Ui::with(app);
+        ui.rt.update(|app, _| app.page = Page::Welcome);
+        ui.shortcut(Key::Text("k".into()));
+        ui.type_keys(words);
+        ui.press(Key::Enter);
+        assert!(ui.downloads.join("Taxes/Invoice April.pdf").exists() && ui.app().page == page, "{words}");
+        assert_eq!(desktop.join("Taxes/Plan.pdf").exists(), page == Page::All);
+        assert!(ui.app().folder.finished.is_some(), "{words}");
+    }
+}
+
+#[test]
+fn the_bar_opens_from_any_page_and_says_there_what_it_did() {
+    let mut ui = Ui::open();
+    ui.shortcut(Key::Text("2".into()));
+    assert!(ui.app().page == Page::Rules);
+    ui.shortcut(Key::Text("k".into()));
+    assert!(ui.app().jump.open && ui.app().jump.query.text.is_empty());
+    ui.type_keys("PDFs in Downloads to Work");
+    ui.press(Key::Enter);
+    assert!(ui.app().page == Page::Rules && ui.downloads.join("Work/Invoice April.pdf").exists());
+    assert!(ui.sees("toasts"));
+    ui.shortcut(Key::Text("z".into()));
+    assert!(ui.downloads.join("Invoice April.pdf").exists());
 }
 
 #[test]

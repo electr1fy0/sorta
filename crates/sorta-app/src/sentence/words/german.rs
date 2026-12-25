@@ -6,6 +6,16 @@ use crate::sentence::Tag;
 
 pub(super) const LEXICON: Lexicon = Lexicon {
     phrases: &[
+        (
+            Tag::In,
+            "in {}|im {}|im ordner {}|im {}-ordner|in meinem {}|in dem ordner {}|in meinem ordner {}|innerhalb von {}|auf dem {}|auf {}|auf meinem {}|die in {} liegen|die auf dem {} liegen|nur in {}|nur auf dem {}",
+        ),
+        (
+            Tag::InSaved,
+            "aus {}|aus dem {}|aus dem ordner {}|aus meinem {}|aus meinem ordner {}|von {}|vom {}|von meinem {}|ordner {}|{}-ordner|meine {}|mein {}",
+        ),
+        (Tag::Everywhere, "überall|in allen ordnern|in allen meinen ordnern|in jedem ordner|aus allen ordnern"),
+        (Tag::Copy, "kopiere|kopier"),
         (Tag::Kind("Images"), "bilder|bildern|bild|fotos|foto"),
         (Tag::Kind("Documents"), "dokumente|dokumenten|dokument"),
         (Tag::Kind("Videos"), "videos|video|filme|filmen"),
@@ -26,7 +36,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Older, "älter als {}|{} alt oder älter|{} oder älter|mehr als {} alt|älter als {} sind|vor mehr als {}"),
         (
             Tag::Newer,
-            "neuer als {}|jünger als {}|weniger als {} alt|aus den letzten {}|der letzten {}|in den letzten {}|von den letzten {}|von letzter woche{=1 week}|letzter woche{=1 week}|der letzten woche{=1 week}|aus der letzten woche{=1 week}|von gestern{=1 day}",
+            "neuer als {}|jünger als {}|weniger als {} alt|aus den letzten {}|der letzten {}|in den letzten {}|von den letzten {}|von letzter woche{=1 week}|letzter woche{=1 week}|der letzten woche{=1 week}|aus der letzten woche{=1 week}|von gestern{=1 day}|von heute{=1 day}|heute{=1 day}|gestern{=1 day}|dieser woche{=1 week}|von dieser woche{=1 week}|aus dieser woche{=1 week}|diese woche{=1 week}|letzte woche{=1 week}|dieses monats{=1 month}|von diesem monat{=1 month}|aus diesem monat{=1 month}|letzten monat{=1 month}|vom letzten monat{=1 month}|des letzten monats{=1 month}|aus dem letzten monat{=1 month}|dieses jahres{=1 year}|aus diesem jahr{=1 year}",
         ),
         (
             Tag::Unused,
@@ -49,20 +59,20 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Tagged, "mit dem tag {}|mit tag {}|getaggt mit {}"),
         (
             Tag::Trash,
-            "in den papierkorb verschieben|in den papierkorb legen|in den papierkorb bewegen|in den papierkorb|in den müll|löschen|lösche|wegwerfen",
+            "in den papierkorb verschieben|in den papierkorb legen|in den papierkorb bewegen|in den papierkorb|in den müll|löschen|lösche|wegwerfen|entferne|entfernen|lösch|wirf weg|wirf|weg|in den papierkorb werfen|zum papierkorb",
         ),
         (Tag::Split(Split::Year), "nach jahr|nach jahren|jährlich|ein ordner je jahr|in jahresordner"),
         (Tag::Split(Split::Month), "nach monat|nach monaten|monatlich|ein ordner je monat|in monatsordner"),
         (Tag::Split(Split::Day), "nach tag|nach datum|täglich|ein ordner je tag|in tagesordner"),
         (
             Tag::CopyTo,
-            "kopie in {}|mit einer kopie in {}|und eine kopie in {}|kopieren nach {}|kopiere nach {}|sichern in {}",
+            "kopie in {}|mit einer kopie in {}|und eine kopie in {}|kopieren nach {}|kopiere nach {}|sichern in {}|nach {} kopieren|in {} kopieren|in den ordner {} kopieren|auf den {} kopieren",
         ),
         (Tag::RenameTo, "umbenennen in {}|in {} umbenennen"),
         (Tag::Label, "taggen als {}|taggen mit {}|mit {} taggen|den tag {} hinzufügen"),
         (
             Tag::To,
-            "nach {} verschieben|in {} verschieben|in den ordner {} verschieben|nach {} bewegen|in {} bewegen|in den ordner {}|in einen ordner namens {}|verschiebe nach {}|verschieben nach {}|nach {}|zu {}|in {}|-> {}|→ {}",
+            "nach {} verschieben|in {} verschieben|in den ordner {} verschieben|nach {} bewegen|in {} bewegen|in den ordner {}|in einen ordner namens {}|verschiebe nach {}|verschieben nach {}|nach {}|zu {}|in {}|-> {}|→ {}|in den {} ordner|in den {}-ordner|in meinen ordner {}|in meinen {}|auf den {}|auf meinen {}|nach {} verschieben und|zu {} verschieben|in {} legen|in {} packen|in {} ablegen|in einen neuen ordner {}|in den ordner {} verschieben",
         ),
         (Tag::Clean, "namen aufräumen|die namen aufräumen|namen bereinigen"),
         (Tag::Case(Case::Lower), "kleinbuchstaben|in kleinbuchstaben"),
@@ -72,9 +82,20 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::And, "und|sowie|und dann|dann"),
         (
             Tag::Filler,
-            "verschiebe|verschieben|bewege|bewegen|lege|legen|sortiere|sortieren|bitte|alle|die|der|das|den|dem|meine|meinen|diese|ein|eine|einen|dateien|datei|die sind|welche|sind|ist|ich will|ich möchte|auch",
+            "verschiebe|verschieben|bewege|bewegen|lege|legen|sortiere|sortieren|bitte|alle|die|der|das|den|dem|meine|meinen|diese|ein|eine|einen|dateien|datei|die sind|welche|sind|ist|ich will|ich möchte|auch|suche|such|finde|zeige|zeig|zeig mir|zeige mir|räume|packe|pack|tu|nimm|alle meine|mein|ordne|nur|bitte alle|sammle|dir|mir|wo sind|heruntergeladene|heruntergeladenen|speichere",
         ),
     ],
+    places: &[
+        ("Schreibtisch", "Desktop"),
+        ("Dokumente", "Documents"),
+        ("Bilder", "Pictures"),
+        ("Musik", "Music"),
+        ("Filme", "Movies"),
+        ("Videos", "Movies"),
+    ],
+    puts: "lege|leg|packe|pack|tu|speichere|verschiebe|verschieb",
+    small: "von|vom|zu|zum|in|im|auf|aus|mit|für|bei|seit|bis|vor|nach|als|wenn|kein|keine|nie|alt|alte|alten|älter|ältere|neu|neue|neuen|neuer|neueste|groß|große|großen|größer|klein|kleine|kleinen|kleiner|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|kopieren|umbenennen",
+    loose: "in|auf",
     numbers: &[
         ("ein paar", 3),
         ("ein", 1),
