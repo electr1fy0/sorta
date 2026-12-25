@@ -280,11 +280,12 @@ impl Sorta {
             );
         }
         let folder = folder_in(&plan.root, &plan.into);
+        // Only an undo needs to know what came before. Anything else only has to know what was interrupted.
         let read;
         let records = match known {
             Some(records) => records,
             None => {
-                read = self.records(None)?;
+                read = if plan.undo_of.is_some() { self.records(None)? } else { self.pending()? };
                 &read
             }
         };
@@ -504,7 +505,8 @@ impl Sorta {
 
     /// Transactions that were interrupted. A running one isn't listed.
     pub fn interrupted(&self) -> Result<Vec<Record>> {
-        let pending: Vec<_> = self.records(None)?.into_iter().filter(Record::is_pending).collect();
+        let mut pending = self.pending()?;
+        pending.sort_by_key(|record| std::cmp::Reverse(record.created_at));
         if pending.is_empty() {
             return Ok(pending);
         }
@@ -514,50 +516,92 @@ impl Sorta {
         Ok(if running { Vec::new() } else { pending })
     }
 
+    /// The records on disk. Each is its own file.
+    fn record_files(&self) -> Result<Vec<PathBuf>> {
+        let dir = self.records_dir();
+        let entries = match std::fs::read_dir(&dir) {
+            Ok(entries) => entries,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(Vec::new()),
+            Err(e) => return Err(Error::io(&dir, &e)),
+        };
+        let paths = entries.flatten().map(|entry| entry.path());
+        Ok(paths.filter(|path| path.extension().is_some_and(|extension| extension == "json")).collect())
+    }
+
+    /// Changes that were interrupted or are running now. Every change asks this first, so only those are read in
+    /// full: of the others, a long history is just looked over.
+    fn pending(&self) -> Result<Vec<Record>> {
+        #[derive(Deserialize)]
+        struct Head {
+            status: Status,
+        }
+        let files = self.record_files()?;
+        let found = Job::default().each("history", &files, |path| {
+            let data = std::fs::read(path).map_err(|e| Error::io(path, &e))?;
+            let head = serde_json::from_slice::<Head>(&data);
+            let pending = head.is_ok_and(|head| matches!(head.status, Status::Applying | Status::NeedsAttention));
+            // A broken record is left out here as everywhere.
+            Ok(if pending { serde_json::from_slice::<Record>(&data).ok() } else { None })
+        })?;
+        let mut records = crate::legacy::history(&self.data_dir);
+        records.retain(Record::is_pending);
+        for record in found {
+            records.extend(record?);
+        }
+        Ok(records)
+    }
+
     /// Past changes, newest first, for one folder or all of them.
     pub fn records(&self, root: Option<&Path>) -> Result<Vec<Record>> {
         let root = root.map(Root::open).transpose()?;
-        let dir = self.records_dir();
         let mut records = crate::legacy::history(&self.data_dir);
-        let entries = match std::fs::read_dir(&dir) {
-            Ok(entries) => Some(entries),
-            Err(e) if e.kind() == io::ErrorKind::NotFound => None,
-            Err(e) => return Err(Error::io(&dir, &e)),
-        };
-        for entry in entries.into_iter().flatten().flatten() {
-            let path = entry.path();
-            if path.extension().is_none_or(|extension| extension != "json") {
-                continue;
-            }
-            let data = std::fs::read(&path).map_err(|e| Error::io(&path, &e))?;
+        let files = self.record_files()?;
+        // A long history takes a while to read, so it is read on several threads.
+        let read = Job::default().each("history", &files, |path| {
+            let data = std::fs::read(path).map_err(|e| Error::io(path, &e))?;
             // One file that a full disk or a sync tool broke must not keep Sorta from sorting and from undoing
             // everything else. It stays where it is.
-            let Ok(record) = serde_json::from_slice::<Record>(&data) else { continue };
-            records.push(record);
+            Ok(serde_json::from_slice::<Record>(&data).ok())
+        })?;
+        for record in read {
+            records.extend(record?);
         }
         records.sort_by_key(|record| std::cmp::Reverse(record.created_at));
         mark_undone(&mut records);
         if let Some(root) = root {
-            // The folder can have been renamed or moved since. It is the same one if it is the same object, made at the
-            // same time, and nothing is where it was.
-            let renamed = |record: &Record| {
-                let (old, new) = (&record.root_fingerprint, &root.fingerprint);
-                record.root != root.text
-                    && old.same_object(new)
-                    && old.created != 0
-                    && old.created == new.created
-                    && !Path::new(&record.root).exists()
-            };
-            for record in records.iter_mut().filter(|record| renamed(record)) {
-                record.root.clone_from(&root.text);
-                // Legacy history has no file of its own to write.
-                if dir.join(format!("{}.json", record.id)).is_file() {
-                    self.save(record)?;
-                }
-            }
+            self.follow_renames(&mut records, &root)?;
             records.retain(|record| record.folder() == root.text);
         }
         Ok(records)
+    }
+
+    /// The folder can have been renamed or moved since a change. It is the same one if it is the same object, made at
+    /// the same time, and nothing is where it was.
+    fn follow_renames(&self, records: &mut [Record], root: &Root) -> Result<()> {
+        let renamed = |record: &Record| {
+            let (old, new) = (&record.root_fingerprint, &root.fingerprint);
+            record.root != root.text
+                && old.same_object(new)
+                && old.created != 0
+                && old.created == new.created
+                && !Path::new(&record.root).exists()
+        };
+        for record in records.iter_mut().filter(|record| renamed(record)) {
+            record.root.clone_from(&root.text);
+            // Legacy history has no file of its own to write.
+            if self.records_dir().join(format!("{}.json", record.id)).is_file() {
+                self.save(record)?;
+            }
+        }
+        Ok(())
+    }
+
+    /// All changes, newest first, and the name of a folder as they have it, for one reading of the history.
+    pub(crate) fn records_for(&self, root: &Path) -> Result<(Vec<Record>, String)> {
+        let root = Root::open(root)?;
+        let mut all = self.records(None)?;
+        self.follow_renames(&mut all, &root)?;
+        Ok((all, root.text))
     }
 
     pub fn find(&self, id: &str) -> Result<Record> {
@@ -567,19 +611,21 @@ impl Sorta {
     /// The last change to a folder with a file that can be put back now, or else the last one that can say why
     /// it has none.
     pub fn last_to_undo(&self, root: &Path) -> Result<Option<Record>> {
-        let records: Vec<_> = self.records(Some(root))?.into_iter().filter(Record::can_undo).collect();
-        // Read once, not again for every change that is tried.
-        let mut all = None;
-        for record in &records {
-            let all = match &all {
-                Some(all) => all,
-                None => all.insert(self.records(None)?),
-            };
-            if !self.undo_plan_from(all, &record.id)?.operations.is_empty() {
-                return Ok(Some(record.clone()));
+        Ok(self.last_undo(root)?.map(|(record, _)| record))
+    }
+
+    /// The same, with the plan that puts it back if looking for it already made one.
+    pub fn last_undo(&self, root: &Path) -> Result<Option<(Record, Option<Plan>)>> {
+        let (all, folder) = self.records_for(root)?;
+        let mut last = None;
+        for record in all.iter().filter(|record| record.folder() == folder && record.can_undo()) {
+            let plan = self.undo_plan_from(&all, &record.id)?;
+            if !plan.operations.is_empty() {
+                return Ok(Some((record.clone(), Some(plan))));
             }
+            last.get_or_insert(record);
         }
-        Ok(records.into_iter().next())
+        Ok(last.map(|record| (record.clone(), None)))
     }
 
     /// Proposes moving files back. Files that were moved or deleted since are left out, also if other files

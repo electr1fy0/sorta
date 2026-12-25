@@ -214,8 +214,8 @@ impl Sorta {
     /// What going back would do to a folder, for every moment there is to go back to.
     pub fn rewind(&self, root: &Path) -> Result<Rewind> {
         // Newest first. This also follows a folder that was renamed.
-        let mine: Vec<Record> = self.records(Some(root))?.into_iter().filter(Record::can_undo).collect();
-        let all = self.records(None)?;
+        let (all, folder) = self.records_for(root)?;
+        let mine: Vec<&Record> = all.iter().filter(|record| record.folder() == folder && record.can_undo()).collect();
         let folder = mine.first().map(|record| record.folder().into_owned());
         let folder = match folder {
             Some(folder) => PathBuf::from(folder),

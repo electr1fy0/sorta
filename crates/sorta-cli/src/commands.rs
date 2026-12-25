@@ -70,16 +70,20 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
             }
         }
         Command::Undo { dir, id } => {
-            let record = match (id, dir) {
-                (Some(id), _) => sorta.find(&id)?,
+            let plan = match (id, dir) {
+                (Some(id), _) => sorta.undo_plan(&sorta.find(&id)?.id)?,
                 (None, dir) => {
                     let dir = dir.unwrap_or_else(|| PathBuf::from("."));
-                    sorta
-                        .last_to_undo(&dir)?
-                        .ok_or_else(|| Error::new("nothing_to_undo", format!("nothing to undo in {}", dir.display())))?
+                    let (record, plan) = sorta.last_undo(&dir)?.ok_or_else(|| {
+                        Error::new("nothing_to_undo", format!("nothing to undo in {}", dir.display()))
+                    })?;
+                    match plan {
+                        Some(plan) => plan,
+                        None => sorta.undo_plan(&record.id)?,
+                    }
                 }
             };
-            review(&sorta, &sorta.undo_plan(&record.id)?, global, output)?;
+            review(&sorta, &plan, global, output)?;
         }
         Command::History { dir } => history(&sorta, dir.as_deref(), output)?,
         Command::Recover { dismiss } => recover(&sorta, dismiss, output)?,
