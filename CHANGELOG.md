@@ -25,6 +25,9 @@ Say where to look when you type a sort, see what each word became, and pick your
 
 ### Fixed
 
+- A rule that trashes files and keeps a copy leaves a file where it is when the copy can't be made, for example because the disk is full. Before, it said so but put the file in the Trash anyway.
+- Rules leave the copies that they made alone. With **Include subfolders**, they were copied again at each sort, and a rule for extra copies put them in the Trash.
+- **Undo** of a sort with copies also takes away the empty folders that were made for them.
 - A folder that has its own rules is left to them when the folder around it is sorted, also by a rule that includes subfolders or looks for extra copies. The preview says so.
 - Files in the bar from any app no longer sometimes stay hidden on a Mac until you type more.
 
