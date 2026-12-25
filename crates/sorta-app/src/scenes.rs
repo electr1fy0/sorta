@@ -151,6 +151,25 @@ fn new_folder(app: &mut App) {
     app.settle();
 }
 
+/// The same for someone who has no templates.
+fn new_folder_no_templates(app: &mut App) {
+    setup_folder(app);
+    app.sorta.save_templates(&[]).expect("no templates");
+    let downloads = app.settings.folders[0].path.clone();
+    app.open_folder(downloads);
+    app.settle();
+}
+
+/// A folder without rules and without files.
+fn no_rules(app: &mut App) {
+    new_folder_no_templates(app);
+    for (name, _) in FILES {
+        fs::remove_file(app.folder.path.join(name)).expect("a removal");
+    }
+    app.pick_way(None);
+    app.settle();
+}
+
 fn picked(app: &mut App) {
     new_folder(app);
     app.pick_way(Some(0));
@@ -1222,6 +1241,8 @@ pub const ALL: &[Scene] = &[
     ("setup-folder", setup_folder),
     ("setup-again", setup_again),
     ("new-folder", new_folder),
+    ("new-folder-no-templates", new_folder_no_templates),
+    ("no-rules", no_rules),
     ("picked", picked),
     ("lesson-pick", lesson_pick),
     ("lesson-move", lesson_move),

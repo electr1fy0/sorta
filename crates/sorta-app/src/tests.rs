@@ -393,6 +393,61 @@ fn a_folder_that_starts_empty_is_not_asked_about_again() {
 }
 
 #[test]
+fn without_templates_a_folder_is_not_asked_about_and_offers_a_rule() {
+    let mut ui = Ui::with(scenes::first_launch());
+    ui.app().sorta.save_templates(&[]).unwrap();
+    let downloads = ui.downloads.clone();
+    ui.app_mut().open_folder(downloads.clone());
+    ui.wait();
+    assert!(ui.sees("no-rules") && !ui.sees("question"));
+    ui.click("pick-empty");
+    assert!(!ui.sees("no-rules") && !ui.sees("picked"), "the files are listed, and there is nothing else to try");
+    for file in std::fs::read_dir(&downloads).unwrap().map(|file| file.unwrap().path()).filter(|path| path.is_file()) {
+        std::fs::remove_file(file).unwrap();
+    }
+    ui.app_mut().preview();
+    ui.wait();
+    assert!(ui.sees("no-rules") && !ui.sees("toy") && !ui.sees("pick-empty"), "no rules is not all sorted");
+    ui.click("first-rule");
+    assert!(ui.sees("rule-search"));
+}
+
+#[test]
+fn a_new_folder_without_templates_goes_straight_to_a_rule() {
+    let mut ui = Ui::with(scenes::first_launch());
+    ui.app().sorta.save_templates(&[]).unwrap();
+    let downloads = ui.downloads.clone();
+    ui.app_mut().open_folder(downloads);
+    ui.wait();
+    ui.click("first-rule");
+    assert!(ui.sees("rule-search") && !ui.app().folder.asks);
+    assert!(ui.app().rules.document.as_ref().unwrap().config.rules.is_empty(), "no built-in rules come along");
+}
+
+#[test]
+fn the_cross_empties_a_search() {
+    let mut ui = Ui::open();
+    ui.click("find-files");
+    ui.type_keys("d");
+    assert!(!ui.app().rule.ideas.is_empty());
+    ui.click("action");
+    assert!(ui.app().rule.query.text.is_empty() && ui.app().rule.ideas.is_empty());
+    ui.type_keys("beach");
+    assert_eq!(ui.app().rule.query.text, "beach", "the box keeps the focus");
+    ui.click("remove-act:move");
+    assert!(!ui.sees("act:move"));
+
+    let mut ui = Ui::open();
+    ui.click("apply");
+    ui.history();
+    ui.type_in("find-file", "beach");
+    ui.click("action");
+    assert!(ui.app().finding.text.is_empty());
+    ui.type_keys("img");
+    assert_eq!(ui.app().finding.text, "img");
+}
+
+#[test]
 fn a_folder_is_sorted_and_put_back() {
     let mut ui = Ui::open();
     assert!(ui.has("beach.jpg"), "a preview moved something");

@@ -136,6 +136,9 @@ fn content(app: &App, k: &Kit) -> El {
             Mode::Duplicates | Mode::Rename => return col(),
             _ => {}
         }
+        if folder.ruleless {
+            return ways::no_rules(app, k);
+        }
         let drawing = drawings::playground(&app.toy)
             .label(t!("Shake the papers"))
             .role("button")

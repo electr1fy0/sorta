@@ -279,6 +279,12 @@ impl Sorta {
         self.rules_file(root).is_some()
     }
 
+    /// Whether someone said that this folder has rules of its own, and there are none.
+    pub fn has_no_rules(&self, root: &Path) -> bool {
+        self.has_own_rules(root)
+            && self.config(Some(root), &Rules::Automatic).is_ok_and(|document| document.config.rules.is_empty())
+    }
+
     /// Takes all rules from a folder. Returns where the ones it had are kept.
     pub fn start_over(&self, root: &Path) -> Result<Option<PathBuf>> {
         let old = self.rules_file(root);

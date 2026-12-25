@@ -78,6 +78,7 @@ fn head(app: &App, at: usize, k: &Kit) -> El {
         Found::Reading => t!("Reading…").to_owned(),
         Found::Asks => t!("No rules yet").to_owned(),
         Found::Not(why) => why.clone(),
+        Found::Ready if part.list.ruleless && part.list.rows.is_empty() => t!("No rules yet").to_owned(),
         Found::Ready if operations.is_empty() && part.list.rows.is_empty() => t!("All sorted").to_owned(),
         Found::Ready if operations.is_empty() => t!("Nothing to move").to_owned(),
         Found::Ready => crate::rows::items(waiting),

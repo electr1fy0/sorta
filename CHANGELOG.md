@@ -9,6 +9,11 @@
 ### Changed
 
 - A part of a typed sentence in the ⌘K bar opens inside the bar, not in a card over it, so it is the same glass as the bar on a Mac and no longer covers the files.
+- A folder without rules says **No rules yet** and offers **New rule**, not **All sorted**. Without templates, it no longer offers something else to try.
+
+### Fixed
+
+- The cross in the search box of the rule builder and of **History** empties it.
 
 ## 0.17.1
 

@@ -42,6 +42,11 @@ pub fn page(app: &App, k: &Kit) -> El {
         .width(None)
         .on_edit(|app: &mut App| &mut app.finding)
         .on_change(|app: &mut App, _| app.find_files())
+        .on_action(|app: &mut App, tx: &mut Tx| {
+            app.finding = Default::default();
+            app.find_files();
+            tx.focus("find-file", false);
+        })
         .on_key_preview(|app: &mut App, event: &KeyEvent, _| {
             let clears = event.key == Key::Escape && event.mods == Mods::NONE && !app.finding.text.is_empty();
             if clears {

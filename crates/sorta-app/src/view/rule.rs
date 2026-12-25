@@ -196,6 +196,10 @@ fn search(app: &App, k: &Kit) -> El {
             true
         });
     let field = if rule.query.text.is_empty() { field } else { field.clear_button() };
+    let field = field.on_action(|app: &mut App, tx: &mut Tx| {
+        app.clear_search();
+        tx.focus("rule-search", false);
+    });
     let field = field.quiet(k).key("rule-search");
     let ideas = rule.ideas.iter().enumerate().map(|(i, idea)| idea_line(k, i, idea, i == rule.picked));
     let ideas = (!rule.ideas.is_empty()).then(|| {

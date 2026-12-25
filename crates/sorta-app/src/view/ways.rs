@@ -1,12 +1,13 @@
 //! The question how a new folder should be sorted, and the way back to it after an answer.
 
-use rune::{Align, El, ScrollSpec, col, row, text};
-use rune_kit::{Button, ButtonVariant, Kit};
+use rune::{Align, El, ScrollSpec, Tx, col, row, text};
+use rune_kit::{Button, ButtonVariant, Kit, glyphs};
 use sorta_core::Template;
 use sorta_core::t;
 
-use super::{ChildIf, drawings, heading, muted, small};
+use super::{ChildIf, centered_under, drawings, heading, muted, small};
 use crate::rows::file_name;
+use crate::shortcuts::Command;
 use crate::state::App;
 
 const CARD: f32 = 176.0;
@@ -59,8 +60,32 @@ fn folders(template: &Template) -> El {
     shown
 }
 
-/// Takes the place of the list while the folder has no rules.
+/// Takes the place of the list when there are neither rules nor files to list, or nothing to pick from.
+pub fn no_rules(app: &App, k: &Kit) -> El {
+    let asks = app.folder.asks;
+    let new = Button::new(t!("New rule")).icon(&glyphs::PLUS).shortcut(Command::NewRule.keys());
+    let new = new.on_press(move |app: &mut App, tx: &mut Tx| {
+        if asks {
+            app.pick_way(None);
+        }
+        app.new_rule();
+        tx.focus("rule-search", false);
+    });
+    let files = asks.then(|| {
+        let files = Button::new(t!("Only show the files")).variant(ButtonVariant::GhostMuted);
+        files.on_press(|app: &mut App| app.pick_way(None)).build(k).key("pick-empty")
+    });
+    let detail = t!("Files here stay where they are until you make a rule.");
+    centered_under(k, drawings::open_folder(92.0).mb(4.0), t!("No rules yet"), detail)
+        .child(row().mt(12.0).gap(8.0).child(new.build(k).key("first-rule")).child_if(files))
+        .key("no-rules")
+}
+
+/// Takes the place of the list until someone says how the folder should be sorted.
 pub fn question(app: &App, k: &Kit) -> El {
+    if ways(app).next().is_none() {
+        return no_rules(app, k);
+    }
     let name = file_name(&app.folder.path.to_string_lossy()).to_owned();
     let mut cards = row().w_full().max_w(600.0).flex_wrap().gap(12.0).justify_center();
     for (i, way, template) in ways(app) {
@@ -103,6 +128,8 @@ pub fn picked(app: &App, k: &Kit) -> Option<El> {
     };
     let others = ways(app).filter(|(i, ..)| Some(*i) != picked);
     let others = others.map(|(i, way, _)| other(way.to_owned(), format!("other:{i}"), Some(i)));
+    // Without templates there is nothing else to try.
+    ways(app).next()?;
     let empty = picked.is_some().then(|| other(t!("Start empty").into(), "other-empty".into(), None));
     let line = row().key("picked").w_full().px(24.0).pb(8.0).gap(4.0).center_y().flex_wrap();
     let said = text(t!("{way}. Or try", way = now)).font(k.ty.ui).color(k.c.text_muted).mr(4.0);

@@ -128,7 +128,7 @@ impl All {
 
     /// Whether every folder was looked at and nothing is waiting or to say about any.
     pub fn is_all_sorted(&self) -> bool {
-        self.parts.iter().all(|part| part.found == Found::Ready && part.list.rows.is_empty())
+        self.parts.iter().all(|part| part.found == Found::Ready && part.list.rows.is_empty() && !part.list.ruleless)
     }
 
     pub fn warnings(&self) -> Vec<String> {
@@ -237,13 +237,14 @@ impl App {
                 if job.cancelled.is_some_and(|cancelled| cancelled.load(std::sync::atomic::Ordering::Relaxed)) {
                     break;
                 }
+                let ruleless = sorta.has_no_rules(path);
                 let show = |found: Found, plan: Option<Plan>| {
                     let mut plan = plan;
                     if let Some(plan) = &mut plan {
                         own(&names, at, plan);
                     }
                     let path = path.clone();
-                    link.send(move |app| app.show_part(request, &path, found, plan));
+                    link.send(move |app| app.show_part(request, &path, found, plan, ruleless));
                 };
                 let (found, plan) = read(sorta, path, &job, |plan| show(Found::Ready, Some(plan)));
                 show(found, plan);
@@ -263,7 +264,7 @@ impl App {
         });
     }
 
-    fn show_part(&mut self, request: u64, path: &Path, found: Found, plan: Option<Plan>) {
+    fn show_part(&mut self, request: u64, path: &Path, found: Found, plan: Option<Plan>, ruleless: bool) {
         if self.folder.request != request {
             return;
         }
@@ -272,6 +273,7 @@ impl App {
         let left_out = plan.iter().flat_map(|plan| &plan.operations).filter(|op| list.left_out.contains(&op.source));
         list.unchecked = left_out.map(|op| op.id.clone()).collect();
         list.plan = plan;
+        list.ruleless = ruleless;
         part.found = found;
         self.pictures.look_again();
         self.all.redraw();

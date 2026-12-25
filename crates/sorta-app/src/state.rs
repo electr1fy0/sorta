@@ -177,6 +177,8 @@ pub struct Folder {
     pub finished: Option<Finished>,
     /// No one has said yet how this folder should be sorted.
     pub asks: bool,
+    /// It was said how, and there is no rule.
+    pub ruleless: bool,
     /// The answer to that, until something is done with the list or the rules change.
     pub picked: Option<Option<usize>>,
     /// The files slipping into their folders, for a moment after a sort.
@@ -848,6 +850,7 @@ impl App {
             let progress = folder_reporter(link.clone(), request_number);
             let job = Job { cancelled: Some(&cancel), progress: Some(&progress) };
             let asks = !sorta.has_own_rules(&request.root);
+            let ruleless = sorta.has_no_rules(&request.root);
             let result = plan_in_steps(sorta, request, &job, |plan| {
                 // A folder that is asked about shows no list, not even half of one.
                 if !asks {
@@ -859,6 +862,7 @@ impl App {
                     return;
                 }
                 app.folder.work = None;
+                app.folder.ruleless = ruleless;
                 match result {
                     Ok(_) if asks => {
                         app.folder.asks = true;

@@ -705,7 +705,9 @@ installers put it. `npm run dev` in that folder adds it to Raycast, and `npm run
 
 - A folder has no rules until someone gives it some. The app asks about a folder that has no rules file of its own:
   every template with a name is one way to sort it, and **Start empty** writes a rules file without rules, so that it
-  isn't asked again. No list is shown before the answer, and nothing can move.
+  isn't asked again. Someone without templates has nothing to pick from, so the page says **No rules yet** and offers
+  **New rule**, as it does for a folder that has neither rules nor files to list. No list is shown before the
+  answer, and nothing can move.
 - The setup is four steps: hello, what else Sorta does, the agent skill and the first folder. From hello one can
   practice first (`lesson.rs`): sort made-up files, take it back, turn watching on and make a rule. The app swaps in
   a `Sorta` of its own, below `practice` in Sorta's data folder, with its own settings, rules, templates and history,
