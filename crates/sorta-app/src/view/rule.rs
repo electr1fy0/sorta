@@ -20,6 +20,7 @@ use sorta_core::case::Case;
 use super::{ChildIf, Quiet, SEARCH, centered_under, divider, drawings, files, folder, label, muted, rename, small};
 use crate::builder::{Act, Ask, Hit, Line, Menu as Open, NONE, PAGE, Preview, RuleEditor, Split};
 use crate::ideas::Idea;
+use crate::parts::Host;
 use crate::rows::{self, GroupIcon, file_name};
 use crate::rule::rule_sentence;
 use crate::sentence::Slot;
@@ -206,7 +207,11 @@ fn search(app: &App, k: &Kit) -> El {
         let words = t!("Not used: {words}", words = unused.join(tr(", ")));
         small(k, words).wrap().px(10.0).role("status").key("said-unused")
     });
-    col().w_full().gap(8.0).child(field).child_if(hints).child_if(unused).child_if(ideas)
+    let parts = super::parts::row_of(app, k, Host::Rule);
+    let elsewhere = rule.typed.as_ref().and_then(|typed| typed.elsewhere.clone());
+    let elsewhere = elsewhere.map(|why| small(k, why).wrap().px(10.0).role("status").key("said-elsewhere"));
+    let column = col().w_full().gap(8.0).child(field).child_if(hints).child_if(parts).child_if(elsewhere);
+    column.child_if(unused).child_if(ideas)
 }
 
 /// The folders, websites or tags that would finish the word at the end of the box.
@@ -236,7 +241,7 @@ fn completions(app: &App, k: &Kit) -> El {
             .child(small(k, completion.word.clone()).color(k.c.text_base).truncate().max_w(220.0))
     });
     let key = small(k, "\u{21e5}").color(k.c.text_faint).a11y_hidden();
-    row().w_full().gap(6.0).center_y().wrap().key("finish").children(words).child(key)
+    row().w_full().gap(6.0).center_y().flex_wrap().key("finish").children(words).child(key)
 }
 
 // The files

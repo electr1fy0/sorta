@@ -774,6 +774,21 @@ fn jump_empty(app: &mut App) {
     app.settle();
 }
 
+/// A part of the words is open to be changed.
+fn jump_part(app: &mut App) {
+    type_in_bar(app, "In Downloads, PDFs older than 1 week to Work");
+    app.open_part(crate::parts::Host::Bar, 2);
+}
+
+fn rule_parts(app: &mut App) {
+    say(app, "pdfs older than 1 week to Archive by month");
+}
+
+fn rule_part(app: &mut App) {
+    rule_parts(app);
+    app.open_part(crate::parts::Host::Rule, 1);
+}
+
 fn jump_names(app: &mut App) {
     type_in_bar(app, "invoices to Work");
 }
@@ -1263,6 +1278,9 @@ pub const ALL: &[Scene] = &[
     ("jump", jump),
     ("jump-empty", jump_empty),
     ("jump-names", jump_names),
+    ("jump-part", jump_part),
+    ("rule-parts", rule_parts),
+    ("rule-part", rule_part),
     ("jump-trash", jump_trash),
     ("jump-find", jump_find),
     ("jump-unknown", jump_unknown),

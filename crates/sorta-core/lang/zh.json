@@ -1174,5 +1174,10 @@
  "In {folder}, ": "{folder}里的",
  "There is no folder “{name}” to look in": "没有可查找的文件夹“{name}”",
  "no folder is left to look in": "没有剩下可查找的文件夹",
- "Only files with “{words}” in their name.": "只找名称中有“{words}”的文件。"
+  "Look in": "查找位置",
+  "Not in": "不包括",
+  "Use as a name": "按名称查找",
+  "Without subfolders": "不含子文件夹",
+  "What the words mean": "这些词的意思",
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "规则只查找{folder}。要查找其他文件夹，请使用快捷栏。"
 }

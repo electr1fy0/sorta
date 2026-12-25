@@ -17,8 +17,9 @@ use crate::all;
 use crate::builder::RuleEditor;
 use crate::finished::{Finished, Stayed};
 use crate::lesson::Task;
+use crate::parts::Picked;
 use crate::rows::{count_items, file_name};
-use crate::sentence::{self, Place};
+use crate::sentence::{self, Part, Place, Reading};
 use crate::state::{App, Page, sentence as sentence_of};
 use crate::typed::folders_of;
 
@@ -38,8 +39,8 @@ pub struct Understood {
     pub typing: bool,
     /// The folders to look in, by their number among the spots. Without any, it is all of them.
     pub places: Vec<usize>,
-    /// The words that are only looked for in names.
-    pub names: Vec<String>,
+    /// What each part of the words became.
+    pub parts: Vec<Part>,
 }
 
 /// A folder that nobody has, so that no file counts as being there already.
@@ -62,7 +63,7 @@ pub struct Spots {
 
 impl Spots {
     /// The folders of the sidebar, and those right inside them.
-    fn of(roots: &[PathBuf]) -> Self {
+    pub fn of(roots: &[PathBuf]) -> Self {
         let mut spots = Spots::default();
         for path in roots {
             let names = vec![name_of(path), longer_name(path), written(path), path.to_string_lossy().into_owned()];
@@ -88,7 +89,11 @@ impl Spots {
         spots
     }
 
-    fn saved(&self) -> impl Iterator<Item = usize> {
+    pub fn of_path(&self, path: &Path) -> Option<usize> {
+        self.all.iter().position(|spot| spot.path == path)
+    }
+
+    pub fn saved(&self) -> impl Iterator<Item = usize> {
         self.all.iter().enumerate().filter(|(_, spot)| spot.inside.is_none()).map(|(at, _)| at)
     }
 
@@ -130,7 +135,7 @@ impl Spots {
     }
 }
 
-fn name_of(path: &Path) -> String {
+pub fn name_of(path: &Path) -> String {
     file_name(&path.to_string_lossy()).to_owned()
 }
 
@@ -147,10 +152,26 @@ fn written(path: &Path) -> String {
     sorta_core::shown(&path.to_string_lossy())
 }
 
-/// Reads what was typed. The sentences are the rule builder's, so there is one way to read them.
-fn understand(text: &str, spots: &Spots, folders: &[String]) -> Understood {
+/// What typed words say, in the bar and in the rule builder alike.
+pub struct Meant {
+    pub reading: Reading,
+    /// The folders to look in, by their number among the spots. Without any, it is all of them.
+    pub places: Vec<usize>,
+}
+
+/// Reads what was typed. With `names`, words that mean nothing else are looked for in the names of files.
+/// `here` is the folder that is meant when the words name none.
+pub fn meant(
+    text: &str,
+    spots: &Spots,
+    folders: &[String],
+    here: Option<usize>,
+    names: impl Fn(&Reading) -> bool,
+) -> Meant {
     let mut reading = sentence::read_with(text, &spots.places);
-    let names = reading.look_in_names(text);
+    if names(&reading) {
+        reading.look_in_names(text);
+    }
     reading.spell(folders);
     let mut places = reading.places.clone();
     if !reading.not_places.is_empty() {
@@ -161,9 +182,16 @@ fn understand(text: &str, spots: &Spots, folders: &[String]) -> Understood {
     }
     places.sort_unstable();
     places.dedup();
+    let near: Vec<usize> = here.filter(|_| reading.places.is_empty()).into_iter().collect();
+    let near = if near.is_empty() { &reading.places } else { &near };
     for target in [&mut reading.said.folder, &mut reading.said.copy_to].into_iter().flatten() {
-        *target = spots.destination(target, &reading.places, &reading.inside);
+        *target = spots.destination(target, near, &reading.inside);
     }
+    Meant { reading, places }
+}
+
+fn understand(text: &str, spots: &Spots, folders: &[String]) -> Understood {
+    let Meant { reading, places } = meant(text, spots, folders, None, |_| true);
     // The word that is still being typed isn't a mistake yet.
     let lost = reading.unknown.iter().find(|range| range.end < text.len()).or_else(|| reading.unknown.first());
     let says_nothing = !reading.asks() && !reading.said.acts();
@@ -176,7 +204,8 @@ fn understand(text: &str, spots: &Spots, folders: &[String]) -> Understood {
         }),
     };
     let known = reading.lit.clone();
-    let mut read = Understood { known, why_not, typing, names, places, ..Understood::default() };
+    let parts = reading.parts.clone();
+    let mut read = Understood { known, why_not, typing, places, parts, ..Understood::default() };
     if !reading.unknown.is_empty() {
         return read;
     }
@@ -214,9 +243,11 @@ pub struct Jump {
     pub read: Understood,
     /// The folders that the words are about: the ones they name, or every folder of the sidebar.
     pub roots: Vec<PathBuf>,
-    spots: Spots,
+    pub spots: Spots,
     /// The folders that a name in the words can mean.
-    folders: Vec<String>,
+    pub folders: Vec<String>,
+    /// The part of the words that is being changed.
+    pub picked_part: Picked,
     /// What would happen, one for each folder that could be looked at.
     pub plans: Vec<Plan>,
     /// The bar's own window waits for the files to arrive.
@@ -356,7 +387,7 @@ impl App {
     }
 
     /// The folders of the sidebar that are there now.
-    fn saved_roots(&self) -> Vec<PathBuf> {
+    pub fn saved_roots(&self) -> Vec<PathBuf> {
         let there = self.settings.folders.iter().map(|folder| folder.path.clone()).filter(|path| path.is_dir());
         all::roots(there).into_iter().map(|(path, _)| path).collect()
     }
@@ -405,6 +436,7 @@ impl App {
         let jump = &mut self.jump;
         jump.search.store(true, Ordering::Relaxed);
         jump.search = Arc::default();
+        jump.picked_part.part = None;
         (jump.stuck, jump.working, jump.sent, jump.done) = (None, false, false, None);
         jump.plans.clear();
         (jump.unticked, jump.ticked) = Default::default();
@@ -562,14 +594,10 @@ impl App {
         let nothing = !jump.plans.is_empty()
             && jump.operations().next().is_none()
             && (jump.read.finds || jump.plans.iter().all(|plan| plan.skipped.is_empty()));
-        let names = jump.read.names.join("\u{201d}, \u{201c}");
-        let names =
-            (!names.is_empty()).then(|| t!("Only files with \u{201c}{words}\u{201d} in their name.", words = names));
         let in_the_way = jump.read.why_not.clone().filter(|_| jump.asked || !jump.read.typing);
-        jump.stuck.clone().or(in_the_way).or_else(|| {
-            let nothing = nothing.then(|| t!("Nothing in {folder} fits.", folder = jump.place()));
-            let said: Vec<String> = [nothing, names].into_iter().flatten().collect();
-            (!said.is_empty()).then(|| said.join(" "))
-        })
+        jump.stuck
+            .clone()
+            .or(in_the_way)
+            .or_else(|| nothing.then(|| t!("Nothing in {folder} fits.", folder = jump.place())))
     }
 }

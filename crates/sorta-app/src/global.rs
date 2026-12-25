@@ -213,7 +213,9 @@ pub fn height(app: &App) -> f32 {
     let line = if app.jump.read.finds { 40.0 } else { 46.0 };
     let list = if found > 0 { 17.0 + found.min(20) as f32 * line + headings as f32 * HEADING } else { 0.0 };
     let note = if app.jump_note().is_some() { NOTE } else { 0.0 };
-    (BARE + note + list).min(SIZE.1)
+    // About three parts of the words fit on a line.
+    let parts = app.jump.read.parts.len().div_ceil(3) as f32 * 34.0;
+    (BARE + parts + note + list).min(SIZE.1)
 }
 
 pub fn panel(height: f32, at: Option<(i32, i32)>, scheme: ColorScheme) -> SharedWindowSpec<App> {

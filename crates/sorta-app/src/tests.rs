@@ -2810,18 +2810,18 @@ fn a_sentence_with_a_word_that_isnt_known_keeps_nothing_by_itself() {
     ui.click("rules");
     let before = rule_folders(&ui);
     ui.click("add-rule");
-    ui.type_keys("purple pdfs to Art");
-    assert_eq!(ui.app().rule.not_understood(), ["purple"]);
+    ui.type_keys("old pdfs to Art");
+    assert_eq!(ui.app().rule.not_understood(), ["old"]);
     wait_until(&mut ui, "preview", |ui| ui.app().rule.is_fresh);
     assert_eq!(ui.app().rule.ready(), 0, "the word would be left out");
     ui.click("rule-save");
     assert_eq!(rule_folders(&ui), before);
-    assert!(ui.app().rule.error.as_ref().is_some_and(|error| error.contains("purple")));
+    assert!(ui.app().rule.error.as_ref().is_some_and(|error| error.contains("old")));
 
     // Return keeps the rest, and the word stays in the box.
     ui.click("rule-search");
     ui.press(Key::Enter);
-    assert_eq!(ui.app().rule.query.text, "purple");
+    assert_eq!(ui.app().rule.query.text, "old");
     ui.click("rule-save");
     assert_eq!(rule_folders(&ui), before);
 
@@ -3151,11 +3151,11 @@ fn a_folder_inside_one_of_the_sidebar_can_be_named_too() {
 #[test]
 fn other_words_are_looked_for_in_names() {
     let mut ui = typed_in_bar("april invoices to Work");
-    assert!(ui.sees("jump-note"), "it says so");
+    assert!(ui.sees("part-jump:0"), "it shows what the words became");
     ui.press(Key::Enter);
     assert!(!ui.downloads.join("Work").exists(), "the month could be the date");
     let mut ui = typed_in_bar("invoices to Work");
-    assert!(ui.sees("jump-note") && ui.sees("jump-hit:Invoice April.pdf"));
+    assert!(ui.sees("part-jump:0") && ui.sees("jump-hit:Invoice April.pdf"));
     ui.click("jump-go");
     assert!(ui.downloads.join("Work/Invoice April.pdf").exists());
 }
@@ -3199,4 +3199,48 @@ fn the_bar_stays_shut_while_looking_back() {
     ui.look_back();
     ui.shortcut(Key::Text("k".into()));
     assert!(!ui.app().jump.open && ui.app().looking_back().is_some());
+}
+
+#[test]
+fn a_part_of_a_sentence_is_changed_where_it_is_shown() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_keys("pdfs older than 30 days to Bills");
+    assert!(ui.sees("part-rule:0") && ui.sees("part-rule:2"));
+    ui.click("part-rule:1");
+    ui.click("choice:2");
+    assert_eq!(ui.app().rule.query.text, "pdfs older than 1 month to Bills");
+    assert!(said(&ui).contains(&(Ask::OlderThan, "1 month".to_owned())));
+    ui.click("part-rule:1");
+    ui.click("part-remove");
+    assert_eq!(ui.app().rule.query.text, "pdfs to Bills");
+    ui.click("part-rule:0");
+    ui.click("part-plain");
+    assert_eq!(ui.app().rule.query.text, "\"pdfs\" to Bills");
+    assert_eq!(said(&ui), [(Ask::Name, "pdfs".to_owned())]);
+}
+
+#[test]
+fn a_rule_and_the_bar_read_the_same_words() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_keys("invoices to Bills");
+    assert_eq!(said(&ui), [(Ask::Name, "invoices, invoice".to_owned())]);
+    assert!(ui.app().rule.is_said());
+}
+
+#[test]
+fn a_rule_says_that_it_cannot_look_in_another_folder() {
+    let mut ui = Ui::open();
+    ui.click("rules");
+    ui.click("add-rule");
+    ui.type_keys("pdfs on my Desktop to Bills");
+    assert!(ui.sees("said-elsewhere"));
+    assert!(!ui.app().rule.is_said());
+    ui.click("part-rule:1");
+    ui.click("part-remove");
+    assert!(!ui.sees("said-elsewhere"));
+    assert!(ui.app().rule.is_said());
 }

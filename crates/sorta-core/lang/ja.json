@@ -1174,5 +1174,10 @@
  "In {folder}, ": "{folder}の",
  "There is no folder “{name}” to look in": "「{name}」というフォルダはありません",
  "no folder is left to look in": "調べるフォルダが残っていません",
- "Only files with “{words}” in their name.": "名前に「{words}」を含むファイルだけ。"
+  "Look in": "探す場所",
+  "Not in": "対象外",
+  "Use as a name": "名前として扱う",
+  "Without subfolders": "サブフォルダを含めない",
+  "What the words mean": "言葉の意味",
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "ルールが対象にするのは{folder}だけです。ほかのフォルダはバーを使ってください。"
 }

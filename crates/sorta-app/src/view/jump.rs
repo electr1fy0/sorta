@@ -6,8 +6,9 @@ use rune::{Color, Cx, El, Key, KeyEvent, Mods, ScrollSpec, Span, SystemMaterial,
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, TextInput, glyphs, headless};
 use sorta_core::{Operation, Plan, shown, t};
 
-use super::{ChildIf, divider, files, label, muted, small, theme};
+use super::{ChildIf, divider, files, label, muted, parts, small, theme};
 use crate::global;
+use crate::parts::Host;
 use crate::rows::{self, file_name};
 use crate::state::App;
 
@@ -219,12 +220,18 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
     let note = app.jump_note().map(|why| muted(&k, why).wrap().px(16.0).pb(12.0).key("jump-note"));
     let found = found.map(|found| col().w_full().grow(1.0).min_h(0.0).child(divider(&k)).child(found.grow(1.0)));
     let body = frame(&k, cx)
-        .child(col().w_full().px(6.0).py(8.0).child(field(app, &k)))
+        .child(col().w_full().px(6.0).py(8.0).gap(8.0).child(field(app, &k)).child_if(parts::row_of(
+            app,
+            &k,
+            Host::Bar,
+        )))
         .child_if(note)
         .child(found.unwrap_or_else(|| col().w_full().grow(1.0).min_h(0.0)))
         .child(divider(&k))
         .child(footer(app, &k));
-    rune_kit::root(body, Vec::new())
+    let mut layer = Vec::new();
+    parts::overlay(app, &k, Host::Bar, &mut layer);
+    rune_kit::root(body, layer)
 }
 
 /// The box around the bar, in the system's glass where it has it.
@@ -251,7 +258,7 @@ pub fn overlay(app: &App, k: &Kit, window: f32, frosted: bool, layer: &mut Vec<E
         .fill(k.c.layer_01.alpha(if frosted { TINT } else { 1.0 }))
         .border(1.0, k.c.border_muted)
         .token_motion(k.motion.overlay)
-        .child(col().w_full().px(6.0).py(8.0).child(field(app, k)))
+        .child(col().w_full().px(6.0).py(8.0).gap(8.0).child(field(app, k)).child_if(parts::row_of(app, k, Host::Bar)))
         .child_if(note);
     if let Some(found) = found {
         panel = panel.child(divider(k)).child(found);

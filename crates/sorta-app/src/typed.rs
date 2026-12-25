@@ -3,13 +3,14 @@
 
 use std::collections::BTreeSet;
 use std::ops::Range;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use rune::TextEdit;
 use sorta_core::i18n::tr;
 use sorta_core::t;
 
 use crate::builder::{Act, Ask, RuleEditor, Split};
+use crate::jump::{self, Meant};
 use crate::rename::NameField;
 use crate::sentence::{self, Reading, Said, Slot};
 use crate::state::App;
@@ -44,6 +45,10 @@ pub struct Typed {
     /// The rule with it, to notice a change by hand.
     after: Form,
     pub reading: Reading,
+    /// The folders that it says to look in, by their number among the spots.
+    pub places: Vec<usize>,
+    /// What it asks of other folders that a rule can't do.
+    pub elsewhere: Option<String>,
 }
 
 /// Something that would finish the word at the end.
@@ -213,9 +218,31 @@ impl RuleEditor {
         }
     }
 
+    /// The folders that the sentence says to look in.
+    pub fn named_places(&self) -> Vec<PathBuf> {
+        let places = self.typed.iter().flat_map(|typed| &typed.places);
+        places.filter_map(|at| self.spots.all.get(*at)).map(|spot| spot.path.clone()).collect()
+    }
+
+    /// A rule is for one folder, so what the words ask of others is said instead of done.
+    fn elsewhere_of(&self, reading: &Reading, places: &[usize], own: Option<usize>) -> Option<String> {
+        if let Some(name) = &reading.no_place {
+            return Some(t!("There is no folder \u{201c}{name}\u{201d} to look in", name = name));
+        }
+        if self.all {
+            return None;
+        }
+        let named = !reading.places.is_empty() && places.iter().any(|at| Some(*at) != own);
+        let left_out = own.is_some_and(|own| reading.not_places.contains(&own));
+        let name = crate::rows::file_name(&self.root.to_string_lossy()).to_owned();
+        (named || left_out)
+            .then(|| t!("A rule looks in {folder} only. To look in other folders, use the bar.", folder = name))
+    }
+
     /// Whether the search box holds nothing that the rule leaves out.
     pub fn is_said(&self) -> bool {
-        self.query.text.trim().is_empty() || self.typed.as_ref().is_some_and(|typed| typed.reading.unknown.is_empty())
+        let whole = |typed: &Typed| typed.reading.unknown.is_empty() && typed.elsewhere.is_none();
+        self.query.text.trim().is_empty() || self.typed.as_ref().is_some_and(whole)
     }
 
     /// Keeps what the sentence says. The words that weren't understood stay in the box.
@@ -241,16 +268,10 @@ impl RuleEditor {
         if let Some(typed) = self.typed.take() {
             self.put(&typed.before);
         }
-        // The rule is for this folder, so `in Downloads` says nothing new there.
-        let name = crate::rows::file_name(&self.root.to_string_lossy()).to_owned();
-        let own = (!name.is_empty()).then(|| sentence::Place { names: vec![name], saved: true });
-        let mut reading = sentence::read_with(&self.query.text, own.as_slice());
-        if !reading.not_places.is_empty() || !reading.inside.is_empty() {
-            reading = sentence::read(&self.query.text);
-        }
-        // A folder that is there is written as it is.
-        reading.spell(&self.known_folders);
-        // Words that only say what happens could also be looked for in names.
+        let own = self.spots.of_path(&self.root).filter(|_| !self.all);
+        // Read as the bar reads it. A single word is still a search.
+        let meant = jump::meant(&self.query.text, &self.spots, &self.known_folders, own, Reading::is_sentence);
+        let Meant { reading, places } = meant;
         if !reading.is_sentence() {
             return false;
         }
@@ -260,7 +281,8 @@ impl RuleEditor {
         // Before looking for changes by hand, as this changes the name by itself.
         self.fit_name();
         let after = self.form();
-        self.typed = Some(Typed { before, after, reading });
+        let elsewhere = self.elsewhere_of(&reading, &places, own);
+        self.typed = Some(Typed { before, after, reading, places, elsewhere });
         true
     }
 
@@ -345,6 +367,10 @@ impl App {
 
     /// Why a rule can't be kept yet, if the box has words that it would leave out.
     pub fn refuse_left_over(&mut self) -> bool {
+        if let Some(why) = self.rule.typed.as_ref().and_then(|typed| typed.elsewhere.clone()) {
+            self.rule.error = Some(why);
+            return true;
+        }
         let words = self.rule.not_understood();
         if words.is_empty() {
             return false;

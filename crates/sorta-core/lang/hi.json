@@ -1174,5 +1174,10 @@
  "In {folder}, ": "{folder} में ",
  "There is no folder “{name}” to look in": "देखने के लिए “{name}” नाम का कोई फ़ोल्डर नहीं है",
  "no folder is left to look in": "देखने के लिए कोई फ़ोल्डर नहीं बचा",
- "Only files with “{words}” in their name.": "सिर्फ़ वे फ़ाइलें जिनके नाम में “{words}” है।"
+  "Look in": "इसमें खोजें",
+  "Not in": "इसमें नहीं",
+  "Use as a name": "नाम के रूप में लें",
+  "Without subfolders": "सबफ़ोल्डर के बिना",
+  "What the words mean": "शब्दों का मतलब",
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "नियम सिर्फ़ {folder} में देखता है। दूसरे फ़ोल्डरों के लिए बार का उपयोग करें।"
 }

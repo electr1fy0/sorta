@@ -17,6 +17,7 @@ mod history;
 mod ideas;
 mod jump;
 mod lesson;
+mod parts;
 mod pictures;
 mod rename;
 mod right_click;

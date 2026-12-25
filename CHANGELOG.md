@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- What you type as a sentence, in the bar or in the search of a rule, is shown below in parts: which files, how old, where to. Press a part to change it, take it out or use its words as a name. Both now read the same words the same way.
 - A folder that has its own rules is left to them when the folder around it is sorted, also by a rule that includes subfolders or looks for extra copies. The preview says so.
 - On **All folders**, each of your folders is drawn with its own symbol, gray or in the color you gave it, apart from the blue folders that files go to.
 - **Accent color** in **Settings** changes the color of ticks, switches and marked words. Pick one of six, or **System** to use your computer's own.

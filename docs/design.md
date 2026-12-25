@@ -206,6 +206,11 @@ The search of the rule builder also takes a whole rule, such as `screenshots old
   offered. This works where the word that announces the name comes before it, so not for Japanese or Hindi folders.
 - The number of an age or a size can be dragged sideways, or stepped with the arrow keys (`scrub.rs`). Steps get wider
   as the number grows.
+- Under the box, each understood part is shown with what it became (`view/parts.rs`). Pressing one offers other
+  ages, sizes, kinds or folders, taking it out, or looking for its words in names (which puts them in quotes).
+  Each change is made to the words, which are then read again (`parts.rs`), so the two never disagree.
+- The bar and the rule builder read a sentence the same way (`jump::meant`). What a rule can't do, such as looking
+  in another folder, is said under the box, and the rule isn't saved or run.
 - A change to the phrases needs its case in `sentence/tests.rs`, which has a list of sentences for each language.
 
 ## Pictures and scans

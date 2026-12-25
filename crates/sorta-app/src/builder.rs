@@ -18,7 +18,9 @@ use sorta_core::names::{Block, Finder, Pattern, Recipe, Replace, split};
 use sorta_core::{Error, Extras, Job, Kind as Change, Operation, Plan, Request, Result, Trying, shown};
 
 use crate::ideas::{Idea, ideas};
+use crate::jump::Spots;
 use crate::lesson::Task;
+use crate::parts::Picked;
 use crate::rename::{Kind, NameField, TypedName};
 use crate::rows::{count_items, file_name};
 use crate::rule::title_of;
@@ -401,6 +403,10 @@ pub struct RuleEditor {
     pub picked: usize,
     /// The sentence in the box, while it isn't kept yet.
     pub typed: Option<Typed>,
+    /// The part of the sentence that is being changed.
+    pub picked_part: Picked,
+    /// The folders that a sentence can name, as the bar knows them.
+    pub spots: Spots,
     /// The box holds words of a kept sentence that weren't understood.
     pub left_over: bool,
     /// Folders, websites and tags that a sentence can name, and those offered to finish one.
@@ -496,6 +502,8 @@ impl Default for RuleEditor {
             picked: 0,
             typed: None,
             left_over: false,
+            picked_part: Picked::default(),
+            spots: Spots::default(),
             known_folders: Vec::new(),
             known_tags: Vec::new(),
             sites: None,
@@ -1147,6 +1155,11 @@ impl App {
             self.rule.for_now = true;
         }
         self.rule.known_folders = folders_of(&self.rule.root, used.into_iter());
+        let mut roots = self.saved_roots();
+        if !self.rule.all && !roots.contains(&self.rule.root) {
+            roots.push(self.rule.root.clone());
+        }
+        self.rule.spots = Spots::of(&roots);
         self.load_templates();
         self.try_rule();
     }
@@ -1551,8 +1564,6 @@ impl App {
         self.search_changed();
     }
 
-    /// Finds the files that the rule takes and what becomes of them. That can mean reading files, so it happens
-    /// elsewhere.
     /// Puts the number that is `steps` from `from` into a line, and shows what fits it now.
     pub fn scrub(&mut self, key: &str, ask: Ask, from: f32, steps: i32) {
         let Some(edit) = self.rule.line_mut(key) else { return };
@@ -1562,9 +1573,16 @@ impl App {
         }
     }
 
+    /// Finds the files that the rule takes and what becomes of them. That can mean reading files, so it happens
+    /// elsewhere.
     pub fn try_rule(&mut self) {
         if self.rule.all {
             self.rule.folders_searched = self.searched_folders();
+            // A sentence can say which of them.
+            let named = self.rule.named_places();
+            if !named.is_empty() {
+                self.rule.folders_searched = crate::all::roots(named.into_iter());
+            }
         }
         let others = self.other_rules();
         let editor = &mut self.rule;

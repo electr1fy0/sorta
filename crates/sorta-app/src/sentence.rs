@@ -928,7 +928,22 @@ fn pattern(text: &str) -> String {
     text.split(' ').map(word).collect::<Vec<_>>().join(" ")
 }
 
+/// How the app's language asks this of an age, such as `newer than {}`.
+pub fn phrase(ask: Ask, value: &str) -> Option<String> {
+    let tag = match ask {
+        Ask::OlderThan => Tag::Older,
+        Ask::NewerThan => Tag::Newer,
+        Ask::Unused => Tag::Unused,
+        _ => return None,
+    };
+    let lang = words::of(language());
+    let mut patterns = lang.phrases.iter().filter(|(other, _)| *other == tag).flat_map(|(_, all)| all.split('|'));
+    let pattern = patterns.find(|pattern| pattern.contains("{}"))?;
+    Some(pattern.replace("{}", value))
+}
+
 /// What the text says, in the app's language and in English.
+#[cfg(test)]
 pub fn read(text: &str) -> Reading {
     read_with(text, &[])
 }

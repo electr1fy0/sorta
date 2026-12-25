@@ -1174,5 +1174,10 @@
  "In {folder}, ": "In {folder}, ",
  "There is no folder “{name}” to look in": "Es gibt keinen Ordner „{name}“ zum Durchsuchen",
  "no folder is left to look in": "es bleibt kein Ordner zum Durchsuchen übrig",
- "Only files with “{words}” in their name.": "Nur Dateien mit „{words}“ im Namen."
+  "Look in": "Suchen in",
+  "Not in": "Nicht in",
+  "Use as a name": "Als Namen verwenden",
+  "Without subfolders": "Ohne Unterordner",
+  "What the words mean": "Was die Wörter bedeuten",
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "Eine Regel sucht nur in {folder}. Für andere Ordner nimm die Leiste."
 }
