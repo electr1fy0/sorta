@@ -96,8 +96,8 @@ fn item(k: &Kit, name: &str, key: String, act: impl Fn(&mut App) + 'static) -> E
     Button::new(name.to_owned()).variant(ButtonVariant::GhostMuted).on_press(act).build(k).key(key)
 }
 
-/// The open part: what else it could be, and how to be rid of it.
-pub fn overlay(app: &App, k: &Kit, host: Host, layer: &mut Vec<El>) {
+/// The open part: what else it could be, and how to be rid of it. Over a bar that is glass, it is `frosted`.
+pub fn overlay(app: &App, k: &Kit, host: Host, frosted: bool, layer: &mut Vec<El>) {
     let (picked, folders, sites, tags) = match host {
         Host::Rule => {
             let rule = &app.rule;
@@ -148,8 +148,11 @@ pub fn overlay(app: &App, k: &Kit, host: Host, layer: &mut Vec<El>) {
     let foot = row().w_full().gap(2.0).child_if(plain).child(remove);
     let head = label(k, title.clone()).truncate();
     let body = col().w(260.0).gap(8.0).child(head).child_if(field).child_if(choices).child(foot);
-    Popover::new("part")
-        .label(title)
+    let mut card = Popover::new("part");
+    if frosted {
+        card = card.backdrop_blur(24.0).surface_fill(k.c.surface_raised.alpha(0.6));
+    }
+    card.label(title)
         .anchor_key(format!("part-{}:{index}", key(host)))
         .open(true)
         .padding(10.0)

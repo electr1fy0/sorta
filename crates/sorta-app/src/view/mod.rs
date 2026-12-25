@@ -108,9 +108,9 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     let frosted = jump::is_see_through(cx);
     jump::overlay(app, &k, cx.window_size().1, frosted, &mut layer);
     if app.jump.open && !app.jump.window {
-        parts::overlay(app, &k, Host::Bar, &mut layer);
+        parts::overlay(app, &jump::in_window(&k, frosted), Host::Bar, frosted, &mut layer);
     } else if app.is_building() {
-        parts::overlay(app, &k, Host::Rule, &mut layer);
+        parts::overlay(app, &k, Host::Rule, false, &mut layer);
     }
     rune_kit::root(body, layer).on_drop_files(dropped)
 }

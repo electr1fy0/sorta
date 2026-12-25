@@ -6,6 +6,7 @@
 
 Typed sentences:
 
+- On a Mac, the card that opens from a part of a sentence in the ⌘K bar is frosted like the bar, not solid.
 - **except pdfs and images** and **not pdfs or images** leave out all of the list. Before, only the first was left out and the rest was sorted, or put in the Trash, with the others. The same goes for **not drafts, invoices to Bills**.
 - **older than a month or bigger than 1 GB** takes files that are one of the two, and **pdfs older than a month or bigger than 1 GB**, which can be meant in two ways, is no longer guessed at.
 - **but newer than**, **1,000 MB**, **to Trash folder**, **except my invoices**, **named tax or named bill** and **screenshots and pdfs** do what they say.
@@ -34,6 +35,7 @@ The `sorta` command:
 - File names with control characters in them can't change what the terminal shows, and the `sorta undo` command it prints works for folders with quotes or `$` in their names.
 - Folders that can't be opened are named, and `sorta recover` says what to do about files that it can't put back.
 
+||||||| parent of 551625a (fix: frost the card that opens from a part in the typing bar, on a Mac)
 ## 0.17.0
 
 Say where to look when you type a sort, see what each word became, and pick your own color and icon.

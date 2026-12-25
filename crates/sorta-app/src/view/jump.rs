@@ -232,7 +232,7 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
         .child(divider(&k))
         .child(footer(app, &k));
     let mut layer = Vec::new();
-    parts::overlay(app, &k, Host::Bar, &mut layer);
+    parts::overlay(app, &k, Host::Bar, is_see_through(cx), &mut layer);
     rune_kit::root(body, layer)
 }
 
@@ -246,16 +246,21 @@ fn frame(k: &Kit, cx: &Cx<App>) -> El {
     frame.fill(k.c.layer_01).border(1.0, k.c.border_muted)
 }
 
+/// The colors of the bar inside Sorta's own window.
+pub fn in_window(k: &Kit, frosted: bool) -> Kit {
+    let mut k = k.clone();
+    // In the dark theme, what is behind it there is dark too.
+    if frosted && !k.dark {
+        accent::on_glass(&mut k);
+    }
+    k
+}
+
 pub fn overlay(app: &App, k: &Kit, window: f32, frosted: bool, layer: &mut Vec<El>) {
     if !app.jump.open || app.jump.window {
         return;
     }
-    let mut k = k.clone();
-    // In the dark theme, what is behind it here is dark too.
-    if frosted && !k.dark {
-        accent::on_glass(&mut k);
-    }
-    let k = &k;
+    let k = &in_window(k, frosted);
     let height = (window - TOP - AROUND).max(80.0);
     let found = found(app, k, height);
     let note = app.jump_note().map(|why| muted(k, why).wrap().px(16.0).pb(12.0).key("jump-note"));
