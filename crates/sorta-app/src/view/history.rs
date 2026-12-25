@@ -10,7 +10,7 @@ use sorta_core::{Operation, Record};
 
 use super::files::{kind, small_picture};
 use super::pages::{scrolling, sheet};
-use super::{ChildIf, SEARCH, centered_under, drawings, label, small};
+use super::{ChildIf, Quiet, SEARCH, centered_under, drawings, label, small};
 use crate::history::{At, Entry, Line, day, day_name, note, now};
 use crate::rows::{file_name, files};
 use crate::state::App;
@@ -50,7 +50,7 @@ pub fn page(app: &App, k: &Kit) -> El {
             }
             clears
         })
-        .build(k)
+        .quiet(k)
         .key("find-file");
     let find = row().grow(1.0).min_w(0.0).child(find);
     let work = app.folder.work.as_ref().filter(|work| app.is_applying() && work.is_slow()).map(|work| {

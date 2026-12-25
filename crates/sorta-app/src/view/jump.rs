@@ -27,7 +27,9 @@ pub fn lit(k: &Kit, known: &[Range<usize>]) -> Vec<Span> {
 
 fn field(app: &App, k: &Kit) -> El {
     let jump = &app.jump;
+    // The bar itself is the box. Only the cursor says where the words go.
     TextInput::new(&jump.query)
+        .plain()
         .label(t!("Type what to sort"))
         .placeholder(t!("Move last week\u{2019}s PDFs to Work\u{2026}"))
         .spans(lit(k, &jump.read.known))
@@ -204,7 +206,7 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
     let note = app.jump_note().map(|why| muted(&k, why).wrap().px(16.0).pb(12.0).key("jump-note"));
     let found = found.map(|found| col().w_full().grow(1.0).min_h(0.0).child(divider(&k)).child(found.grow(1.0)));
     let body = frame(&k)
-        .child(col().w_full().padding(12.0).child(field(app, &k)))
+        .child(col().w_full().px(6.0).py(8.0).child(field(app, &k)))
         .child_if(note)
         .child(found.unwrap_or_else(|| col().w_full().grow(1.0).min_h(0.0)))
         .child(divider(&k))
@@ -230,7 +232,7 @@ pub fn overlay(app: &App, k: &Kit, window: f32, layer: &mut Vec<El>) {
         .fill(k.c.layer_01)
         .border(1.0, k.c.border_muted)
         .token_motion(k.motion.overlay)
-        .child(col().w_full().padding(12.0).child(field(app, k)))
+        .child(col().w_full().px(6.0).py(8.0).child(field(app, k)))
         .child_if(note);
     if let Some(found) = found {
         panel = panel.child(divider(k)).child(found);

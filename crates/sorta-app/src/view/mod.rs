@@ -31,7 +31,7 @@ use std::path::{Path, PathBuf};
 
 use rune::{Cx, El, Family, Icon, Shadow, TextStyle, Tx, col, row, text};
 use rune_kit::shell::{SplitView, Toolbar};
-use rune_kit::{CheckboxColors, Kit};
+use rune_kit::{CheckboxColors, Kit, TextInput};
 
 use crate::rows::file_name;
 use crate::state::{App, Page};
@@ -138,6 +138,20 @@ fn theme(app: &App, cx: &Cx<App>) -> Kit {
     k.elevation = k.elevation.clone().with_input(vec![edge]);
     k.ty.small = TextStyle { size: 12.0, ..k.ty.small }.lh(16.0);
     k
+}
+
+/// Boxes for text have a quiet border while someone types in them. The cursor already says where that is, so the
+/// accent color is left to what the keyboard is on.
+trait Quiet {
+    fn quiet(self, k: &Kit) -> El;
+}
+
+impl Quiet for TextInput {
+    fn quiet(self, k: &Kit) -> El {
+        let mut k = k.clone();
+        k.c.border_focus = k.c.text_muted;
+        self.build(&k)
+    }
 }
 
 /// Every search is this high, and so are the buttons next to one. It is what the kit gives a field.

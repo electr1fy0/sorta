@@ -651,6 +651,9 @@ in one folder of the sidebar.
 On several folders, each is planned by itself and keeps its files to itself, also when one is inside another. One
 press moves them all and one Undo takes them back.
 
+The bar has no box around its field, only the cursor. Other fields with a box get a neutral border while someone types
+(`Quiet` in `view/mod.rs`), so the accent color stays with what the keyboard is on.
+
 ### From any app
 
 A shortcut (Ctrl+Option+K, or Ctrl+Alt+K) opens the same bar in a window of its own (`global.rs`). It starts empty. Sorta's window stays closed. The window is as tall as what is in it, closes on Escape or a click

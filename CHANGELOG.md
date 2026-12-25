@@ -12,6 +12,7 @@
 - ⌘K (Ctrl+K) and Ctrl+Option+K (Ctrl+Alt+K) now open the same bar. It looks in every folder unless you name one. Over an open folder, ⌘K starts with **In Downloads,** typed already; delete it to look everywhere. It opens on every page.
 - **to Work** goes to the folder called Work in the sidebar, if there is one.
 - The bar understands many more everyday words, such as **today's screenshots**, **excel files**, **copy PDFs to Backup** and **get rid of duplicates**. Other words are looked for in names, so **invoices to Bills** works, and the bar says so.
+- No blue ring around the text you type: the ⌘K bar is only the bar, without a box in it, and other text fields get a quiet border. Buttons and rows still show a ring when you move with the keyboard.
 - **clean up** by itself no longer means to clean up names. Say **clean up the names**.
 
 ## 0.16.0

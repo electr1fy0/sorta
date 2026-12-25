@@ -12,7 +12,7 @@ use rune_kit::{
 use sorta_core::config::{Config, Rule};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, accent, divider, drawings, heading, label, muted, objects, small, templates};
+use super::{ChildIf, Quiet, accent, divider, drawings, heading, label, muted, objects, small, templates};
 use crate::app_icon;
 use crate::global;
 use crate::right_click;
@@ -437,7 +437,7 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
         .on_edit(|app: &mut App| &mut app.rules.ignore)
         .on_submit(|app: &mut App, _| app.save_ignore())
         .on_blur(|app: &mut App, _| app.save_ignore())
-        .build(k)
+        .quiet(k)
         .key("ignore")
         .w_full();
     let list = page.document.as_ref().map(|document| rule_list(app, k, &document.config, layer));

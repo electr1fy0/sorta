@@ -6,7 +6,7 @@ use rune_kit::{Button, ButtonVariant, Kit, Popover, TextInput, glyphs};
 use sorta_core::i18n::tr;
 use sorta_core::{n, t};
 
-use super::{ChildIf, objects};
+use super::{ChildIf, Quiet, objects};
 use crate::rows::file_name;
 use crate::state::{App, Page};
 
@@ -190,7 +190,7 @@ pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
             }
             closes
         })
-        .build(k)
+        .quiet(k)
         .key("icon-search");
     let dots =
         [(None, n!("Neutral"))].into_iter().chain(objects::COLORS.iter().map(|&(key, called, _)| (Some(key), called)));

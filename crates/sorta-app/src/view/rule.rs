@@ -17,7 +17,7 @@ use sorta_core::FolderCopy;
 use sorta_core::Kind as Change;
 use sorta_core::case::Case;
 
-use super::{ChildIf, SEARCH, centered_under, divider, drawings, files, folder, label, muted, rename, small};
+use super::{ChildIf, Quiet, SEARCH, centered_under, divider, drawings, files, folder, label, muted, rename, small};
 use crate::builder::{Act, Ask, Hit, Line, Menu as Open, NONE, PAGE, Preview, RuleEditor, Split};
 use crate::ideas::Idea;
 use crate::rows::{self, GroupIcon, file_name};
@@ -194,7 +194,7 @@ fn search(app: &App, k: &Kit) -> El {
             true
         });
     let field = if rule.query.text.is_empty() { field } else { field.clear_button() };
-    let field = field.build(k).key("rule-search");
+    let field = field.quiet(k).key("rule-search");
     let ideas = rule.ideas.iter().enumerate().map(|(i, idea)| idea_line(k, i, idea, i == rule.picked));
     let ideas = (!rule.ideas.is_empty()).then(|| {
         let list = col().w_full().key("ideas").role("listbox").label(t!("What it can mean")).children(ideas);
@@ -271,7 +271,7 @@ fn typed_name(app: &App, k: &Kit, file: &str) -> Option<El> {
             }
             escape
         })
-        .build(k)
+        .quiet(k)
         .key("typed-name");
     Some(row().w_full().gap(6.0).center_y().child(input.grow(1.0).min_w(0.0)).child(small(k, typed.ending.clone())))
 }

@@ -10,7 +10,7 @@ use sorta_core::config::Rule;
 use sorta_core::{t, tn};
 
 use super::pages::{ARROW, FOLDER, mark, summary, takes, two_lines, when_near};
-use super::{ChildIf, divider, drawings, small};
+use super::{ChildIf, Quiet, divider, drawings, small};
 use crate::rows::{self, file_name};
 use crate::rule::title_of;
 use crate::state::App;
@@ -132,7 +132,7 @@ fn inside(app: &App, k: &Kit, i: usize, template: &Template) -> El {
         .on_edit(|app: &mut App| &mut app.templates.name)
         .on_submit(|app: &mut App, _| app.rename_template())
         .on_blur(|app: &mut App, _| app.rename_template())
-        .build(k)
+        .quiet(k)
         .key("template-name")
         .w_full();
     let several = template.rules.len() > 1;
@@ -277,7 +277,7 @@ fn naming(app: &App, k: &Kit, layer: &mut Vec<El>) {
         .select_all_on_focus(true)
         .on_edit_opt(|app: &mut App| app.templates.naming.as_mut())
         .on_submit(|app: &mut App, _| app.save_folder_template())
-        .build(k)
+        .quiet(k)
         .key("template-new-name")
         .w_full();
     let cancel = Button::new(t!("Cancel")).variant(ButtonVariant::Ghost).on_press(close).build(k).key("cancel-name");

@@ -20,7 +20,7 @@ const ID: &str = "sorta-bar";
 pub const SIZE: (f32, f32) = (620.0, 440.0);
 pub const RADIUS: f32 = 12.0;
 /// The window with nothing but the field and the last line.
-const BARE: f32 = 110.0;
+const BARE: f32 = 102.0;
 /// With only what happened.
 const DONE: f32 = 58.0;
 
