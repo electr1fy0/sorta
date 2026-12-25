@@ -1,8 +1,8 @@
 //! What each part of a typed sentence became, below the box it is typed in. A part is pressed to change it, to
 //! take it out, or to have its words looked for in names instead.
 
-use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row};
-use rune_kit::{Button, ButtonVariant, Kit, Popover, TextInput};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, icon, row};
+use rune_kit::{Button, ButtonVariant, Kit, Popover, TextInput, glyphs};
 use sorta_core::i18n::tr;
 use sorta_core::t;
 
@@ -89,7 +89,19 @@ pub fn row_of(app: &App, k: &Kit, host: Host) -> Option<El> {
         return None;
     }
     let chips = row().w_full().gap(6.0).center_y().flex_wrap().role("group").label(t!("What the words mean"));
-    let each = parts.iter().enumerate().map(|(index, part)| chip(app, k, host, index, part));
+    // Read from left to right: where to look, which files, and then what happens to them.
+    let rank = |what: &What| match what {
+        What::Places(..) => 0,
+        What::Files(..) | What::Folders | What::Subfolders(..) => 1,
+        _ => 2,
+    };
+    let mut order: Vec<usize> = (0..parts.len()).collect();
+    order.sort_by_key(|at| rank(&parts[*at].what));
+    let acts = order.iter().position(|at| rank(&parts[*at].what) == 2);
+    let mut each: Vec<El> = order.iter().map(|&at| chip(app, k, host, at, &parts[at])).collect();
+    if let Some(acts) = acts.filter(|at| *at > 0) {
+        each.insert(acts, icon(&glyphs::ARROW_RIGHT, 12.0).color(k.c.icon_muted));
+    }
     Some(chips.key(format!("parts-{}", key(host))).children(each))
 }
 

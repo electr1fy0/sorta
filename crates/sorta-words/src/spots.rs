@@ -216,7 +216,7 @@ pub fn understand_in(text: &str, spots: &Spots, folders: &[String], here: Option
         Some(name) => Some(t!("There is no folder \u{201c}{name}\u{201d} to look in", name = name)),
         None => lost.map(|range| {
             let words = text.get(range.clone()).unwrap_or_default();
-            t!("Sorta doesn't understand \u{201c}{words}\u{201d}", words = words)
+            t!("Nothing moves. Sorta doesn't understand \u{201c}{words}\u{201d}", words = words)
         }),
     };
     let known = reading.lit.clone();

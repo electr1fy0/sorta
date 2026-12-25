@@ -3157,7 +3157,8 @@ fn the_bar_over_an_open_folder_starts_with_its_name_and_covers_all_without_it() 
     let mut ui = Ui::open();
     ui.shortcut(Key::Text("k".into()));
     assert_eq!(ui.app().jump.query.text, "In Downloads, ");
-    assert!(ui.app().jump.roots.len() == 1 && !ui.sees("jump-note"));
+    // Nothing is said about files yet, so it says what to say.
+    assert!(ui.app().jump.roots.len() == 1 && ui.sees("jump-note"));
     let (mut ui, desktop) = bar_with_two_pdfs("PDFs to Taxes");
     assert!(ui.sees("jump-hit:0:Invoice April.pdf") && ui.sees("jump-hit:1:Plan.pdf"));
     ui.click("jump-go");

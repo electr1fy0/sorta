@@ -1,4 +1,10 @@
 {
+  "Move {files} to {folder}": "{files}を{folder}に移動",
+  "Copy {files} to {folder}": "{files}を{folder}にコピー",
+  "Copy {files}": "{files}をコピー",
+  "Say which files and where they go. You see them before anything moves.": "どのファイルをどこへ移すかを入力してください。移動の前に確認できます。",
+  "Say where they go, such as “to Work”.": "移動先を入力してください（例：「Workへ」）。",
+  "Nothing moves. Sorta doesn't understand “{words}”": "何も移動しません。Sortaは「{words}」を理解できません",
  "Name": "名前",
  "Type": "種類",
  "Age": "経過時間",
@@ -1084,7 +1090,6 @@
   "Move last week’s PDFs to Work…": "先週のPDFをWorkに移動…",
   "Nothing in {folder} fits.": "{folder}に当てはまるものはありません。",
   "Sort by Typing…": "入力して整理…",
-  "Sorta doesn't understand “{words}”": "Sortaは「{words}」を理解できません",
   "Type what to sort": "整理する内容を入力",
   "Another app has these keys. Pick others.": "このキーは別のアプリが使っています。ほかのキーを選んでください。",
   "This desktop doesn’t let apps have keys that work everywhere.": "このデスクトップでは、どこでも使えるキーをアプリに割り当てられません。",

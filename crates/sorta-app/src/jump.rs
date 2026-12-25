@@ -18,6 +18,7 @@ use crate::lesson::Task;
 use crate::parts::Picked;
 use crate::rows::count_items;
 use crate::state::{App, Page};
+use sorta_words::sentence::What;
 
 #[derive(Default)]
 pub struct Jump {
@@ -52,7 +53,80 @@ pub struct Jump {
     search: Arc<AtomicBool>,
 }
 
+/// The files of one folder that go to one place, as the list shows them.
+pub struct Group<'a> {
+    /// The number of the plan that they are in.
+    pub plan: usize,
+    /// Where they go, or nothing for files that are only renamed or found.
+    pub to: String,
+    pub ops: Vec<&'a Operation>,
+}
+
+fn parent(path: &str) -> &str {
+    path.rsplit_once('/').map_or("", |(folder, _)| folder)
+}
+
+fn last(path: &str) -> &str {
+    path.rsplit_once('/').map_or(path, |(_, name)| name)
+}
+
+/// The folder that a file only gets a copy in, while it stays where it is.
+fn only_copy(op: &Operation) -> Option<&str> {
+    (op.kind == Change::Move && op.destination == op.source && !op.copy.is_empty()).then(|| parent(&op.copy))
+}
+
+/// Where a change takes a file, in the words of the folder it is in.
+fn goes_to(root: &Path, op: &Operation) -> String {
+    let folder = |path: &str| if path.is_empty() { name_of(root) } else { sorta_core::shown(path) };
+    match op.kind {
+        Change::Trash => t!("Trash").to_owned(),
+        Change::Tag => t!("Tag {tags}", tags = op.tags.join(", ")),
+        _ => match only_copy(op) {
+            Some(copy) => format!("{} {}", t!("Copy to"), folder(copy)),
+            None if parent(&op.destination) == parent(&op.source) => String::new(),
+            None => folder(parent(&op.destination)),
+        },
+    }
+}
+
+/// What else happens to a file than the heading above it says, such as the new name it gets.
+pub fn also(op: &Operation) -> Option<String> {
+    let mut also = Vec::new();
+    if op.kind != Change::Trash {
+        let name = last(&op.destination);
+        if name != last(&op.source) {
+            also.push(format!("\u{2192} {name}"));
+        }
+        if only_copy(op).is_none() && !op.copy.is_empty() {
+            also.push(format!("{} {}", t!("Copy to"), sorta_core::shown(parent(&op.copy))));
+        }
+        if op.kind != Change::Tag && !op.tags.is_empty() {
+            also.push(t!("Tag {tags}", tags = op.tags.join(", ")));
+        }
+    }
+    (!also.is_empty()).then(|| also.join(", "))
+}
+
 impl Jump {
+    /// The list, one group for each folder and place.
+    pub fn groups(&self) -> Vec<Group<'_>> {
+        let mut groups: Vec<Group> = Vec::new();
+        for (at, plan) in self.plans.iter().enumerate() {
+            let first = groups.len();
+            for op in &plan.operations {
+                let to = if self.read.finds { String::new() } else { goes_to(Path::new(&plan.root), op) };
+                match groups[first..].iter_mut().find(|group| group.to == to) {
+                    Some(group) => group.ops.push(op),
+                    None => groups.push(Group { plan: at, to, ops: vec![op] }),
+                }
+            }
+            if groups.len() == first && !plan.skipped.is_empty() && !self.read.finds {
+                groups.push(Group { plan: at, to: String::new(), ops: Vec::new() });
+            }
+        }
+        groups
+    }
+
     /// Whether a file of the `at`th plan stays.
     pub fn is_out(&self, at: usize, op: &Operation) -> bool {
         let file = (at, op.set(false).to_owned());
@@ -83,7 +157,19 @@ impl Jump {
         let kind = self.changes().next()?.kind;
         let folders = self.changes().filter(|op| op.folder).count();
         let count = count_items(self.ready() - folders, folders);
+        // The button says where to, when it is one place.
+        let mut places = self.changes().map(|op| only_copy(op).unwrap_or_else(|| parent(&op.destination)));
+        let first = places.next().unwrap_or_default();
+        let place = (!first.is_empty() && places.all(|place| place == first)).then(|| sorta_core::shown(first));
+        let copies = self.changes().all(|op| only_copy(op).is_some());
         Some(match kind {
+            Change::Move if copies => match place {
+                Some(folder) => t!("Copy {files} to {folder}", files = count, folder = folder),
+                None => t!("Copy {files}", files = count),
+            },
+            Change::Move if place.is_some() => {
+                t!("Move {files} to {folder}", files = count, folder = place.unwrap_or_default())
+            }
             Change::Tag => t!("Tag {files}", files = count),
             Change::Trash => t!("Move {files} to Trash", files = count),
             Change::Rename => t!("Rename {files}", files = count),
@@ -343,8 +429,11 @@ impl App {
     /// Why Return does nothing, if that is worth saying.
     pub fn jump_note(&self) -> Option<String> {
         let jump = &self.jump;
-        if jump.query.text.trim().is_empty() {
-            return None;
+        // Nothing but where to look has been said.
+        let no_parts = jump.read.parts.iter().all(|part| matches!(part.what, What::Places(..)));
+        let unsaid = jump.read.why_not.is_none() || jump.read.typing && !jump.asked;
+        if no_parts && unsaid && jump.operations().next().is_none() && jump.stuck.is_none() {
+            return Some(t!("Say which files and where they go. You see them before anything moves.").to_owned());
         }
         let nothing = !jump.plans.is_empty()
             && jump.operations().next().is_none()
@@ -354,5 +443,6 @@ impl App {
             .clone()
             .or(in_the_way)
             .or_else(|| nothing.then(|| t!("Nothing in {folder} fits.", folder = jump.place())))
+            .or_else(|| jump.found().map(|_| t!("Say where they go, such as \u{201c}to Work\u{201d}.").to_owned()))
     }
 }

@@ -1,15 +1,18 @@
 //! The ⌘K bar over the window: the line to type in, and below it what Return would do.
 
 use std::ops::Range;
+use std::path::Path;
 
 use rune::{Color, Cx, El, Key, KeyEvent, Mods, ScrollSpec, Span, SystemMaterial, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, TextInput, glyphs, headless};
-use sorta_core::{Operation, Plan, shown, t};
+use sorta_core::{Operation, Plan, t};
+use sorta_words::name_of;
 
 use super::{ChildIf, accent, divider, files, label, muted, parts, small, theme};
 use crate::global;
+use crate::jump;
 use crate::parts::Host;
-use crate::rows::{self, file_name};
+use crate::rows;
 use crate::state::App;
 
 /// How wide the bar is, and how far below the top of the window it sits.
@@ -73,18 +76,14 @@ fn line(app: &App, k: &Kit, at: usize, plan: &Plan, op: &Operation) -> El {
             .build(k)
             .key(format!("jump-tick:{which}"))
     });
-    let to = match op.kind {
-        sorta_core::Kind::Trash => t!("Trash").to_owned(),
-        sorta_core::Kind::Tag => t!("Tag {tags}", tags = op.tags.join(", ")),
-        _ => shown(&op.destination),
-    };
-    let ink = if ticked { k.c.text_muted } else { k.c.text_faint };
     let name = label(k, op.source.clone()).truncate_middle().shrink();
     let name = if ticked { name } else { name.color(k.c.text_faint) };
-    let arrow = icon(&glyphs::ARROW_RIGHT, 12.0).color(if ticked { k.c.icon_accent } else { k.c.icon_muted });
-    let to = text(to).font(k.ty.small).color(ink).truncate_middle().shrink().min_w(0.0);
-    let to = row().w_full().gap(5.0).center_y().child(arrow).child(to);
-    let words = col().grow(1.0).min_w(0.0).gap(1.0).child(name).child_if((!finds).then_some(to));
+    // Where the file goes is said once, above. This is only what else happens to it.
+    let also = jump::also(op).filter(|_| !finds).map(|also| {
+        let ink = if ticked { k.c.text_muted } else { k.c.text_faint };
+        text(also).font(k.ty.small).color(ink).truncate_middle().shrink().min_w(0.0)
+    });
+    let words = col().grow(1.0).min_w(0.0).gap(1.0).child(name).child_if(also);
     let path = std::path::Path::new(&plan.root).join(&op.source).to_string_lossy().into_owned();
     row()
         .w_full()
@@ -102,22 +101,41 @@ fn line(app: &App, k: &Kit, at: usize, plan: &Plan, op: &Operation) -> El {
         .child(words)
 }
 
-/// The files, and those that stay where they are with the reason. Several folders each have their own heading.
+/// What stands above a group of files: the folder they are in and where they go.
+fn heading(k: &Kit, from: &str, to: &str, ticked: bool) -> El {
+    let ink = if ticked { k.c.text_base } else { k.c.text_faint };
+    let arrow = (!to.is_empty()).then(|| icon(&glyphs::ARROW_RIGHT, 12.0).color(k.c.icon_muted));
+    let to_words = (!to.is_empty()).then(|| label(k, to.to_owned()).color(ink).truncate_middle().shrink().min_w(0.0));
+    let from = small(k, from.to_owned()).color(k.c.text_muted).truncate().shrink();
+    row()
+        .w_full()
+        .px(8.0)
+        .pt(6.0)
+        .pb(2.0)
+        .gap(6.0)
+        .center_y()
+        .role("heading")
+        .child(from)
+        .child_if(arrow)
+        .child_if(to_words)
+}
+
+/// The files, grouped by where they go, and those that stay where they are with the reason.
 fn found(app: &App, k: &Kit, height: f32) -> Option<El> {
-    let several = app.jump.roots.len() > 1;
     let (mut lines, mut shown_files, mut all) = (Vec::new(), 0, 0);
-    for (at, plan) in app.jump.plans.iter().enumerate() {
-        let skipped: &[_] = if app.jump.read.finds { &[] } else { &plan.skipped };
-        let count = plan.operations.len() + skipped.len();
-        if count == 0 {
-            continue;
+    let groups = app.jump.groups();
+    for (number, group) in groups.iter().enumerate() {
+        let (at, plan) = (group.plan, &app.jump.plans[group.plan]);
+        // Those that stay are told after the last group of their folder.
+        let ends = groups.get(number + 1).is_none_or(|next| next.plan != at);
+        let skipped: &[_] = if app.jump.read.finds || !ends { &[] } else { &plan.skipped };
+        all += group.ops.len() + skipped.len();
+        if shown_files < MOST {
+            let moves = group.ops.is_empty() || group.ops.iter().any(|op| !app.jump.is_out(at, op));
+            let head = heading(k, &name_of(Path::new(&plan.root)), &group.to, moves || app.jump.read.finds);
+            lines.push(head.key(format!("jump-group:{number}")));
         }
-        all += count;
-        if several && shown_files < MOST {
-            let name = small(k, file_name(&plan.root).to_owned()).color(k.c.text_faint);
-            lines.push(name.px(8.0).pt(6.0).pb(2.0).role("heading"));
-        }
-        for op in plan.operations.iter().take(MOST - shown_files) {
+        for op in group.ops.iter().take(MOST - shown_files) {
             lines.push(line(app, k, at, plan, op));
             shown_files += 1;
         }

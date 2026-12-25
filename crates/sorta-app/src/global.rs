@@ -205,14 +205,15 @@ pub fn height(app: &App) -> f32 {
     if app.jump.done.is_some() {
         return DONE;
     }
-    let counts = app.jump.plans.iter().map(|plan| {
-        let stay = if app.jump.read.finds { 0 } else { plan.skipped.len() };
-        plan.operations.len() + stay
-    });
-    let found: usize = counts.clone().sum();
-    let headings = if app.jump.roots.len() > 1 { counts.filter(|count| *count > 0).count() } else { 0 };
-    let line = if app.jump.read.finds { 40.0 } else { 46.0 };
-    let list = if found > 0 { 17.0 + found.min(20) as f32 * line + headings as f32 * HEADING } else { 0.0 };
+    let groups = app.jump.groups();
+    let stay = |plan: &sorta_core::Plan| if app.jump.read.finds { 0 } else { plan.skipped.len() };
+    let stay: usize = app.jump.plans.iter().map(stay).sum();
+    let ops = groups.iter().flat_map(|group| &group.ops);
+    // A file that only has its name in the list takes less.
+    let second = ops.clone().filter(|op| !app.jump.read.finds && crate::jump::also(op).is_some()).count();
+    let found = ops.count() + stay;
+    let lines = found.min(20) as f32 * 40.0 + (second + stay).min(20) as f32 * 6.0;
+    let list = if found > 0 { 17.0 + lines + groups.len() as f32 * HEADING } else { 0.0 };
     let note = if app.jump_note().is_some() { NOTE } else { 0.0 };
     // About three parts of the words fit on a line.
     let parts = app.jump.read.parts.len().div_ceil(3) as f32 * 34.0;

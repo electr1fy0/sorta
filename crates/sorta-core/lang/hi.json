@@ -1,4 +1,10 @@
 {
+  "Move {files} to {folder}": "{files} को {folder} में ले जाएँ",
+  "Copy {files} to {folder}": "{files} को {folder} में कॉपी करें",
+  "Copy {files}": "{files} कॉपी करें",
+  "Say which files and where they go. You see them before anything moves.": "बताएँ कि कौन सी फ़ाइलें और कहाँ। कुछ भी हिलने से पहले आप उन्हें देखेंगे।",
+  "Say where they go, such as “to Work”.": "बताएँ कि वे कहाँ जाएँ, जैसे “Work में”।",
+  "Nothing moves. Sorta doesn't understand “{words}”": "कुछ नहीं हिलेगा। Sorta को “{words}” समझ नहीं आया",
  "Name": "नाम",
  "Type": "प्रकार",
  "Age": "उम्र",
@@ -1084,7 +1090,6 @@
   "Move last week’s PDFs to Work…": "पिछले हफ़्ते की PDF Work में ले जाएँ…",
   "Nothing in {folder} fits.": "{folder} में कुछ भी मेल नहीं खाता।",
   "Sort by Typing…": "लिखकर सॉर्ट करें…",
-  "Sorta doesn't understand “{words}”": "Sorta को “{words}” समझ नहीं आया",
   "Type what to sort": "लिखें कि क्या सॉर्ट करना है",
   "Another app has these keys. Pick others.": "ये कुंजियाँ किसी और ऐप के पास हैं। दूसरी चुनें।",
   "This desktop doesn’t let apps have keys that work everywhere.": "यह डेस्कटॉप ऐप्स को हर जगह चलने वाली कुंजियाँ नहीं देता।",

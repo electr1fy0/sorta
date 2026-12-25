@@ -1,4 +1,10 @@
 {
+  "Move {files} to {folder}": "将{files}移到{folder}",
+  "Copy {files} to {folder}": "将{files}复制到{folder}",
+  "Copy {files}": "复制{files}",
+  "Say which files and where they go. You see them before anything moves.": "说明哪些文件、移到哪里。移动之前会先让你看到。",
+  "Say where they go, such as “to Work”.": "说明移到哪里，例如“到 Work”。",
+  "Nothing moves. Sorta doesn't understand “{words}”": "不会移动任何文件。Sorta 无法理解“{words}”",
  "Name": "名称",
  "Type": "类型",
  "Age": "时间",
@@ -1084,7 +1090,6 @@
   "Move last week’s PDFs to Work…": "把上周的 PDF 移到 Work…",
   "Nothing in {folder} fits.": "{folder} 中没有符合的项目。",
   "Sort by Typing…": "输入以整理…",
-  "Sorta doesn't understand “{words}”": "Sorta 无法理解“{words}”",
   "Type what to sort": "输入要整理的内容",
   "Another app has these keys. Pick others.": "另一个应用正在使用这组按键。请换一组。",
   "This desktop doesn’t let apps have keys that work everywhere.": "此桌面环境不允许应用设置全局按键。",

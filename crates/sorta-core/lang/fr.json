@@ -1,4 +1,10 @@
 {
+  "Move {files} to {folder}": "Déplacer {files} vers {folder}",
+  "Copy {files} to {folder}": "Copier {files} vers {folder}",
+  "Copy {files}": "Copier {files}",
+  "Say which files and where they go. You see them before anything moves.": "Dites quels fichiers et où ils vont. Vous les voyez avant tout déplacement.",
+  "Say where they go, such as “to Work”.": "Dites où ils vont, par exemple « vers Work ».",
+  "Nothing moves. Sorta doesn't understand “{words}”": "Rien n’est déplacé. Sorta ne comprend pas « {words} »",
  "Name": "Nom",
  "Type": "Type",
  "Age": "Âge",
@@ -1084,7 +1090,6 @@
   "Move last week’s PDFs to Work…": "Déplacer les PDF de la semaine dernière vers Travail…",
   "Nothing in {folder} fits.": "Rien ne correspond dans {folder}.",
   "Sort by Typing…": "Trier en écrivant…",
-  "Sorta doesn't understand “{words}”": "Sorta ne comprend pas « {words} »",
   "Type what to sort": "Écrivez quoi trier",
   "Another app has these keys. Pick others.": "Une autre app utilise ces touches. Choisissez-en d’autres.",
   "This desktop doesn’t let apps have keys that work everywhere.": "Ce bureau ne permet pas aux apps d’avoir des touches qui marchent partout.",

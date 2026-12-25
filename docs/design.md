@@ -630,6 +630,11 @@ search of the rule builder, so there is no second way to read words and no model
 is never saved, shows what `Sorta::plan_once` would do, and Return applies that plan like any other change, so it is
 in History and can be undone.
 
+Under the words are their parts, in the order where to look, which files, what happens to them. The files are listed
+under the folder they are in and the folder they go to, such as `Downloads → Work`, so that each line only says what
+else happens to it, such as a new name. The button says where to when it is one place. Whenever Return would do
+nothing, the bar says why.
+
 It looks in every folder of the sidebar, unless the words name the ones to look in: `PDFs in Downloads to Work`,
 `screenshots on my desktop to Trash`, `PDFs except in Work to Documents`. A folder right inside one of them can be
 named too. Over an open folder the bar starts with `In Downloads, ` typed already, which can be seen and deleted. A
