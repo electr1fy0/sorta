@@ -43,7 +43,9 @@ fn field(app: &App, k: &Kit) -> El {
         .on_submit(|app: &mut App, _: &mut Tx| app.jump_go())
         .on_key_preview(|app: &mut App, event: &KeyEvent, tx: &mut Tx| {
             let closes = event.key == Key::Escape && event.mods == Mods::NONE;
-            if closes {
+            if closes && app.jump.picked_part.part.is_some() {
+                app.close_part(Host::Bar);
+            } else if closes {
                 if app.jump.window {
                     tx.close_window();
                 }
@@ -203,6 +205,18 @@ pub fn is_see_through(cx: &Cx<App>) -> bool {
     cfg!(target_os = "macos") && !cx.system_reduced_transparency()
 }
 
+/// The field, what its words mean, and the part of them that is open.
+fn head(app: &App, k: &Kit) -> El {
+    col()
+        .w_full()
+        .px(6.0)
+        .py(8.0)
+        .gap(8.0)
+        .child(field(app, k))
+        .child_if(parts::row_of(app, k, Host::Bar))
+        .child_if(parts::inside(app, k))
+}
+
 /// The bar by itself, in the window that the keys open from any app.
 pub fn window(app: &App, cx: &mut Cx<App>) -> El {
     crate::tray::set_still(cx.system_reduced_motion());
@@ -222,18 +236,12 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
     let note = app.jump_note().map(|why| muted(&k, why).wrap().px(16.0).pb(12.0).key("jump-note"));
     let found = found.map(|found| col().w_full().grow(1.0).min_h(0.0).child(divider(&k)).child(found.grow(1.0)));
     let body = frame(&k, cx)
-        .child(col().w_full().px(6.0).py(8.0).gap(8.0).child(field(app, &k)).child_if(parts::row_of(
-            app,
-            &k,
-            Host::Bar,
-        )))
+        .child(head(app, &k))
         .child_if(note)
         .child(found.unwrap_or_else(|| col().w_full().grow(1.0).min_h(0.0)))
         .child(divider(&k))
         .child(footer(app, &k));
-    let mut layer = Vec::new();
-    parts::overlay(app, &k, Host::Bar, is_see_through(cx), &mut layer);
-    rune_kit::root(body, layer)
+    rune_kit::root(body, Vec::new())
 }
 
 /// The box around the bar, in the system's glass where it has it.
@@ -261,7 +269,9 @@ pub fn overlay(app: &App, k: &Kit, window: f32, frosted: bool, layer: &mut Vec<E
         return;
     }
     let k = &in_window(k, frosted);
-    let height = (window - TOP - AROUND).max(80.0);
+    // An open part takes its room from the list.
+    let open = if app.jump.picked_part.part.is_some() { global::OPEN_PART } else { 0.0 };
+    let height = (window - TOP - AROUND - open).max(80.0);
     let found = found(app, k, height);
     let note = app.jump_note().map(|why| muted(k, why).wrap().px(16.0).pb(12.0).key("jump-note"));
     let mut panel = col()
@@ -271,7 +281,7 @@ pub fn overlay(app: &App, k: &Kit, window: f32, frosted: bool, layer: &mut Vec<E
         .fill(k.c.layer_01.alpha(if frosted { TINT } else { 1.0 }))
         .border(1.0, k.c.border_muted)
         .token_motion(k.motion.overlay)
-        .child(col().w_full().px(6.0).py(8.0).gap(8.0).child(field(app, k)).child_if(parts::row_of(app, k, Host::Bar)))
+        .child(head(app, k))
         .child_if(note);
     if let Some(found) = found {
         panel = panel.child(divider(k)).child(found);
@@ -285,6 +295,10 @@ pub fn overlay(app: &App, k: &Kit, window: f32, frosted: bool, layer: &mut Vec<E
         .scrim(el().fill(k.c.scrim).token_motion(k.motion.overlay))
         .layer_box(col().padding(16.0).pt(TOP).items_center())
         .content(k.elevate(panel, &k.elevation.overlay))
-        .on_close(|app: &mut App| app.close_jump())
+        // Escape closes an open part first, and the bar the next time.
+        .on_close(|app: &mut App| match app.jump.picked_part.part {
+            Some(_) => app.close_part(Host::Bar),
+            None => app.close_jump(),
+        })
         .build(layer);
 }

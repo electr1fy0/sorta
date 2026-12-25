@@ -1,5 +1,8 @@
 //! What each part of a typed sentence became, below the box it is typed in. A part is pressed to change it, to
 //! take it out, or to have its words looked for in names instead.
+//!
+//! In the rule box this opens as a card over the page. In the bar it opens inside the bar, because the bar can
+//! be the system's glass, which only ever lies behind what a window draws: a card on top could never be glass.
 
 use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row};
 use rune_kit::{Button, ButtonVariant, Kit, Popover, TextInput};
@@ -92,12 +95,36 @@ pub fn row_of(app: &App, k: &Kit, host: Host) -> Option<El> {
     Some(chips.key(format!("parts-{}", key(host))).children(each))
 }
 
-fn item(k: &Kit, name: &str, key: String, act: impl Fn(&mut App) + 'static) -> El {
-    Button::new(name.to_owned()).variant(ButtonVariant::GhostMuted).on_press(act).build(k).key(key)
+fn item(k: &Kit, host: Host, name: &str, key: String, act: impl Fn(&mut App) + 'static) -> El {
+    let act = move |app: &mut App, tx: &mut Tx| {
+        act(app);
+        refocus(host, tx);
+    };
+    Button::new(name.to_owned()).variant(ButtonVariant::GhostMuted).build(k).on_press(act).key(key)
 }
 
-/// The open part: what else it could be, and how to be rid of it. Over a bar that is glass, it is `frosted`.
-pub fn overlay(app: &App, k: &Kit, host: Host, frosted: bool, layer: &mut Vec<El>) {
+/// The open part of a sentence in a rule, in a card below it.
+pub fn overlay(app: &App, k: &Kit, layer: &mut Vec<El>) {
+    let host = Host::Rule;
+    let Some((index, title, body)) = open(app, k, host) else { return };
+    Popover::new("part")
+        .label(title.clone())
+        .anchor_key(format!("part-{}:{index}", key(host)))
+        .open(true)
+        .padding(10.0)
+        .on_close(move |app: &mut App| app.close_part(host))
+        .child(col().w(260.0).gap(8.0).child(label(k, title).truncate()).child(body))
+        .build_overlay(k, layer);
+}
+
+/// The open part of a sentence in the bar, below the parts.
+pub fn inside(app: &App, k: &Kit) -> Option<El> {
+    let (_, title, body) = open(app, k, Host::Bar)?;
+    Some(body.w_full().pt(2.0).role("group").label(title).key("part-card"))
+}
+
+/// What else the open part could be, and how to be rid of it. With it, which part it is and what it says.
+fn open(app: &App, k: &Kit, host: Host) -> Option<(usize, String, El)> {
     let (picked, folders, sites, tags) = match host {
         Host::Rule => {
             let rule = &app.rule;
@@ -106,12 +133,17 @@ pub fn overlay(app: &App, k: &Kit, host: Host, frosted: bool, layer: &mut Vec<El
         }
         Host::Bar => (&app.jump.picked_part, app.jump.folders.as_slice(), &[][..], &[][..]),
     };
-    let Some((index, part)) = picked.part.and_then(|at| Some((at, app.parts_of(host).get(at)?))) else { return };
+    let (index, part) = picked.part.and_then(|at| Some((at, app.parts_of(host).get(at)?)))?;
     let spots = places(app, host);
     let near: Vec<String> = spots.saved().filter_map(|at| spots.all.get(at)).map(|spot| name_of(&spot.path)).collect();
     let (before, value) = says(app, host, &part.what);
     let title = format!("{before} {value}").trim().to_owned();
     let swappable = parts::swappable(part);
+    // In the bar, the box lets the glass through like all that is around it.
+    let mut in_box = k.clone();
+    if host == Host::Bar {
+        in_box.c.bg_base = k.c.text_base.alpha(0.06);
+    }
     let field = swappable.then(|| {
         let edit: &TextEdit = &picked.edit;
         TextInput::new(edit)
@@ -132,37 +164,26 @@ pub fn overlay(app: &App, k: &Kit, host: Host, frosted: bool, layer: &mut Vec<El
                 refocus(host, tx);
             })
             .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| escape(app, event, tx, host))
-            .quiet(k)
+            .quiet(&in_box)
             .key("part-edit")
     });
     let choices = if swappable { parts::choices(&part.what, folders, sites, tags, &near) } else { Vec::new() };
     let choices = choices.into_iter().enumerate().map(|(i, choice)| {
         let new = choice.clone();
-        item(k, &choice, format!("choice:{i}"), move |app| app.change_part(host, index, &new))
+        item(k, host, &choice, format!("choice:{i}"), move |app| app.change_part(host, index, &new))
     });
     let choices: Vec<El> = choices.collect();
     let choices = (!choices.is_empty()).then(|| row().w_full().gap(2.0).flex_wrap().children(choices));
     let plain = parts::can_be_plain(part)
-        .then(|| item(k, t!("Use as a name"), "part-plain".into(), move |app| app.plain_part(host, index)));
-    let remove = item(k, t!("Remove"), "part-remove".into(), move |app| app.remove_part(host, index));
+        .then(|| item(k, host, t!("Use as a name"), "part-plain".into(), move |app| app.plain_part(host, index)));
+    let remove = item(k, host, t!("Remove"), "part-remove".into(), move |app| app.remove_part(host, index));
     let foot = row().w_full().gap(2.0).child_if(plain).child(remove);
-    let head = label(k, title.clone()).truncate();
-    let body = col().w(260.0).gap(8.0).child(head).child_if(field).child_if(choices).child(foot);
-    let mut card = Popover::new("part");
-    if frosted {
-        card = card.backdrop_blur(24.0).surface_fill(k.c.surface_raised.alpha(0.6));
-    }
-    card.label(title)
-        .anchor_key(format!("part-{}:{index}", key(host)))
-        .open(true)
-        .padding(10.0)
-        .on_close(move |app: &mut App| app.close_part(host))
-        .child(body)
-        .build_overlay(k, layer);
+    let body = col().gap(8.0).child_if(field.map(|field| col().w(260.0).child(field))).child_if(choices).child(foot);
+    Some((index, title, body))
 }
 
 /// Escape closes an open part first, and what is around it the next time.
-fn escape(app: &mut App, event: &KeyEvent, tx: &mut Tx, host: Host) -> bool {
+pub fn escape(app: &mut App, event: &KeyEvent, tx: &mut Tx, host: Host) -> bool {
     let picked = match host {
         Host::Rule => app.rule.picked_part.part,
         Host::Bar => app.jump.picked_part.part,

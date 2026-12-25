@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+### Changed
+
+- A part of a typed sentence in the ⌘K bar opens inside the bar, not in a card over it, so it is the same glass as the bar on a Mac and no longer covers the files.
+
 ## 0.17.1
 
 Typed sentences leave out everything you say to leave out, and many rare cases in sorting and undo are fixed.
