@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Describes Sorta 0.17.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<!-- Describes Sorta 0.17.1. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -650,7 +650,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
       <div><dt><code>photos larger than 5 MB to ~/Pictures/Big</code></dt><dd>A size, and a folder somewhere else.</dd></div>
       <div><dt><code>zips not opened in 3 months to Trash</code></dt><dd>Archives that you haven’t used.</dd></div>
       <div><dt><code>documents mentioning invoice to Invoices</code></dt><dd>Looks at the words inside.</dd></div>
-      <div><dt><code>images except gif to Pictures</code></dt><dd><code>not</code> and <code>except</code> leave things out.</dd></div>
+      <div><dt><code>images except gif and png to Pictures</code></dt><dd><code>not</code> and <code>except</code> leave out the whole list after them.</dd></div>
       <div><dt><code>images to Pictures and keep a copy in ~/Backup</code></dt><dd>Two things happen.</dd></div>
       <div><dt><code>rename photos to date name</code></dt><dd>A new name from <a href="#rename">parts</a>.</dd></div>
       <div><dt><code>empty folders to Trash</code></dt><dd>Rules about whole folders work too.</dd></div>
@@ -1039,7 +1039,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
       <div><dt><code>large</code></dt><dd>List the largest files.</dd></div>
       <div><dt><code>move</code></dt><dd>Move and rename the files in a list.</dd></div>
       <div><dt><code>apply</code></dt><dd>Go ahead with a preview from before.</dd></div>
-      <div><dt><code>recover</code></dt><dd>Put files back after a crash.</dd></div>
+      <div><dt><code>recover</code></dt><dd>Put files back after a crash. <code>--dismiss</code> leaves them as they are.</dd></div>
       <div><dt><code>update</code></dt><dd>Get the latest version.</dd></div>
       <div><dt><code>guide</code></dt><dd>Explain everything on one page, for agents.</dd></div>
     </dl>
