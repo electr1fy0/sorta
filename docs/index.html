@@ -631,7 +631,7 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
 <main class="wrap">
   <div class="hero" id="hero">
     <h1 aria-label="Your downloads, sorted.">Your downloads,<br><span id="sorted">sorted.</span></h1>
-    <p>Sorta puts files where they belong. You see every change before it happens, and you can undo it after.</p>
+    <p>Pick any folder, and Sorta puts its files where they belong. You see every change first, and you can undo it.</p>
     <div class="install">
       <div class="systems" role="group" aria-label="Your system"><button type="button" data-system="unix" aria-pressed="true">macOS and Linux</button><button type="button" data-system="windows" aria-pressed="false">Windows</button></div>
       <div class="command"><code tabindex="0">curl -fsSL https://get.trysorta.app | sh</code><button type="button" class="copy">Copy</button></div>
@@ -649,8 +649,8 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
 
     <div class="window">
       <div class="scene">
-      <div class="pictured"><div class="app" id="app" role="group" aria-label="The Sorta app, to try out: the files in Downloads, and the folder each will move to">
-        <div class="bar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><b>Downloads</b><span style="right: calc(16 * var(--u))"><svg viewBox="0 0 16 16"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg></span></div>
+      <div class="pictured"><div class="app" id="app" role="group" aria-label="The Sorta app, to try out: the files in a folder, and where each will move to">
+        <div class="bar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><b>Desktop</b><span style="right: calc(16 * var(--u))"><svg viewBox="0 0 16 16"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg></span></div>
         <div aria-hidden="true"></div>
         <div class="pane">
           <div class="top"><button type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><span>Find files to move, rename or clear out</span></button></div>
@@ -666,7 +666,7 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
       <div class="ask" aria-hidden="true"><svg class="lens" viewBox="0 0 16 16"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><svg class="folder" viewBox="0 0 16 16"><path d="M1.5 3.5H6L7.5 5H14.5V13.5H1.5V3.5Z"/></svg><i></i><b></b><small>3 files</small></div>
       </div>
       </div>
-      <p class="caption" aria-hidden="true"><span class="on">Your Downloads, already figured out.</span><span>Say which files you mean.</span><span>Say where they belong.</span><span>Then move it all at once.</span><span>Changed your mind? Undo.</span><span>Go ahead, it works.</span></p>
+      <p class="caption" aria-hidden="true"><span class="on">Your Desktop, already figured out.</span><span>Say which files you mean.</span><span>Say where they belong.</span><span>Then move it all at once.</span><span>Changed your mind? Undo.</span><span>Go ahead, it works.</span></p>
     </div>
 
   <section class="features" aria-label="What Sorta does">
@@ -782,11 +782,11 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
     <svg class="tab" viewBox="0 0 250 60" aria-hidden="true"><path d="M0 60V24C0 9 9 0 24 0h142c9 0 15 3 21 9l25 25h38v26z" fill="#174a99"/></svg>
     <div class="terminal">
       <div class="bar" aria-hidden="true"><i></i><i></i><i></i></div>
-<pre tabindex="0" aria-label="Example of the sorta command"><i>$</i> <b>sorta sort ~/Downloads --yes</b><span>
+<pre tabindex="0" aria-label="Example of the sorta command"><i>$</i> <b>sorta sort ~/Desktop --yes</b><span>
 Moved 10 files.
-To put them back: sorta undo ~/Downloads
+To put them back: sorta undo ~/Desktop
 
-<i>$</i> </span><b>sorta undo ~/Downloads --yes</b><span>
+<i>$</i> </span><b>sorta undo ~/Desktop --yes</b><span>
 Put back 10 files.</span></pre>
     </div>
     <div class="front-text">
@@ -1375,7 +1375,7 @@ Put back 10 files.</span></pre>
     };
 
     // Taking over ends the show at once, with everything as it is.
-    let turn = 0, taken = false;
+    let turn = 0, round = 0, taken = false;
     const take = () => {
       if (taken) return;
       taken = true;
@@ -1540,6 +1540,10 @@ Put back 10 files.</span></pre>
         pointer.classList.remove("down");
         return true;
       };
+      // Any folder will do, so every round shows another one.
+      const folder = ["Desktop", "Downloads"][round++ % 2];
+      part(".bar b").textContent = folder;
+      captions[0].textContent = `Your ${folder}, already figured out.`;
       say(0);
       point(at);
       if (app.classList.contains("waiting")) {
