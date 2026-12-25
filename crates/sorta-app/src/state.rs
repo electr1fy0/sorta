@@ -297,6 +297,8 @@ pub struct App {
     pub sidebar_order: Reorder,
     /// The folder of the sidebar whose icon is being picked, and where its row was pressed.
     pub icon_picker: Option<(PathBuf, PointerPress)>,
+    /// What is typed to find an icon there.
+    pub icon_search: TextEdit,
     /// The papers of "All sorted".
     pub toy: Toy,
     /// The fonts of the app's own have been added.
@@ -401,6 +403,7 @@ impl App {
             shown_since: None,
             elapsed: 0.0,
             icon_picker: None,
+            icon_search: TextEdit::default(),
             toy: Toy::default(),
             has_fonts: false,
             settings_note: None,

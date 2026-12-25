@@ -2,6 +2,7 @@
 //! object for each well-known folder. Files have colors of their own, the same in the light and dark looks.
 
 use rune::{Color, Icon};
+use sorta_core::i18n::tr;
 use sorta_core::n;
 
 /// One object, 28 points in a square.
@@ -215,31 +216,171 @@ outline!(
     "star",
     r#"<path d="M8 1.5L10 5.7L14.7 6.3L11.3 9.5L12.2 14.2L8 11.9L3.8 14.2L4.7 9.5L1.3 6.3L6 5.7L8 1.5Z"/>"#
 );
+outline!(
+    PERSON,
+    "person",
+    r#"<circle cx="8" cy="5" r="3"/><path d="M2.5 14.5C2.5 11.2 5 9.8 8 9.8S13.5 11.2 13.5 14.5"/>"#
+);
+outline!(
+    PEOPLE,
+    "people",
+    r#"<circle cx="6" cy="5.5" r="2.5"/><path d="M1.5 13.5C1.5 10.8 3.5 9.6 6 9.6S10.5 10.8 10.5 13.5M10.3 3.2A2.4 2.4 0 0 1 10.3 7.8M12 9.9C13.6 10.4 14.5 11.6 14.5 13.5"/>"#
+);
+outline!(MAIL, "mail", r#"<rect x="1.5" y="3" width="13" height="10" rx="1.5"/><path d="M2 4.5L8 9L14 4.5"/>"#);
+outline!(
+    CHAT,
+    "chat",
+    r#"<path d="M2.5 2.5H13.5C14 2.5 14.5 3 14.5 3.5V10.5C14.5 11 14 11.5 13.5 11.5H7L3.5 14.5V11.5H2.5C2 11.5 1.5 11 1.5 10.5V3.5C1.5 3 2 2.5 2.5 2.5Z"/>"#
+);
+outline!(PHONE, "phone", r#"<rect x="4" y="1.5" width="8" height="13" rx="1.8"/><path d="M7 12.3H9"/>"#);
+outline!(
+    CALENDAR,
+    "calendar",
+    r#"<rect x="2" y="3" width="12" height="11.5" rx="1.5"/><path d="M2 6.5H14M5 1.5V4M11 1.5V4"/>"#
+);
+outline!(CLOCK, "clock", r#"<circle cx="8" cy="8" r="6.5"/><path d="M8 4.5V8L10.5 9.5"/>"#);
+outline!(
+    CLOUD,
+    "cloud",
+    r#"<path d="M4.5 13H11.8C13.5 13 14.8 11.8 14.8 10.2C14.8 8.7 13.7 7.6 12.3 7.5C12 5.2 10.2 3.5 8 3.5C6.1 3.5 4.5 4.8 4.1 6.5C2.4 6.7 1.2 8 1.2 9.8C1.2 11.6 2.7 13 4.5 13Z"/>"#
+);
+outline!(
+    LOCK,
+    "lock",
+    r#"<rect x="3" y="7" width="10" height="7.5" rx="1.5"/><path d="M5 7V4.5C5 2.8 6.3 1.5 8 1.5S11 2.8 11 4.5V7"/>"#
+);
+outline!(KEY, "key", r#"<circle cx="5" cy="11" r="3.2"/><path d="M7.3 8.7L14 2M11.5 4.5L13.5 6.5M9.5 6.5L11 8"/>"#);
+outline!(CARD, "card", r#"<rect x="1.5" y="3.5" width="13" height="9" rx="1.5"/><path d="M1.5 6.5H14.5M4 10H7"/>"#);
+outline!(
+    RECEIPT,
+    "receipt",
+    r#"<path d="M3.5 1.5H12.5V14.5L11 13.4L9.5 14.5L8 13.4L6.5 14.5L5 13.4L3.5 14.5V1.5ZM6 5H10M6 8H10"/>"#
+);
+outline!(CHART, "chart", r#"<path d="M2 2V14H14M5 11V8M8.5 11V4.5M12 11V6.5"/>"#);
+outline!(
+    CART,
+    "shopping",
+    r#"<path d="M1 2H3L4.8 10.5H12.8L14.5 4.5H3.5"/><circle cx="5.8" cy="13.3" r="1"/><circle cx="11.8" cy="13.3" r="1"/>"#
+);
+outline!(
+    GIFT,
+    "gift",
+    r#"<path d="M2.5 8V14.5H13.5V8M1.5 5H14.5V8H1.5V5ZM8 5V14.5M8 5C6 5 4.5 4.2 4.5 3S6.8 1.5 8 5C9.2 1.5 11.5 1.8 11.5 3S10 5 8 5"/>"#
+);
+outline!(PLANE, "travel", r#"<path d="M14.5 1.5L1.5 7L6.5 9.5L9 14.5L14.5 1.5ZM6.5 9.5L14.5 1.5"/>"#);
+outline!(
+    CAR,
+    "car",
+    r#"<path d="M2 12V8.5L3.5 4.5H12.5L14 8.5V12H2ZM2 8.5H14M4 12V13.5M12 12V13.5M4.5 10.3H5.5M10.5 10.3H11.5"/>"#
+);
+outline!(
+    CUP,
+    "food",
+    r#"<path d="M2.5 6H11.5V10.5C11.5 12.7 9.7 14.5 7.5 14.5H6.5C4.3 14.5 2.5 12.7 2.5 10.5V6ZM11.5 7H12.5C13.6 7 14.5 7.9 14.5 9S13.6 11 12.5 11H11.3M5 1.5V3.5M8.5 1.5V3.5"/>"#
+);
+outline!(DUMBBELL, "fitness", r#"<path d="M4.5 4V12M11.5 4V12M2 6V10M14 6V10M4.5 8H11.5"/>"#);
+outline!(MEDICAL, "health", r#"<path d="M6 1.5H10V6H14.5V10H10V14.5H6V10H1.5V6H6V1.5Z"/>"#);
+outline!(LEAF, "nature", r#"<path d="M14 2C7 2 2.5 5 2.5 10C2.5 12 4 13.5 6 13.5C11 13.5 14 9 14 2ZM1.5 14.5L9 7"/>"#);
+outline!(
+    PAW,
+    "pets",
+    r#"<circle cx="3" cy="7" r="1.4"/><circle cx="6" cy="3.7" r="1.4"/><circle cx="10" cy="3.7" r="1.4"/><circle cx="13" cy="7" r="1.4"/><path d="M8 8C10 8 12 10.6 12 12.3C12 14.6 9.8 13.5 8 13.5S4 14.6 4 12.3C4 10.6 6 8 8 8Z"/>"#
+);
+outline!(
+    PALETTE,
+    "art",
+    r#"<path d="M8 1.5C4.4 1.5 1.5 4.4 1.5 8S4.4 14.5 8 14.5C9.2 14.5 9.6 13.8 9.2 12.8C8.7 11.5 9.4 10.5 10.8 10.5H12C13.5 10.5 14.5 9.5 14.5 8C14.5 4.4 11.6 1.5 8 1.5Z"/><circle cx="5" cy="6" r="0.6"/><circle cx="8" cy="4.5" r="0.6"/><circle cx="11" cy="6" r="0.6"/><circle cx="4.8" cy="9.5" r="0.6"/>"#
+);
+outline!(
+    PEN,
+    "writing",
+    r#"<path d="M2 14L3 10.5L11.5 2C12.2 1.3 13.3 1.3 14 2S14.7 3.8 14 4.5L5.5 13L2 14ZM10 3.5L12.5 6"/>"#
+);
+outline!(
+    BULB,
+    "ideas",
+    r#"<path d="M5.8 11C5.8 9.5 3.5 8.5 3.5 5.9C3.5 3.5 5.5 1.5 8 1.5S12.5 3.5 12.5 5.9C12.5 8.5 10.2 9.5 10.2 11H5.8ZM6 13H10M7 14.8H9"/>"#
+);
+outline!(FLAG, "flag", r#"<path d="M3 14.5V2M3 2.5H13L10.5 5.8L13 9H3"/>"#);
+outline!(BOOKMARK, "saved", r#"<path d="M4 1.5H12V14.5L8 11.5L4 14.5V1.5Z"/>"#);
+outline!(
+    DATABASE,
+    "data",
+    r#"<ellipse cx="8" cy="3.5" rx="5.5" ry="2"/><path d="M2.5 3.5V12.5C2.5 13.6 5 14.5 8 14.5S13.5 13.6 13.5 12.5V3.5M2.5 8C2.5 9.1 5 10 8 10S13.5 9.1 13.5 8"/>"#
+);
 
-/// What can be picked for a folder: the key that is saved, what it is called, and how it looks.
-pub const CHOICES: &[(&str, &str, &Icon)] = &[
-    ("folder", n!("Folder"), &PLAIN_FOLDER),
-    ("downloads", n!("Downloads tray"), &TRAY),
-    ("desktop", n!("Screen"), &SCREEN),
-    ("documents", n!("Papers"), &PAPERS),
-    ("pictures", n!("Picture"), &PHOTO),
-    ("music", n!("Record"), &DISC),
-    ("videos", n!("Film"), &CLAPPER),
-    ("camera", n!("Camera"), &CAMERA),
-    ("work", n!("Briefcase"), &BRIEFCASE),
-    ("study", n!("Graduation cap"), &CAP),
-    ("book", n!("Book"), &BOOK),
-    ("code", n!("Terminal"), &CONSOLE),
-    ("lab", n!("Flask"), &FLASK),
-    ("money", n!("Bank note"), &NOTE),
-    ("games", n!("Game controller"), &GAMES),
-    ("home", n!("House"), &HOUSE),
-    ("archive", n!("Box"), &BOX),
-    ("web", n!("Globe"), &GLOBE),
-    ("tools", n!("Wrench"), &WRENCH),
-    ("heart", n!("Heart"), &HEART),
-    ("star", n!("Star"), &STAR),
+/// What can be picked for a folder: the key that is saved, what it is called, how it looks, and the words that find
+/// it in the search.
+pub const CHOICES: &[(&str, &str, &Icon, &str)] = &[
+    ("folder", n!("Folder"), &PLAIN_FOLDER, n!("folder, files, general")),
+    ("downloads", n!("Downloads tray"), &TRAY, n!("downloads, inbox, installers")),
+    ("desktop", n!("Screen"), &SCREEN, n!("desktop, computer, monitor")),
+    ("documents", n!("Papers"), &PAPERS, n!("documents, papers, forms")),
+    ("pictures", n!("Picture"), &PHOTO, n!("pictures, photos, images, screenshots")),
+    ("music", n!("Record"), &DISC, n!("music, songs, audio")),
+    ("videos", n!("Film"), &CLAPPER, n!("videos, movies, films")),
+    ("camera", n!("Camera"), &CAMERA, n!("camera, photography, shoots")),
+    ("work", n!("Briefcase"), &BRIEFCASE, n!("work, office, job, business")),
+    ("study", n!("Graduation cap"), &CAP, n!("study, school, college, university")),
+    ("book", n!("Book"), &BOOK, n!("books, reading, notes")),
+    ("code", n!("Terminal"), &CONSOLE, n!("code, programming, projects, developer")),
+    ("lab", n!("Flask"), &FLASK, n!("lab, science, research, experiments")),
+    ("money", n!("Bank note"), &NOTE, n!("money, finance, cash, bank")),
+    ("games", n!("Game controller"), &GAMES, n!("games, gaming, play")),
+    ("home", n!("House"), &HOUSE, n!("home, house, family")),
+    ("archive", n!("Box"), &BOX, n!("archive, backup, old, storage")),
+    ("web", n!("Globe"), &GLOBE, n!("web, internet, sites, browser")),
+    ("tools", n!("Wrench"), &WRENCH, n!("tools, utilities, settings, repair")),
+    ("heart", n!("Heart"), &HEART, n!("heart, favorites, love")),
+    ("star", n!("Star"), &STAR, n!("star, important, favorites")),
+    ("person", n!("Person"), &PERSON, n!("person, personal, me, profile")),
+    ("people", n!("People"), &PEOPLE, n!("people, team, friends, clients, family")),
+    ("mail", n!("Envelope"), &MAIL, n!("mail, email, letters")),
+    ("chat", n!("Speech bubble"), &CHAT, n!("chat, messages, talk")),
+    ("phone", n!("Phone"), &PHONE, n!("phone, mobile, device")),
+    ("calendar", n!("Calendar"), &CALENDAR, n!("calendar, events, dates, meetings")),
+    ("clock", n!("Clock"), &CLOCK, n!("clock, time, later, history")),
+    ("cloud", n!("Cloud"), &CLOUD, n!("cloud, sync, drive, online")),
+    ("lock", n!("Lock"), &LOCK, n!("lock, private, secure, secret")),
+    ("key", n!("Door key"), &KEY, n!("key, passwords, licenses, keys")),
+    ("card", n!("Payment card"), &CARD, n!("card, bank, payments, credit")),
+    ("receipt", n!("Receipt"), &RECEIPT, n!("receipts, invoices, bills, taxes")),
+    ("chart", n!("Chart"), &CHART, n!("chart, reports, statistics, sales")),
+    ("shopping", n!("Shopping cart"), &CART, n!("shopping, orders, store, purchases")),
+    ("gift", n!("Gift"), &GIFT, n!("gift, birthday, presents, party")),
+    ("travel", n!("Aeroplane"), &PLANE, n!("travel, trips, flights, holidays")),
+    ("car", n!("Car"), &CAR, n!("car, vehicle, driving, insurance")),
+    ("food", n!("Cup"), &CUP, n!("food, coffee, recipes, cooking")),
+    ("fitness", n!("Dumbbell"), &DUMBBELL, n!("fitness, gym, sport, training")),
+    ("health", n!("Medical cross"), &MEDICAL, n!("health, medical, doctor")),
+    ("nature", n!("Leaf"), &LEAF, n!("nature, garden, plants, outdoors")),
+    ("pets", n!("Paw"), &PAW, n!("pets, dog, cat, animals")),
+    ("art", n!("Palette"), &PALETTE, n!("art, design, drawing, creative")),
+    ("writing", n!("Pencil"), &PEN, n!("writing, drafts, journal, edit")),
+    ("ideas", n!("Light bulb"), &BULB, n!("ideas, inspiration, tips")),
+    ("flag", n!("Flag"), &FLAG, n!("flag, priority, todo, goals")),
+    ("saved", n!("Bookmark"), &BOOKMARK, n!("bookmark, saved, later, reference")),
+    ("data", n!("Database"), &DATABASE, n!("data, database, server, datasets")),
 ];
+
+/// Whether an icon is found by what was typed, in the app's language or in English. Accents don't have to be typed.
+pub fn found(typed: &str, called: &'static str, words: &'static str) -> bool {
+    let plain = |text: &str| -> String {
+        let bare = |c| match c {
+            'á' | 'à' | 'â' | 'ã' | 'ä' => 'a',
+            'é' | 'è' | 'ê' | 'ë' => 'e',
+            'í' | 'î' | 'ï' => 'i',
+            'ó' | 'ô' | 'õ' | 'ö' => 'o',
+            'ú' | 'ù' | 'û' | 'ü' => 'u',
+            'ç' => 'c',
+            'ñ' => 'n',
+            other => other,
+        };
+        text.to_lowercase().chars().map(bare).collect()
+    };
+    let all = plain(&[called, words, tr(called), tr(words)].join(", "));
+    plain(typed).split_whitespace().all(|part| all.contains(part))
+}
 
 /// The line colors that can be picked for it. Without one, it is drawn like the other icons of the sidebar.
 pub const COLORS: &[(&str, &str, u32)] = &[
@@ -259,7 +400,7 @@ pub fn color(picked: Option<&str>) -> Option<Color> {
 /// The object of a folder: the one that was picked for it, or else the one that its name suggests.
 pub fn of(name: &str, picked: Option<&str>) -> &'static Icon {
     let picked = picked.and_then(|picked| CHOICES.iter().find(|(key, ..)| *key == picked));
-    picked.map_or_else(|| place(name), |(.., icon)| icon)
+    picked.map_or_else(|| place(name), |&(_, _, icon, _)| icon)
 }
 
 /// The object of a folder, by the name that systems give it.

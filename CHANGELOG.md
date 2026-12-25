@@ -3,6 +3,7 @@
 ## Unreleased
 
 - The switch for watching a folder stays in place: it now comes before the words that say what happens to new files.
+- There are many more icons to pick for a folder in the sidebar, and a search to find one, in your language or in English.
 
 ## 0.16.0
 

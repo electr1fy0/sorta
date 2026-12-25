@@ -1,6 +1,8 @@
-use rune::{Cursor, El, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, Tx, col, icon, row, text};
+use rune::{
+    Cursor, El, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextEdit, Tx, col, icon, row, text,
+};
 use rune_kit::shell::{RowStatus, Sidebar, SidebarRow};
-use rune_kit::{Button, ButtonVariant, Kit, Popover, glyphs};
+use rune_kit::{Button, ButtonVariant, Kit, Popover, TextInput, glyphs};
 use sorta_core::i18n::tr;
 use sorta_core::{n, t};
 
@@ -70,8 +72,10 @@ pub fn view(app: &App, k: &Kit) -> El {
             row = row.status(RowStatus::Busy);
         }
         let row = row.build(k).key(format!("folder:{}", folder.path.display()));
-        let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, _| {
+        let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
             app.icon_picker = Some((pick.clone(), at));
+            app.icon_search = TextEdit::default();
+            tx.focus("icon-search", false);
         });
         // Alt with an arrow moves it, as it moves a rule. It keeps the keyboard's attention. Command
         // with Delete takes it off the list, as its close button does for the pointer.
@@ -139,10 +143,15 @@ pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let name = file_name(&path.to_string_lossy()).to_owned();
     let shown = objects::of(&name, folder.icon.as_deref());
     let tint = objects::color(folder.color.as_deref()).unwrap_or(k.c.icon_base);
-    let mut grid = col().gap(2.0);
-    for line in objects::CHOICES.chunks(7) {
+    let found: Vec<_> = objects::CHOICES
+        .iter()
+        .filter(|(_, called, _, words)| objects::found(&app.icon_search.text, called, words))
+        .collect();
+    // As wide with one icon as with all of them.
+    let mut grid = col().w(236.0).gap(2.0);
+    for line in found.chunks(7) {
         let mut cells = row().gap(2.0);
-        for &(key, called, symbol) in line {
+        for &&(key, called, symbol, _) in line {
             let path = path.clone();
             let cell = row().size(32.0, 32.0).center_y().justify_center().radius(k.radius.md);
             let cell = if std::ptr::eq(symbol, shown) { cell.fill(k.c.pressed) } else { cell.hover_fill(k.c.hover) };
@@ -157,6 +166,32 @@ pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
         }
         grid = grid.child(cells);
     }
+    if found.is_empty() {
+        let none = text(t!("No icon matches")).font(k.ty.small).color(k.c.text_faint);
+        grid = grid.child(row().h(32.0).pl(6.0).center_y().child(none));
+    }
+    // Return picks the first that is found.
+    let first = found.first().map(|choice| choice.0);
+    let to = path.clone();
+    let search = TextInput::new(&app.icon_search)
+        .label(t!("Search icons"))
+        .placeholder(t!("Search icons"))
+        .width(None)
+        .on_edit(|app: &mut App| &mut app.icon_search)
+        .on_submit(move |app: &mut App, _: &mut Tx| {
+            if let Some(key) = first.filter(|_| !app.icon_search.text.is_empty()) {
+                app.set_folder_icon(&to, key);
+            }
+        })
+        .on_key_preview(|app: &mut App, event: &KeyEvent, _: &mut Tx| {
+            let closes = event.key == Key::Escape && event.mods == Mods::NONE;
+            if closes {
+                app.icon_picker = None;
+            }
+            closes
+        })
+        .build(k)
+        .key("icon-search");
     let dots =
         [(None, n!("Neutral"))].into_iter().chain(objects::COLORS.iter().map(|&(key, called, _)| (Some(key), called)));
     let mut colors = row().gap(2.0).pt(4.0);
@@ -182,7 +217,7 @@ pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
         back.on_press(move |app: &mut App| app.usual_folder_icon(&path)).build(k).key("usual-icon")
     });
     let head = row().w_full().min_h(28.0).pl(6.0).gap(8.0).center_y().child(title.grow(1.0).min_w(0.0));
-    let body = col().gap(6.0).child(head.child_if(back)).child(grid).child(colors);
+    let body = col().gap(6.0).child(head.child_if(back)).child(search).child(grid).child(colors);
     Popover::new("folder-icon")
         .label(t!("Icon for {name}", name = name))
         .at(at.x, at.y)

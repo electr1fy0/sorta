@@ -2416,6 +2416,11 @@ fn a_folder_of_the_sidebar_can_have_another_icon() {
     };
     press(&mut ui);
     assert!(ui.rt.state.icon_picker.is_some(), "the press was heard");
+    ui.type_keys("trip");
+    ui.wait();
+    assert!(ui.sees("icon:travel") && !ui.sees("icon:work"), "the search leaves what it finds");
+    ui.rt.update(|app, _| app.icon_search = Default::default());
+    ui.wait();
     ui.click("icon:work");
     ui.click("color:green");
     let data = ui.rt.state.sorta.data_dir().to_owned();
