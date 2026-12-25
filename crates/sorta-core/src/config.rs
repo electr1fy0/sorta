@@ -195,7 +195,7 @@ impl Matcher {
         if self.negate { format!("!{text}") } else { text }
     }
 
-    fn matches(&self, filename: &str, lower: &str) -> bool {
+    pub fn matches(&self, filename: &str, lower: &str) -> bool {
         let hit = match &self.pattern {
             Pattern::CatchAll => true,
             Pattern::Keyword(word) => lower.contains(&word.to_lowercase()),

@@ -637,3 +637,84 @@ fn each_part_says_what_it_became() {
         ]
     );
 }
+
+#[test]
+fn what_is_left_out_can_be_a_list() {
+    // Anything that slips out of such a list would go to the Trash.
+    check(
+        Lang::English,
+        &[
+            ("delete everything except pdfs and images", "Every=; NotType=.pdf, images; trash"),
+            ("delete files that are not pdfs or images", "NotType=.pdf, images; trash"),
+            (
+                "delete everything except pdfs, images and invoices",
+                "Every=; NotType=.pdf, images; NotName=invoices; trash",
+            ),
+            ("delete everything except my invoices and my pdfs", "Every=; NotName=invoices; NotType=.pdf; trash"),
+            ("delete files not older than a week or bigger than 5 MB", "NewerThan=1 week; SmallerThan=5 MB; trash"),
+            ("delete pdfs but keep invoices", "Type=.pdf; NotName=invoices; trash"),
+            // Here the list ends before the next thing to do, or before the files that it is about.
+            ("everything except pdfs and move images to Old", "Every=; NotType=.pdf; Type=images; to=Old"),
+            ("not drafts, invoices to Bills", "NotName=drafts; to=Bills; ?invoices"),
+        ],
+    );
+    check(Lang::Spanish, &[("borra todo excepto facturas y pdf", "Every=; NotName=facturas; NotType=.pdf; trash")]);
+    check(Lang::German, &[("lösche alles außer pdf und bilder", "Every=; NotType=.pdf, images; trash")]);
+    check(Lang::French, &[("supprime tout sauf les pdf et les images", "Every=; NotType=.pdf, images; trash")]);
+    check(Lang::Portuguese, &[("apague arquivos que não sejam pdf ou imagens", "NotType=.pdf, images; trash")]);
+    check(Lang::Hindi, &[("तस्वीरें और pdf को छोड़कर सब कुछ हटाएँ", "NotType=images, .pdf; Every=; trash")]);
+    check(
+        Lang::Japanese,
+        &[
+            ("画像とPDF以外を削除", "NotType=images, .pdf; trash"),
+            ("画像、PDF以外を削除", "NotType=images, .pdf; trash"),
+            ("画像、PNG以外を削除", "Type=images; NotType=.png; trash"),
+        ],
+    );
+    check(Lang::Chinese, &[("删除不是图片或PDF的文件", "NotType=images, .pdf; trash")]);
+}
+
+#[test]
+fn all_of_it_or_one_of_it_but_never_both() {
+    let mixed = "delete pdfs older than a month or bigger than 1 GB";
+    check(
+        Lang::English,
+        &[
+            // A rule can't say this, and either way of reading it would take files that nobody meant.
+            (mixed, &format!("?{mixed}")),
+            (
+                "everything older than a year or bigger than 1 GB to trash",
+                "OlderThan=1 year; LargerThan=1 GB; any; trash",
+            ),
+            (
+                "files older than a year or not opened in a month to Old",
+                "OlderThan=1 year; Unused=1 month; any; to=Old",
+            ),
+            ("files named tax or named bill to Bills", "Name=tax, bill; to=Bills"),
+            ("screenshots and pdfs to Work", "Name=screenshot, screen shot; Type=.pdf; any; to=Work"),
+            ("files older than 2 weeks but newer than a month to Old", "OlderThan=2 weeks; NewerThan=1 month; to=Old"),
+            ("everything but older than a week to Old", "Every=; NewerThan=1 week; to=Old"),
+        ],
+    );
+}
+
+#[test]
+fn a_thousand_is_not_one() {
+    check(
+        Lang::English,
+        &[
+            ("files bigger than 1,000 MB to Big", "LargerThan=1 GB; to=Big"),
+            ("files bigger than 1.5 GB to Big", "LargerThan=1500 MB; to=Big"),
+            ("files bigger than 0.125 GB to Big", "LargerThan=125 MB; to=Big"),
+        ],
+    );
+    check(Lang::German, &[("bilder größer als 1.000 MB in den Papierkorb", "Type=images; LargerThan=1 GB; trash")]);
+}
+
+#[test]
+fn the_trash_folder_is_the_trash() {
+    check(
+        Lang::English,
+        &[("move pdfs to the Trash folder", "Type=.pdf; trash"), ("pdfs to trash folder", "Type=.pdf; trash")],
+    );
+}

@@ -69,7 +69,7 @@ const ENGLISH: Lexicon = Lexicon {
         (Tag::Or, "or|and/or"),
         (
             Tag::Not,
-            "not|except|except for|but not|excluding|other than|but|without|that aren't|that are not|which aren't|don't include|leave out|ignore|ignoring|minus|skip|apart from|besides|that isn't|which isn't",
+            "not|except|except for|but not|but keep|but leave|excluding|other than|but|without|that aren't|that are not|which aren't|don't include|leave out|ignore|ignoring|minus|skip|apart from|besides|that isn't|which isn't",
         ),
         (Tag::Kind("Images"), "images|image|pictures|picture|photos|photo|pics|image files|photo files|pic"),
         (Tag::Kind("Documents"), "documents|document|docs"),
@@ -164,7 +164,7 @@ const ENGLISH: Lexicon = Lexicon {
         (Tag::NotTagged, "not tagged {}|without the tag {}|without tag {}"),
         (
             Tag::Trash,
-            "to trash|to the trash|to bin|to the bin|into the trash|in the trash|move to trash|move to the trash|\
+            "to trash|to the trash|to trash folder|to the trash folder|to my trash|to bin|to the bin|into the trash|in the trash|move to trash|move to the trash|\
              trash them|trash it|bin them|delete them|throw away|throw out|trash|delete|bin|get rid of|remove|erase|clear out|chuck|bin all|send to trash|send to the trash|move them to trash|move them to the trash|put in the trash|put them in the trash|into trash|in trash|to the recycle bin|to recycle bin|to garbage|to the garbage",
         ),
         (

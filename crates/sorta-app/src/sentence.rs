@@ -454,6 +454,17 @@ fn age(text: &str, at: usize, lang: &words::Lexicon) -> Option<(usize, String)> 
     Some((end, age.words()))
 }
 
+/// `1,000` and `1.000` are a thousand, and `1,5` is one and a half.
+fn plain_number(text: &str) -> String {
+    let mut groups = text.split([',', '.']);
+    let first = groups.next().unwrap_or_default();
+    let thousands = (1..=3).contains(&first.len()) && !first.starts_with('0');
+    if thousands && text.len() > first.len() && groups.all(|group| group.len() == 3) {
+        return text.replace([',', '.'], "");
+    }
+    text.replace(',', ".")
+}
+
 fn size(text: &str, at: usize) -> Option<(usize, String)> {
     let rest = &text[at..];
     let number = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',').len();
@@ -467,7 +478,7 @@ fn size(text: &str, at: usize) -> Option<(usize, String)> {
     if !edge(text, end) {
         return None;
     }
-    let number = rest[..number].replace(',', ".");
+    let number = plain_number(&rest[..number]);
     let unit = match &text[start..end] {
         // As French writes them.
         unit @ ("Ko" | "Mo" | "Go") => format!("{}B", &unit[..1]),
@@ -861,6 +872,107 @@ fn taken_before(text: &str, pieces: &[Piece], used: &[bool], i: usize) -> Range<
     start..i
 }
 
+/// Takes in what is joined to the words that a phrase takes before it, as both `画像` and `PDF` in `画像とPDF以外`.
+fn with_list_before(text: &str, pieces: &[Piece], used: &[bool], mut range: Range<usize>) -> Range<usize> {
+    let kind = |piece: &Piece| matches!(piece, Piece::Phrase(Found { tag: Tag::Kind(_), .. }));
+    let ending = |piece: &Piece| matches!(piece, Piece::Ending(..));
+    while !range.is_empty() && range.start > 1 && !used[range.start - 1] && !used[range.start - 2] {
+        let (item, join, next) = (&pieces[range.start - 2], &pieces[range.start - 1], &pieces[range.start]);
+        let comma = text[join.at()].starts_with([',', '、', '，']);
+        // `画像、PNG以外` can be about the PNGs among the images, and `画像、PDF以外` can't.
+        let within = match (item, next) {
+            (Piece::Phrase(Found { tag: Tag::Kind(kind), .. }), Piece::Ending(_, ending)) => {
+                let name = format!("a{ending}");
+                Matcher::types(kind).is_ok_and(|types| types.iter().any(|one| one.matches(&name, &name)))
+            }
+            _ => false,
+        };
+        let listed = !comma || (kind(next) || ending(next)) && !within;
+        let is_item = kind(item) || ending(item) || matches!(item, Piece::Other(_) | Piece::Quoted(..));
+        if !(join.is(&[Tag::And, Tag::Or]) && listed && is_item) {
+            break;
+        }
+        range.start -= 2;
+    }
+    range
+}
+
+/// Whether the piece at `i` is ruled out with the one before it, which `join` joins it to.
+fn goes_on(text: &str, pieces: &[Piece], i: usize, join: Tag, known: &Known) -> bool {
+    match &pieces[i] {
+        Piece::Ending(..) | Piece::Quoted(..) => true,
+        Piece::Other(at) => {
+            let words = &text[at.clone()];
+            words.chars().any(in_word)
+                && !words.split(|c: char| !in_word(c) && c != '\'').any(|word| known.is_small(word))
+        }
+        Piece::Phrase(found) => match found.tag {
+            Tag::Kind(_) | Tag::Types(_) | Tag::Screenshots | Tag::From | Tag::Name | Tag::Text | Tag::Tagged => true,
+            // `not older than a week and bigger than 5 MB` asks for the size.
+            Tag::Older | Tag::Newer | Tag::Unused | Tag::Larger | Tag::Smaller => join == Tag::Or,
+            _ => false,
+        },
+    }
+}
+
+/// Words that can be between `and` and what it joins.
+fn is_article(text: &str, piece: &Piece) -> bool {
+    const ARTICLES: [&str; 43] = [
+        "the",
+        "my",
+        "any",
+        "a",
+        "an",
+        "all",
+        "also",
+        "el",
+        "la",
+        "los",
+        "las",
+        "mis",
+        "un",
+        "una",
+        "le",
+        "les",
+        "mes",
+        "mon",
+        "une",
+        "des",
+        "du",
+        "die",
+        "der",
+        "das",
+        "den",
+        "dem",
+        "meine",
+        "meinen",
+        "alle",
+        "ein",
+        "eine",
+        "einen",
+        "os",
+        "as",
+        "o",
+        "meus",
+        "minhas",
+        "um",
+        "uma",
+        "मेरी",
+        "मेरे",
+        "的",
+        "の",
+    ];
+    piece.is(&[Tag::Filler]) && ARTICLES.contains(&text[piece.at()].to_lowercase().as_str())
+}
+
+/// Whether the `but` at `i` only joins an age or a size to what is before it. `everything but` is still `except`.
+fn is_only_but(text: &str, pieces: &[Piece], i: usize) -> bool {
+    let but = ["but", "pero", "aber", "mais", "mas"].contains(&text[pieces[i].at()].to_lowercase().as_str());
+    let compares = [Tag::Older, Tag::Newer, Tag::Larger, Tag::Smaller, Tag::Unused];
+    let every = |i: usize| pieces[i].is(&[Tag::Every]);
+    but && pieces.get(i + 1).is_some_and(|next| next.is(&compares)) && !(i > 0 && every(i - 1))
+}
+
 fn text_of<'a>(text: &'a str, pieces: &[Piece], range: &Range<usize>) -> Option<&'a str> {
     if range.is_empty() {
         return None;
@@ -985,7 +1097,12 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
     let said = &mut reading.said;
     // Whether the next condition is ruled out, and whether `or` came after the last one.
     let (mut not, mut or) = (None::<usize>, false);
-    let mut last_field: Option<&str> = None;
+    let mut last_ask: Option<Ask> = None;
+    // How often another question came after one, and how often `or` was between them.
+    let (mut turns, mut ors) = (0, 0);
+    // The last condition was ruled out, and what joins the next one to it.
+    let mut ruling = false;
+    let mut joined: Option<Tag> = None;
     // `rename … to …` and `copy … to …`.
     let mut renaming: Option<usize> = None;
     let mut copying: Option<usize> = None;
@@ -1000,6 +1117,9 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
     for (i, piece) in pieces.iter().enumerate() {
         if matches!(piece, Piece::Phrase(found) if found.takes == Some(Side::Before)) {
             held[i] = taken_before(text, &pieces, &claimed, i);
+            if matches!(piece, Piece::Phrase(found) if found.tag == Tag::NotName) {
+                held[i] = with_list_before(text, &pieces, &claimed, held[i].clone());
+            }
             claimed[held[i].clone()].fill(true);
         }
     }
@@ -1016,18 +1136,64 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
         if used[here] || claimed[here] {
             continue;
         }
+        if let Some(tag) = joined
+            && not.is_none()
+            && goes_on(text, &pieces, here, tag, known)
+        {
+            // `except PDFs and images` leaves out both.
+            (not, or) = (Some(here - 1), false);
+        }
+        match &pieces[here] {
+            Piece::Phrase(found) if matches!(found.tag, Tag::And | Tag::Or) => {
+                let comma = text[found.at.clone()].starts_with([',', '、', '，']);
+                // In `not drafts, invoices to Bills` nothing else says which files.
+                // `screenshots and PDFs` are both, though the first are known by their names.
+                let beside = |tag: fn(&Piece) -> bool| (tag(&pieces[here - 1]), pieces.get(here + 1).is_some_and(tag));
+                let shot = |piece: &Piece| piece.is(&[Tag::Screenshots]);
+                let kind = |piece: &Piece| {
+                    matches!(piece, Piece::Ending(..) | Piece::Phrase(Found { tag: Tag::Kind(_) | Tag::Types(_), .. }))
+                };
+                if here > 0
+                    && !ruling
+                    && matches!((beside(shot), beside(kind)), ((true, _), (_, true)) | ((_, true), (true, _)))
+                {
+                    or = true;
+                }
+                if ruling && !(comma && said.lines.len() < 2 && !said.acts()) {
+                    joined = Some(found.tag);
+                }
+            }
+            piece if joined.is_some() && is_article(text, piece) => {}
+            _ => (ruling, joined) = (false, None),
+        }
         let before = said.clone();
         let mut added: Vec<(Ask, String)> = Vec::new();
         let mut add = |said: &mut Said, ask: Ask, value: String| {
             added.push((ask, value.clone()));
-            if or && last_field.is_some_and(|last| last != ask.field()) {
-                said.any = true;
+            let same = |last: Ask| last == ask || last.field() == "Type" && ask.field() == "Type";
+            // Every file fits, whatever else is asked.
+            if ask != Ask::Every {
+                if last_ask.is_some_and(|last| !same(last)) {
+                    turns += 1;
+                    ors += usize::from(or);
+                }
+                if or
+                    && last_ask == Some(ask)
+                    && matches!(ask, Ask::Name | Ask::Text | Ask::Starts | Ask::Ends | Ask::Tagged)
+                    && let Some((_, last)) = said.lines.iter_mut().rfind(|(other, _)| *other == ask)
+                {
+                    // `named tax or named bill` is one question.
+                    *last = format!("{last}, {value}");
+                    or = false;
+                    return;
+                }
+                (last_ask, or) = (Some(ask), false);
             }
-            (last_field, or) = (Some(ask.field()), false);
             add_line(&mut said.lines, ask, value);
         };
         match &pieces[here] {
             Piece::Ending(_, ending) => {
+                ruling = not.is_some();
                 let ask = if not.take().is_some() { Ask::NotType } else { Ask::Type };
                 add(said, ask, ending.clone());
                 used[here] = true;
@@ -1037,6 +1203,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                 parts.push(Part { at: start..at.end, value: Some(at), what: What::Files(ask, ending.clone()) });
             }
             Piece::Quoted(_, inside) => {
+                ruling = not.is_some();
                 let ask = if not.take().is_some() { Ask::NotName } else { Ask::Name };
                 add(said, ask, text[inside.clone()].to_owned());
                 used[here] = true;
@@ -1047,8 +1214,16 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
             }
             Piece::Other(_) => {
                 // `not draft`.
-                if let Some(start) = not.take() {
-                    let range = words_after(&pieces, start);
+                if not.take().is_some() {
+                    ruling = true;
+                    // The words can be after an article, as in `except my invoices`.
+                    let mut range = words_after(&pieces, here - 1);
+                    if said.lines.is_empty() && !said.acts() {
+                        // `not drafts, invoices to Bills` wants the invoices.
+                        let comma =
+                            (range.start..range.end).find(|j| text[pieces[*j].at()].starts_with([',', '、', '，']));
+                        range.end = comma.unwrap_or(range.end);
+                    }
                     let words = list(text, &pieces, &range);
                     let mut left_out = Vec::new();
                     for word in words.split(", ") {
@@ -1113,6 +1288,11 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     }
                     Tag::Or => {
                         (or, used[here]) = (true, true);
+                        continue;
+                    }
+                    // `older than 2 weeks but newer than a month` has two conditions.
+                    Tag::Not if is_only_but(text, &pieces, here) => {
+                        used[here] = true;
                         continue;
                     }
                     Tag::Not => {
@@ -1189,13 +1369,31 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                             _ => None,
                         });
                         let place = words.as_ref().filter(|_| ask == Ask::NotName);
-                        match (kind.flatten(), words.clone()) {
-                            _ if let Some(found) = place.and_then(|words| known.place_called(words, true)) => {
-                                reading.not_places.extend(found);
+                        if ask == Ask::NotName && found.takes == Some(Side::Before) && took.len() > 1 {
+                            // `画像とPDF以外` leaves out both.
+                            for item in pieces[took.clone()].split(|piece| piece.is(&[Tag::And, Tag::Or])) {
+                                match item {
+                                    [Piece::Ending(_, ending)] => add(said, Ask::NotType, ending.clone()),
+                                    [Piece::Phrase(Found { tag: Tag::Kind(kind), .. })] => {
+                                        add(said, Ask::NotType, kind_word(kind));
+                                    }
+                                    [Piece::Quoted(_, inside)] => add(said, ask, text[inside.clone()].to_owned()),
+                                    [first, .., last] => {
+                                        add(said, ask, text[first.at().start..last.at().end].trim().to_owned());
+                                    }
+                                    [one] => add(said, ask, text[one.at()].trim().to_owned()),
+                                    [] => {}
+                                }
                             }
-                            (Some(kind), _) => add(said, Ask::NotType, kind),
-                            (None, Some(words)) => add(said, ask, words),
-                            (None, None) => understood = false,
+                        } else {
+                            match (kind.flatten(), words.clone()) {
+                                _ if let Some(found) = place.and_then(|words| known.place_called(words, true)) => {
+                                    reading.not_places.extend(found);
+                                }
+                                (Some(kind), _) => add(said, Ask::NotType, kind),
+                                (None, Some(words)) => add(said, ask, words),
+                                (None, None) => understood = false,
+                            }
                         }
                     }
                     Tag::Tagged | Tag::NotTagged => match words {
@@ -1346,6 +1544,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     used[here] = true;
                     used[took].fill(true);
                     reading.pieces += 1;
+                    ruling = ruled || matches!(found.tag, Tag::NotName | Tag::NotFrom | Tag::NotText | Tag::NotTagged);
                     if ruled {
                         not = None;
                     }
@@ -1403,6 +1602,10 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
         let idle = piece.is(&[Tag::Not]) && not.is_some_and(|start| start == i);
         if (used[i] || joins) && !idle { &mut reading.lit } else { &mut reading.unknown }.push(piece.at());
     }
+    if ors > 0 {
+        reading.said.any = true;
+        reading.said.lines.retain(|(ask, _)| *ask != Ask::Every);
+    }
     folder_words(&mut reading.said);
     for part in &mut parts {
         if let What::Files(ask, _) = &mut part.what
@@ -1418,7 +1621,8 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
     parts.sort_by_key(|part| part.at.start);
     reading.parts = parts;
     // Where one part rules out another, leaving either away could take far more files than was said.
-    if !reading.said.fits_together() {
+    // `PDFs older than a month or bigger than 1 GB` is both too, as a rule asks for all of it or for one of it.
+    if !reading.said.fits_together() || ors > 0 && ors < turns {
         let all = text.len() - text.trim_start().len()..text.trim_end().len();
         return Reading { unknown: vec![all], ..Reading::default() };
     }
