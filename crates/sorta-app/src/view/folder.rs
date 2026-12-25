@@ -389,16 +389,28 @@ fn options(app: &App, k: &Kit) -> El {
     } else {
         t!("Watching. New files here get sorted.")
     };
+    let toggle = move |app: &mut App| {
+        let path = app.folder.path.clone();
+        app.set_automatic(&path, !on);
+    };
+    let help = t!("New files here are sorted by your rules, also while this window is closed. You can undo each move.");
     let automatic = Switch::new(on)
         .label(words)
-        .on_toggle(move |app: &mut App| {
-            let path = app.folder.path.clone();
-            app.set_automatic(&path, !on);
-        })
+        .hide_label()
+        .on_toggle(toggle)
         .build(&pages::switch_kit(k))
         .key("automatic")
-        .help(t!("New files here are sorted by your rules, also while this window is closed. You can undo each move."));
-    row().gap(16.0).center_y().child(automatic)
+        .help(help);
+    // The words follow the switch, so that it stays put whatever they say.
+    let words = small(k, words)
+        .color(k.c.text_faint)
+        .key("automatic-words")
+        .shrink()
+        .wrap()
+        .a11y_hidden()
+        .on_press(toggle)
+        .help(help);
+    row().gap(8.0).center_y().child(automatic).child(words)
 }
 
 /// Below the list: the choices for the folder and the button that changes files, or how far it is.

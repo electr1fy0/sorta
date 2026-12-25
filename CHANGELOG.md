@@ -1,5 +1,9 @@
 # Changes
 
+## Unreleased
+
+- The switch for watching a folder stays in place: it now comes before the words that say what happens to new files.
+
 ## 0.16.0
 
 Type what to sort, work on all your folders at once, and look back at how a folder was.
