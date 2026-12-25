@@ -22,11 +22,36 @@ fn say(reading: &Reading, text: &str) -> String {
     out.join("; ")
 }
 
+/// The parts are in the order of the text, apart from each other, and say everything that the rule does.
+fn parts_fit(reading: &Reading, text: &str) {
+    let mut end = 0;
+    for part in &reading.parts {
+        assert!(part.at.start >= end && text.get(part.at.clone()).is_some(), "{text}: {:?}", reading.parts);
+        if let Some(value) = &part.value {
+            assert!(part.at.start <= value.start && value.end <= part.at.end, "{text}: {part:?}");
+            assert!(text.get(value.clone()).is_some(), "{text}: {part:?}");
+        }
+        end = part.at.end;
+    }
+    let said = &reading.said;
+    let has = |wanted: fn(&What) -> bool| reading.parts.iter().any(|part| wanted(&part.what));
+    assert_eq!(said.trash, has(|what| *what == What::Trash), "{text}");
+    assert_eq!(said.folder.is_some(), has(|what| matches!(what, What::MoveTo(_))), "{text}");
+    assert_eq!(said.copy_to.is_some(), has(|what| matches!(what, What::CopyTo(_))), "{text}");
+    assert_eq!(said.rename.is_some(), has(|what| matches!(what, What::RenameTo(_))), "{text}");
+    for (ask, _) in &said.lines {
+        let said = |part: &Part| matches!(&part.what, What::Files(other, _) if other == ask);
+        assert!(reading.parts.iter().any(said), "{text}: {ask:?} {:?}", reading.parts);
+    }
+}
+
 fn check(lang: Lang, cases: &[(&str, &str)]) {
     let wrong: Vec<String> = cases
         .iter()
         .filter_map(|(text, wanted)| {
-            let got = say(&read_in(text, lang, true, &[]), text);
+            let reading = read_in(text, lang, true, &[]);
+            parts_fit(&reading, text);
+            let got = say(&reading, text);
             (got != *wanted).then(|| format!("{text:?}\n   wanted {wanted}\n   got    {got}"))
         })
         .collect();
@@ -582,4 +607,33 @@ fn the_hint_in_the_box_is_understood() {
         assert!(reading.unknown.is_empty() && reading.said.trash, "{lang:?}: {said}");
         assert!(said.contains("OlderThan=30 days") && said.contains("Type=.pdf"), "{lang:?}: {said}");
     }
+}
+
+#[test]
+fn each_part_says_what_it_became() {
+    let parts = |text: &str| {
+        let reading = read_in(text, Lang::English, true, &[]);
+        let say = |part: &Part| {
+            let value = part.value.clone().map(|value| &text[value]).unwrap_or("-");
+            format!("{}|{value}|{:?}", &text[part.at.clone()], part.what)
+        };
+        reading.parts.iter().map(say).collect::<Vec<_>>()
+    };
+    assert_eq!(
+        parts("screenshots older than 30 days to Trash"),
+        [
+            "screenshots|-|Files(Name, \"screenshot, screen shot\")",
+            "older than 30 days|30 days|Files(OlderThan, \"30 days\")",
+            "to Trash|-|Trash",
+        ]
+    );
+    assert_eq!(
+        parts("pdfs not from gmail.com to My Papers by month"),
+        [
+            "pdfs|pdfs|Files(Type, \".pdf\")",
+            "not from gmail.com|gmail.com|Files(NotFrom, \"gmail.com\")",
+            "to My Papers|My Papers|MoveTo(\"My Papers\")",
+            "by month|-|Split(Month)",
+        ]
+    );
 }

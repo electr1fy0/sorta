@@ -247,11 +247,44 @@ impl Said {
     }
 }
 
+/// What one part of a sentence turned into.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum What {
+    /// A condition about the files.
+    Files(Ask, String),
+    /// Folders to look in, or to leave out, by their number.
+    Places(Vec<usize>, bool),
+    MoveTo(String),
+    CopyTo(String),
+    Trash,
+    TagWith(String),
+    RenameTo(String),
+    Replace(String, String),
+    Clean,
+    Case(Case),
+    Split(Split),
+    Subfolders(bool),
+    /// It is about whole folders.
+    Folders,
+}
+
+/// A part of a sentence that means something by itself, such as `older than 30 days`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Part {
+    /// All its words.
+    pub at: Range<usize>,
+    /// The words that can be swapped for others of the same sort, such as the `30 days`.
+    pub value: Option<Range<usize>>,
+    pub what: What,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Reading {
     pub said: Said,
     /// The parts of the text that were understood, to light them up.
     pub lit: Vec<Range<usize>>,
+    /// The same in parts, each with what it says, in the order of the text.
+    pub parts: Vec<Part>,
     /// The parts that weren't, which change nothing.
     pub unknown: Vec<Range<usize>>,
     /// How much was understood, without the words that change nothing.
@@ -304,8 +337,11 @@ impl Reading {
             let one = singular(&words);
             let names = if one == words { words.clone() } else { format!("{words}, {one}") };
             self.said.lines.push((Ask::Name, names));
+            let at = self.lit.last().cloned().unwrap_or_default();
+            self.parts.push(Part { at: at.clone(), value: Some(at), what: What::Files(Ask::Name, one.clone()) });
             found.push(one);
         }
+        self.parts.sort_by_key(|part| part.at.start);
         self.lit.sort_by_key(|range| range.start);
         found
     }
@@ -952,6 +988,12 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
             claimed[held[i].clone()].fill(true);
         }
     }
+    let mut parts: Vec<Part> = Vec::new();
+    let span = |range: &Range<usize>| {
+        (!range.is_empty()).then(|| pieces[range.start].at().start..pieces[range.end - 1].at().end)
+    };
+    // Where the `not` or the `rename` that a part began with is.
+    let mut lead: Option<usize> = None;
     let mut i = 0;
     while i < pieces.len() {
         let here = i;
@@ -959,7 +1001,10 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
         if used[here] || claimed[here] {
             continue;
         }
+        let before = said.clone();
+        let mut added: Vec<(Ask, String)> = Vec::new();
         let mut add = |said: &mut Said, ask: Ask, value: String| {
+            added.push((ask, value.clone()));
             if or && last_field.is_some_and(|last| last != ask.field()) {
                 said.any = true;
             }
@@ -972,24 +1017,40 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                 add(said, ask, ending.clone());
                 used[here] = true;
                 reading.pieces += 1;
+                let at = pieces[here].at();
+                let start = lead.take().unwrap_or(at.start);
+                parts.push(Part { at: start..at.end, value: Some(at), what: What::Files(ask, ending.clone()) });
             }
             Piece::Quoted(_, inside) => {
                 let ask = if not.take().is_some() { Ask::NotName } else { Ask::Name };
                 add(said, ask, text[inside.clone()].to_owned());
                 used[here] = true;
                 reading.pieces += 1;
+                let start = lead.take().unwrap_or(pieces[here].at().start);
+                let what = What::Files(ask, text[inside.clone()].to_owned());
+                parts.push(Part { at: start..pieces[here].at().end, value: Some(inside.clone()), what });
             }
             Piece::Other(_) => {
                 // `not draft`.
                 if let Some(start) = not.take() {
                     let range = words_after(&pieces, start);
                     let words = list(text, &pieces, &range);
+                    let mut left_out = Vec::new();
                     for word in words.split(", ") {
                         match known.place_called(word, true) {
-                            Some(found) => reading.not_places.extend(found),
+                            Some(found) => left_out.extend(found),
                             None => add(said, Ask::NotName, word.to_owned()),
                         }
                     }
+                    if let Some(value) = span(&range) {
+                        let what = match left_out.is_empty() {
+                            true => What::Files(Ask::NotName, words.clone()),
+                            false => What::Places(left_out.clone(), true),
+                        };
+                        let at = lead.take().unwrap_or(value.start)..value.end;
+                        parts.push(Part { at, value: Some(value), what });
+                    }
+                    reading.not_places.extend(left_out);
                     used[range].fill(true);
                     reading.pieces += 1;
                 }
@@ -1041,6 +1102,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     }
                     Tag::Not => {
                         (not, used[here]) = (Some(here), true);
+                        lead = Some(found.at.start);
                         continue;
                     }
                     Tag::Kind(kind) => {
@@ -1131,10 +1193,12 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     Tag::Trash if said.folder.is_none() => said.trash = true,
                     Tag::Rename => {
                         renaming = Some(here);
+                        lead = Some(found.at.start);
                         continue;
                     }
                     Tag::Copy => {
                         copying = Some(here);
+                        lead = Some(found.at.start);
                         continue;
                     }
                     // `tag pdfs` doesn't name a tag.
@@ -1225,6 +1289,45 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     Tag::Trash => understood = false,
                 }
                 if understood {
+                    // What the phrase added to the rule, which is what it is shown as.
+                    let mut whats: Vec<What> = added.drain(..).map(|(ask, value)| What::Files(ask, value)).collect();
+                    if said.folders && !before.folders && whats.is_empty() {
+                        whats.push(What::Folders);
+                    }
+                    if said.subfolders != before.subfolders {
+                        whats.extend(said.subfolders.map(What::Subfolders));
+                    }
+                    if said.trash && !before.trash {
+                        whats.push(What::Trash);
+                    }
+                    let new = |now: &Option<String>, was: &Option<String>| now.clone().filter(|_| now != was);
+                    whats.extend(new(&said.folder, &before.folder).map(What::MoveTo));
+                    whats.extend(new(&said.copy_to, &before.copy_to).map(What::CopyTo));
+                    whats.extend(new(&said.tags, &before.tags).map(What::TagWith));
+                    whats.extend(new(&said.rename, &before.rename).map(What::RenameTo));
+                    if said.replace != before.replace {
+                        whats.extend(said.replace.clone().map(|(old, new)| What::Replace(old, new)));
+                    }
+                    if said.clean && !before.clean {
+                        whats.push(What::Clean);
+                    }
+                    if said.case != before.case {
+                        whats.extend(said.case.map(What::Case));
+                    }
+                    if said.split != before.split {
+                        whats.extend(said.split.map(What::Split));
+                    }
+                    if matches!(found.tag, Tag::In | Tag::InSaved) {
+                        whats.push(What::Places(found.places.clone(), ruled));
+                    }
+                    let held = span(&took);
+                    let value = held.clone().or_else(|| found.value.clone());
+                    let start = found.at.start.min(held.as_ref().map_or(usize::MAX, |held| held.start));
+                    let end = found.at.end.max(held.map_or(0, |held| held.end));
+                    let start = lead.take().map_or(start, |lead| lead.min(start));
+                    if let Some(what) = whats.pop() {
+                        parts.push(Part { at: start..end, value, what });
+                    }
                     used[here] = true;
                     used[took].fill(true);
                     reading.pieces += 1;
@@ -1247,6 +1350,8 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
         let words = &text[at.clone()];
         if let Some(found) = known.place_called(words, true) {
             // `downloads older than a year`.
+            let what = What::Places(found.clone(), false);
+            parts.push(Part { at: at.clone(), value: Some(at.clone()), what });
             places.push((found, false));
             reading.pieces += 1;
             used[i] = true;
@@ -1284,6 +1389,19 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
         if (used[i] || joins) && !idle { &mut reading.lit } else { &mut reading.unknown }.push(piece.at());
     }
     folder_words(&mut reading.said);
+    for part in &mut parts {
+        if let What::Files(ask, _) = &mut part.what
+            && reading.said.folders
+        {
+            *ask = match *ask {
+                Ask::Type => Ask::Mostly,
+                Ask::NotType => Ask::HasNoType,
+                ask => ask,
+            };
+        }
+    }
+    parts.sort_by_key(|part| part.at.start);
+    reading.parts = parts;
     // Where one part rules out another, leaving either away could take far more files than was said.
     if !reading.said.fits_together() {
         let all = text.len() - text.trim_start().len()..text.trim_end().len();
