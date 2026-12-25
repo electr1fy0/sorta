@@ -77,7 +77,12 @@ fn only_copy(op: &Operation) -> Option<&str> {
 
 /// Where a change takes a file, in the words of the folder it is in.
 fn goes_to(root: &Path, op: &Operation) -> String {
-    let folder = |path: &str| if path.is_empty() { name_of(root) } else { sorta_core::shown(path) };
+    // A folder inside says so, because `Documents` alone reads like the one in the home folder.
+    let folder = |path: &str| match path {
+        "" => name_of(root),
+        _ if path.starts_with('~') || Path::new(path).is_absolute() => sorta_core::shown(path),
+        _ => format!("{}/{path}", name_of(root)),
+    };
     match op.kind {
         Change::Trash => t!("Trash").to_owned(),
         Change::Tag => t!("Tag {tags}", tags = op.tags.join(", ")),

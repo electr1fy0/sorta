@@ -631,7 +631,7 @@ is never saved, shows what `Sorta::plan_once` would do, and Return applies that 
 in History and can be undone.
 
 Under the words are their parts, in the order where to look, which files, what happens to them. The files are listed
-under the folder they are in and the folder they go to, such as `Downloads → Work`, so that each line only says what
+under the folder they are in and the folder they go to, such as `Downloads → Downloads/Work`, so that each line only says what
 else happens to it, such as a new name. The button says where to when it is one place. Whenever Return would do
 nothing, the bar says why.
 
