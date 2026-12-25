@@ -2412,7 +2412,7 @@ checksum = "a45c9b37f353e2af7d6d19bee9af91fb0c46dec0cdf92fa014e882ee916cb56b"
 
 [[package]]
 name = "sorta-app"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "dunce",
  "jiff",
@@ -2432,7 +2432,7 @@ dependencies = [
 
 [[package]]
 name = "sorta-cli"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "clap",
  "flate2",
@@ -2453,7 +2453,7 @@ dependencies = [
 
 [[package]]
 name = "sorta-core"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "caseless",
  "dunce",
@@ -2483,7 +2483,7 @@ dependencies = [
 
 [[package]]
 name = "sorta-read"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "objc2",
  "objc2-core-foundation",
@@ -2495,7 +2495,7 @@ dependencies = [
 
 [[package]]
 name = "sorta-thumbnail"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "block2",
  "objc2",
@@ -2508,7 +2508,7 @@ dependencies = [
 
 [[package]]
 name = "sorta-update"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "semver",
  "serde",
@@ -2522,7 +2522,7 @@ dependencies = [
 
 [[package]]
 name = "sorta-words"
-version = "0.17.1"
+version = "0.18.0"
 dependencies = [
  "dunce",
  "sorta-core",

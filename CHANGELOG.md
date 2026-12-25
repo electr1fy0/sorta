@@ -1,10 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.18.0
 
-### Added
-
-- **sorta say "PDFs in Downloads to Work"** does in a terminal what the ⌘K bar does in the app: it reads the sentence, shows the files and moves them once you agree. **sorta apply** takes several previews at once.
+The ⌘K bar says plainly what it will do, and large folders are faster.
 
 ### Changed
 
@@ -15,6 +13,7 @@
 - Previewing a large folder is about twice as fast on a Mac: 10,000 files take 0.26 s, not 0.45 s, and 40,000 take 1.1 s, not 2.2 s.
 - Previewing the undo of a big change no longer slows down the more files it has: for 40,000 files it takes 0.7 s on a Mac, not 2.4 s.
 - A long history is read on several threads, and sorting a few files no longer reads all of it.
+- **sorta apply** takes several previews at once.
 
 ### Fixed
 
