@@ -43,16 +43,13 @@ pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, o
 
     let mut said: Vec<&Part> = read.parts.iter().collect();
     // Where to look, then which files, then what happens to them.
-    said.sort_by_key(|part| match part.what {
-        What::Places(..) => 0,
-        What::Files(..) | What::Folders | What::Subfolders(_) => 1,
-        _ => 2,
-    });
+    said.sort_by_key(|part| place_in_order(&part.what));
     let parts: Vec<Value> = said
         .iter()
         .map(|part| {
             let (what, value) = spots.says(&part.what);
-            json!({"words": words.get(part.at.clone()), "what": what, "value": value})
+            let kind = ["place", "files", "action"][place_in_order(&part.what)];
+            json!({"words": words.get(part.at.clone()), "kind": kind, "what": what, "value": value})
         })
         .collect();
     let Some(rule) = &read.rule else {
@@ -158,4 +155,12 @@ fn found(change: Value) -> Value {
 fn language(settings: &Settings) -> Lang {
     let chosen = settings.language.as_deref().and_then(Lang::of);
     chosen.or_else(|| sys_locale::get_locales().find_map(|locale| Lang::of(&locale))).unwrap_or_default()
+}
+
+fn place_in_order(what: &What) -> usize {
+    match what {
+        What::Places(..) => 0,
+        What::Files(..) | What::Folders | What::Subfolders(_) => 1,
+        _ => 2,
+    }
 }

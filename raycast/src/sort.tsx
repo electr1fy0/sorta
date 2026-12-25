@@ -3,16 +3,18 @@ import { usePromise } from "@raycast/utils";
 import { homedir } from "node:os";
 import { useRef, useState } from "react";
 import { Home } from "./home";
-import { Done, Files, Finished, Understood } from "./preview";
+import { Done, Files, Finished } from "./preview";
+import { Found, Understood, Words } from "./detail";
 import { Past, Said, Watched, sorta } from "./sorta";
 import { Trouble } from "./trouble";
-import { Names, count, cut, full, name, parent, place, short } from "./words";
+import { Names, count, full, name, place, plain } from "./words";
 
-const EXAMPLE = "PDFs in Downloads to Work";
+const EXAMPLES = ["PDFs in Downloads to Work", "screenshots older than a month to Trash"];
 
 export default function Command() {
   const [text, setText] = useState("");
   const [done, setDone] = useState<Done>();
+  const [selected, setSelected] = useState<string>();
   const abortable = useRef<AbortController>(null);
   const words = text.trim();
   const start = usePromise(
@@ -59,9 +61,11 @@ export default function Command() {
     <List
       searchText={text}
       onSearchTextChange={type}
-      searchBarPlaceholder={`Type what goes where: ${EXAMPLE}`}
+      searchBarPlaceholder={`Type what goes where: ${EXAMPLES[0]}`}
       isLoading={words ? answer.isLoading : start.isLoading}
       throttle
+      isShowingDetail={!error}
+      onSelectionChange={(id) => setSelected(id ?? undefined)}
     >
       {done ? (
         <Finished done={done} names={names} again={startOver} />
@@ -75,12 +79,19 @@ export default function Command() {
             said={answer.data.said}
             ready={ready}
             names={names}
+            selected={selected}
             onType={setText}
             onDone={finish}
           />
         )
       ) : (
-        <Home watched={start.data?.watched} past={start.data?.past ?? []} names={names} again={again} />
+        <Home
+          watched={start.data?.watched}
+          past={start.data?.past ?? []}
+          names={names}
+          selected={selected}
+          again={again}
+        />
       )}
     </List>
   );
@@ -91,27 +102,50 @@ function Answer(props: {
   said: Said;
   ready: boolean;
   names: Names;
+  selected?: string;
   onType: (text: string) => void;
   onDone: (done: Done) => void;
 }) {
-  const { words, said, ready, names, onType, onDone } = props;
+  const { words, said, ready, names, selected, onType, onDone } = props;
   if (said.status === "unclear") {
-    const [lost] = said.unknown;
-    const why = lost ? `Sorta doesn’t understand “${lost}”` : said.why && said.why[0].toUpperCase() + said.why.slice(1);
-    const title = said.typing || !why ? "Nothing moves yet. Keep typing" : `Nothing moves. ${why.replace(/\.$/, "")}.`;
-    const icon = said.typing ? Icon.Pencil : { source: Icon.ExclamationMark, tintColor: Color.Orange };
+    const lost = said.typing ? [] : said.unknown;
+    const why = lost.length
+      ? `Sorta doesn’t understand ${lost.map((word) => `**${plain(word)}**`).join(" or ")}.`
+      : said.typing || !said.why
+        ? "Keep typing. Say which files, and where they go."
+        : plain(said.why[0].toUpperCase() + said.why.slice(1));
+    const examples = EXAMPLES.map((example) => `- ${example}`).join("\n");
     return (
-      <List.Section title="Say which files, and where they go">
-        <List.Item icon={icon} title={title} subtitle={`Such as “${EXAMPLE}”`} />
-        <Understood parts={said.parts} names={names} />
-      </List.Section>
+      <List.Item
+        id="unclear"
+        icon={said.typing ? Icon.Pencil : { source: Icon.ExclamationMark, tintColor: Color.Orange }}
+        title={lost.length ? `“${lost[0]}” isn’t understood` : said.typing ? "Keep typing" : "Nothing moves"}
+        detail={
+          <Words markdown={`## Nothing moves\n\n${why}\n\nThis works:\n\n${examples}`}>
+            {lost.length > 0 && (
+              <List.Item.Detail.Metadata.TagList title="Not understood">
+                {lost.map((word) => (
+                  <List.Item.Detail.Metadata.TagList.Item key={word} text={word} color={Color.Red} />
+                ))}
+              </List.Item.Detail.Metadata.TagList>
+            )}
+            <Understood parts={said.parts} names={names} />
+          </Words>
+        }
+      />
     );
   }
   const nothing = (
-    <List.Section title="Nothing moves">
-      <List.Item icon={Icon.MagnifyingGlass} title="No file fits" />
-      <Understood parts={said.parts} names={names} />
-    </List.Section>
+    <List.Item
+      id="nothing"
+      icon={Icon.MagnifyingGlass}
+      title="No file fits"
+      detail={
+        <Words markdown={"## No file fits\n\nNothing moves. This is what Sorta looked for:"}>
+          <Understood parts={said.parts} names={names} />
+        </Words>
+      }
+    />
   );
   if (said.status === "found") {
     const files = said.folders.flatMap(({ root, files }) => files.map((file) => ({ ...file, root })));
@@ -122,36 +156,45 @@ function Answer(props: {
     const places = names.folders.filter((folder) => said.folders.some(({ root }) => root !== folder));
     return (
       <>
-        <List.Section title={`Found ${count(files.length)}. Say where they go, such as “to Work”`}>
-          <Understood parts={said.parts} names={names} />
-          {[...places, undefined].map((path) => (
-            <List.Item
-              key={path ?? "trash"}
-              icon={path ? { fileIcon: path } : Icon.Trash}
-              title={path ? `to ${name(path)}` : "to Trash"}
-              subtitle={path && short(path, names.home)}
-              actions={
-                <ActionPanel>
-                  <Action
-                    title={path ? `Add “to ${name(path)}”` : "Add “to Trash”"}
-                    icon={Icon.ArrowRight}
-                    onAction={() => onType(`${words} to ${path ? place(path, names.folders, names.home) : "Trash"}`)}
-                  />
-                </ActionPanel>
-              }
-            />
-          ))}
+        <List.Section title="Where should they go?">
+          {[...places, undefined].map((path) => {
+            const to = path ? name(path) : "Trash";
+            return (
+              <List.Item
+                key={path ?? "trash"}
+                icon={path ? { fileIcon: path } : Icon.Trash}
+                title={to}
+                detail={
+                  <Words markdown={`## Found ${count(files.length)}\n\nSay where they go, such as “to ${plain(to)}”.`}>
+                    <Understood parts={said.parts} names={names} />
+                  </Words>
+                }
+                actions={
+                  <ActionPanel>
+                    <Action
+                      title={`Add “to ${to}”`}
+                      icon={Icon.ArrowRight}
+                      onAction={() => onType(`${words} to ${path ? place(path, names.folders, names.home) : "Trash"}`)}
+                    />
+                  </ActionPanel>
+                }
+              />
+            );
+          })}
         </List.Section>
-        <List.Section title="The files" subtitle={files.length > 100 ? "The first 100 shown" : undefined}>
+        <List.Section title={count(files.length)} subtitle={files.length > 100 ? "The first 100 shown" : undefined}>
           {files.slice(0, 100).map((file) => {
             const path = full(file.root, file.path);
             return (
               <List.Item
                 key={path}
+                id={path}
                 icon={{ fileIcon: path }}
-                title={cut(name(file.path), 50)}
-                subtitle={[name(file.root), parent(file.path)].filter(Boolean).join("/")}
+                title={name(file.path)}
                 quickLook={{ path }}
+                detail={
+                  selected === path && <Found path={path} size={file.folder ? undefined : file.size} names={names} />
+                }
                 actions={
                   <ActionPanel>
                     <Action.ToggleQuickLook shortcut={Keyboard.Shortcut.Common.ToggleQuickLook} />
@@ -162,7 +205,12 @@ function Answer(props: {
             );
           })}
           {said.failed.map(({ root, error }) => (
-            <List.Item key={root} icon={Icon.ExclamationMark} title={name(root)} subtitle={error.message} />
+            <List.Item
+              key={root}
+              icon={Icon.ExclamationMark}
+              title={name(root)}
+              detail={<Words markdown={plain(error.message)} />}
+            />
           ))}
         </List.Section>
       </>
@@ -177,6 +225,7 @@ function Answer(props: {
       failed={said.failed}
       parts={said.parts}
       names={names}
+      selected={selected}
       ready={ready}
       onDone={onDone}
     />

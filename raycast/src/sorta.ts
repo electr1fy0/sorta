@@ -23,7 +23,7 @@ export type Change = {
 export type Rule = { number: number; title: string; [ask: string]: unknown };
 
 /** What a part of the typed words was read as, such as `Look in` and `Downloads`. */
-export type Part = { words: string; what: string; value: string };
+export type Part = { words: string; kind: "place" | "files" | "action"; what: string; value: string };
 
 export type Skipped = { path: string; reason: string };
 

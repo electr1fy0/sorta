@@ -2,11 +2,11 @@
 
 Type which files go where, see exactly what would move, and say yes.
 
-Open **Sort Files** and type a sentence, such as `PDFs in Downloads to Work` or `screenshots older than a month to Trash`. You see how Sorta understood it, and every file with the folder it goes to. Nothing moves until you choose **Move 3 files to Work** at the top and confirm it. Press Return on a file to leave it out.
+Open **Sort Files** and type a sentence, such as `PDFs in Downloads to Work` or `screenshots older than a month to Trash`. You see how Sorta understood it, and for every file a preview, where it goes and why. Nothing moves until you choose **Move 3 files to Work** at the top and confirm it. Press Return on a file to leave it out.
 
 With nothing typed, you can also:
 
-- sort a folder by its rules, with the rule that takes each file next to it
+- sort a folder by its rules, with the rule that takes each file and what that rule looks for
 - have Sorta sort new files in a folder automatically, or stop that
 - undo a change, after seeing which files go back
 

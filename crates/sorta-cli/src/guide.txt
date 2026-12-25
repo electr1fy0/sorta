@@ -227,7 +227,7 @@ Output with --json is one line on stdout:
            the number of the rule that takes it, and "rules" has those rules.
   Applied  status "applied", id, summary, changes, skipped
   say      status "preview", "found" or "unclear"; folders [{token, root, summary, changes, skipped}],
-           parts [{words, what, value}] and unknown [word], which are how the words were read,
+           parts [{words, kind, what, value}] and unknown [word], which are how the words were read,
            rule, looked_in, failed [{root, error}]. "apply" with several tokens has folders and failed too.
 
 Paths in results are relative to "root" and use "/". The exit code is 0 for success, 1 for an error

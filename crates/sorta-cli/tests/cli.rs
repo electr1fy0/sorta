@@ -604,4 +604,6 @@ fn a_preview_says_which_rule_takes_each_file_and_how_words_were_read() {
         parts.map(|part| format!("{} {}", part["what"].as_str().unwrap(), part["value"].as_str().unwrap())).collect();
     assert_eq!(read[..2], ["Look in Inbox", "Type is .png"], "{said}");
     assert!(read[2].starts_with("Move to "), "{said}");
+    let kinds: Vec<_> = said["parts"].as_array().unwrap().iter().map(|part| part["kind"].as_str().unwrap()).collect();
+    assert_eq!(kinds, ["place", "files", "action"]);
 }

@@ -4,10 +4,11 @@ import { useState } from "react";
 import { Done, Files, Finished, PutBack } from "./preview";
 import { Past, Preview, Rule, Watched, sorta } from "./sorta";
 import { Trouble } from "./trouble";
-import { Names, asks, count, name, short, together } from "./words";
+import { FolderDetail, PastDetail } from "./detail";
+import { Names, allAsked, count, does, name, together } from "./words";
 
 /** Turns watching on or off. Watching moves files later without a list, so it first says which rules do that. */
-async function watch(path: string, on: boolean): Promise<boolean> {
+async function watch(path: string, on: boolean, names: Names): Promise<boolean> {
   try {
     if (on) {
       const { rules } = await sorta<{ rules: Rule[] }>(["rules", "--in", path]);
@@ -20,7 +21,7 @@ async function watch(path: string, on: boolean): Promise<boolean> {
         });
         return false;
       }
-      const lines = used.slice(0, 8).map((rule) => `${asks(rule)} → ${rule.title}`);
+      const lines = used.slice(0, 8).map((rule) => `${allAsked(rule)} → ${does(rule, path, names)}`);
       const more = used.length > 8 ? [`and ${used.length - 8} more`] : [];
       const sure = await confirmAlert({
         title: `Sort new files in ${name(path)} automatically?`,
@@ -43,38 +44,49 @@ async function watch(path: string, on: boolean): Promise<boolean> {
 }
 
 /** Before anything is typed: the folders, and what can be undone. Every line opens a list first. */
-export function Home(props: { watched?: Watched; past: Past[]; names: Names; again: () => void }) {
-  const { watched, past, names, again } = props;
+export function Home(props: { watched?: Watched; past: Past[]; names: Names; selected?: string; again: () => void }) {
+  const { watched, past, names, selected, again } = props;
+  const folders = watched?.folders ?? [];
   const undoable = together(past)
     .map((changes) => changes.filter((change) => change.can_undo))
     .filter((changes) => changes.length > 0);
 
+  const isOn = (watching: boolean) => watching && !watched?.paused;
+
   return (
     <>
       <List.Section title="Or sort a folder by its rules">
-        {watched?.folders.map(({ path, watching }) => (
+        {folders.map(({ path, watching }) => (
           <List.Item
             key={path}
+            id={path}
             icon={{ fileIcon: path }}
             title={name(path)}
-            subtitle={short(path, names.home)}
-            accessories={[
-              { text: watching && !watched.paused ? "New files are sorted automatically" : "See what would move" },
-            ]}
+            accessories={
+              isOn(watching)
+                ? [
+                    {
+                      icon: { source: Icon.Eye, tintColor: Color.Green },
+                      tooltip: "New files are sorted automatically",
+                    },
+                  ]
+                : []
+            }
+            detail={selected === path && <FolderDetail path={path} automatic={isOn(watching)} names={names} />}
             actions={
               <ActionPanel>
                 <Action.Push
                   title="See What Would Move"
                   icon={Icon.List}
-                  target={<Folder path={path} names={names} />}
+                  target={<Folder path={path} folders={folders.map((folder) => folder.path)} names={names} />}
                   onPop={again}
                 />
-                {!watched.paused && (
+                {!watched?.paused && (
                   <Action
                     title={watching ? "Stop Sorting New Files" : "Sort New Files Automatically…"}
                     icon={watching ? Icon.EyeDisabled : Icon.Eye}
                     onAction={async () => {
-                      if (await watch(path, !watching)) {
+                      if (await watch(path, !watching, names)) {
                         again();
                       }
                     }}
@@ -90,19 +102,22 @@ export function Home(props: { watched?: Watched; past: Past[]; names: Names; aga
         {undoable.slice(0, 3).map((changes) => {
           const files = changes.reduce((sum, change) => sum + change.count, 0);
           const [first] = changes;
+          const title = changes.length > 1 ? `Changed ${count(files)}` : first.summary;
+          const ids = changes.map((change) => change.id);
           return (
             <List.Item
               key={first.id}
+              id={first.id}
               icon={Icon.Undo}
-              title={changes.length > 1 ? `Changed ${count(files)}` : first.summary}
-              subtitle={`in ${changes.map((change) => name(change.root)).join(", ")}`}
+              title={title}
               accessories={[{ date: new Date(first.created_at) }]}
+              detail={selected === first.id && <PastDetail title={title} ids={ids} names={names} />}
               actions={
                 <ActionPanel>
                   <Action.Push
                     title="See What Goes Back"
                     icon={Icon.Undo}
-                    target={<PutBack ids={changes.map((change) => change.id)} names={names} />}
+                    target={<PutBack ids={ids} names={names} />}
                     onPop={again}
                   />
                 </ActionPanel>
@@ -116,7 +131,10 @@ export function Home(props: { watched?: Watched; past: Past[]; names: Names; aga
 }
 
 /** What the folder's rules would do now. */
-function Folder({ path, names }: { path: string; names: Names }) {
+function Folder(props: { path: string; folders: string[]; names: Names }) {
+  const { folders, names } = props;
+  const [path, setPath] = useState(props.path);
+  const [selected, setSelected] = useState<string>();
   const [done, setDone] = useState<Done>();
   const { data, error, isLoading, revalidate } = usePromise(
     (path: string) => sorta<Preview>(["sort", "--", path]),
@@ -127,14 +145,40 @@ function Folder({ path, names }: { path: string; names: Names }) {
     setDone(undefined);
     revalidate();
   };
+  const choose = (folder: string) => {
+    if (folder !== path) {
+      setDone(undefined);
+      setPath(folder);
+    }
+  };
   return (
-    <List isLoading={isLoading} navigationTitle={`Sort ${name(path)}`} searchBarPlaceholder="Find a file">
+    <List
+      isLoading={isLoading}
+      navigationTitle={`Sort ${name(path)}`}
+      searchBarPlaceholder="Find a file"
+      isShowingDetail={!error}
+      onSelectionChange={(id) => setSelected(id ?? undefined)}
+      searchBarAccessory={
+        <List.Dropdown tooltip="Sort another folder" value={path} onChange={choose}>
+          {folders.map((folder) => (
+            <List.Dropdown.Item key={folder} title={name(folder)} value={folder} icon={{ fileIcon: folder }} />
+          ))}
+        </List.Dropdown>
+      }
+    >
       {done ? (
         <Finished done={done} names={names} again={again} />
       ) : error ? (
         <Trouble error={error} again={revalidate} />
-      ) : data && (data.changes.length || data.skipped.length) ? (
-        <Files key={data.token} previews={[data]} names={names} ready={!isLoading} onDone={setDone} />
+      ) : data && !isLoading && (data.changes.length || data.skipped.length) ? (
+        <Files
+          key={data.token}
+          previews={[data]}
+          names={names}
+          selected={selected}
+          ready={!isLoading}
+          onDone={setDone}
+        />
       ) : (
         <List.EmptyView
           icon={{ source: Icon.CheckCircle, tintColor: Color.Green }}

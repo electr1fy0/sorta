@@ -13,35 +13,16 @@ import {
 } from "@raycast/api";
 import { showFailureToast, usePromise } from "@raycast/utils";
 import { useState } from "react";
-import { Change, Failed, Part, Preview, apply, undoing } from "./sorta";
+import { FileDetail, Found, PastDetail, Summary, Words } from "./detail";
+import { Change, Failed, Part, Preview, Rule, apply, undoing } from "./sorta";
 import { Trouble } from "./trouble";
-import {
-  Names,
-  asks,
-  count,
-  cut,
-  cutPath,
-  full,
-  groups,
-  headline,
-  lands,
-  name,
-  outcome,
-  picked,
-  reading,
-  spread,
-} from "./words";
+import { Names, count, cutPath, full, groups, headline, name, outcome, picked, plain, spread } from "./words";
 
 /** More lines than this make the list slow. The question before anything moves says how many aren't shown. */
 const SHOWN = 500;
 
 /** What was just done, with the message for it. */
 export type Done = { title: string; message?: string; ids: string[]; back: boolean };
-
-/** How the typed words were read. */
-export function Understood({ parts, names }: { parts: Part[]; names: Names }) {
-  return parts.length > 0 && <List.Item icon={Icon.Text} title="Understood" subtitle={reading(parts, names)} />;
-}
 
 /**
  * What would change: each file with the rule that takes it and where it goes. Only the first line changes files, and it
@@ -52,12 +33,14 @@ export function Files(props: {
   failed?: Failed[];
   parts?: Part[];
   names: Names;
+  /** The line that is selected. Only that file is looked into. */
+  selected?: string;
   /** These changes put files back. */
   back?: boolean;
   ready: boolean;
   onDone: (done: Done) => void;
 }) {
-  const { previews, failed = [], parts = [], names, back = false, ready, onDone } = props;
+  const { previews, failed = [], parts = [], names, selected, back = false, ready, onDone } = props;
   const [toggled, setToggled] = useState<ReadonlySet<string>>(new Set());
   const [busy, setBusy] = useState(false);
   const chosen = picked(previews, toggled);
@@ -113,7 +96,15 @@ export function Files(props: {
             id="go"
             icon={{ source: Icon.CheckCircle, tintColor: chosen.length ? Color.Green : Color.SecondaryText }}
             title={chosen.length ? what : "Every file is left out"}
-            accessories={chosen.length ? [{ text: "Press Return" }] : []}
+            detail={
+              <Summary
+                title={chosen.length ? `${what}?` : "Every file is left out"}
+                previews={previews}
+                parts={parts}
+                names={names}
+                back={back}
+              />
+            }
             actions={
               ready && !busy && chosen.length > 0 ? (
                 <ActionPanel>
@@ -123,23 +114,27 @@ export function Files(props: {
             }
           />
         )}
-        <Understood parts={parts} names={names} />
       </List.Section>
       {previews.flatMap((preview) =>
-        groups(preview, names).map(({ key, title, rule, changes }) => {
+        groups(preview, names).map(({ key, to, from, rule, changes }) => {
           const shown = changes.slice(0, room);
           room -= shown.length;
-          const how = rule && `Rule ${rule.number}: ${asks(rule)}`;
           return (
-            <List.Section key={key} title={title} subtitle={[count(changes.length), how].filter(Boolean).join(" · ")}>
+            <List.Section
+              key={key}
+              title={`→ ${cutPath(to, 28)}`}
+              subtitle={rule ? `rule “${rule.title}”` : `from ${from}`}
+            >
               {shown.map((change) => (
                 <File
                   key={change.id}
                   change={change}
                   root={preview.root}
-                  rule={rule && rule.title}
+                  rule={rule}
+                  parts={parts}
                   names={names}
                   isIn={change.optional === toggled.has(change.id)}
+                  isOpen={selected === change.id}
                   onToggle={() => toggle(change)}
                 />
               ))}
@@ -147,49 +142,59 @@ export function Files(props: {
           );
         }),
       )}
-      <List.Section title="These stay where they are">
+      <List.Section title="These stay">
         {failed.map(({ root, error }) => (
-          <List.Item key={root} icon={Icon.ExclamationMark} title={name(root)} subtitle={error.message} />
+          <List.Item
+            key={root}
+            icon={Icon.ExclamationMark}
+            title={name(root)}
+            detail={<Words markdown={`## ${plain(name(root))}\n\n${plain(error.message)}`} />}
+          />
         ))}
         {previews
           .flatMap(({ root, skipped }) => skipped.map(({ path, reason }) => ({ path: full(root, path), reason })))
           .slice(0, 20)
           .map(({ path, reason }) => (
-            <List.Item key={path} icon={{ fileIcon: path }} title={cut(name(path), 40)} subtitle={reason} />
+            <List.Item
+              key={path}
+              id={path}
+              icon={{ fileIcon: path }}
+              title={name(path)}
+              detail={selected === path && <Found path={path} why={reason} names={names} />}
+            />
           ))}
       </List.Section>
     </>
   );
 }
 
-/** One file. Long names are cut, so that there is always room for where it goes. */
+/** One file. The mark says whether it goes along. */
 function File(props: {
   change: Change;
   root: string;
-  rule?: string;
+  rule?: Rule;
+  parts: Part[];
   names: Names;
   isIn: boolean;
+  isOpen: boolean;
   onToggle: () => void;
 }) {
-  const { change, root, rule, names, isIn, onToggle } = props;
+  const { change, root, rule, parts, names, isIn, isOpen, onToggle } = props;
   const path = full(root, change.from);
-  const to = lands(change, root, names);
-  const stays = change.optional ? "Extra copy, stays" : "Left out, stays";
-  const by = rule && `by rule “${cut(rule, 20)}”`;
-  const goes = `→ ${cutPath(to, 36)}`;
-  // About 90 letters fit on a line.
-  const room = Math.max(36, 90 - goes.length - (by?.length ?? 0));
+  const stays = isIn ? undefined : change.optional ? "Stays, an extra copy" : "Stays, left out";
   return (
     <List.Item
       id={change.id}
       icon={{ fileIcon: path }}
-      title={{ value: cut(name(change.from), room), tooltip: path }}
-      subtitle={by}
+      title={name(change.from)}
       quickLook={{ path }}
-      accessories={
+      accessories={[
         isIn
-          ? [{ text: { value: goes, color: Color.PrimaryText }, tooltip: full(root, change.to) }]
-          : [{ tag: { value: stays, color: Color.Orange } }]
+          ? { icon: { source: Icon.CheckCircle, tintColor: Color.Green }, tooltip: "Goes along" }
+          : { icon: { source: Icon.Circle, tintColor: Color.SecondaryText }, tooltip: "Stays" },
+      ]}
+      detail={
+        isOpen && <FileDetail change={change} root={root} rule={rule} parts={parts} names={names} stays={stays} />
       }
       actions={
         <ActionPanel>
@@ -214,7 +219,7 @@ export function Finished({ done, names, again }: { done: Done; names: Names; aga
         id="done"
         icon={{ source: Icon.CheckCircle, tintColor: Color.Green }}
         title={done.title}
-        subtitle={done.message}
+        detail={<Words markdown={`## ${plain(done.title)}\n\n${plain(done.message ?? "")}`} />}
         actions={
           <ActionPanel>
             <Action title="Close" icon={Icon.CheckCircle} onAction={() => closeMainWindow({ clearRootSearch: true })} />
@@ -226,7 +231,7 @@ export function Finished({ done, names, again }: { done: Done; names: Names; aga
           id="undo"
           icon={Icon.Undo}
           title="Undo"
-          subtitle="See the files first, then put them back"
+          detail={<PastDetail title={done.title} ids={done.ids} names={names} />}
           actions={
             <ActionPanel>
               <Action.Push
@@ -246,15 +251,22 @@ export function Finished({ done, names, again }: { done: Done; names: Names; aga
 /** What undoing these changes would do. */
 export function PutBack({ ids, names }: { ids: string[]; names: Names }) {
   const [done, setDone] = useState<Done>();
+  const [selected, setSelected] = useState<string>();
   const { data, error, isLoading, revalidate } = usePromise(undoing, [ids], { onError: () => {} });
   return (
-    <List isLoading={isLoading} navigationTitle="Undo" searchBarPlaceholder="Find a file">
+    <List
+      isLoading={isLoading}
+      navigationTitle="Undo"
+      searchBarPlaceholder="Find a file"
+      isShowingDetail={!error}
+      onSelectionChange={(id) => setSelected(id ?? undefined)}
+    >
       {done ? (
         <Finished done={done} names={names} again={() => {}} />
       ) : error ? (
         <Trouble error={error} again={revalidate} />
       ) : data?.some((preview) => preview.changes.length || preview.skipped.length) ? (
-        <Files previews={data} names={names} back ready={!isLoading} onDone={setDone} />
+        <Files previews={data} names={names} selected={selected} back ready={!isLoading} onDone={setDone} />
       ) : (
         <List.EmptyView icon={Icon.Undo} title={isLoading ? "Looking at the files" : "Nothing can be put back"} />
       )}

@@ -69,7 +69,7 @@ export function cutPath(path: string, most: number): string {
   }
   const start = `${parts[0]}/…/`;
   const last = parts[parts.length - 1];
-  return start.length + 8 < most ? start + cut(last, most - start.length) : cut(path, most);
+  return start.length + last.length <= most ? start + last : `…/${cut(last, most - 2)}`;
 }
 
 /** What Return on the first line does, such as `Move 3 files to Work`. */
@@ -115,26 +115,25 @@ export function spread(previews: Preview[], changes: Change[], names: Names): st
   return counts.size < 2 ? [] : [...counts].map(([to, many]) => `${many} → ${cutPath(to, 40)}`);
 }
 
-export type Group = { key: string; title: string; rule?: Rule; changes: Change[] };
+export type Group = { key: string; to: string; from: string; rule?: Rule; changes: Change[] };
 
-/** Files that go from one folder to another by the same rule are listed together, as in `Downloads → Work`. */
+/** Files that go to the same place by the same rule are listed together, below that place. */
 export function groups(preview: Preview, names: Names): Group[] {
   const found = new Map<string, Group>();
   for (const change of preview.changes) {
     const to = goal(change, preview.root, names);
     const rule = preview.rules?.find((rule) => rule.number === change.rule);
     const from = called(parent(full(preview.root, change.from)) ?? preview.root, names);
-    const key = `${rule?.number ?? ""} ${from} ${to}`;
-    const title = `${cutPath(from, 40)} → ${cutPath(to, 40)}`;
-    const group = found.get(key) ?? { key: `${preview.token} ${key}`, title, rule, changes: [] };
+    const key = `${preview.token} ${rule?.number ?? ""} ${from} ${to}`;
+    const group = found.get(key) ?? { key, to, from, rule, changes: [] };
     group.changes.push(change);
     found.set(key, group);
   }
   return [...found.values()];
 }
 
-/** What a rule asks of a file, such as `type is pdf, older than 30 days`. */
-export function asks(rule: Rule): string {
+/** What a rule asks of a file, such as `type is pdf` and `older than 30 days`. */
+export function asks(rule: Rule): string[] {
   const words: Record<string, string> = {
     type: "type is",
     not_type: "type is not",
@@ -176,18 +175,49 @@ export function asks(rule: Rule): string {
   if (rule.empty) {
     said.push("is empty");
   }
-  return said.join(rule.any ? " or " : ", ");
+  return said;
 }
 
-/** How the typed words were read, such as `Look in Downloads · Type is .pdf · Move to Work`. */
-export function reading(parts: Part[], names: Names): string {
-  const shown = parts.map(({ what, value }) => {
-    const isPlace = /^(Move|Copy) to$/.test(what) && /^([/~]|[A-Za-z]:)/.test(value);
-    const path = value.replace(/^~(?=[/\\]|$)/, names.home);
-    return `${what} ${isPlace ? called(path, names) : value}`.trim();
-  });
-  const says = parts.some(({ what }) => what === "Look in" || what === "Not in");
-  return (says ? shown : ["Look in all folders", ...shown]).join(" · ");
+/** All of what a rule asks, as one line. */
+export function allAsked(rule: Rule): string {
+  return asks(rule).join(rule.any ? " or " : ", ");
+}
+
+/** Where a rule puts files, or what it does with them. */
+export function does(rule: Rule, root: string, names: Names): string {
+  if (typeof rule.move === "string") {
+    return called(full(root, rule.move.replace(/^~(?=[/\\]|$)/, names.home)), names);
+  }
+  if (rule.trash) {
+    return "Trash";
+  }
+  if (typeof rule.copy_to === "string") {
+    return `Copy to ${name(rule.copy_to)}`;
+  }
+  return Array.isArray(rule.add_tag) ? `Tag ${rule.add_tag.join(", ")}` : "New name";
+}
+
+/** What a part of the typed words was read as. A folder is called as everywhere else here. */
+export function meant({ kind, what, value }: Part, names: Names): { title: string; text: string; isFolder: boolean } {
+  const isFolder = kind === "place" || /^(Move|Copy) to$/.test(what);
+  const path = value.replace(/^~(?=[/\\]|$)/, names.home);
+  const text = kind === "action" && /^([/~]|[A-Za-z]:)/.test(value) ? called(path, names) : value;
+  return { title: what || (kind === "action" ? "Then" : "Files"), text, isFolder };
+}
+
+/** Text in Markdown that is shown as it is. */
+export function plain(text: string): string {
+  return text.replace(/[\\`*_{}[\]()<>#+\-.!|~$&]/g, "\\$&");
+}
+
+export function weight(bytes: number): string {
+  const units = ["bytes", "KB", "MB", "GB", "TB"];
+  let at = 0;
+  while (bytes >= 999.5 && at < units.length - 1) {
+    bytes /= 1000;
+    at += 1;
+  }
+  return `${at && bytes < 10 ? bytes.toFixed(1) : Math.round(bytes)} ${units[at]}`;
 }
 
 /** The words for a folder, which `sorta` finds again whatever is in its name. */

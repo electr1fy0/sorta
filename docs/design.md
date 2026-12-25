@@ -699,10 +699,13 @@ folder. `sorta apply` takes several tokens and makes them one change in History.
 words and decides nothing about files itself.
 
 - With nothing typed it lists the folders (`watch`), to sort by their rules, and the last changes (`history`), to undo.
-  Typed words go to `say`, and `parts` and `unknown` in its answer are the line that says how they were read.
-- Nothing moves without its list. Each file has the rule that takes it (`rule` and `rules` in a preview) and where it
-  goes. A folder inside the sorted one is written as `Downloads/Documents`, since `Documents` alone could be another
-  one. Long names lose their middle, so that the goal always fits.
+  Typed words go to `say`, and `parts` and `unknown` in its answer are the tags that say how they were read.
+- Nothing moves without its list. Files are listed below the place they go to. Beside the list is the selected file: what
+  it looks like, from where to where it goes, the rule that takes it (`rule` and `rules` in a preview) and what that
+  rule asks. Blue is where files are, purple which ones, green where they go, and red is the Trash. A folder inside the
+  sorted one is written as `Downloads/Documents`, since `Documents` alone could be another one.
+- Only the selected file is looked into (`look.ts`). On a Mac, `qlmanage` makes the picture. Files that are only in the
+  cloud aren't opened, since that would download them.
 - Only the first line of a list changes files. It says what it does, as in **Move 3 files to Work**, and asks once
   more. Return on a file leaves it out, and after a change Return only closes the window. Undo has the same list.
 - What is applied is the preview on screen, by its tokens, and until the answer for the words in the field is there

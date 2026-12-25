@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import type { Applied, Change, Past, Preview } from "../src/sorta.ts";
+import type { Applied, Change, Part, Past, Preview } from "../src/sorta.ts";
 import {
   asks,
   count,
@@ -13,7 +13,11 @@ import {
   outcome,
   picked,
   place,
-  reading,
+  plain,
+  meant,
+  does,
+  allAsked,
+  weight,
   short,
   spread,
   together,
@@ -76,32 +80,44 @@ test("files are listed by where they go and by rule", () => {
   });
   const found = groups(preview, names);
   assert.deepEqual(
-    found.map((group) => [group.title, group.changes.length]),
+    found.map((group) => [group.to, group.changes.length]),
     [
-      ["Downloads → Downloads/Docs", 2],
-      ["Downloads → Downloads/Else", 1],
+      ["Downloads/Docs", 2],
+      ["Downloads/Else", 1],
     ],
   );
   const back = of([change("/Users/x/Work/a", "a")]);
-  assert.equal(groups(back, names)[0].title, "Work → Downloads");
+  assert.equal([groups(back, names)[0].from, groups(back, names)[0].to].join(), "Work,Downloads");
   assert.deepEqual(spread([preview], preview.changes, names), ["2 → Downloads/Docs", "1 → Downloads/Else"]);
   assert.deepEqual(spread([back], back.changes, names), []);
-  assert.equal(asks(found[0].rule!), "type is pdf, older than 30 days");
-  assert.equal(asks({ number: 1, title: "", name: [["a", "b"], ["c"]] }), "name contains a or b, name contains c");
+  assert.equal(allAsked(found[0].rule!), "type is pdf, older than 30 days");
+  assert.deepEqual(asks({ number: 1, title: "", name: [["a", "b"], ["c"]] }), [
+    "name contains a or b",
+    "name contains c",
+  ]);
+  assert.equal(does({ number: 1, title: "", move: "Docs" }, "/Users/x/Downloads", names), "Downloads/Docs");
 });
 
-test("what was understood is one line, in the order of the bar", () => {
-  const parts = [
-    { words: "pdfs", what: "Type is", value: ".pdf" },
-    { words: "to work", what: "Move to", value: "~/Work" },
-  ];
-  assert.equal(reading(parts, names), "Look in all folders · Type is .pdf · Move to Work");
+test("each part of the words says what it was read as", () => {
+  const read = (part: Part) => Object.values(meant(part, names)).join("|");
+  assert.equal(read({ words: "pdfs", kind: "files", what: "Type is", value: ".pdf" }), "Type is|.pdf|false");
+  assert.equal(read({ words: "to work", kind: "action", what: "Move to", value: "~/Work" }), "Move to|Work|true");
+  assert.equal(
+    read({ words: "to trash", kind: "action", what: "", value: "Move to Trash" }),
+    "Then|Move to Trash|false",
+  );
+});
+
+test("names can't change how Markdown looks, and sizes are short", () => {
+  assert.equal(plain("a_b [1].pdf"), "a\\_b \\[1\\]\\.pdf");
+  assert.deepEqual([12, 1500, 999_600, 25_000_000].map(weight), ["12 bytes", "1.5 KB", "1.0 MB", "25 MB"]);
 });
 
 test("long names keep their start and end", () => {
   assert.equal(cut("short.pdf", 20), "short.pdf");
   assert.equal(cutPath("Work/Accounts/Invoices 2026", 20), "Work/…/Invoices 2026");
   assert.equal(cutPath("Work/Bills", 20), "Work/Bills");
+  assert.equal(cutPath("Work/Accounts/Invoices 2026", 16), "…/Invoices 2026");
   assert.equal(cut("a very long name of a file.pdf", 15), "a very …ile.pdf");
 });
 
