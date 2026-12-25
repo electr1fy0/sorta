@@ -216,9 +216,10 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .done b { margin: calc(14 * var(--u)) 0 calc(6 * var(--u)); font: 400 calc(23 * var(--u))/calc(30 * var(--u)) Fraunces, Georgia, serif; color: #eff0f2; }
 .app .foot { display: flex; align-items: center; gap: calc(16 * var(--u)); height: calc(53 * var(--u)); padding: 0 calc(24 * var(--u)); border-top: 1px solid var(--edge); }
 .app .foot span { display: flex; align-items: center; gap: calc(12 * var(--u)); white-space: nowrap; }
+.app .foot em { font-style: normal; }
 .app .foot .on { flex: none; position: relative; width: calc(26 * var(--u)); height: calc(14 * var(--u)); border-radius: 99px; background: var(--mark); }
 .app .foot .on::after { content: ""; position: absolute; right: calc(1 * var(--u)); top: calc(1 * var(--u)); width: calc(15 * var(--u)); height: calc(12 * var(--u)); border-radius: 99px; background: #fff; }
-.app .foot .go { margin-left: auto; height: calc(24 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); background: #eff0f2; color: #1c1d20; font-weight: 500; white-space: nowrap; transition: scale .12s, background .12s; }
+.app .foot .go { flex: none; margin-left: auto; height: calc(24 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); background: #eff0f2; color: #1c1d20; font-weight: 500; white-space: nowrap; transition: scale .12s, background .12s; }
 .app .foot .go:hover { background: #fff; }
 .app :is(.go, .undo).down { scale: .94; }
 .app .toast { position: absolute; left: 50%; bottom: calc(67 * var(--u)); display: flex; align-items: center; gap: calc(10 * var(--u)); height: calc(40 * var(--u)); padding: 0 calc(6 * var(--u)) 0 calc(14 * var(--u)); border-radius: calc(12 * var(--u)); background: #27282b; box-shadow: 0 0 0 1px #ffffff0d, 0 calc(8 * var(--u)) calc(20 * var(--u)) #0007; white-space: nowrap; translate: -50% calc(10 * var(--u)); opacity: 0; visibility: hidden; transition: opacity .2s, translate .25s cubic-bezier(.2, .8, .2, 1), visibility .2s; }
@@ -240,7 +241,7 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .pointer.on { opacity: 1; }
 .app .pointer svg { width: calc(20 * var(--u)); height: calc(20 * var(--u)); fill: #000; stroke: #fff; stroke-width: 1.2; transition: scale .12s; transform-origin: 10% 5%; filter: drop-shadow(0 1px 2px #0008); }
 .app .pointer.down svg { scale: .82; }
-@media (max-width: 560px) { .pictured { --wide: 400; } .veil { border-radius: 10px; } .app { border-radius: 10px; } }
+@media (max-width: 560px) { .pictured { --wide: 400; } .veil { border-radius: 10px; } .app { border-radius: 10px; } .app .foot em em { display: none; } }
 
 .features { padding-top: clamp(80px, 12vw, 128px); display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
 .card { position: relative; border-radius: 22px; overflow: hidden; background: linear-gradient(var(--from), var(--to)); box-shadow: inset 0 0 0 1px #ffffff12; }
@@ -422,9 +423,10 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .desk .call > img { flex: none; width: 26px; height: 26px; }
 .desk .call b { font-weight: 500; }
 .desk .call b i { display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -.2em; background: var(--blue); animation: blink 1.1s steps(1) infinite; }
-.desk .call button { margin-left: auto; min-height: 34px; padding: 0 13px; border: 0; border-radius: 9px; background: #ffffff1a; color: var(--ink); font: 500 14px Inter, system-ui, sans-serif; cursor: pointer; }
+.desk .call button { flex: none; margin-left: auto; min-height: 34px; padding: 0 13px; border: 0; border-radius: 9px; background: #ffffff1a; color: var(--ink); font: 500 14px Inter, system-ui, sans-serif; cursor: pointer; }
 .desk .call button:hover { background: #ffffff2b; }
 .desk .call button:focus-visible, .keys:focus-visible { outline: 2px solid var(--blue); outline-offset: 5px; }
+@media (max-width: 360px) { .desk .call { padding: 0 12px; font-size: 15px; } .desk .call > img { display: none; } }
 .desk .flown { position: absolute; z-index: 4; left: 0; top: 0; width: 84px; height: 100px; margin: -50px 0 0 -42px; opacity: 0; }
 .desk .flown svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 8px 12px #0008); }
 .desk .den { position: absolute; z-index: 3; left: 50%; bottom: 0; width: var(--f); height: calc(var(--f) * .75); margin-left: calc(var(--f) / -2); opacity: 0; transform: translateY(46px) scale(.7); transform-origin: 50% 100%; transition: opacity .25s, transform .55s cubic-bezier(.3, 1.3, .5, 1); }
@@ -654,7 +656,7 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
           <div class="top"><button type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><span>Find files to move, rename or clear out</span></button></div>
           <div class="rows"></div>
           <div class="done"><svg class="full" viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><g fill="#fff" stroke="#0000001f" stroke-width="1"><rect x="26" y="12" width="59" height="73" rx="5" transform="rotate(-6 55 48)"/><rect x="77" y="12" width="59" height="73" rx="5" transform="rotate(5 106 48)"/><rect x="51" y="4" width="59" height="73" rx="5"/></g><path d="M37 29l29-3M37 39l37-4" stroke="#f0a58c" stroke-width="3.5"/><path d="M96 26l29 3M100 36l24 2" stroke="#9cc9ae" stroke-width="3.5"/><path d="M61 20h31M61 31h38" stroke="#9dbbe8" stroke-width="3.5"/><use href="#lid"/></svg><b>All sorted</b><span>Every file here is where your rules want it.</span></div>
-          <div class="foot"><span aria-hidden="true"><i class="on"></i>Watching. New files here get sorted.</span><button class="go" type="button"></button></div>
+          <div class="foot"><span aria-hidden="true"><i class="on"></i><em>Watching<em>. New files here get sorted.</em></em></span><button class="go" type="button"></button></div>
           <div class="toast"><div class="drop"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><svg class="mini" viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><path d="M34 14h42v60H34z" fill="#dfe5ee"/><path d="M84 14h42v60H84z" fill="#cfe0d6"/><path d="M56 4h48v70H56z" fill="#fff"/><use href="#lid"/></svg></div><div role="status"></div><button class="undo" type="button">Undo</button><button class="hide" type="button" aria-label="Close this message"><svg viewBox="0 0 16 16"><path d="M4.25 11.75L11.75 4.25M11.75 11.75L4.25 4.25"/></svg></button></div>
         </div>
         <div class="ghost" aria-hidden="true"></div>
