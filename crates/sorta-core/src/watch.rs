@@ -10,6 +10,8 @@ use std::time::{Duration, Instant, SystemTime};
 use crate::hash::{sha256, write_atomic};
 use crate::ignore::{UNFINISHED, never_touch};
 use crate::notices::{News, Notices};
+use crate::past::{nanoseconds, same_number};
+use crate::plan::{Fingerprint, Operation};
 use crate::platform::{Stat, is_in_use, stat, written_now};
 use crate::scan::FoundFile;
 use crate::sorta::{Draft, Job, Request, Root, Sorta};
@@ -305,10 +307,16 @@ impl Sorta {
         let mut ready = draft.sort_candidates(settled, sorted, &Request::default(), self, job)?;
 
         // A file that Sorta moved before and that is back was put back by the user.
-        let moved: BTreeSet<(&str, u64)> = history()
-            .filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Trash | Kind::Tag))
-            .filter_map(|(record, op)| Some((record.inside(&op.source)?, op.fingerprint.inode)))
-            .collect();
+        let mut moved: HashMap<(&str, u64), Vec<(&Record, &Operation)>> = HashMap::new();
+        for (record, op) in history().filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Trash | Kind::Tag)) {
+            if let Some(source) = record.inside(&op.source) {
+                moved.entry((source, op.fingerprint.inode)).or_default().push((record, op));
+            }
+        }
+        let was_moved = |rel: &str, print: &Fingerprint| {
+            let before = moved.get(&(rel, print.inode)).into_iter().flatten();
+            before.into_iter().any(|(record, op)| same_number(&op.fingerprint, nanoseconds(record), print))
+        };
         // On another disk a file gets a new number, so one that comes back from there is known by its stamp.
         let came_back: BTreeSet<(&str, u64, i64)> = history()
             .filter(|(_, op)| op.kind == Kind::Move && op.goes_elsewhere())
@@ -321,7 +329,7 @@ impl Sorta {
         };
         ready.retain(|item| {
             let print = &item.file.fingerprint;
-            let returned = moved.contains(&(item.file.rel.as_str(), print.inode))
+            let returned = was_moved(&item.file.rel, print)
                 || came_back.contains(&(item.file.rel.as_str(), print.size, print.mod_time))
                 || is_elsewhere(&item.destination) && was_in(&everywhere, &item.file, &item.destination);
             if returned {
@@ -365,7 +373,7 @@ fn was_in(records: &[Record], file: &FoundFile, destination: &str) -> bool {
     let print = &file.fingerprint;
     records.iter().filter(|record| record.status == Status::Done && record.undo_of.is_none()).any(|record| {
         record.operations.iter().filter(|op| op.kind == Kind::Move && !record.is_put_back(&op.destination)).any(|op| {
-            let same = op.fingerprint.inode == print.inode && op.fingerprint.device == print.device
+            let same = op.fingerprint.device == print.device && same_number(&op.fingerprint, nanoseconds(record), print)
                 || paths::name(&op.destination) == name
                     && (op.fingerprint.size, op.fingerprint.mod_time) == (print.size, print.mod_time);
             same && paths::on_disk(Path::new(&record.root), &op.source).parent() == folder
@@ -922,6 +930,17 @@ mod tests {
             assert_eq!(t.look(), 0);
         }
         assert!(t.root.join("a.pdf").exists() && t.root.join("b.pdf").exists());
+    }
+
+    /// Linux soon gives the number of a deleted file to a new one.
+    #[test]
+    fn a_file_that_is_downloaded_again_is_sorted_again() {
+        let mut t = setup();
+        for n in 0..5 {
+            fs::write(t.root.join("a.pdf"), "a").unwrap();
+            assert_eq!(t.look() + t.look(), 1, "time {n}");
+            fs::remove_file(t.root.join("Documents/a.pdf")).unwrap();
+        }
     }
 
     #[test]

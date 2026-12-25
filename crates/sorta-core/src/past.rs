@@ -96,7 +96,7 @@ fn same_stamp(a: &Fingerprint, b: &Fingerprint) -> bool {
 
 /// The same file, whatever was written into it. A system may give the number of a deleted file to a new one,
 /// which is younger. `moved` is when Sorta moved the file.
-fn same_number(before: &Fingerprint, moved: i64, now: &Fingerprint) -> bool {
+pub(crate) fn same_number(before: &Fingerprint, moved: i64, now: &Fingerprint) -> bool {
     let youngest = if before.created == 0 { moved } else { before.created };
     before.inode != 0 && before.inode == now.inode && now.created <= youngest
 }
