@@ -210,7 +210,7 @@ fn footer(app: &App, k: &Kit) -> El {
         .gap(8.0)
         .center_y()
         .child(place)
-        .child(row().grow(1.0))
+        .child(row().grow(1.0).window_drag_only().preserve_focus_on_press(true))
         .child_if(keep)
         .child_if(go)
 }
@@ -220,6 +220,9 @@ fn footer(app: &App, k: &Kit) -> El {
 pub fn is_see_through(cx: &Cx<App>) -> bool {
     cfg!(target_os = "macos") && !cx.system_reduced_transparency()
 }
+
+/// The last line and the line above it.
+const FOOT: f32 = 50.0;
 
 /// The bar by itself, in the window that the keys open from any app.
 pub fn window(app: &App, cx: &mut Cx<App>) -> El {
@@ -233,22 +236,45 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
         accent::on_glass(&mut k);
     }
     if let Some((words, changes)) = &app.jump.done {
-        let body = frame(&k, cx).child(done(&k, words, !changes.is_empty()));
+        let body =
+            frame(&k, cx).window_drag_only().preserve_focus_on_press(true).child(done(&k, words, !changes.is_empty()));
         return rune_kit::root(body, Vec::new());
     }
-    let found = found(app, &k, global::SIZE.1);
+    // What the field and the last line leave of the tallest window.
+    let found = found(app, &k, (global::SIZE.1 - app.hotkey.top - FOOT).max(80.0));
     let note = app.jump_note().map(|why| muted(&k, why).wrap().px(16.0).pb(12.0).key("jump-note"));
-    let found = found.map(|found| col().w_full().grow(1.0).min_h(0.0).child(divider(&k)).child(found.grow(1.0)));
-    let body = frame(&k, cx)
-        .child(col().w_full().px(6.0).py(8.0).gap(8.0).child(field(app, &k)).child_if(parts::row_of(
-            app,
-            &k,
-            Host::Bar,
-        )))
+    let found = found.map(|found| col().w_full().child(divider(&k)).child(found).key("jump-list"));
+    let top = col()
+        .key("jump-top")
+        .window_drag_only()
+        .preserve_focus_on_press(true)
+        .w_full()
+        .px(6.0)
+        .py(8.0)
+        .gap(8.0)
+        .child(field(app, &k))
+        .child_if(parts::row_of(app, &k, Host::Bar))
+        .on_layout_tx(|app: &mut App, [_, _, _, height], _: &mut Tx| {
+            app.hotkey.top = height;
+            app.fit_bar();
+        });
+    // As tall as what is in it, whatever the window is, and the window follows.
+    let content = col()
+        .absolute(0.0, 0.0)
+        .w(global::SIZE.0)
+        .child(top)
         .child_if(note)
-        .child(found.unwrap_or_else(|| col().w_full().grow(1.0).min_h(0.0)))
-        .child(divider(&k))
-        .child(footer(app, &k));
+        .child_if(found)
+        .child(divider(&k).key("jump-line"))
+        .child(footer(app, &k).key("jump-foot").window_drag_only().preserve_focus_on_press(true))
+        .window_drag_only()
+        .preserve_focus_on_press(true)
+        .on_layout_tx(|app: &mut App, [_, _, _, height], _: &mut Tx| {
+            app.hotkey.content = height;
+            app.fit_bar();
+        });
+    // It moves by dragging anywhere that isn't a control.
+    let body = frame(&k, cx).window_drag_only().preserve_focus_on_press(true).child(content);
     let mut layer = Vec::new();
     parts::overlay(app, &k, Host::Bar, is_see_through(cx), &mut layer);
     rune_kit::root(body, layer)

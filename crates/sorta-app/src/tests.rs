@@ -3317,3 +3317,18 @@ fn the_bar_says_where_the_files_went() {
     let said = ui.app().jump.done.as_ref().map(|(words, _)| words.clone()).unwrap_or_default();
     assert_eq!(said, "Moved 2 files to Work");
 }
+
+#[test]
+fn the_bar_s_window_is_as_tall_as_what_is_in_it() {
+    let tall = |ui: &Ui| crate::global::height(ui.app());
+    let mut ui = bar_of_its_own();
+    ui.type_keys("move songs to Work");
+    let short = tall(&ui);
+    assert!(short < crate::global::SIZE.1 && short == ui.app().hotkey.content.ceil());
+    // It grows to hold the card from a part, and goes back.
+    ui.click("part-jump:1");
+    let card = ui.app().hotkey.top + ui.app().hotkey.card;
+    assert!(tall(&ui) > short && tall(&ui) > card && tall(&ui) < card + 40.0);
+    ui.press(Key::Escape);
+    assert_eq!(tall(&ui), short);
+}

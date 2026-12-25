@@ -667,7 +667,8 @@ The bar has no box around its field, only the cursor. Other fields with a box ge
 
 ### From any app
 
-A shortcut (Ctrl+Option+K, or Ctrl+Alt+K) opens the same bar in a window of its own (`global.rs`). It starts empty. Sorta's window stays closed. The window is as tall as what is in it, closes on Escape or a click
+A shortcut (Ctrl+Option+K, or Ctrl+Alt+K) opens the same bar in a window of its own (`global.rs`). It starts empty. Sorta's window stays closed. The window is as tall as what is in it, which is measured from what was
+laid out, not guessed. Dragging it by any place that isn't a control moves it. It closes on Escape or a click
 elsewhere, and after Return it says what it did, with Undo. Settings changes the shortcut or turns it off
 (Backspace). If another app has the keys, Settings says so there. Before there is a folder to sort, the keys open
 Sorta's window.

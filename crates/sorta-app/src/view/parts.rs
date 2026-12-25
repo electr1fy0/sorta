@@ -167,7 +167,14 @@ pub fn overlay(app: &App, k: &Kit, host: Host, frosted: bool, layer: &mut Vec<El
     let remove = item(k, t!("Remove"), "part-remove".into(), move |app| app.remove_part(host, index));
     let foot = row().w_full().gap(2.0).child_if(plain).child(remove);
     let head = label(k, title.clone()).truncate();
-    let body = col().w(260.0).gap(8.0).child(head).child_if(field).child_if(choices).child(foot);
+    let mut body = col().w(260.0).gap(8.0).child(head).child_if(field).child_if(choices).child(foot);
+    // The bar's own window has to be tall enough for it.
+    if let Host::Bar = host {
+        body = body.on_layout_tx(|app: &mut App, [_, _, _, height], _: &mut Tx| {
+            app.hotkey.card = height;
+            app.fit_bar();
+        });
+    }
     let mut card = Popover::new("part");
     if frosted {
         card = card.backdrop_blur(30.0).surface_fill(k.c.surface_raised.alpha(0.42));

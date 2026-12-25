@@ -25,7 +25,8 @@ pub const RADIUS: f32 = if cfg!(target_os = "macos") { 12.0 } else { 0.0 };
 const BARE: f32 = 102.0;
 /// With only what happened.
 const DONE: f32 = 58.0;
-const OPEN_PART: f32 = 380.0;
+/// The padding of the card that opens from a part, and room around it.
+const CARD_AROUND: f32 = 32.0;
 
 #[derive(Default)]
 pub struct Hotkey {
@@ -38,6 +39,12 @@ pub struct Hotkey {
     /// The top left corner of that window, in points, and how tall it is now.
     at: Option<(f64, f64)>,
     height: f32,
+    /// How tall the bar's words, files and last line were last laid out.
+    pub content: f32,
+    /// The field and the parts below it.
+    pub top: f32,
+    /// What is in the card that opens from a part.
+    pub card: f32,
 }
 
 impl Hotkey {
@@ -147,6 +154,8 @@ impl App {
         let displays = rune::displays();
         let place = position(&displays);
         let scale = displays.iter().find(|display| display.primary).or(displays.first()).map_or(1.0, |d| d.scale);
+        self.hotkey.content = 0.0;
+        self.hotkey.card = 0.0;
         let window = handle.open_shared_window(panel(height(self), place, self.settings.theme.scheme()));
         window.open();
         self.hotkey.at = place.map(|(x, y)| (f64::from(x) / scale, f64::from(y) / scale));
@@ -165,14 +174,11 @@ impl App {
             return;
         }
         let height = height(self);
-        let (Some(window), Some(at)) = (&self.hotkey.window, self.hotkey.at) else { return };
+        let Some(window) = &self.hotkey.window else { return };
         if height != self.hotkey.height {
-            if cfg!(target_os = "macos") {
-                // Resizes in the frame that draws the files. Setting the frame there can leave the old drawing.
-                window.resize_instant((SIZE.0, height));
-            } else {
-                window.set_outer_frame(at, (SIZE.0, height));
-            }
+            // Keeps its place, which may be where it was dragged to. It also resizes in the frame that draws the
+            // files; setting the whole frame on a Mac can leave the old drawing.
+            window.resize_instant((SIZE.0, height));
             self.hotkey.height = height;
         }
     }
@@ -200,11 +206,20 @@ fn position(displays: &[Display]) -> Option<(i32, i32)> {
 
 /// How tall the field, what is said below it, the list and the last line are together.
 pub fn height(app: &App) -> f32 {
-    const NOTE: f32 = 32.0;
-    const HEADING: f32 = 24.0;
     if app.jump.done.is_some() {
         return DONE;
     }
+    // An open part has its choices below the parts, which the window has to hold.
+    let open = app.jump.picked_part.part.is_some() && app.hotkey.card > 0.0;
+    let card = if open { app.hotkey.top + app.hotkey.card + CARD_AROUND } else { 0.0 };
+    let content = if app.hotkey.content > 0.0 { app.hotkey.content } else { guess(app) };
+    content.max(card).ceil().min(SIZE.1)
+}
+
+/// The height before the bar has been laid out once.
+fn guess(app: &App) -> f32 {
+    const NOTE: f32 = 32.0;
+    const HEADING: f32 = 24.0;
     let groups = app.jump.groups();
     let stay = |plan: &sorta_core::Plan| if app.jump.read.finds { 0 } else { plan.skipped.len() };
     let stay: usize = app.jump.plans.iter().map(stay).sum();
@@ -217,9 +232,7 @@ pub fn height(app: &App) -> f32 {
     let note = if app.jump_note().is_some() { NOTE } else { 0.0 };
     // About three parts of the words fit on a line.
     let parts = app.jump.read.parts.len().div_ceil(3) as f32 * 34.0;
-    // An open part has its choices below it, which the window has to hold.
-    let open = if app.jump.picked_part.part.is_some() { OPEN_PART } else { 0.0 };
-    (BARE + parts + note + list).max(open).min(SIZE.1)
+    BARE + parts + note + list
 }
 
 pub fn panel(height: f32, at: Option<(i32, i32)>, scheme: ColorScheme) -> SharedWindowSpec<App> {

@@ -10,6 +10,7 @@
 
 - The ⌘K bar says plainly what it will do: the files are listed under the folder they are in and the folder they go to, the button names that folder, and the parts of your words read from which files to what happens to them. When nothing can move, it says so.
 - On a Mac, the card that opens from a part of a typed sentence looks more like the system's glass: clearer, rounder, with a light edge.
+- The bar that opens from any app is only as tall as what is in it, and you can drag it somewhere else.
 - A folder without rules says **No rules yet** and offers **New rule**, not **All sorted**. Without templates, it no longer offers something else to try.
 - Previewing a large folder is about twice as fast on a Mac: 10,000 files take 0.26 s, not 0.45 s, and 40,000 take 1.1 s, not 2.2 s.
 - Previewing the undo of a big change no longer slows down the more files it has: for 40,000 files it takes 0.7 s on a Mac, not 2.4 s.
