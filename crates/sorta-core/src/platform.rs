@@ -502,8 +502,15 @@ mod imp {
         if path.symlink_metadata()?.st_flags() & DATALESS != 0 {
             return Ok(Some("cloud placeholder"));
         }
+        // Asking a file which notes it has costs a fraction of asking for one, and most have neither of these. If
+        // the names don't fit or can't be listed, both are asked for.
+        let mut names = [0u8; 1024];
+        let listed = rustix::fs::llistxattr(path, &mut names).ok().and_then(|n| names.get(..n));
+        let has =
+            |wanted: &str| listed.is_none_or(|list| list.split(|byte| *byte == 0).any(|n| n == wanted.as_bytes()));
         let mut info = [0u8; 32];
-        if let Ok(n) = rustix::fs::lgetxattr(path, "com.apple.FinderInfo", &mut info)
+        if has("com.apple.FinderInfo")
+            && let Ok(n) = rustix::fs::lgetxattr(path, "com.apple.FinderInfo", &mut info)
             && n >= 10
             && (u16::from_be_bytes([info[8], info[9]]) & ALIAS != 0 || info[..4].eq_ignore_ascii_case(b"alis"))
         {
@@ -511,7 +518,8 @@ mod imp {
         }
         // Dropbox did it this way before macOS had a flag for it. Files that are here have other notes from
         // iCloud, so those say nothing. A buffer with no room asks only for the size.
-        let old = rustix::fs::lgetxattr(path, "com.apple.fileutil.PlaceholderData", &mut [0u8; 0]).is_ok();
+        let old = has("com.apple.fileutil.PlaceholderData")
+            && rustix::fs::lgetxattr(path, "com.apple.fileutil.PlaceholderData", &mut [0u8; 0]).is_ok();
         Ok(old.then_some("cloud placeholder"))
     }
 
@@ -787,6 +795,37 @@ pub(crate) mod tests {
             let _ = texts_in_plist(&broken);
         }
         assert_eq!(texts_in_plist(b"bplist00"), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn aliases_and_old_cloud_placeholders_are_known_by_their_notes() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = |name: &str| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, name).unwrap();
+            path
+        };
+        let note = |path: &std::path::Path, name: &str, value: &[u8]| {
+            rustix::fs::setxattr(path, name, value, rustix::fs::XattrFlags::empty()).unwrap();
+        };
+        let (plain, other, alias, cloud) = (file("plain"), file("other"), file("alias"), file("cloud"));
+        note(&other, "user.note", b"x");
+        let mut info = [0u8; 32];
+        info[8] = 0x80;
+        note(&alias, "com.apple.FinderInfo", &info);
+        note(&cloud, "com.apple.fileutil.PlaceholderData", b"x");
+        // More names than the list has room for.
+        let many = file("many");
+        for n in 0..40 {
+            note(&many, &format!("user.a-rather-long-name-of-a-note-{n}"), b"x");
+        }
+        note(&many, "com.apple.FinderInfo", &info);
+        assert_eq!(unsupported(&plain).unwrap(), None);
+        assert_eq!(unsupported(&other).unwrap(), None);
+        assert_eq!(unsupported(&alias).unwrap(), Some("Finder alias"));
+        assert_eq!(unsupported(&cloud).unwrap(), Some("cloud placeholder"));
+        assert_eq!(unsupported(&many).unwrap(), Some("Finder alias"));
     }
 
     #[test]
