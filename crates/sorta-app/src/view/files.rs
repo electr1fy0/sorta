@@ -179,7 +179,7 @@ fn picked_up(app: &App, k: &Kit, file: &str) -> El {
     }
     let stack = stack.child(front);
     let more = (count > 1).then(|| {
-        let many = text(count.to_string()).font(k.ty.small).color(Color::WHITE);
+        let many = text(count.to_string()).font(k.ty.small).color(super::accent::mark(k.c.bg_accent));
         let badge = row().h(20.0).min_w(20.0).px(6.0).radius(10.0).center_y().justify_center();
         badge.fill(k.c.bg_accent).child(many).absolute(0.0, 0.0)
     });

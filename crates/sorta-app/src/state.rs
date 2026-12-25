@@ -691,6 +691,12 @@ impl App {
         }
     }
 
+    /// Draws what is on or chosen in another color.
+    pub fn set_accent(&mut self, accent: &str) {
+        self.settings.accent = Some(accent).filter(|key| *key != crate::view::accent::USUAL).map(str::to_owned);
+        self.save_settings();
+    }
+
     /// Takes back what was picked for a folder's icon.
     pub fn usual_folder_icon(&mut self, path: &Path) {
         if let Some(folder) = self.settings.folder_mut(path) {

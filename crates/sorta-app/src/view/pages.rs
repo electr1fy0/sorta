@@ -3,7 +3,7 @@ use sorta_core::t;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
 
-use rune::{Cursor, El, Icon, ScrollSpec, ShortcutError, Tx, col, icon, row, text};
+use rune::{Color, Cursor, El, Icon, ScrollSpec, ShortcutError, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Progress, SegmentedControl,
     Select, SelectOption, ShortcutRecorder, SortableItem, SortableList, Switch, TextInput, glyphs,
@@ -12,7 +12,7 @@ use rune_kit::{
 use sorta_core::config::{Config, Rule};
 
 use super::sidebar::pick_folder;
-use super::{ChildIf, divider, drawings, heading, label, muted, objects, small, templates};
+use super::{ChildIf, accent, divider, drawings, heading, label, muted, objects, small, templates};
 use crate::global;
 use crate::right_click;
 use crate::rows::file_name;
@@ -626,11 +626,11 @@ fn dropping(app: &App, k: &Kit, layer: &mut Vec<El>) -> Option<El> {
     Some(setting(k, t!("Dropped files"), detail, picker))
 }
 
-pub fn settings(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+pub fn settings(app: &App, k: &Kit, system: Color, layer: &mut Vec<El>) -> El {
     scrolling(
         sheet("settings-page")
             .gap(24.0)
-            .child(appearance(app, k, layer))
+            .child(appearance(app, k, system, layer))
             .child(agents(app, k))
             .child(general(app, k, layer))
             .child(about(app, k)),
@@ -681,7 +681,7 @@ fn language_setting(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     setting(k, t!("Language"), t!("Menus outside the window change when Sorta next starts."), picker)
 }
 
-fn appearance(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+fn appearance(app: &App, k: &Kit, system: Color, layer: &mut Vec<El>) -> El {
     let names = [t!("System"), t!("Light"), t!("Dark")];
     let chosen = Theme::ALL.iter().position(|theme| *theme == app.settings.theme);
     let theme = SegmentedControl::new(&names, chosen)
@@ -693,7 +693,8 @@ fn appearance(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .fit()
         .on_pick(|app: &mut App, i, _| app.set_theme(Theme::ALL[i]))
         .build(k);
-    group(k, t!("Appearance"), [setting(k, t!("Theme"), "", theme), language_setting(app, k, layer)])
+    let accent = setting(k, t!("Accent color"), "", accent::picker(app, k, system));
+    group(k, t!("Appearance"), [setting(k, t!("Theme"), "", theme), accent, language_setting(app, k, layer)])
 }
 
 fn general(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {

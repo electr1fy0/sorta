@@ -195,7 +195,7 @@ fn footer(app: &App, k: &Kit) -> El {
 /// The bar by itself, in the window that the keys open from any app.
 pub fn window(app: &App, cx: &mut Cx<App>) -> El {
     crate::tray::set_still(cx.system_reduced_motion());
-    let k = theme(app.settings.theme.dark(cx.system_dark()));
+    let k = theme(app, cx);
     if let Some((words, changes)) = &app.jump.done {
         let body = frame(&k).child(done(&k, words, !changes.is_empty()));
         return rune_kit::root(body, Vec::new());

@@ -483,6 +483,9 @@ layout stays as calm as it was: buttons, settings and the rule builder are plain
   right-click on it offers others and a line color, and both are saved with the folder. Without a color an icon is
   neutral. **Appearance** in Settings chooses light or dark instead of the system's. The picker is
   searched by each icon's name and words (`objects::CHOICES`), in the app's language or in English.
+- The accent color, also in **Appearance**, is Sorta's blue, one of five others or the system's (`view/accent.rs`). It
+  colors what is on, picked or marked. Drawn folders and files keep their own colors. Words in it are darkened or
+  lightened until they can be read, and a tick on a light color, such as a Mac's yellow, is dark.
 - A folder in the list has more papers the more files go into it. It is open while its files are listed and under a
   dragged file, never just under the pointer.
 - The folders of the sidebar are dragged into order, or moved with Alt and an arrow. The title of a folder's page

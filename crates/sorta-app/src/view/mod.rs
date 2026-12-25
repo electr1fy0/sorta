@@ -1,5 +1,6 @@
 //! Drawing. Nothing here changes state except through a method on [`App`].
 
+pub mod accent;
 mod all;
 pub mod arrivals;
 mod back;
@@ -28,7 +29,7 @@ pub use sidebar::pick_folder;
 use sorta_core::t;
 use std::path::{Path, PathBuf};
 
-use rune::{Color, Cx, El, Family, Icon, Shadow, TextStyle, Tx, col, row, text};
+use rune::{Cx, El, Family, Icon, Shadow, TextStyle, Tx, col, row, text};
 use rune_kit::shell::{SplitView, Toolbar};
 use rune_kit::{CheckboxColors, Kit};
 
@@ -38,7 +39,7 @@ use crate::system::Trouble;
 
 pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     crate::tray::set_still(cx.system_reduced_motion());
-    let k = theme(app.settings.theme.dark(cx.system_dark()));
+    let k = theme(app, cx);
     app.still.set(cx.is_reduced_motion());
     let mut layer = Vec::new();
     let (title, page) = match app.page {
@@ -53,7 +54,7 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         Page::All => (t!("All folders").to_owned(), all::page(app, &k)),
         Page::Rules => (t!("Rules").to_owned(), pages::rules(app, &k, cx.window_size().0, &mut layer)),
         Page::History => (t!("History").to_owned(), history::page(app, &k)),
-        Page::Settings => (t!("Settings").to_owned(), pages::settings(app, &k, &mut layer)),
+        Page::Settings => (t!("Settings").to_owned(), pages::settings(app, &k, cx.accent(), &mut layer)),
     };
     let standing = messages::standing(app, &k);
     let footer = match app.page {
@@ -122,13 +123,14 @@ fn dropped(app: &mut App, paths: &[PathBuf], _: &mut Tx) {
 }
 
 /// Rune's plain look, with boxes and fields that stand out and small text that is easier to read.
-fn theme(dark: bool) -> Kit {
-    let mut k = Kit::neutral(dark);
-    let accent = k.c.bg_accent;
+fn theme(app: &App, cx: &Cx<App>) -> Kit {
+    let mut k = Kit::neutral(app.settings.theme.dark(cx.system_dark()));
+    let accent = accent::color(app.settings.accent.as_deref(), cx.accent(), k.dark);
+    accent::apply(&mut k, accent);
     k.metrics.checkbox = Some(CheckboxColors {
         fill: accent,
         border: accent,
-        mark: Color::WHITE,
+        mark: accent::mark(accent),
         unchecked_border: Some(k.c.text_muted.alpha(0.6)),
         ..CheckboxColors::kit(&k)
     });

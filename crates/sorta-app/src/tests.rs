@@ -2478,6 +2478,35 @@ fn appearance_is_chosen_in_settings() {
 }
 
 #[test]
+fn the_accent_color_is_chosen_in_settings() {
+    let saved = |ui: &Ui| crate::settings::Settings::load(ui.rt.state.sorta.data_dir(), None).accent;
+    let mut ui = Ui::open();
+    ui.click("settings");
+    ui.click("accent:green");
+    assert_eq!(saved(&ui).as_deref(), Some("green"));
+    ui.click("accent:system");
+    assert_eq!(saved(&ui).as_deref(), Some("system"));
+    ui.click("accent:blue");
+    assert_eq!(saved(&ui), None, "Sorta's own color needs no saving");
+}
+
+#[test]
+fn an_accent_color_can_be_read_in_both_looks() {
+    use crate::view::accent;
+    let yellow = rune::Color::srgb(0xffcc00);
+    let keys = accent::CHOICES.iter().map(|&(key, ..)| key).chain([accent::SYSTEM, "from a later version"]);
+    for (key, dark) in keys.flat_map(|key| [(key, false), (key, true)]) {
+        let mut k = rune_kit::Kit::neutral(dark);
+        let color = accent::color(Some(key), yellow, dark);
+        accent::apply(&mut k, color);
+        let (a, b) = (k.c.text_accent.luminance() + 0.05, k.c.bg_base.luminance() + 0.05);
+        assert!(a.max(b) / a.min(b) > 3.9, "{key} words, dark: {dark}");
+        assert_eq!(k.c.bg_accent, color);
+    }
+    assert_ne!(accent::mark(yellow), rune::Color::WHITE);
+}
+
+#[test]
 fn folders_of_the_sidebar_change_places() {
     let mut ui = Ui::open();
     let order = |ui: &Ui| {

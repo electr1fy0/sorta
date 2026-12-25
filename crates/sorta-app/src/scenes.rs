@@ -1077,6 +1077,11 @@ fn settings(app: &mut App) {
     app.page = Page::Settings;
 }
 
+fn green(app: &mut App) {
+    sort(app);
+    app.settings.accent = Some("green".into());
+}
+
 fn setup_again(app: &mut App) {
     *app = demo();
     for name in ["Screenshots", "Papers", "Music", "Camera", "Scans", "Projects"] {
@@ -1283,5 +1288,6 @@ pub const ALL: &[Scene] = &[
     ("not-watching", not_watching),
     ("today-not-watching", today_not_watching),
     ("settings", settings),
+    ("green", green),
     ("update-ready", update_ready),
 ];

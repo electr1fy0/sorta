@@ -30,6 +30,10 @@ pub struct Settings {
     pub setup_due: bool,
     /// Light or dark, if not as the system is.
     pub theme: Theme,
+    /// The accent color that was picked, a key of [`crate::view::accent::CHOICES`] or its `SYSTEM`. Without one it is
+    /// Sorta's blue.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub accent: Option<String>,
     /// The code of the app's language, such as `de`, if not the system's.
     pub language: Option<String>,
     /// The keys that open the bar from any app. None are the usual ones, and empty is off.
