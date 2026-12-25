@@ -1107,7 +1107,8 @@ impl<'a> Mover<'a> {
     /// Moves files to the Trash, or out of it to undo that. Cancelling leaves the rest where it is.
     fn trash(&mut self, job: &Job) -> Result<()> {
         for (n, op) in self.record.operations.iter().enumerate().filter(|(_, op)| op.kind == Kind::Trash) {
-            if !self.turn[n] {
+            // A file whose copy failed stays.
+            if !self.turn[n] || self.failures[n].is_some() {
                 continue;
             }
             let result = match job.check() {
@@ -1417,6 +1418,22 @@ mod tests {
         let found = t.sorta.config(Some(&t.root), &Rules::default()).unwrap();
         assert!(found.config.rules.iter().all(|rule| rule.off));
         assert_eq!(found.warnings.len(), 1);
+    }
+
+    /// A copy can fail because the disk is full. Here a file is where the folder would be.
+    #[test]
+    fn a_file_whose_copy_fails_does_not_go_to_the_trash() {
+        let t = Bench::new(&[("a.pdf", "a"), ("b.txt", "b")]);
+        let rules = "rules:\n  - {trash: true, keywords: [.pdf, .txt], copy_to: Backup}";
+        let request = Request { rules: Rules::Text(rules.into()), ..t.request() };
+        let mut plan = t.sorta.plan_sort(&request, &Job::default()).unwrap();
+        std::fs::write(t.root.join("taken"), "").unwrap();
+        for op in plan.operations.iter_mut().filter(|op| op.source == "a.pdf") {
+            op.copy = "taken/a.pdf".into();
+        }
+        let record = t.apply(&plan).unwrap();
+        assert_eq!(record.skipped.iter().map(|skipped| skipped.path.as_str()).collect::<Vec<_>>(), ["a.pdf"]);
+        assert_eq!(t.files(), ["Backup/b.txt", "a.pdf", "taken"]);
     }
 
     const TRASH_RULES: &str = "rules:
