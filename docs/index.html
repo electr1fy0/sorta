@@ -216,6 +216,8 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .done b { margin: calc(14 * var(--u)) 0 calc(6 * var(--u)); font: 400 calc(23 * var(--u))/calc(30 * var(--u)) Fraunces, Georgia, serif; color: #eff0f2; }
 .app .foot { display: flex; align-items: center; gap: calc(16 * var(--u)); height: calc(53 * var(--u)); padding: 0 calc(24 * var(--u)); border-top: 1px solid var(--edge); }
 .app .foot span { display: flex; align-items: center; gap: calc(12 * var(--u)); white-space: nowrap; }
+.app .foot .on { flex: none; position: relative; width: calc(26 * var(--u)); height: calc(14 * var(--u)); border-radius: 99px; background: var(--mark); }
+.app .foot .on::after { content: ""; position: absolute; right: calc(1 * var(--u)); top: calc(1 * var(--u)); width: calc(15 * var(--u)); height: calc(12 * var(--u)); border-radius: 99px; background: #fff; }
 .app .foot .go { margin-left: auto; height: calc(24 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); background: #eff0f2; color: #1c1d20; font-weight: 500; white-space: nowrap; transition: scale .12s, background .12s; }
 .app .foot .go:hover { background: #fff; }
 .app :is(.go, .undo).down { scale: .94; }
@@ -331,7 +333,7 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .came figcaption { color: #6d7077; }
 .belts .light { left: var(--x); right: auto; width: 130px; margin-left: -130px; background: linear-gradient(90deg, #4a9bff00, #4a9bff38); border-right: 2px solid #8dc0ff; mask: linear-gradient(#0000, #000 22% 78%, #0000); mix-blend-mode: screen; pointer-events: none; }
 .belts .light::after { content: ""; position: absolute; right: -22px; top: 20%; bottom: 20%; width: 42px; background: radial-gradient(50% 50%, #6cb0ff66, #6cb0ff00); }
-.picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 26px; }
+.picks { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 12px; }
 .picks button { font: 500 14px Inter, system-ui, sans-serif; color: var(--soft); background: var(--raised); border: 1px solid #ffffff14; border-radius: 99px; min-height: 38px; padding: 0 16px; cursor: pointer; transition: background .15s, color .15s; }
 .picks button:is(:hover, [aria-pressed="true"]) { color: var(--ink); background: #26282c; }
 .picks button:focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; }
@@ -351,12 +353,20 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .arch .lid { z-index: 3; pointer-events: none; }
 .arch .shell svg { position: absolute; inset: 0; display: block; width: 100%; height: 100%; overflow: visible; opacity: 0; transition: opacity .45s; }
 .arch .shell svg.on { opacity: 1; }
-.arch .written { position: absolute; inset: 35% 4% 3%; display: grid; place-items: center; font: 400 calc(var(--f) * .088)/1.36 Fraunces, Georgia, serif; letter-spacing: -.01em; white-space: nowrap; color: #fff; }
-.arch .written p { position: relative; margin: 0; color: inherit; font: inherit; }
-.arch .written span { opacity: 0; }
-.arch .written .arrow { display: inline-block; width: .8em; height: .8em; margin-right: .3em; vertical-align: -.08em; }
-.arch .written .arrow svg { position: static; opacity: 1; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
-.arch .written i { position: absolute; left: 0; top: .18em; width: 2px; height: 1em; border-radius: 1px; background: #fff; animation: blink 1.1s steps(1) infinite; }
+.arch .written { position: absolute; inset: 35% 4% 3%; display: grid; place-items: center; font: 400 max(16px, calc(var(--f) * .088))/1.36 Fraunces, Georgia, serif; letter-spacing: -.01em; color: #fff; cursor: text; pointer-events: auto; }
+.arch .long { font-size: max(16px, calc(var(--f) * .068)); }
+.arch .note { position: relative; width: 100%; }
+.arch .note :is(.said, textarea) { width: 100%; margin: 0; padding: 0; font: inherit; letter-spacing: inherit; text-align: center; white-space: pre-wrap; overflow-wrap: break-word; }
+.arch .note .said { display: block; min-height: 1.36em; color: inherit; }
+.arch .said span { transition: opacity .3s; }
+.arch .note :is(.unused, .hint) { opacity: .5; }
+.arch .note .later { opacity: 0; transition: none; }
+.arch .note i { position: relative; }
+.arch .note i::after { content: ""; position: absolute; left: 1px; top: .1em; width: 2px; height: 1.05em; border-radius: 1px; background: #fff; animation: blink 1.1s steps(1) infinite; }
+.arch textarea { position: absolute; inset: 0; height: 100%; resize: none; overflow: hidden; border: 0; outline: 0; background: none; color: transparent; caret-color: #fff; }
+.arch textarea::selection { color: transparent; background: #ffffff40; }
+.arch .written:focus-within::before { content: ""; position: absolute; inset: 3% 3% 9%; border-radius: 11px; box-shadow: inset 0 0 0 1.5px #ffffff59; }
+.heard { min-height: 1.6em; margin-top: 22px !important; font-size: 14px !important; }
 @keyframes blink { 50% { opacity: 0; } }
 /* One folder becomes three. */
 .arch.split .shell { opacity: 0; scale: .5; }
@@ -369,16 +379,21 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 /* Undo: the slider takes the files back to where they were, and into their folders again. */
 .back-again { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
 .back-again h2 { font-size: clamp(36px, 6vw, 58px); }
-.back-again > p { margin-top: 14px; font-size: 17px; }
+.back-again > p { margin-top: 14px; font-size: 17px; text-wrap: balance; }
 .stage { position: relative; height: clamp(330px, 46vw, 380px); margin-top: 20px; }
 .stage svg { display: block; width: 100%; height: 100%; overflow: visible; }
 .stage > svg, .stage > .thing { position: absolute; left: 0; top: 0; transition: none; }
 .stage > .shell { width: var(--w); height: calc(var(--w) * .75); transform-origin: 50% 100%; }
 .stage > .shell.lid { z-index: 3; }
 .stage > .thing { margin: -50px 0 0 -42px; will-change: transform; }
-.time { display: flex; align-items: center; justify-content: center; gap: 16px; font-size: 14px; color: var(--soft); }
-.time span { flex: none; }
-.time input { appearance: none; -webkit-appearance: none; flex: 0 1 380px; height: 48px; margin: 0; background: none; cursor: grab; touch-action: pan-y; }
+.day { position: relative; display: grid; height: 34px; margin-top: 14px; font: 400 24px/34px Fraunces, Georgia, serif; letter-spacing: -.01em; }
+.day span { grid-area: 1 / 1; opacity: 0; transition: opacity .22s, transform .4s cubic-bezier(.2, .8, .2, 1); transform: translateX(calc(var(--to) * 26px)); }
+.day span.on { opacity: 1; transform: none; }
+.time { position: relative; display: flex; justify-content: center; width: min(400px, 100%); margin: 0 auto; }
+.time > div { position: absolute; left: 30px; right: 30px; bottom: 0; display: flex; justify-content: space-between; pointer-events: none; }
+.time > div i { width: 5px; height: 5px; margin: 0 -2.5px; border-radius: 50%; background: #45474d; transition: background .2s; }
+.time > div i.past { background: var(--blue); }
+.time input { appearance: none; -webkit-appearance: none; flex: 1; height: 54px; margin: 0; background: none; cursor: grab; touch-action: pan-y; }
 .time input:active { cursor: grabbing; }
 .time input:focus { outline: none; }
 .time input::-webkit-slider-runnable-track { height: 6px; border-radius: 3px; background: linear-gradient(90deg, var(--blue) var(--at), #26272b var(--at)); }
@@ -388,6 +403,39 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .time input { --grip: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 26 14' fill='none' stroke='%2355575e' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M8 2 3 7l5 5M18 2l5 5-5 5'/%3E%3C/svg%3E"); }
 .time input:focus-visible::-webkit-slider-thumb { outline: 2px solid var(--blue); outline-offset: 3px; }
 .time input:focus-visible::-moz-range-thumb { outline: 2px solid var(--blue); outline-offset: 3px; }
+
+/* Three keys, over whatever is open: a line drops in, and the files it names go away. */
+.anywhere { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
+.anywhere h2 { font-size: clamp(36px, 6vw, 58px); }
+.anywhere > p { max-width: 31em; margin: 14px auto 0; font-size: 17px; text-wrap: balance; }
+.desk { --w: min(520px, 88%); --f: clamp(128px, 24vw, 168px); position: relative; height: clamp(312px, 56vw, 396px); margin-top: 34px; }
+.desk .work { position: absolute; z-index: 1; left: 50%; top: 0; width: var(--w); translate: -50%; transition: transform .7s cubic-bezier(.3, .9, .3, 1), opacity .5s; }
+.desk .work svg { display: block; width: 100%; border-radius: 16px; box-shadow: 0 0 0 1px #ffffff1f, 0 22px 50px -14px #000; }
+.desk .work::after { content: ""; position: absolute; inset: 0; border-radius: 16px; background: #070708; opacity: .45; transition: opacity .35s; }
+.desk .work.front { z-index: 2; }
+.desk .work.front::after { opacity: 0; }
+.desk.called .work.front::after { opacity: .62; }
+.desk .work.next { transform: translate(15%, 3%) rotate(4deg) scale(.88); }
+.desk .work.past { transform: translate(-15%, 3%) rotate(-4deg) scale(.88); }
+.desk .call { position: absolute; z-index: 6; left: 50%; top: 34px; display: flex; align-items: center; gap: 12px; width: min(440px, 94%); height: 58px; padding: 0 16px; border-radius: 16px; background: #1c1d20; box-shadow: 0 0 0 1px #ffffff2e, 0 24px 60px -12px #000; font-size: clamp(16px, 2.6vw, 19px); white-space: nowrap; opacity: 0; transform: translate(-50%, -84px) scale(.94); transition: opacity .2s, transform .5s cubic-bezier(.3, 1.3, .5, 1); visibility: hidden; }
+.desk.called .call { opacity: 1; transform: translate(-50%, 0); visibility: visible; }
+.desk .call > img { flex: none; width: 26px; height: 26px; }
+.desk .call b { font-weight: 500; }
+.desk .call b i { display: inline-block; width: 2px; height: 1.1em; margin-left: 2px; vertical-align: -.2em; background: var(--blue); animation: blink 1.1s steps(1) infinite; }
+.desk .call button { margin-left: auto; min-height: 34px; padding: 0 13px; border: 0; border-radius: 9px; background: #ffffff1a; color: var(--ink); font: 500 14px Inter, system-ui, sans-serif; cursor: pointer; }
+.desk .call button:hover { background: #ffffff2b; }
+.desk .call button:focus-visible, .keys:focus-visible { outline: 2px solid var(--blue); outline-offset: 5px; }
+.desk .flown { position: absolute; z-index: 4; left: 0; top: 0; width: 84px; height: 100px; margin: -50px 0 0 -42px; opacity: 0; }
+.desk .flown svg { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 8px 12px #0008); }
+.desk .den { position: absolute; z-index: 3; left: 50%; bottom: 0; width: var(--f); height: calc(var(--f) * .75); margin-left: calc(var(--f) / -2); opacity: 0; transform: translateY(46px) scale(.7); transform-origin: 50% 100%; transition: opacity .25s, transform .55s cubic-bezier(.3, 1.3, .5, 1); }
+.desk .den.lid { z-index: 5; }
+.desk.found .den { opacity: 1; transform: none; }
+.desk .den svg { display: block; width: 100%; height: 100%; overflow: visible; transform-origin: 50% 100%; }
+.desk .den b { position: absolute; inset: 38% 0 6%; display: grid; place-items: center; font: 400 21px/1 Fraunces, Georgia, serif; color: #fff; }
+.keys { display: flex; gap: 8px; width: max-content; margin: 30px auto 0; padding: 0; border: 0; background: none; cursor: pointer; -webkit-tap-highlight-color: transparent; border-radius: 12px; }
+.keys kbd { display: flex; align-items: flex-end; width: 84px; height: 58px; padding: 0 11px 8px; border-radius: 11px; background: linear-gradient(#2b2c30, #1f2023); box-shadow: inset 0 1px 0 #ffffff24, 0 0 0 1px #000, 0 4px 0 #101113, 0 8px 14px #000a; font: 500 13px/1 Inter, system-ui, sans-serif; color: #d5d6da; transition: transform .1s, box-shadow .1s; }
+.keys kbd:last-child { width: 58px; padding: 0; place-content: center; align-items: center; font-size: 19px; }
+.keys:active kbd, .keys kbd.down { transform: translateY(4px); box-shadow: inset 0 1px 0 #ffffff1a, 0 0 0 1px #000, 0 0 0 #101113, 0 2px 4px #000a; }
 
 /* What Sorta leaves alone. Everything here can be pulled at, and goes back to its place. */
 .hands { padding-top: clamp(80px, 12vw, 128px); text-align: center; }
@@ -603,7 +651,7 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
           <div class="top"><button type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><span>Find files to move, rename or clear out</span></button></div>
           <div class="rows"></div>
           <div class="done"><svg class="full" viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><g fill="#fff" stroke="#0000001f" stroke-width="1"><rect x="26" y="12" width="59" height="73" rx="5" transform="rotate(-6 55 48)"/><rect x="77" y="12" width="59" height="73" rx="5" transform="rotate(5 106 48)"/><rect x="51" y="4" width="59" height="73" rx="5"/></g><path d="M37 29l29-3M37 39l37-4" stroke="#f0a58c" stroke-width="3.5"/><path d="M96 26l29 3M100 36l24 2" stroke="#9cc9ae" stroke-width="3.5"/><path d="M61 20h31M61 31h38" stroke="#9dbbe8" stroke-width="3.5"/><use href="#lid"/></svg><b>All sorted</b><span>Every file here is where your rules want it.</span></div>
-          <div class="foot"><span aria-hidden="true"><i class="tick"></i>Watch for new files</span><button class="go" type="button"></button></div>
+          <div class="foot"><span aria-hidden="true"><i class="on"></i>Watching. New files here get sorted.</span><button class="go" type="button"></button></div>
           <div class="toast"><div class="drop"><i style="--n:0"></i><i style="--n:1"></i><i style="--n:2"></i><i style="--n:3"></i><svg class="mini" viewBox="0 0 160 120" aria-hidden="true"><use href="#back"/><path d="M34 14h42v60H34z" fill="#dfe5ee"/><path d="M84 14h42v60H84z" fill="#cfe0d6"/><path d="M56 4h48v70H56z" fill="#fff"/><use href="#lid"/></svg></div><div role="status"></div><button class="undo" type="button">Undo</button><button class="hide" type="button" aria-label="Close this message"><svg viewBox="0 0 16 16"><path d="M4.25 11.75L11.75 4.25M11.75 11.75L4.25 4.25"/></svg></button></div>
         </div>
         <div class="ghost" aria-hidden="true"></div>
@@ -664,19 +712,30 @@ footer div { display: flex; gap: clamp(14px, 4vw, 28px); }
 
   <section class="makes">
     <h2>As picky as you are.</h2>
-    <p>Rules can read what a file says, and tell how old it is and how big. Then they put it away, or throw it out.</p>
-    <div class="arch" id="arch" aria-hidden="true">
-      <div class="shell"></div>
-      <div class="shell lid"><div class="written"><p></p></div></div>
+    <p>Write a rule the way you would say it. It can go by what a file says, how old it is and how big.</p>
+    <div class="arch" id="arch">
+      <div class="shell" aria-hidden="true"></div>
+      <div class="shell lid"><label class="written"><span class="note"><span class="said" aria-hidden="true"></span><textarea rows="1" maxlength="90" spellcheck="false" autocomplete="off" autocapitalize="off" autocorrect="off" enterkeyhint="go" aria-label="Write a rule"></textarea></span></label></div>
     </div>
+    <p class="heard" role="status">Write your own on the folder.</p>
     <div class="picks" role="group" aria-label="Rules to try"><button type="button">Bills, by year</button><button type="button">Old screenshots</button><button type="button">Huge files</button></div>
+  </section>
+
+  <section class="anywhere">
+    <h2>From anywhere.</h2>
+    <p>Press three keys in any app and say what to move. You never leave what you were doing.</p>
+    <div class="desk" id="desk">
+      <div class="call"><img src="assets/icon.svg" alt=""><b role="status"></b><button type="button" hidden>Undo</button></div>
+    </div>
+    <button class="keys" id="keys" type="button" aria-label="Try the shortcut"><kbd>control</kbd><kbd>option</kbd><kbd>K</kbd></button>
   </section>
 
   <section class="back-again">
     <h2>Changed your mind?</h2>
-    <p>Put everything back in one click, even weeks later.</p>
+    <p>Slide back to an earlier day, and every file returns to where it was. Even weeks later.</p>
     <div class="stage" aria-hidden="true"></div>
-    <label class="time"><span aria-hidden="true">Before</span><input type="range" min="0" max="100" value="100" aria-label="Files sorted"><span aria-hidden="true">After</span></label>
+    <div class="day" aria-hidden="true"><span>Before Sorta</span><span>Three weeks ago</span><span>Last week</span><span>Yesterday</span><span>Today</span></div>
+    <div class="time"><input type="range" min="0" max="400" value="400" aria-label="Go back in time"><div aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div></div>
   </section>
 
   <section class="hands">
@@ -1872,11 +1931,78 @@ Put back 10 files.</span></pre>
     }, { threshold: [0, .6] }).observe(stays);
   }
 
-  // A rule is written on a folder, line by line. Each line leaves fewer files lit, and the last one says what happens to them.
+  // Reads a rule written as a sentence, like the app does but with fewer words. It never guesses: a word it doesn't know is not used.
+  const hear = (() => {
+    const n = "(\\d+(?:[.,]\\d+)?|a few|a couple of|an?|one|two|three|four|five|six|ten)", unit = "(hour|day|week|month|year)s?";
+    const told = `(?:[“"]([^”"]+)[”"]?|(.+?)(?=,|\\s+(?:to|into|and|by|from|older|newer|over|under|larger|bigger|smaller|that)\\b|$))`;
+    const count = (word) => ({ a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, ten: 10, "a few": 3, "a couple of": 2 })[word?.toLowerCase()] ?? parseFloat((word ?? "1").replace(",", "."));
+    const days = (many, each) => count(many) * { hour: 1 / 24, day: 1, week: 7, month: 30, year: 365 }[each.toLowerCase()];
+    const mega = (many, each) => count(many) * { kb: .001, mb: 1, gb: 1000 }[each.toLowerCase()];
+    const kind = (words, fit) => [words, () => ({ on: "kind", fit })];
+    const older = (many, each) => { const than = days(many, each); return { on: "age", fit: (file) => file.days > than }; };
+    const name = (quoted, plain) => { const word = (quoted ?? plain).trim().toLowerCase(); return { on: "name", fit: (file) => file.name.includes(word) }; };
+    const phrases = [
+      ["(?:(?:move |put )?(?:them )?(?:to|into|in) (?:the )?)?(?:trash|bin)(?: them)?|delete(?: them)?|throw (?:away|out)", () => ({ trash: true })],
+      ["by year|yearly|in a folder for each year|a folder for each year", () => ({ split: "year" })],
+      ["by month|monthly|by day|daily|by date", () => ({ split: "other" })],
+      [`(?:older than|more than|over|from more than) ${n} ${unit}(?: old| ago)?`, older],
+      [`${n} ${unit} (?:old|or older)`, older],
+      [`(?:that )?(?:i haven[’']t|not|haven[’']t) (?:been )?(?:opened|used) (?:in|for) ${n} ${unit}`, older],
+      [`(?:newer than|younger than|less than|under|(?:from|in) the (?:last|past)|from last|last)(?: ${n})? ${unit}(?:[’']s| old| ago)?`, (many, each) => { const than = days(many, each); return { on: "age", fit: (file) => file.days <= than }; }],
+      [`(?:over|larger than|bigger than|more than|above|at least) ${n} ?(kb|mb|gb)`, (many, each) => { const than = mega(many, each); return { on: "size", fit: (file) => file.size > than }; }],
+      [`(?:under|smaller than|less than|below) ${n} ?(kb|mb|gb)`, (many, each) => { const than = mega(many, each); return { on: "size", fit: (file) => file.size < than }; }],
+      [`(?:that |which )?(?:say|mention|have the text)s? ${told}|(?:saying|mentioning) ${told}`, (...words) => { const word = words.find(Boolean).trim().toLowerCase(); return { on: "text", fit: (file) => file.says.includes(word) }; }],
+      [`(?:named|called|containing) ${told}`, name],
+      ["with (?:[“\"]([^”\"]+)[”\"]|(\\S+)) in the name", name],
+      kind("screen ?shots?", (file) => file.kind === "screenshot"),
+      kind("images?|pictures?|photos?|pics", ({ kind }) => kind === "photo" || kind === "screenshot"),
+      kind("pdfs?(?: files?)?", (file) => file.name.endsWith(".pdf")),
+      kind("documents?|docs", (file) => file.kind === "document"),
+      kind("videos?|movies?|clips", (file) => file.kind === "video"),
+      kind("music|songs?|audio", (file) => file.kind === "music"),
+      kind("archives?|zips?(?: files?)?", (file) => file.kind === "zip"),
+      ["everything|every file|all files|all my files|anything", () => ({ on: "every", fit: () => true })],
+      ['(?:move |put )?(?:them )?(?:to|into|in|->) (?:the folder |a folder called |the )?(?:[“"]([^”"]+)[”"]?|([^\\s,].*?)(?=,|\\s+(?:by (?:year|month|day|date)|older than|newer than|over \\d|and)\\b|$))', (quoted, plain) => ({ to: (quoted ?? plain).trim() })],
+      ["move|sort|put|files?|all|the|any|my|these|those|them|that are|which are|that|which|are|is|please|i want to|also|and|or|then|a|an", () => ({})],
+    ].map(([words, make]) => [new RegExp(`(?:${words})(?![\\p{L}\\d])`, "iuy"), make]);
+    return (text) => {
+      const said = { asks: {}, unused: [], to: "", trash: false, split: "" };
+      for (let at = 0; at < text.length;) {
+        const gap = /[\s,.;]+/y;
+        gap.lastIndex = at;
+        if (gap.test(text)) { at = gap.lastIndex; continue; }
+        let end = 0;
+        for (const [words, make] of phrases) {
+          words.lastIndex = at;
+          const found = words.exec(text);
+          if (!found) continue;
+          const { on, fit, ...does } = make(...found.slice(1));
+          if (on) (said.asks[on] ??= []).push(fit);
+          Object.assign(said, does);
+          end = words.lastIndex;
+          break;
+        }
+        if (!end) {
+          end = at + text.slice(at).match(/^[^\s,;]+/)[0].length;
+          said.unused.push([at, end]);
+        }
+        at = end;
+      }
+      const asks = Object.values(said.asks);
+      // "Images and videos" are either of them. Everything else has to be true at once.
+      said.fits = (file) => asks.length > 0 && asks.every((some) => some.some((fit) => fit(file)));
+      said.ready = asks.length > 0 && !said.unused.length && (said.trash || !!said.to);
+      return said;
+    };
+  })();
+
+  // The rule is written on a folder, and the files around it answer while it is: those that fit step forward, and go in when it is done.
+  const basket = {};
   {
     const arch = document.getElementById("arch");
     const [back, lid] = arch.querySelectorAll(".shell");
-    const written = arch.querySelector(".written"), text = written.firstChild;
+    const written = arch.querySelector(".written"), text = arch.querySelector(".said"), field = arch.querySelector("textarea");
+    const heard = document.querySelector(".heard"), hint = heard.textContent;
     const picks = [...document.querySelectorAll(".makes .picks button")];
     const art = (name) => files.find((file) => file[0] === name)[2];
     const due = (x, y) => `<rect class="found" x="${x - 2.5}" y="${y - 7.5}" width="45" height="10.5" rx="2.5" fill="#8dc0ff"/><text x="${x}" y="${y}" font-family="Inter, sans-serif" font-size="7.4" font-weight="600" fill="#1f1e1c">Amount due</text>`;
@@ -1890,28 +2016,22 @@ Put back 10 files.</span></pre>
       chart: extras.chart,
       record: '<rect y="8" width="84" height="84" rx="7" fill="#e9c46a"/><circle cx="42" cy="50" r="32" fill="#1b1b1d"/><g fill="none" stroke="#fff2" stroke-width="1.2"><circle cx="42" cy="50" r="26"/><circle cx="42" cy="50" r="20"/></g><circle cx="42" cy="50" r="11" fill="#d9483b"/><circle cx="42" cy="50" r="2.5" fill="#e9c46a"/>',
     };
-    // From left to right over the folder: the drawing, its kind, days old, and megabytes. "due" is the year on a bill.
+    // From left to right over the folder: the drawing, its name, its kind, days old, megabytes, and what it says.
     const items = [
-      [drawings.bill, "document", 8, .1, 2026], [drawings.bars, "screenshot", 240, 1], [drawings.news, "screenshot", 400, 1],
-      [extras.old, "document", 900, 2], [art("beach (3).jpg"), "photo", 160, 5], [drawings.receipt, "photo", 700, 4, 2024],
-      [drawings.record, "music", 50, 240], [drawings.notice, "document", 240, 1, 2025], [art("Demo day.mov"), "video", 60, 4200],
-      [art("IMG_2041.HEIC"), "photo", 3, 4], [art("cat.mp4"), "video", 20, 310], [drawings.chart, "screenshot", 2, 1],
-      [zip("#ffc85c", "#d08a1c"), "zip", 45, 2400],
-    ].map(([drawing, kind, days, size, due = 0], i) => {
-      arch.insertAdjacentHTML("beforeend", `<div class="item"><div style="--slow:${2.4 + (i * 5) % 4 * .4}s">${draw(drawing, `w${i}`)}<b class="tag"></b></div></div>`);
+      [drawings.bill, "invoice march.pdf", "document", 8, .1, "invoice amount due", 2026], [drawings.bars, "screenshot 1.png", "screenshot", 240, 1], [drawings.news, "screenshot 2.png", "screenshot", 400, 1],
+      [extras.old, "old letter.docx", "document", 900, 2, "dear"], [art("beach (3).jpg"), "beach (3).jpg", "photo", 160, 5], [drawings.receipt, "receipt.jpg", "photo", 700, 4, "receipt total amount due", 2024],
+      [drawings.record, "album.wav", "music", 50, 240], [drawings.notice, "notice.pdf", "document", 240, 1, "notice amount due", 2025], [art("Demo day.mov"), "demo day.mov", "video", 60, 4200],
+      [art("IMG_2041.HEIC"), "img_2041.heic", "photo", 3, 4], [art("cat.mp4"), "cat.mp4", "video", 20, 310], [drawings.chart, "screenshot 3.png", "screenshot", 2, 1],
+      [zip("#ffc85c", "#d08a1c"), "backup.zip", "zip", 45, 2400],
+    ].map(([drawing, name, kind, days, size, says = "", year = days < 359 ? 2026 : days < 724 ? 2025 : 2024], i) => {
+      arch.insertAdjacentHTML("beforeend", `<div class="item" aria-hidden="true"><div style="--slow:${2.4 + (i * 5) % 4 * .4}s">${draw(drawing, `w${i}`)}<b class="tag"></b></div></div>`);
       const el = arch.lastElementChild;
-      return { el, tag: el.querySelector(".tag"), kind, days, size, due, i, grow: 1, state: "rest" };
+      return { el, tag: el.querySelector(".tag"), name, kind, days, size, says, year, i, grow: 1, state: "rest" };
     });
     const round = (n, word) => `${n} ${word}${n === 1 ? "" : "s"}`;
     const age = ({ days }) => days < 30 ? round(days, "day") : days < 365 ? round(Math.round(days / 30), "month") : round(Math.round(days / 365), "year");
     const weight = ({ size }) => size >= 1000 ? `${(size / 1000).toFixed(1)} GB` : `${size} MB`;
-    // Each line: what it says, which files fit, and what shows on the files. Then what happens.
-    const rules = [
-      { look: 0, asks: [["says “amount due”", ({ due }) => due, "read"]], act: "a folder for each year", years: true },
-      { look: 1, asks: [["screenshots", ({ kind }) => kind === "screenshot"], ["older than 30 days", ({ days }) => days > 30, age]], act: "Trash", then: 3 },
-      { look: 2, asks: [["over 100 MB", ({ size }) => size > 100, weight, true]], act: "Big files" },
-    ];
-    for (const rule of rules) rule.fits = items.filter((item) => rule.asks.every(([, fit]) => fit(item)));
+    const rules = ["files that say “amount due” to Bills by year", "screenshots older than 30 days to Trash", "anything over 100 MB to Big files"];
     // The folder in three colors, and a bin.
     const edge = '<path d="M5 52c1-6 5-9.4 12-9.4h126c7 0 11 3.4 12 9.4" fill="none" stroke="#fff" stroke-opacity=".45" stroke-width="1.3"/>';
     const folder = "M4 56c-.6-8 5-14 13-14h126c8 0 13.6 6 13 14l-4 48c-.7 8-6 13-14 13H22c-8 0-13.3-5-14-13z", tab = "M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z";
@@ -1924,18 +2044,21 @@ Put back 10 files.</span></pre>
     });
     const show = (n) => { for (const shell of [back, lid]) shell.querySelectorAll(":scope > svg").forEach((svg, i) => svg.classList.toggle("on", i === n)); };
     const years = [2024, 2025, 2026];
-    years.forEach((year, n) => arch.insertAdjacentHTML("beforeend", `<div class="year" style="--n:${n - 1}"><svg viewBox="0 0 160 120"><use href="#back"/></svg></div><div class="year front" style="--n:${n - 1}"><svg viewBox="0 0 160 120"><use href="#lid"/></svg><b>${year}</b></div>`));
+    years.forEach((year, n) => arch.insertAdjacentHTML("beforeend", `<div class="year" style="--n:${n - 1}" aria-hidden="true"><svg viewBox="0 0 160 120"><use href="#back"/></svg></div><div class="year front" style="--n:${n - 1}" aria-hidden="true"><svg viewBox="0 0 160 120"><use href="#lid"/></svg><b>${year}</b></div>`));
+    const bin = (part) => part.querySelectorAll(":scope > svg")[3].outerHTML.replace(' class="on"', "");
+    Object.assign(basket, { back: bin(back), lid: bin(lid).replaceAll("lid3", "lid-bin") });
 
-    let rule = rules[0];
+    let inside = [], split = false, look = 0;
     const place = (item) => {
       const { i, state, grow } = item, wide = arch.clientWidth, high = arch.clientHeight, f = back.offsetWidth;
-      if (state === "in" && rule.years) {
-        const y = arch.querySelector(".year").offsetWidth;
-        return { x: wide / 2 + years.indexOf(item.due) * y * 1.08 - y * 1.08, y: high - y * .75 + y * .2, turn: [-5, 4, -3][years.indexOf(item.due)], size: y * .5 / 84, seen: 1 };
+      if (state === "in" && split) {
+        const y = arch.querySelector(".year").offsetWidth, n = years.indexOf(item.year), mates = inside.filter(({ year }) => year === item.year);
+        const step = mates.indexOf(item) - (mates.length - 1) / 2;
+        return { x: wide / 2 + (n - 1 + step * .2) * y * 1.08, y: high - y * .75 + y * .2, turn: [-5, 4, -3][n] + step * 7, size: y * .5 / 84, seen: 1 };
       }
       if (state === "in") {
-        const { fits } = rule, step = fits.indexOf(item) - (fits.length - 1) / 2;
-        return { x: wide / 2 + step * f * (fits.length > 3 ? .19 : .25), y: high - f * .75 + f * (.19 + Math.abs(step) * .03), turn: step * 8, size: f * .4 / 84, seen: 1 };
+        const step = inside.indexOf(item) - (inside.length - 1) / 2, gap = Math.min(.25, .62 / Math.max(1, inside.length - 1));
+        return { x: wide / 2 + step * f * gap, y: high - f * .75 + f * (.19 + Math.abs(step) * gap * .14), turn: step * gap * 32, size: f * .4 / 84, seen: 1 };
       }
       const size = Math.min(.98, wide / 700), turn = (i / (items.length - 1) - .5) * 172 * Math.PI / 180, up = state === "up";
       return { x: wide / 2 + Math.sin(turn) * (wide / 2 - 46 * size * Math.max(1, grow * 1.1)), y: high - 24 * size - Math.cos(turn) * (high - 90 * size) * (up ? 1.04 : 1), turn: turn * 24 + (i % 2 ? 4 : -4), size: size * grow * (up ? 1.12 : state === "dim" ? .9 : 1), seen: state === "dim" ? .22 : 1 };
@@ -1947,10 +2070,10 @@ Put back 10 files.</span></pre>
       item.move = null;
       Object.assign(item.el.style, { transform: css(at), opacity: at.seen });
     };
-    const send = (item, state, delay = 0, grow = 1) => {
-      if (item.state === state && item.grow === grow) return;
+    const send = (item, state, delay = 0, grow = 1, again = false) => {
+      if (item.state === state && item.grow === grow && !again) return;
       const from = { ...now(item), seen: +getComputedStyle(item.el).opacity };
-      const flies = state === "in" || item.state === "in";
+      const flies = (state === "in") !== (item.state === "in");
       item.state = state;
       item.grow = grow;
       settle(item);
@@ -1970,124 +2093,321 @@ Put back 10 files.</span></pre>
       if (words) item.tag.textContent = words;
       item.el.classList.toggle("tagged", !!words);
     };
-
-    // All lines have their full size from the start, so nothing moves while they are written.
-    let ends = [];
-    const lay = () => {
-      const arrow = '<span class="arrow"><svg viewBox="0 0 16 16"><path d="M2.5 8H13.500M9 3.500L13.5 8L9 12.5"/></svg></span>';
-      const spell = (words) => [...words].map((letter) => `<span>${letter === " " ? "&nbsp;" : letter}</span>`).join("");
-      text.innerHTML = `${rule.asks.map(([words]) => `<div>${spell(words)}</div>`).join("")}<div>${arrow}${spell(rule.act)}</div><i></i>`;
-      ends = [...text.querySelectorAll("div")].map((line) => {
-        const letters = [...line.children];
-        return { letters, spots: [letters[0].offsetLeft, ...letters.map((el) => el.offsetLeft + el.offsetWidth)].map((x) => `translate(${x + 1}px, ${line.offsetTop}px)`) };
-      });
-      if (still) {
-        text.lastChild.remove();
-        for (const el of text.querySelectorAll("span")) el.style.opacity = 1;
-      }
-    };
-    const beat = 42;
-    const write = (n) => {
-      if (still) return 0;
-      const { letters, spots } = ends[n], time = beat * letters.length;
-      letters.forEach((el, i) => el.animate([{ opacity: 0 }, { opacity: 1 }], { delay: beat * (i + 1), duration: 50, fill: "forwards" }));
-      text.lastChild.animate(spots.map((transform) => ({ transform, easing: "steps(1)" })), { duration: time, fill: "forwards" });
-      return time;
-    };
     const tilt = (els, duration) => els.forEach((el) => el.animate([{ transform: "perspective(700px) rotateX(0deg)", easing: "ease-in-out" }, { transform: "perspective(700px) rotateX(-22deg)", offset: .42, easing: "ease-in-out" }, { transform: "perspective(700px) rotateX(0deg)" }], { duration }));
+    const unsplit = () => { split = false; arch.classList.remove("split"); };
 
-    let turn = 0;
-    const perform = async (n) => {
-      const mine = ++turn, on = async (ms) => { if (!still) await wait(ms); return turn === mine; };
-      picks.forEach((pick, i) => { pick.ariaPressed = String(i === n); });
-      // Everything goes back to its place first.
-      const inside = items.filter(({ state }) => state === "in");
-      if (!still) {
-        if (text.firstChild) text.animate([{ opacity: getComputedStyle(text).opacity }, { opacity: 0 }], { duration: 220, fill: "forwards" });
-        if (inside.length && !rule.years && !rule.then) tilt([lid], 700);
-      }
+    // What the words so far mean for the files. Files that are in and still fit stay in.
+    const answer = (said) => {
+      if (split) unsplit();
+      const many = arch.clientWidth < 560 && items.filter(said.fits).length > 6;
+      show(said.trash ? 3 : look);
+      const { asks } = said, asked = Object.keys(asks).length > 0, sure = said.trash || said.to;
       for (const item of items) {
-        label(item);
-        item.el.classList.remove("read");
+        const fits = said.fits(item);
+        item.el.classList.toggle("read", !!asks.text && fits && "amount due".includes(item.says.slice(-10)));
+        const stays = item.state === "in" && fits && sure;
+        label(item, stays || !fits || many && item.i % 2 ? "" : said.split === "year" ? String(item.year) : asks.size ? weight(item) : asks.age ? age(item) : "");
+        if (stays) continue;
+        const grow = asks.size && !(asks.kind && !fits) ? Math.min(1.42, .72 + Math.max(0, Math.log10(item.size)) * .21) : 1;
+        send(item, !asked ? "rest" : fits ? "up" : "dim", 0, grow);
       }
-      items.forEach((item) => send(item, "rest", Math.max(0, inside.indexOf(item)) * 60));
-      if (!await on(inside.length ? 560 : 220)) return;
-      rule = rules[n];
-      arch.classList.remove("split");
-      show(rule.look);
-      if (!await on(260)) return;
-      for (const old of text.getAnimations()) old.cancel();
-      lay();
-      let left = items;
-      for (const [i, [, fit, sign, swell]] of rule.asks.entries()) {
-        const time = write(i);
-        if (!await on(time * .7)) return;
-        // First every file shows what it has, then those that don't fit go dark.
-        const small = arch.clientWidth < 560;
-        for (const item of left) {
-          if (sign === "read") item.el.classList.toggle("read", !!fit(item));
-          else if (sign) label(item, small && !fit(item) ? "" : sign(item));
-          if (swell) send(item, "rest", 0, Math.min(1.42, .72 + Math.max(0, Math.log10(item.size)) * .21));
-        }
-        if (!await on(time * .3 + (sign ? 520 : 60))) return;
-        for (const item of left) {
-          if (fit(item)) send(item, "up", 0, item.grow);
-          else {
-            label(item);
-            send(item, "dim");
-          }
-        }
-        left = left.filter(fit);
-        if (!await on(620)) return;
-      }
-      const time = write(rule.asks.length);
-      if (!await on(time * .7)) return;
-      if (rule.years) for (const item of left) label(item, String(item.due));
-      if (rule.then) show(rule.then);
-      if (!await on(time * .3 + 420)) return;
-      if (rule.years) {
+      inside = inside.filter(({ state }) => state === "in");
+    };
+    let turn = 0;
+    const file = async (said) => {
+      const mine = ++turn, on = async (ms) => { if (!still) await wait(ms); return turn === mine; };
+      const going = items.filter((item) => said.fits(item)), fresh = going.filter(({ state }) => state !== "in");
+      if (!fresh.length) return true;
+      inside = going;
+      if (said.split === "year" && !said.trash && !still) {
+        split = true;
         arch.classList.add("split");
         if (!await on(480)) return;
-        if (!still) tilt([...arch.querySelectorAll(".year.front svg")], 1200);
-      } else if (!still && !rule.then) tilt([lid], 1200);
-      left.forEach((item, i) => {
+        tilt([...arch.querySelectorAll(".year.front svg")], 1200);
+      } else if (!still && !said.trash) tilt([lid], 1100);
+      going.forEach((item, i) => {
         label(item);
-        send(item, "in", i * 120);
+        send(item, "in", i * 110, 1, item.state === "in");
       });
-      if (!await on(800 + left.length * 120)) return;
-      for (const item of items) if (!left.includes(item)) send(item, "rest");
+      if (!await on(800 + going.length * 110)) return;
+      for (const item of items) if (!going.includes(item)) send(item, "rest");
+      if (!split) return true;
+      // The years are folders inside the one with the rule.
+      if (!await on(1500)) return;
+      unsplit();
+      for (const item of going) send(item, "in", 0, 1, true);
+      return on(500);
     };
-    let taken = false;
-    const choose = (n) => { taken = true; perform(n); };
-    picks.forEach((pick, n) => pick.addEventListener("click", () => choose(n)));
-    // A click on a file shows a rule that would take it.
+
+    const span = (words, kind = "") => {
+      const el = document.createElement("span");
+      el.className = kind;
+      el.textContent = words;
+      return el;
+    };
+    const fit = (words) => written.classList.toggle("long", words.length > 58);
+    // The whole sentence has its place from the start, so nothing moves while it is written.
+    const write = async (sentence, mine) => {
+      const done = span(""), rest = span(sentence, "later");
+      text.replaceChildren(done, document.createElement("i"), rest);
+      fit(sentence);
+      for (let end = 1; end <= sentence.length; end++) {
+        await wait(sentence[end - 2] === " " ? 74 : 44);
+        if (turn !== mine) return;
+        done.textContent = field.value = sentence.slice(0, end);
+        rest.textContent = sentence.slice(end);
+        if (end === sentence.length || /[\s”]/.test(sentence[end])) answer(hear(done.textContent));
+      }
+      return true;
+    };
+    const plain = (sentence) => { text.replaceChildren(span(sentence)); field.value = sentence; fit(sentence); };
+    const perform = async (sentence, n = -1) => {
+      const mine = ++turn;
+      clearTimeout(pause);
+      picks.forEach((pick, i) => { pick.ariaPressed = String(i === n); });
+      heard.textContent = hint;
+      if (n >= 0) look = n;
+      if (still) {
+        for (const item of items) send(item, "rest");
+        plain(sentence);
+        answer(hear(sentence));
+        return file(hear(sentence));
+      }
+      const out = inside.length;
+      if (text.firstChild) text.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220 });
+      if (out) tilt([lid], 700);
+      answer(hear(""));
+      await wait(out ? 200 : 180);
+      if (turn !== mine) return;
+      text.replaceChildren(document.createElement("i"));
+      await wait(out ? 420 : 100);
+      if (turn !== mine || !await write(sentence, mine)) return;
+      await wait(520);
+      if (turn !== mine) return;
+      text.querySelector("i")?.remove();
+      return file(hear(sentence));
+    };
+
+    // Someone's own words. After a short rest the files go where the rule says.
+    let taken = false, pause = 0;
+    const paint = (said) => {
+      const words = field.value, parts = [];
+      let at = 0;
+      for (const [from, to] of said?.unused ?? []) {
+        parts.push(span(words.slice(at, from)), span(words.slice(from, to), "unused"));
+        at = to;
+      }
+      parts.push(span(words.slice(at)));
+      text.replaceChildren(...(words ? parts : [span("photos to Trip", "hint")]));
+      fit(words);
+    };
+    const judge = () => {
+      clearTimeout(pause);
+      const said = hear(field.value), many = items.filter((item) => said.fits(item)).length;
+      paint(said);
+      heard.textContent = !field.value.trim() ? "Say which files, and where they go."
+        : said.unused.length ? `Not used here: ${said.unused.map(([from, to]) => field.value.slice(from, to)).join(" ")}`
+        : !Object.keys(said.asks).length ? "Which files?"
+        : !many ? "Nothing here fits."
+        : `${many === 1 ? "1 file fits" : `${many} files fit`}.${said.ready ? "" : " Where should they go?"}`;
+      if (said.ready && many) file(said);
+    };
+    const grab = () => {
+      if (taken && !text.querySelector("i, .later")) return;
+      taken = true;
+      turn++;
+      picks.forEach((pick) => { pick.ariaPressed = "false"; });
+      const words = field.value;
+      plain(words);
+      paint();
+    };
+    field.addEventListener("focus", grab);
+    // The first press selects the whole rule, so typing starts a new one.
+    written.addEventListener("pointerdown", (event) => {
+      if (document.activeElement === field) return;
+      event.preventDefault();
+      field.focus();
+      field.select();
+    });
+    field.addEventListener("input", () => {
+      if (/\n/.test(field.value)) field.value = field.value.replace(/\s*\n\s*/g, " ");
+      taken = true;
+      turn++;
+      picks.forEach((pick) => { pick.ariaPressed = "false"; });
+      paint();
+      answer(hear(field.value));
+      clearTimeout(pause);
+      pause = setTimeout(judge, 900);
+    });
+    field.addEventListener("keydown", (event) => {
+      if (event.key !== "Enter" || event.isComposing) return;
+      event.preventDefault();
+      judge();
+    });
+    const choose = (sentence, n) => { taken = true; field.blur(); perform(sentence, n); };
+    picks.forEach((pick, n) => pick.addEventListener("click", () => choose(rules[n], n)));
+    // A click on a file writes a rule that would take it.
     for (const item of items) item.el.addEventListener("click", () => {
-      const n = rules.findIndex(({ fits }) => fits.includes(item));
-      if (n >= 0) choose(n);
+      const n = rules.findIndex((sentence) => hear(sentence).fits(item));
+      if (n >= 0) choose(rules[n], n);
+      else choose({ photo: "photos to Pictures", screenshot: "screenshots to Shots", document: "documents to Papers" }[item.kind], -1);
     });
     show(0);
     new ResizeObserver(() => {
       arch.style.setProperty("--k", 1 / Math.min(.98, arch.clientWidth / 700));
       items.forEach(settle);
     }).observe(arch);
-    if (still) perform(0);
+    if (still) perform(rules[0], 0);
     else {
-      text.innerHTML = "<i></i>";
+      text.replaceChildren(document.createElement("i"));
       let seen = false, playing = false;
-      new IntersectionObserver(async ([entry]) => {
-        seen = entry.isIntersecting;
+      new IntersectionObserver(async (news) => {
+        seen = news.at(-1).isIntersecting;
         if (!seen || playing || taken) return;
         playing = true;
         for (let n = 0; seen && !taken; n = (n + 1) % rules.length) {
-          await perform(n);
-          await wait(2000);
+          await perform(rules[n], n);
+          await wait(1900);
         }
         playing = false;
       }, { threshold: .4 }).observe(arch);
     }
   }
 
-  // Undo: every file's place follows from the slider alone, so it runs both ways.
+  // From any app: the keys go down, a line drops in over the work, and the files it names go into their folder.
+  {
+    const desk = document.getElementById("desk"), keys = document.getElementById("keys");
+    const call = desk.querySelector(".call"), words = call.querySelector("b"), undo = call.querySelector("button");
+    if (/Windows|Linux|X11/.test(navigator.userAgent) && !/Android/.test(navigator.userAgent)) ["Ctrl", "Alt"].forEach((name, n) => { keys.children[n].textContent = name; });
+    const bars = (x, y, color, ...widths) => widths.map((w, i) => `<rect x="${x}" y="${y + i * 17}" width="${w}" height="6" rx="3" fill="${color}"/>`).join("");
+    const works = [
+      `<rect width="520" height="325" fill="#232428"/><path d="M130 28h260v297H130z" fill="#f4f3ef"/><text x="160" y="74" font-family="Fraunces, serif" font-size="25" fill="#1f1e1c">Chapter one</text>${bars(160, 96, "#bdbcb6", 200, 188, 200, 172, 194, 200, 120)}<rect x="286" y="193" width="2" height="16" fill="#1f6fe5"><animate attributeName="opacity" values="1;0" keyTimes="0;.5" dur="1.1s" calcMode="discrete" repeatCount="indefinite"/></rect>`,
+      '<rect width="520" height="325" fill="#232428"/><g><rect x="74" y="26" width="372" height="273" fill="url(#day)"/><path d="M74 150h372v60H74z" fill="#2c86b8"/><path d="M74 196q110-34 206-6t166-10v119H74z" fill="#f0d6a2"/><path d="M312 92l50 82h-92z" fill="#fff"/><path d="M252 180h132l-24 24h-84z" fill="#d8503f"/></g><path d="M74 117h372M74 208h372M198 26v273M322 26v273" stroke="#fff8"/><rect x="74" y="26" width="372" height="273" fill="none" stroke="#fff" stroke-width="2"/><g fill="#fff">' + [[74, 26], [446, 26], [74, 299], [446, 299]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="7"/>`).join("") + "</g>",
+      '<rect width="520" height="325" fill="url(#dusk)"/><circle cx="350" cy="150" r="42" fill="#ffe3ad"/><path d="M0 240 130 118l104 100 74-52 212 150v9H0z" fill="#2a2048"/><rect x="36" y="284" width="448" height="6" rx="3" fill="#ffffff4d"/><rect x="36" y="284" width="190" height="6" rx="3" fill="#fff"/><circle cx="226" cy="287" r="9" fill="#fff"/>',
+    ].map((drawing) => {
+      desk.insertAdjacentHTML("afterbegin", `<div class="work" aria-hidden="true"><svg viewBox="0 0 520 325">${drawing}</svg></div>`);
+      return desk.firstElementChild;
+    });
+    const art = (n) => files[n][2];
+    const graph = page(`<rect x="14" y="16" width="28" height="13" rx="3" fill="#e5484d"/><path d="M14 82V62h11v20zM30 82V48h11v34zM46 82V56h11v26z" fill="#b9b8b2"/>`);
+    const jobs = [
+      { says: "PDFs over 50 MB to Work", done: "Moved 3 files to Work", home: "Work", art: [art(3), graph, extras.invoice] },
+      { says: "last week’s photos to Trip", done: "Moved 3 files to Trip", home: "Trip", art: [art(0), art(2), art(1)] },
+      { says: "screenshots to Trash", done: "Moved 3 files to Trash", home: "", art: [extras.bars, extras.news, extras.chart] },
+    ];
+    for (const part of ["back", "lid"]) desk.insertAdjacentHTML("beforeend", `<div class="den ${part}" aria-hidden="true"></div>`);
+    const [behind, before] = desk.querySelectorAll(".den");
+    const flown = [0, 1, 2].map(() => {
+      desk.insertAdjacentHTML("beforeend", '<div class="flown" aria-hidden="true"></div>');
+      return { el: desk.lastElementChild };
+    });
+    const spots = {
+      // Under the line, on the edge of the folder, and hidden behind the line.
+      row: (n) => ({ x: desk.clientWidth / 2 + (n - 1) * Math.min(116, desk.clientWidth * .29), y: 92 + 72, turn: (n - 1) * 5, size: .92 }),
+      in: (n) => ({ x: desk.clientWidth / 2 + (n - 1) * behind.offsetWidth * .23, y: desk.clientHeight - behind.offsetHeight * .8, turn: (n - 1) * 8, size: behind.offsetWidth * .42 / 84 }),
+      off: (n) => ({ x: desk.clientWidth / 2 + (n - 1) * 60, y: 66, turn: 0, size: .4 }),
+    };
+    let state = "off";
+    const lay = () => flown.forEach(({ el }, n) => { el.style.transform = css(spots[state](n)); el.style.opacity = state === "off" ? 0 : 1; });
+    const go = (to, time, gap) => {
+      const from = flown.map((file) => ({ ...now(file), seen: +getComputedStyle(file.el).opacity }));
+      state = to;
+      flown.forEach(({ el }) => el.getAnimations().forEach((move) => move.cancel()));
+      lay();
+      if (still) return;
+      flown.forEach(({ el }, n) => {
+        const goal = spots[to](n), a = from[n], seen = to === "off" ? 0 : 1;
+        el.animate(Array.from({ length: 31 }, (_, k) => {
+          const t = k / 30, e = to === "row" && !a.seen ? 1 + 2.2 * (t - 1) ** 3 + 1.2 * (t - 1) ** 2 : t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
+          return { transform: css({ x: a.x + (goal.x - a.x) * e, y: a.y + (goal.y - a.y) * e - (to === "in" ? Math.sin(Math.PI * t) * 26 : 0), turn: a.turn + (goal.turn - a.turn) * e, size: a.size + (goal.size - a.size) * e }), opacity: a.seen + (seen - a.seen) * Math.min(1, t * 3) };
+        }), { duration: time, delay: n * gap, fill: "backwards" });
+      });
+    };
+    const front = (n) => works.forEach((work, i) => { work.className = `work ${["front", "next", "past"][(i - n + 3) % 3]}`; });
+    const tilt = () => before.firstElementChild.animate([{ transform: "perspective(500px) rotateX(0deg)" }, { transform: "perspective(500px) rotateX(-24deg)", offset: .4 }, { transform: "perspective(500px) rotateX(0deg)" }], { duration: 950, easing: "ease-in-out" });
+    let turn = 0, next = 0;
+    const perform = async () => {
+      const mine = ++turn, on = async (ms) => { if (!still) await wait(ms); return turn === mine; };
+      const n = next, job = jobs[n];
+      next = (n + 1) % jobs.length;
+      // Whatever was going on makes room first.
+      const busy = desk.classList.contains("called");
+      desk.classList.remove("called", "found");
+      if (state !== "off") go("off", 260, 0);
+      if (busy && !await on(320)) return;
+      front(n);
+      for (const [i, key] of [...keys.children].entries()) {
+        if (!await on(i ? 90 : busy ? 420 : 60)) return keys.querySelectorAll(".down").forEach((each) => each.classList.remove("down"));
+        key.classList.add("down");
+      }
+      setTimeout(() => keys.querySelectorAll(".down").forEach((each) => each.classList.remove("down")), 240);
+      flown.forEach(({ el }, i) => { el.innerHTML = draw(job.art[i], `f${n}${i}`); });
+      const plainly = (part) => `<svg viewBox="0 0 160 120"><use href="#${part}"/></svg>`;
+      behind.innerHTML = job.home ? plainly("back") : basket.back;
+      before.innerHTML = job.home ? `${plainly("lid")}<b>${job.home}</b>` : basket.lid;
+      for (const el of desk.querySelectorAll(".den svg")) el.classList.add("on");
+      undo.hidden = true;
+      words.innerHTML = "<span></span><i></i>";
+      desk.classList.add("called");
+      if (!await on(420)) return;
+      const typed = words.firstChild, ends = job.says.lastIndexOf(" to ");
+      for (let end = 1; end <= job.says.length; end++) {
+        if (!await on(job.says[end - 2] === " " ? 70 : 42)) return;
+        typed.textContent = job.says.slice(0, end);
+        if (end === ends) go("row", 520, 70);
+      }
+      if (!await on(120)) return;
+      desk.classList.add("found");
+      if (!await on(780)) return;
+      if (!still) tilt();
+      go("in", 760, 110);
+      if (!await on(900)) return;
+      words.textContent = job.done;
+      undo.hidden = false;
+      if (still || !await on(2300)) return;
+      desk.classList.remove("called", "found");
+      go("off", 260, 0);
+      if (!await on(700)) return;
+      front(next);
+      return true;
+    };
+    undo.addEventListener("click", async () => {
+      const mine = ++turn;
+      taken = true;
+      tilt();
+      go("row", 700, 60);
+      words.textContent = "Put back 3 files";
+      undo.hidden = true;
+      await wait(1600);
+      if (turn !== mine) return;
+      desk.classList.remove("called", "found");
+      go("off", 300, 0);
+    });
+    let taken = false, seen = false, playing = false;
+    const press = () => { taken = true; perform(); };
+    keys.addEventListener("click", press);
+    addEventListener("keydown", (event) => {
+      if (!seen || event.repeat || !event.ctrlKey || !event.altKey || event.code !== "KeyK") return;
+      event.preventDefault();
+      press();
+    });
+    front(0);
+    new ResizeObserver(lay).observe(desk);
+    if (still) perform();
+    new IntersectionObserver(async (news) => {
+      seen = news.at(-1).isIntersecting;
+      if (still || !seen || playing || taken) return;
+      playing = true;
+      await wait(500);
+      while (seen && !taken) {
+        await perform();
+        await wait(1100);
+      }
+      playing = false;
+    }, { threshold: .5 }).observe(desk);
+  }
+
+  // Going back: every file's place follows from the slider alone, so it runs both ways. Each stop is a day on which some were sorted.
   const stage = document.querySelector(".stage");
   const time = document.querySelector(".time input");
   const shells = [0, 1, 2, 3].map(() => ["back", "lid"].map((part) => {
@@ -2095,14 +2415,15 @@ Put back 10 files.</span></pre>
     return stage.lastElementChild;
   }));
   // Where each file lay, as shares of the stage, and its turn to leave.
-  const mess = [[.1, .3, 0], [.66, .22, 5], [.45, .36, 8], [.9, .66, 3], [.29, .19, 6], [.16, .8, 1], [.36, .72, 7], [.87, .27, 2], [.55, .83, 9], [.72, .6, 4]];
-  const papers = files.map(([, home, drawing, , , , tilt], i) => {
+  // The last number is the day on which it was sorted.
+  const mess = [[.1, .3, 0], [.66, .22, 3], [.45, .36, 2], [.9, .66, 0], [.29, .19, 1], [.16, .8, 2], [.36, .72, 1], [.87, .27, 3], [.55, .83, 2], [.72, .6, 1], [.09, .57, 3], [.58, .54, 0]];
+  const papers = [...files, ["Invoice April.pdf", 1, extras.invoice, , , , -8], ["Screenshot.png", 0, extras.bars, , , , 6]].map(([, home, drawing, , , , tilt], i) => {
     stage.insertAdjacentHTML("beforeend", `<div class="thing">${draw(drawing, `u${i}`)}</div>`);
-    const [x, y, turn] = mess[i];
-    return { el: stage.lastElementChild, home, x, y, start: turn / 9 * .5, tilt: tilt * 1.4 };
+    const [x, y, day] = mess[i];
+    return { el: stage.lastElementChild, home, x, y, start: day + mess.slice(0, i).filter((other) => other[2] === day).length * .14, tilt: tilt * 1.4 };
   });
   const clamp = (n) => Math.max(0, Math.min(1, n));
-  let along = 1;
+  let along = 4;
   const paint = () => {
     const wide = stage.clientWidth, high = stage.clientHeight;
     // Four folders in a row, or two by two on a phone.
@@ -2116,14 +2437,14 @@ Put back 10 files.</span></pre>
     stage.style.setProperty("--w", `${w}px`);
     const near = [0, 0, 0, 0], open = [0, 0, 0, 0];
     papers.forEach((paper) => {
-      const t = clamp((along - paper.start) / .5);
+      const t = clamp((along - paper.start) / .7);
       const e = t < .5 ? 4 * t ** 3 : 1 - (2 - 2 * t) ** 3 / 2;
       const mates = papers.filter(({ home }) => home === paper.home);
       const step = mates.indexOf(paper) - (mates.length - 1) / 2;
       const { x, y } = corner(paper.home);
       const size = wide > 560 ? 1.1 : .74;
       const from = { x: paper.x * wide, y: paper.y * high };
-      const to = { x: x + w * (.5 + step * .23), y: y + w * (.2 + Math.abs(step) * .04) };
+      const to = { x: x + w * (.5 + step * (mates.length > 3 ? .19 : .23)), y: y + w * (.2 + Math.abs(step) * .04) };
       const way = to.x > from.x ? 1 : -1;
       paper.el.style.transform = css({
         x: from.x + (to.x - from.x) * e,
@@ -2149,48 +2470,57 @@ Put back 10 files.</span></pre>
   let chasing = false;
   const chase = () => {
     const goal = time.value / 100;
-    along = still || Math.abs(goal - along) < .002 ? goal : along + (goal - along) * .16;
+    along = still || Math.abs(goal - along) < .004 ? goal : along + (goal - along) * .14;
     paint();
     chasing = along !== goal;
     if (chasing) requestAnimationFrame(chase);
   };
+  const days = [...document.querySelectorAll(".day span")], dots = document.querySelectorAll(".time i");
   const slide = () => {
-    time.style.setProperty("--at", `${time.value}%`);
-    time.ariaValueText = `${papers.filter(({ start }) => time.value / 100 >= start + .5).length} of ${papers.length}`;
+    const stop = Math.round(time.value / 100);
+    time.style.setProperty("--at", `${time.value / 4}%`);
+    days.forEach((name, n) => { name.classList.toggle("on", n === stop); name.style.setProperty("--to", Math.sign(n - stop)); });
+    dots.forEach((dot, n) => dot.classList.toggle("past", n <= time.value / 100));
+    time.ariaValueText = days[stop].textContent;
     if (!chasing) { chasing = true; requestAnimationFrame(chase); }
   };
-  let tried = false;
-  for (const kind of ["pointerdown", "keydown", "input"]) time.addEventListener(kind, () => { tried = true; });
+  let tried = false, rests = 0;
+  const go = async (to, ms) => {
+    const mine = ++rests, from = +time.value, began = performance.now();
+    for (let t = 0; t < 1;) {
+      t = still ? 1 : clamp((await new Promise(requestAnimationFrame) - began) / ms);
+      if (rests !== mine) return;
+      time.value = from + (to - from) * (1 - Math.cos(Math.PI * t)) / 2;
+      slide();
+    }
+    return true;
+  };
+  for (const kind of ["pointerdown", "keydown", "input"]) time.addEventListener(kind, () => { tried = true; rests++; if (kind !== "keydown") aim = null; });
   time.addEventListener("input", slide);
+  // Let go, and it rests on the nearest day.
+  time.addEventListener("change", () => go(Math.round(time.value / 100) * 100, 220));
+  let aim = null;
   time.addEventListener("keydown", (event) => {
-    const by = { ArrowLeft: -10, ArrowDown: -10, ArrowRight: 10, ArrowUp: 10 }[event.key];
+    const by = { ArrowLeft: -1, ArrowDown: -1, ArrowRight: 1, ArrowUp: 1, Home: -9, End: 9 }[event.key];
     if (!by) return;
     event.preventDefault();
-    time.value = +time.value + by;
-    slide();
+    aim = Math.max(0, Math.min(4, (aim ?? Math.round(time.value / 100)) + by));
+    go(aim * 100, 260).then((there) => { if (there) aim = null; });
   });
   new ResizeObserver(paint).observe(stage);
   slide();
   // Until someone takes hold of it, the slider shows what it does whenever it comes into view.
   if (!still) {
     let playing = false;
-    const go = async (to, ms) => {
-      const from = +time.value, began = performance.now();
-      for (let t = 0; t < 1 && !tried;) {
-        t = clamp((await new Promise(requestAnimationFrame) - began) / ms);
-        if (tried) return;
-        time.value = from + (to - from) * (1 - Math.cos(Math.PI * t)) / 2;
-        slide();
-      }
-    };
-    new IntersectionObserver(async ([entry], watcher) => {
+    new IntersectionObserver(async (news, watcher) => {
       if (tried) return watcher.disconnect();
-      if (!entry.isIntersecting || playing) return;
+      if (!news.at(-1).isIntersecting || playing) return;
       playing = true;
       await wait(500);
-      await go(0, 1900);
-      await wait(900);
-      await go(100, 1900);
+      for (const stop of [3, 2, 1, 0, 4]) {
+        if (tried || !await go(stop * 100, stop === 4 ? 2600 : 620)) break;
+        await wait(stop ? 620 : 1100);
+      }
       playing = false;
     }, { threshold: .6 }).observe(stage);
   }
