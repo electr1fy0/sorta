@@ -156,7 +156,8 @@ fn recover(sorta: &Sorta, dismiss: bool, output: &Output) -> Result<()> {
                     (false, true) => format!("{}: every file is back\n", done.root),
                     (false, false) => {
                         let lines: String = warnings.iter().map(|warning| format!("  {warning}\n")).collect();
-                        format!("{}: some files need a look\n{lines}", done.root)
+                        let accept = "Once they are fine as they are: sorta recover --dismiss";
+                        format!("{}: some files need a look\n{lines}{accept}\n", done.root)
                     }
                 };
                 results.push(json!({"id": done.id, "root": done.root, "status": done.status, "warnings": warnings}));

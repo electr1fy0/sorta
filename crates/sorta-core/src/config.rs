@@ -187,12 +187,17 @@ impl Matcher {
 
     /// The way it is written in a rules file, such as `.pdf`, `invoice` or `!regex(^IMG)`.
     pub fn text(&self) -> String {
-        let text = match &self.pattern {
+        let text = self.bare();
+        if self.negate { format!("!{text}") } else { text }
+    }
+
+    /// The same without the `!` of a word that a name must not have. A `!` of the word itself stays.
+    pub fn bare(&self) -> String {
+        match &self.pattern {
             Pattern::CatchAll => "*".to_owned(),
             Pattern::Keyword(text) | Pattern::Extension(text) => text.clone(),
             Pattern::Regex(regex) => format!("regex({regex})"),
-        };
-        if self.negate { format!("!{text}") } else { text }
+        }
     }
 
     pub fn matches(&self, filename: &str, lower: &str) -> bool {
@@ -491,7 +496,7 @@ impl Rule {
                 .then(|| t!("none of its conditions fit").into());
         }
         let words = self.missing(filename, &filename.to_lowercase())?;
-        let quoted = |word: &Matcher| format!("\u{201c}{}\u{201d}", word.text().trim_start_matches('!'));
+        let quoted = |word: &Matcher| format!("\u{201c}{}\u{201d}", word.bare());
         Some(match words {
             [one] if one.is_type() => t!("not {kind}", kind = one.text()),
             [one] if one.negate => t!("{word} is in its name", word = quoted(one)),

@@ -230,10 +230,20 @@ fn keep_times(_: &Path, to: &Path) -> io::Result<()> {
     Ok(())
 }
 
+/// Clears a half-written copy.
+pub(crate) fn clear_part(to: &Path) {
+    let _ = std::fs::remove_file(part(to));
+}
+
+#[cfg(test)]
+pub(crate) fn leave_half_copy(to: &Path) {
+    std::fs::write(part(to), "half").expect("write");
+}
+
 /// Clears what an interrupted move to another disk left behind: a half-written copy, or a whole one whose
 /// original is still there.
 pub(crate) fn clear_copy(from: &Path, to: &Path) {
-    let _ = std::fs::remove_file(part(to));
+    clear_part(to);
     let (Ok(original), Ok(copy)) = (stat(from), stat(to)) else { return };
     // Never the same file seen twice.
     let two = original.is_file() && copy.is_file() && original.device != copy.device;

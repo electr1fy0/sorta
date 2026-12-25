@@ -701,11 +701,11 @@ impl RuleEditor {
             match words.as_slice() {
                 [one] if one.negate && rule.only_if.any => {
                     let ask = if matches!(one.pattern, Word::Extension(_)) { Ask::NotType } else { Ask::NotName };
-                    editor.add(ask, one.text().trim_start_matches('!'));
+                    editor.add(ask, &one.bare());
                 }
                 [one] if one.negate => {
                     let list = if matches!(one.pattern, Word::Extension(_)) { &mut not_types } else { &mut not };
-                    list.push(one.text().trim_start_matches('!').to_owned());
+                    list.push(one.bare());
                 }
                 words => {
                     let (ask, text) = line_of(words);

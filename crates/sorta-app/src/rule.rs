@@ -14,8 +14,7 @@ use crate::rows::file_name;
 // In plain words
 
 fn quoted(word: &Matcher) -> String {
-    let text = word.text();
-    let text = text.trim_start_matches('!');
+    let text = word.bare();
     if let Some((place, word)) = word.placed() {
         return match place {
             Place::Start => t!("\u{201c}{word}\u{201d} at the start", word = word),
@@ -100,7 +99,7 @@ fn describe(rule: &Rule, say_kind: impl Fn(&str) -> String) -> String {
         match words.as_slice() {
             [Matcher { pattern: Word::CatchAll, negate: false }] => {}
             [one @ Matcher { pattern: Word::Extension(_), negate: true }] => {
-                other.push(one.text().trim_start_matches('!').to_owned());
+                other.push(one.bare());
             }
             [one] if one.negate => without.push(quoted(one)),
             words if types.is_none() && words.iter().all(Matcher::is_type) => types = Some(words),

@@ -85,7 +85,7 @@ impl FileNow {
     }
 }
 
-fn nanoseconds(record: &Record) -> i64 {
+pub(crate) fn nanoseconds(record: &Record) -> i64 {
     i64::try_from(record.created_at.as_nanosecond()).unwrap_or(i64::MAX)
 }
 

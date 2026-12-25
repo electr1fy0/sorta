@@ -3,6 +3,7 @@
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
 use sorta_core::i18n::Lang;
 use sorta_core::{Error, Result, write_atomic};
 
@@ -113,12 +114,44 @@ impl Settings {
 
     /// The saved settings, or Downloads and Desktop on the first launch.
     pub fn load(data_dir: &Path, home: Option<PathBuf>) -> Self {
-        let saved = std::fs::read(Self::path(data_dir)).ok().and_then(|data| serde_json::from_slice(&data).ok());
+        let path = Self::path(data_dir);
+        let saved = std::fs::read(&path).ok().and_then(|data| {
+            let read = Self::parse(&data);
+            if read.is_none() {
+                // The next save would write over it, and someone may still find their folders in it.
+                let _ = std::fs::copy(&path, path.with_extension("json.damaged"));
+            }
+            read
+        });
         saved.unwrap_or_else(|| {
             let usual = home.into_iter().flat_map(|home| ["Downloads", "Desktop"].map(|name| home.join(name)));
             let folders = usual.filter(|path| path.is_dir()).map(|path| SavedFolder { path, ..Default::default() });
             Settings { folders: folders.collect(), setup_due: true, ..Default::default() }
         })
+    }
+
+    /// Reads what it can: a value that this version doesn't know, such as one from a later version, only loses
+    /// itself and not the folders beside it.
+    fn parse(data: &[u8]) -> Option<Self> {
+        if let Ok(settings) = serde_json::from_slice(data) {
+            return Some(settings);
+        }
+        let Ok(Value::Object(fields)) = serde_json::from_slice(data) else { return None };
+        let mut known = Map::new();
+        for (name, value) in fields {
+            let value = match value {
+                Value::Array(items) if name == "folders" => {
+                    let fine = |item: &Value| SavedFolder::deserialize(item).is_ok();
+                    Value::Array(items.into_iter().filter(fine).collect())
+                }
+                value => value,
+            };
+            let alone = Map::from_iter([(name.clone(), value.clone())]);
+            if Settings::deserialize(Value::Object(alone)).is_ok() {
+                known.insert(name, value);
+            }
+        }
+        Settings::deserialize(Value::Object(known)).ok()
     }
 
     pub fn save(&self, data_dir: &Path) -> Result<()> {
@@ -154,5 +187,31 @@ impl Settings {
             return Vec::new();
         }
         self.folders.iter().filter(|folder| folder.automatic).map(|folder| folder.path.clone()).collect()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_unknown_value_does_not_lose_the_folders() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let data = r#"{"folders": [{"path": "/a", "automatic": true}, {"path": 3}], "theme": "sepia", "wait": 5}"#;
+        std::fs::write(dir.path().join("app.json"), data).expect("write");
+        let settings = Settings::load(dir.path(), None);
+        assert_eq!(settings.watched(), [PathBuf::from("/a")]);
+        assert_eq!((settings.theme, settings.wait, settings.setup_due), (Theme::System, 5, false));
+    }
+
+    #[test]
+    fn damaged_settings_are_kept_beside_the_new_ones() {
+        let dir = tempfile::tempdir().expect("a folder");
+        std::fs::write(dir.path().join("app.json"), r#"{"folders": [{"path": "/a""#).expect("write");
+        let settings = Settings::load(dir.path(), None);
+        assert!(settings.setup_due);
+        settings.save(dir.path()).expect("save");
+        let kept = std::fs::read_to_string(dir.path().join("app.json.damaged")).expect("the old file");
+        assert!(kept.contains("/a"));
     }
 }

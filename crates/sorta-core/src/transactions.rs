@@ -21,7 +21,7 @@ use crate::compile::{blocked_parent, operation_id};
 use crate::hash::{hash_unchanged, sync_folder, write_atomic};
 use crate::names;
 use crate::platform::change_tags;
-use crate::platform::{rename_new, stat};
+use crate::platform::{Stat, rename_new, stat};
 use crate::sorta::{Job, Root, Sorta, count_items, summary};
 use crate::{
     Error, Fingerprint, FolderCopy, Kind, Mode, Operation, Plan, Progress, Result, Skipped, past, paths, trash,
@@ -472,6 +472,9 @@ impl Sorta {
                 }
             }
         }
+        for op in record.operations.iter().filter(|op| !op.copy.is_empty()) {
+            take_back_copy(&root, op, crate::past::nanoseconds(record));
+        }
         remove_staging(&root, &record.id);
         remove_empty(&root, &record.created_folders);
         record.status = if record.warnings.is_empty() { Status::RolledBack } else { Status::NeedsAttention };
@@ -880,6 +883,41 @@ fn stage_path(id: &str, n: usize) -> String {
     format!("{STAGING}/{id}/{n}")
 }
 
+/// How many names a copy tries.
+const MOST_COPIES: usize = 1000;
+
+/// The name at which a copy is tried for the `n`th time: `a.pdf`, `a 2.pdf` and so on.
+fn copy_name(to: &str, n: usize) -> String {
+    if n == 1 {
+        return to.to_owned();
+    }
+    let (stem, ending) = names::split(paths::name(to));
+    let end = format!(" {n}{ending}");
+    let name = format!("{}{end}", names::shortened(stem, &end));
+    paths::parent(to).map_or_else(|| name.clone(), |parent| format!("{}/{name}", parent.trim_end_matches('/')))
+}
+
+/// Takes away the copy that an interrupted change made of a file, whole or half-written. The change stopped before it
+/// could note its copies, so this is one with the same content that is newer than the change.
+fn take_back_copy(root: &Path, op: &Operation, since: i64) {
+    let source = paths::on_disk(root, &op.source);
+    // A Mac says that a file is as old as its content, but not when its details last changed.
+    let newer = |found: &Stat| found.created.max(found.change_time) >= since;
+    for path in (1..MOST_COPIES).map(|n| paths::on_disk(root, &copy_name(&op.copy, n))) {
+        elsewhere::clear_part(&path);
+        // It took the first free name.
+        let Ok(found) = stat(&path) else { break };
+        let same = || elsewhere::same_content(&source, &path).unwrap_or(false);
+        if found.is_file() && newer(&found) && stat(&source).is_ok_and(|one| one.size == found.size) && same() {
+            let _ = trash::put(&path);
+            break;
+        }
+    }
+    let folders = paths::ancestors(paths::parent(&op.copy).unwrap_or_default());
+    let made = folders.filter(|folder| stat(&paths::on_disk(root, folder)).is_ok_and(|found| found.created >= since));
+    remove_empty(root, &made.map(str::to_owned).collect::<Vec<_>>());
+}
+
 /// Copies the file at `from` to `to`, or to a free name next to it. Nothing is copied if the same file is
 /// already there.
 fn copy_file(root: &Path, from: &str, to: &str) -> std::result::Result<Option<Made>, String> {
@@ -891,18 +929,14 @@ fn copy_file(root: &Path, from: &str, to: &str) -> std::result::Result<Option<Ma
         return Err(t!("couldn't copy it: {folder} is not a normal folder", folder = folder));
     }
     let parent = paths::parent(to);
-    let name = paths::name(to);
-    let (stem, ending) = names::split(name);
     let folders: Vec<String> = paths::ancestors(parent.unwrap_or_default())
         .filter(|folder| stat(&paths::on_disk(root, folder)).is_err())
         .map(str::to_owned)
         .collect();
     let holder = parent.map_or_else(|| root.to_owned(), |parent| paths::on_disk(root, parent));
     std::fs::create_dir_all(holder).map_err(failed)?;
-    for n in 1..1000 {
-        let end = format!(" {n}{ending}");
-        let name = if n == 1 { name.to_owned() } else { format!("{}{end}", names::shortened(stem, &end)) };
-        let rel = parent.map_or_else(|| name.clone(), |parent| format!("{}/{name}", parent.trim_end_matches('/')));
+    for n in 1..MOST_COPIES {
+        let rel = copy_name(to, n);
         let path = paths::on_disk(root, &rel);
         match elsewhere::copy_new(&source, &path) {
             Ok(()) => {
@@ -1484,6 +1518,25 @@ mod tests {
         let record = t.apply(&plan).unwrap();
         assert_eq!(record.skipped.iter().map(|skipped| skipped.path.as_str()).collect::<Vec<_>>(), ["a.pdf"]);
         assert_eq!(t.files(), ["Backup/b.txt", "a.pdf", "taken"]);
+    }
+
+    #[test]
+    fn an_interrupted_copy_leaves_nothing_behind() {
+        let bench = Bench::new(&[("a.pdf", "a"), ("b.pdf", "b"), ("Own/a.pdf", "a")]);
+        let before = bench.tree();
+        let rules = "rules:\n  - {folder: Docs, keywords: [.pdf], copy_to: Backup}\n";
+        let request = Request { rules: Rules::Text(rules.into()), max_depth: 0, ..bench.request() };
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let crash = |name: &str| if name == "before commit" { Err(Error::new("crash", "")) } else { Ok(()) };
+        bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &crash, None).unwrap_err();
+        assert!(bench.root.join("Backup/a.pdf").exists());
+        // As if it stopped in the middle of the second copy.
+        std::fs::remove_file(bench.root.join("Backup/b.pdf")).unwrap();
+        elsewhere::leave_half_copy(&bench.root.join("Backup/b.pdf"));
+        let id = bench.sorta.interrupted().unwrap()[0].id.clone();
+        let record = bench.sorta.recover(&id, &Job::default()).unwrap();
+        assert_eq!(record.status, Status::RolledBack, "{:?}", record.warnings);
+        assert_eq!(bench.tree(), before);
     }
 
     #[test]

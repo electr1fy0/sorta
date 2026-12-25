@@ -586,7 +586,7 @@ impl Shown {
         for words in &rule.words {
             let texts: Vec<String> = words.iter().map(Matcher::text).collect();
             let placed = || words.iter().filter_map(|word| word.placed()).map(|(_, word)| word).collect();
-            let bare = || texts.iter().map(|text| text.trim_start_matches('!').to_owned());
+            let bare = || words.iter().map(Matcher::bare);
             match ask_of(words) {
                 Ask::Every => shown.every = true,
                 Ask::Type => {
