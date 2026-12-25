@@ -1,4 +1,5 @@
 {
+  "Moved {files} to {folder}": "{files} nach {folder} bewegt",
   "Move {files} to {folder}": "{files} nach {folder} bewegen",
   "Copy {files} to {folder}": "{files} nach {folder} kopieren",
   "Copy {files}": "{files} kopieren",

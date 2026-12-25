@@ -1,4 +1,5 @@
 {
+  "Moved {files} to {folder}": "{files}を{folder}に移動しました",
   "Move {files} to {folder}": "{files}を{folder}に移動",
   "Copy {files} to {folder}": "{files}を{folder}にコピー",
   "Copy {files}": "{files}をコピー",

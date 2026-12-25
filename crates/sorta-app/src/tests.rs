@@ -3308,3 +3308,12 @@ fn a_rule_says_that_it_cannot_look_in_another_folder() {
     assert!(!ui.sees("said-elsewhere"));
     assert!(ui.app().rule.is_said());
 }
+
+#[test]
+fn the_bar_says_where_the_files_went() {
+    let mut ui = bar_of_its_own();
+    ui.type_keys("move PDFs to Work");
+    ui.press(Key::Enter);
+    let said = ui.app().jump.done.as_ref().map(|(words, _)| words.clone()).unwrap_or_default();
+    assert_eq!(said, "Moved 2 files to Work");
+}

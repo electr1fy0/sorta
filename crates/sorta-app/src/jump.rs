@@ -40,6 +40,8 @@ pub struct Jump {
     sent: bool,
     /// What they did, and the changes that Undo takes back. It is all the window shows then.
     pub done: Option<(String, Vec<String>)>,
+    /// What to say once the files that were sent off are all in one place.
+    moved: Option<String>,
     /// Why there is nothing to show.
     pub stuck: Option<String>,
     /// Files that were left out, and extra copies that were taken in, which are left out until then.
@@ -163,9 +165,7 @@ impl Jump {
         let folders = self.changes().filter(|op| op.folder).count();
         let count = count_items(self.ready() - folders, folders);
         // The button says where to, when it is one place.
-        let mut places = self.changes().map(|op| only_copy(op).unwrap_or_else(|| parent(&op.destination)));
-        let first = places.next().unwrap_or_default();
-        let place = (!first.is_empty() && places.all(|place| place == first)).then(|| sorta_core::shown(first));
+        let place = self.one_place();
         let copies = self.changes().all(|op| only_copy(op).is_some());
         Some(match kind {
             Change::Move if copies => match place {
@@ -180,6 +180,13 @@ impl Jump {
             Change::Rename => t!("Rename {files}", files = count),
             _ => t!("Move {files}", files = count),
         })
+    }
+
+    /// The folder that all the changes take their files to, if it is one.
+    fn one_place(&self) -> Option<String> {
+        let mut places = self.changes().map(|op| only_copy(op).unwrap_or_else(|| parent(&op.destination)));
+        let first = places.next()?;
+        (!first.is_empty() && places.all(|place| place == first)).then(|| sorta_core::shown(first))
     }
 
     /// The only folder with files in the list, which is where a rule for them would go.
@@ -364,6 +371,11 @@ impl App {
         if self.jump.window {
             // The window stays, to say what happened and offer Undo.
             self.jump.sent = true;
+            let moves = self.jump.changes().all(|op| op.kind == Change::Move && only_copy(op).is_none());
+            let folders = self.jump.changes().filter(|op| op.folder).count();
+            let count = count_items(self.jump.ready() - folders, folders);
+            let place = self.jump.one_place().filter(|_| moves);
+            self.jump.moved = place.map(|folder| t!("Moved {files} to {folder}", files = count, folder = folder));
             // The window of Sorta may be looking at how a folder was, which this changes.
             self.stop_looking_back();
             self.apply_many(changes);
@@ -401,7 +413,16 @@ impl App {
         match done {
             Some(done) => {
                 let stayed = done.stayed.as_ref().map(Stayed::sentence);
-                let words = [Some(done.title.clone()), stayed].into_iter().flatten().collect::<Vec<_>>().join(". ");
+                let words = [
+                    Some(
+                        self.jump.moved.take().filter(|_| done.stayed.is_none()).unwrap_or_else(|| done.title.clone()),
+                    ),
+                    stayed,
+                ]
+                .into_iter()
+                .flatten()
+                .collect::<Vec<_>>()
+                .join(". ");
                 self.jump.done = Some((words, done.undo.clone()));
             }
             None => self.jump.stuck = note.map(str::to_owned),
