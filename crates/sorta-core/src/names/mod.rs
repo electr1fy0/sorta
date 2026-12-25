@@ -306,6 +306,8 @@ impl<'a> Maker<'a> {
         let in_folder = folder.map(|folder| paths::name(folder).to_owned());
         let in_folder =
             in_folder.or_else(|| Some(root.file_name()?.to_string_lossy().into_owned())).unwrap_or_default();
+        // Names lose the spaces at their ends, so with those the pattern wouldn't know its own names again.
+        let in_folder = in_folder.trim().to_owned();
         let shape = Shape { pattern, loose: self.recipe.case.is_some_and(Case::joins_words), files: group.len() };
         let mut items: Vec<Item> = group
             .iter()
@@ -319,14 +321,19 @@ impl<'a> Maker<'a> {
             .collect();
         for item in &mut items {
             // A name that the pattern already made must not get the same date twice.
-            let fits = shape.strict(item).and_then(|regex| {
+            let captured = |regex: Regex| {
                 let found = regex.captures(item.stem)?;
                 let number = found.name("number").and_then(|number| number.as_str().parse().ok());
                 Some((found.name("name").map(|name| name.as_str()), number))
-            });
+            };
+            let nameless = || Some((Some(""), captured(shape.nameless(item)?)?.1));
+            let fits = shape.strict(item).and_then(captured).or_else(nameless);
             let (name, number) = fits.unwrap_or_default();
             item.number = number;
-            item.name = without_date(&self.tidy(name.unwrap_or(item.stem)), item.when, pattern);
+            let name = without_date(&self.tidy(name.unwrap_or(item.stem)), item.when, pattern);
+            // `{date}_{name}` for `_draft` would be `2026-12-22__draft`, and something else the next time.
+            let bare = name.trim_matches(is_separator);
+            item.name = if bare.is_empty() { name.trim().to_owned() } else { bare.to_owned() };
         }
 
         // Names in the folder that will still be there, and the highest number among them.
@@ -584,6 +591,28 @@ impl Shape<'_> {
             let first = !std::mem::replace(&mut has_name, true);
             Some(if first { "(?<name>.+?)" } else { ".+?" }.to_owned())
         })
+    }
+
+    /// Matches what the pattern makes of a file with nothing left of its name, such as `2026-12-22_01` from
+    /// `{date}_{number}_{name}`. Only a pattern with something else that tells can know that.
+    fn nameless(&self, item: &Item) -> Option<Regex> {
+        let mut tells = self
+            .pattern
+            .parts
+            .iter()
+            .any(|part| matches!(part, Part::Text(text) if text.chars().any(char::is_alphanumeric)));
+        let bare = Shape { pattern: self.pattern, loose: true, files: self.files };
+        let regex = bare.regex(|blocks| {
+            if blocks.contains(&Block::Name) {
+                return Some(String::new());
+            }
+            tells = true;
+            let known = blocks.iter().find_map(|block| {
+                value(*block, item, &self.pattern.labels).ok().filter(|text| !text.is_empty())
+            })?;
+            Some(self.text(&known))
+        });
+        regex.filter(|_| tells && self.pattern.has(Block::Name) && self.pattern.has(Block::Number))
     }
 
     /// Matches whatever the pattern could make.

@@ -220,3 +220,38 @@ fn a_plan_says_which_files_keep_their_names() {
     let replace = Some(Replace { find: "trip".into(), with: "Goa".into(), regex: false });
     assert_eq!(plan(replace).unmatched, ["a/beach.jpg", "a/c.txt", "b.txt", "beach.jpg"]);
 }
+
+#[test]
+fn a_name_with_little_in_it_is_done_after_one_time() {
+    let bench = Bench::new(&["_draft.txt", "  lead.md"]);
+    assert_eq!(bench.rename(&pattern("{date}_{name}")), ["2026-05-04_draft.txt", "2026-05-04_lead.md"]);
+    // Nothing is left of a name that was only a date.
+    let bench = Bench::new(&["22-12-2026.jpg", "beach.jpg"]);
+    let recipe = pattern("{date}_{number:2}_{name}");
+    assert_eq!(bench.rename(&recipe), ["2026-05-04_01_beach.jpg", "2026-12-22_02.jpg"]);
+    // The folder has a space in front.
+    let bench = Bench::new(&[" Goa/beach.jpg"]);
+    let request = Request { root: bench.root.join(" Goa"), ..Default::default() };
+    for _ in 0..2 {
+        let plan = bench.sorta.plan_rename(&request, &pattern("{folder} - {name}"), &Job::default()).unwrap();
+        if !plan.operations.is_empty() {
+            bench.sorta.apply(&plan, None, &Job::default()).unwrap();
+        }
+        assert!(bench.root.join(" Goa/Goa - beach.jpg").is_file());
+    }
+    // A name of digits is still a name where nothing says that the pattern made it.
+    let bench = Bench::new(&["042.jpg"]);
+    assert_eq!(bench.rename(&pattern("{name} {number}")), ["042 001.jpg"]);
+}
+
+#[cfg(target_os = "linux")]
+#[test]
+fn a_name_that_differs_only_in_case_from_one_that_stays() {
+    // `docs` is taken, so `Docs` gets a number or stays, and everything else gets its name.
+    let bench = Bench::new(&["Docs", "docs", "My File.txt"]);
+    let plan = bench.plan(&Recipe { case: Some(Case::Snake), ..Default::default() });
+    bench.sorta.apply(&plan, None, &Job::default()).unwrap();
+    let names = bench.names();
+    assert!(names.contains(&"my_file.txt".to_owned()) && names.contains(&"docs".to_owned()), "{names:?}");
+    assert_eq!(names.len(), 3);
+}
