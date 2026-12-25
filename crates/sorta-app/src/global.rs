@@ -25,6 +25,7 @@ pub const RADIUS: f32 = if cfg!(target_os = "macos") { 12.0 } else { 0.0 };
 const BARE: f32 = 102.0;
 /// With only what happened.
 const DONE: f32 = 58.0;
+const OPEN_PART: f32 = 330.0;
 
 #[derive(Default)]
 pub struct Hotkey {
@@ -215,7 +216,9 @@ pub fn height(app: &App) -> f32 {
     let note = if app.jump_note().is_some() { NOTE } else { 0.0 };
     // About three parts of the words fit on a line.
     let parts = app.jump.read.parts.len().div_ceil(3) as f32 * 34.0;
-    (BARE + parts + note + list).min(SIZE.1)
+    // An open part has its choices below it, which the window has to hold.
+    let open = if app.jump.picked_part.part.is_some() { OPEN_PART } else { 0.0 };
+    (BARE + parts + note + list).max(open).min(SIZE.1)
 }
 
 pub fn panel(height: f32, at: Option<(i32, i32)>, scheme: ColorScheme) -> SharedWindowSpec<App> {

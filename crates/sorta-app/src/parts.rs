@@ -147,10 +147,18 @@ impl App {
         let picked = self.picked(host);
         picked.part = (picked.part != Some(index)).then_some(index);
         picked.edit = TextEdit::new(value);
+        self.fit_part(host);
     }
 
     pub fn close_part(&mut self, host: Host) {
         self.picked(host).part = None;
+        self.fit_part(host);
+    }
+
+    fn fit_part(&mut self, host: Host) {
+        if host == Host::Bar {
+            self.fit_bar();
+        }
     }
 
     fn retype(&mut self, host: Host, text: Option<String>) {
