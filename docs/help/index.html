@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Describes Sorta 0.17.1. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<!-- Describes Sorta 0.18.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -338,7 +338,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
     <h3>Sort your first folder</h3>
     <ol class="steps" role="list">
       <li>Pick a folder on the left. Downloads and Desktop are already there. For another one, choose <b class="ui">Add folder…</b> or drop it on the window.</li>
-      <li>The first time, Sorta asks how it should be sorted: <b class="ui">By type</b>, <b class="ui">By month</b> or <b class="ui">Start empty</b>.</li>
+      <li>The first time, Sorta asks how it should be sorted: <b class="ui">By type</b>, <b class="ui">By month</b> or <b class="ui">Start empty</b>. If you deleted all templates, there is nothing to choose from: press <b class="ui">New rule</b>, or <b class="ui">Only show the files</b>.</li>
       <li>Look at the list. It shows which folder each file will go to. Nothing has moved yet.</li>
       <li>Untick what should stay. Click a folder in the list to see its files.</li>
       <li>Press the <b class="ui">Move</b> button. It says how many files.</li>
@@ -432,9 +432,9 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   </article>
   <article class="fold" id="typing" data-words="command bar quick type global shortcut hotkey any app sentence once ctrl k">
     <h3>Type what to sort</h3>
-    <p>Press <kbd>⌘ K</kbd> (<kbd>Ctrl K</kbd>) and type what to do, such as <code>move last week’s PDFs to Work</code>. You see the files, can leave any out, and press Return. No rule is saved, and <b class="ui">Undo</b> takes it back. Words that only say which files, such as <code>PDFs over 50 MB</code>, list them. <b class="ui">Keep as a rule</b> opens it in the rule builder, when the files are all in one folder.</p>
+    <p>Press <kbd>⌘ K</kbd> (<kbd>Ctrl K</kbd>) and type what to do, such as <code>move last week’s PDFs to Work</code>. The files are listed under the folder they are in and the folder they go to, and the button names that folder. Leave out any you like, then press Return. When nothing can move, the bar says why. No rule is saved, and <b class="ui">Undo</b> takes it back. Words that only say which files, such as <code>PDFs over 50 MB</code>, list them. <b class="ui">Keep as a rule</b> opens it in the rule builder, when the files are all in one folder.</p>
     <p>It looks in every folder of your sidebar, also with another folder open. Name the folder to look only there, as in <code>PDFs in Downloads to Work</code>, or leave one out with <code>except in Work</code>. A folder right inside one of yours can be named too. Over an open folder the bar starts with <code>In Downloads,</code> already typed. Delete that to look everywhere.</p>
-    <p><kbd>Ctrl Option K</kbd> (<kbd>Ctrl Alt K</kbd>) opens the same bar from any app, without Sorta’s window. It starts empty. Sorta has to be running. Change the keys or turn them off in <b class="ui">Settings</b>. On Linux with Wayland, your desktop may ask first, pick other keys, or not offer this at all.</p>
+    <p><kbd>Ctrl Option K</kbd> (<kbd>Ctrl Alt K</kbd>) opens the same bar from any app, without Sorta’s window. It starts empty, is only as tall as what is in it, and you can drag it by any empty part. Next time it opens in the middle again. Sorta has to be running. Change the keys or turn them off in <b class="ui">Settings</b>. On Linux with Wayland, your desktop may ask first, pick other keys, or not offer this at all.</p>
   </article>
   <article class="fold">
     <h3>All folders at once</h3>
