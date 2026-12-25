@@ -786,7 +786,7 @@ fn jump_panel(app: &mut App, words: &str) {
     app.jump_typed();
     app.settle();
     draw_pictures(app);
-    rune::scene_window(global::panel(global::height(app), None));
+    rune::scene_window(global::panel(global::height(app), None, app.settings.theme.scheme()));
 }
 
 fn panel_empty(app: &mut App) {

@@ -103,7 +103,8 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     sidebar::icon_picker(app, &k, &mut layer);
     files::menu(app, &k, &mut layer);
     files::look(app, &k, cx.window_size().1, &mut layer);
-    jump::overlay(app, &k, cx.window_size().1, &mut layer);
+    let frosted = jump::is_see_through(cx);
+    jump::overlay(app, &k, cx.window_size().1, frosted, &mut layer);
     rune_kit::root(body, layer).on_drop_files(dropped)
 }
 

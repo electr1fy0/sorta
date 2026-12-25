@@ -2,7 +2,7 @@
 
 use std::ops::Range;
 
-use rune::{Color, Cx, El, Key, KeyEvent, Mods, ScrollSpec, Span, Tx, col, el, icon, row, text};
+use rune::{Color, Cx, El, Key, KeyEvent, Mods, ScrollSpec, Span, SystemMaterial, Tx, col, el, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, TextInput, glyphs, headless};
 use sorta_core::{Operation, Plan, shown, t};
 
@@ -16,6 +16,8 @@ const WIDTH: f32 = 600.0;
 const TOP: f32 = 64.0;
 /// The field, the footer and the room around the list.
 const AROUND: f32 = 150.0;
+/// How much of the bar's own color is over the system's glass.
+const TINT: f32 = 0.72;
 /// How many files the list shows. All of them are moved, and the last line says how many more there are.
 const MOST: usize = 100;
 
@@ -194,18 +196,29 @@ fn footer(app: &App, k: &Kit) -> El {
         .child_if(go)
 }
 
+/// Whether the bar is glass, like the menu bar window: on a Mac, unless someone turned transparency off.
+/// Windows has Acrylic, but on CI's machine a window with it opened without the keyboard.
+pub fn is_see_through(cx: &Cx<App>) -> bool {
+    cfg!(target_os = "macos") && !cx.system_reduced_transparency()
+}
+
 /// The bar by itself, in the window that the keys open from any app.
 pub fn window(app: &App, cx: &mut Cx<App>) -> El {
     crate::tray::set_still(cx.system_reduced_motion());
-    let k = theme(app, cx);
+    let mut k = theme(app, cx);
+    if is_see_through(cx) {
+        // Grays get lost on glass, which can be any color. These take some of it on, as the system's do.
+        k.c.text_muted = k.c.text_base.alpha(0.75);
+        k.c.text_faint = k.c.text_base.alpha(0.6);
+    }
     if let Some((words, changes)) = &app.jump.done {
-        let body = frame(&k).child(done(&k, words, !changes.is_empty()));
+        let body = frame(&k, cx).child(done(&k, words, !changes.is_empty()));
         return rune_kit::root(body, Vec::new());
     }
     let found = found(app, &k, global::SIZE.1);
     let note = app.jump_note().map(|why| muted(&k, why).wrap().px(16.0).pb(12.0).key("jump-note"));
     let found = found.map(|found| col().w_full().grow(1.0).min_h(0.0).child(divider(&k)).child(found.grow(1.0)));
-    let body = frame(&k)
+    let body = frame(&k, cx)
         .child(col().w_full().px(6.0).py(8.0).child(field(app, &k)))
         .child_if(note)
         .child(found.unwrap_or_else(|| col().w_full().grow(1.0).min_h(0.0)))
@@ -214,11 +227,17 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
     rune_kit::root(body, Vec::new())
 }
 
-fn frame(k: &Kit) -> El {
-    col().w_full().h_full().fill(k.c.layer_01).border(1.0, k.c.border_muted).radius(global::RADIUS)
+/// The box around the bar, in the system's glass where it has it.
+fn frame(k: &Kit, cx: &Cx<App>) -> El {
+    let frame = col().w_full().h_full().radius(global::RADIUS);
+    if is_see_through(cx) {
+        // Some of the bar's own color keeps the words readable over any window.
+        return frame.fill(k.c.layer_01.alpha(TINT)).system_material(SystemMaterial::Glass);
+    }
+    frame.fill(k.c.layer_01).border(1.0, k.c.border_muted)
 }
 
-pub fn overlay(app: &App, k: &Kit, window: f32, layer: &mut Vec<El>) {
+pub fn overlay(app: &App, k: &Kit, window: f32, frosted: bool, layer: &mut Vec<El>) {
     if !app.jump.open || app.jump.window {
         return;
     }
@@ -229,7 +248,7 @@ pub fn overlay(app: &App, k: &Kit, window: f32, layer: &mut Vec<El>) {
         .w_full()
         .max_w(WIDTH)
         .radius(k.radius.lg)
-        .fill(k.c.layer_01)
+        .fill(k.c.layer_01.alpha(if frosted { TINT } else { 1.0 }))
         .border(1.0, k.c.border_muted)
         .token_motion(k.motion.overlay)
         .child(col().w_full().px(6.0).py(8.0).child(field(app, k)))
@@ -238,6 +257,8 @@ pub fn overlay(app: &App, k: &Kit, window: f32, layer: &mut Vec<El>) {
         panel = panel.child(divider(k)).child(found);
     }
     let panel = panel.child(divider(k)).child(footer(app, k));
+    // Like the system's glass, over Sorta's own window.
+    let panel = if frosted { panel.backdrop_blur(24.0) } else { panel };
     headless::Dialog::new("jump")
         .open(true)
         .label(t!("Type what to sort"))

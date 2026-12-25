@@ -661,6 +661,10 @@ elsewhere, and after Return it says what it did, with Undo. Settings changes the
 (Backspace). If another app has the keys, Settings says so there. Before there is a folder to sort, the keys open
 Sorta's window.
 
+On a Mac the window is the system's glass, tinted with the bar's own color, and gray words are see-through text color, so
+that they stay readable over any window. The ⌘K bar in Sorta's window is frosted to look the same. Both are solid on
+Windows and Linux, and when someone turned transparency off.
+
 A Mac needs no permission for this. On Wayland it goes through the desktop's portal: the desktop may ask first or
 pick other keys, and some desktops can't do it, which Settings says.
 

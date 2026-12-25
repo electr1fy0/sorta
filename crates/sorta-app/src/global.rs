@@ -2,8 +2,8 @@
 //! closed.
 
 use rune::{
-    AppHandle, Display, Key, KeyEvent, SharedWindowSpec, Shortcut, ShortcutError, ShortcutId, Tx, WindowHandle,
-    WindowOptions,
+    AppHandle, ColorScheme, Display, Key, KeyEvent, SharedWindowSpec, Shortcut, ShortcutError, ShortcutId, Tx,
+    WindowHandle, WindowOptions,
 };
 use rune_kit::ShortcutRecorderState;
 use sorta_core::t;
@@ -18,7 +18,9 @@ pub const DEFAULT: &str = "ctrl+alt+k";
 /// What a desktop with a settings page of its own files it under.
 const ID: &str = "sorta-bar";
 pub const SIZE: (f32, f32) = (620.0, 440.0);
-pub const RADIUS: f32 = 12.0;
+/// The corners of the window. Elsewhere than on a Mac the system shapes it, and what is outside a rounded fill
+/// shows as black.
+pub const RADIUS: f32 = if cfg!(target_os = "macos") { 12.0 } else { 0.0 };
 /// The window with nothing but the field and the last line.
 const BARE: f32 = 102.0;
 /// With only what happened.
@@ -144,7 +146,7 @@ impl App {
         let displays = rune::displays();
         let place = position(&displays);
         let scale = displays.iter().find(|display| display.primary).or(displays.first()).map_or(1.0, |d| d.scale);
-        let window = handle.open_shared_window(panel(height(self), place));
+        let window = handle.open_shared_window(panel(height(self), place, self.settings.theme.scheme()));
         window.open();
         self.hotkey.at = place.map(|(x, y)| (f64::from(x) / scale, f64::from(y) / scale));
         self.hotkey.height = height(self);
@@ -164,7 +166,12 @@ impl App {
         let height = height(self);
         let (Some(window), Some(at)) = (&self.hotkey.window, self.hotkey.at) else { return };
         if height != self.hotkey.height {
-            window.set_outer_frame(at, (SIZE.0, height));
+            if cfg!(target_os = "macos") {
+                // Resizes in the frame that draws the files. Setting the frame there can leave the old drawing.
+                window.resize_instant((SIZE.0, height));
+            } else {
+                window.set_outer_frame(at, (SIZE.0, height));
+            }
             self.hotkey.height = height;
         }
     }
@@ -209,7 +216,7 @@ pub fn height(app: &App) -> f32 {
     (BARE + note + list).min(SIZE.1)
 }
 
-pub fn panel(height: f32, at: Option<(i32, i32)>) -> SharedWindowSpec<App> {
+pub fn panel(height: f32, at: Option<(i32, i32)>, scheme: ColorScheme) -> SharedWindowSpec<App> {
     // Rune's panel takes the keyboard without bringing Sorta's other window forward. It only does so on a Mac,
     // and on Windows it stays invisible.
     let options = if cfg!(target_os = "macos") { WindowOptions::launcher_panel() } else { WindowOptions::default() };
@@ -230,6 +237,8 @@ pub fn panel(height: f32, at: Option<(i32, i32)>) -> SharedWindowSpec<App> {
     };
     SharedWindowSpec::new("jump", t!("Type what to sort"), (SIZE.0, height), view::jump::window)
         .options(options)
+        // The glass is light or dark like the words on it, also when Sorta isn't like the system.
+        .color_scheme(scheme)
         .on_key(|app: &mut App, key: &KeyEvent, tx: &mut Tx| {
             let closes = key.key == Key::Escape;
             if closes {
