@@ -900,7 +900,8 @@ fn copy_file(root: &Path, from: &str, to: &str) -> std::result::Result<Option<Ma
     let holder = parent.map_or_else(|| root.to_owned(), |parent| paths::on_disk(root, parent));
     std::fs::create_dir_all(holder).map_err(failed)?;
     for n in 1..1000 {
-        let name = if n == 1 { name.to_owned() } else { format!("{stem} {n}{ending}") };
+        let end = format!(" {n}{ending}");
+        let name = if n == 1 { name.to_owned() } else { format!("{}{end}", names::shortened(stem, &end)) };
         let rel = parent.map_or_else(|| name.clone(), |parent| format!("{}/{name}", parent.trim_end_matches('/')));
         let path = paths::on_disk(root, &rel);
         match elsewhere::copy_new(&source, &path) {
@@ -2305,6 +2306,40 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[test]
+    fn a_long_name_makes_room_for_its_number() {
+        let long = format!("{}.txt", "é".repeat(125));
+        let bench = Bench::new(&[(&long, "new"), (&format!("Docs/Text/{long}"), "old")]);
+        let record = bench.apply(&bench.sort()).unwrap();
+        assert_eq!(record.operations.len(), 1, "{:?}", record.skipped);
+        assert!(record.operations[0].destination.ends_with(" 2.txt"), "{:?}", record.operations[0].destination);
+        assert!(!bench.root.join(&long).exists());
+    }
+
+    #[test]
+    fn a_folder_called_gitignore_stops_nothing() {
+        let bench = Bench::new(&[("a.txt", "a"), (".gitignore/x", "x"), (".sortaignore/x", "x")]);
+        assert_eq!(bench.apply(&bench.sort()).unwrap().operations.len(), 1);
+    }
+
+    #[test]
+    fn a_folder_inside_that_is_written_in_full_is_the_folder_of_its_rule() {
+        let bench =
+            Bench::new(&[("a.txt", "a"), ("sub/b.txt", "b"), ("Docs/2020/old.txt", "o"), ("Docs/x/c.txt", "c")]);
+        let root = bench.request().root;
+        for folder in ["Docs", "Docs/{year}"] {
+            let rules = |folder: &str| {
+                let rules = format!("rules:\n  - {{folder: '{folder}', keywords: [.txt], subfolders: true}}\n");
+                let request = Request { rules: Rules::Text(rules), ..bench.request() };
+                let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+                plan.operations.into_iter().map(|op| (op.source, op.destination)).collect::<Vec<_>>()
+            };
+            let full = format!("{}/{folder}", root.display()).replace('\\', "/");
+            assert!(!rules(folder).is_empty());
+            assert_eq!(rules(&full), rules(folder));
+        }
+    }
+
     #[test]
     fn a_taken_name_gets_a_number_in_a_folder_elsewhere_too() {
         let bench = Bench::new(&[("a.pdf", "new")]);

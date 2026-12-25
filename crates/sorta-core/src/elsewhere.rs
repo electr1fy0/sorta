@@ -66,6 +66,25 @@ pub fn shown(path: &str) -> String {
     short.unwrap_or_else(|| path.to_owned())
 }
 
+/// The folder of a rule from `sorted`, if it is written in full but is inside it, and is there. Dates stay in it.
+pub(crate) fn from_inside(sorted: &Path, template: &str) -> Option<String> {
+    if !is_elsewhere(template) {
+        return None;
+    }
+    let (fixed, dated): (Vec<&str>, Vec<&str>) = {
+        let mut dated = false;
+        template.split('/').partition(|part| {
+            dated |= part.contains('{');
+            !dated
+        })
+    };
+    let real = dunce::canonicalize(expand(&fixed.join("/"))?).ok()?;
+    let inside = written(real.strip_prefix(sorted).ok()?)?;
+    let folder = std::iter::once(inside.as_str()).chain(dated).filter(|part| !part.is_empty()).collect::<Vec<_>>();
+    let folder = folder.join("/");
+    (!folder.is_empty() && real.is_dir() && !paths::is_reserved(&folder)).then_some(folder)
+}
+
 fn written(path: &Path) -> Option<String> {
     let text = path.to_str()?;
     Some(if cfg!(windows) { text.replace('\\', "/") } else { text.to_owned() })

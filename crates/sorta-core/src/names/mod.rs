@@ -110,13 +110,33 @@ pub fn split(name: &str) -> (&str, &str) {
     if start == 0 { name.split_at(dot) } else { name.split_at(start) }
 }
 
+/// How much of a name's room this takes. Linux counts bytes, and the others count UTF-16.
+fn room_for(text: &str) -> usize {
+    if cfg!(any(windows, target_os = "macos")) { text.encode_utf16().count() } else { text.len() }
+}
+
+const LONGEST: usize = 255;
+
+fn fits_disk(name: &str) -> bool {
+    room_for(name) <= LONGEST
+}
+
+/// The start of a name that leaves room for `ending`.
+pub(crate) fn shortened<'a>(stem: &'a str, ending: &str) -> &'a str {
+    let mut stem = stem;
+    while !stem.is_empty() && room_for(stem) + room_for(ending) > LONGEST {
+        stem = stem[..stem.len() - stem.chars().next_back().map_or(0, char::len_utf8)].trim_end();
+    }
+    stem
+}
+
 /// Why a file can't have this name.
 fn problem(name: &str) -> Option<&'static str> {
     if split(name).0.trim().is_empty() {
         Some(t!("nothing would be left of its name"))
     } else if name.starts_with('.') {
         Some(t!("a name that starts with a dot would hide it"))
-    } else if name.len() > 255 {
+    } else if !fits_disk(name) {
         Some(t!("its new name would be too long"))
     } else if name.contains('/') || name.contains(char::is_control) || paths::validate(name).is_err() {
         Some(t!("its new name has something in it that names can't have"))
@@ -404,7 +424,8 @@ impl<'a> Maker<'a> {
                     let n = suffixes.entry(paths::collision_key(&name)).or_insert(1);
                     while *n == 1 || !taken.insert(paths::collision_key(&name)) {
                         *n += 1;
-                        name = format!("{stem}{suffix}{n}{}", item.ending);
+                        let end = format!("{suffix}{n}{}", item.ending);
+                        name = format!("{}{end}", shortened(&stem, &end));
                     }
                 }
                 if !numbered || taken.insert(paths::collision_key(&name)) {
@@ -607,9 +628,9 @@ impl Shape<'_> {
                 return Some(String::new());
             }
             tells = true;
-            let known = blocks.iter().find_map(|block| {
-                value(*block, item, &self.pattern.labels).ok().filter(|text| !text.is_empty())
-            })?;
+            let known = blocks
+                .iter()
+                .find_map(|block| value(*block, item, &self.pattern.labels).ok().filter(|text| !text.is_empty()))?;
             Some(self.text(&known))
         });
         regex.filter(|_| tells && self.pattern.has(Block::Name) && self.pattern.has(Block::Number))

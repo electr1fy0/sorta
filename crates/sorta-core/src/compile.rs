@@ -46,9 +46,8 @@ impl Leaving {
 
     /// Whether nothing will have this path. Where `docs` and `Docs` are two files, one of them can stay.
     fn frees(&self, root: &Path, rel: &str, key: &str) -> bool {
-        stat(&paths::on_disk(root, rel)).map_or(true, |found| {
-            self.names.contains(key) && self.objects.contains(&(found.device, found.inode))
-        })
+        stat(&paths::on_disk(root, rel))
+            .map_or(true, |found| self.names.contains(key) && self.objects.contains(&(found.device, found.inode)))
     }
 }
 
@@ -90,6 +89,9 @@ pub(crate) fn number_taken(root: &Path, candidates: &mut [Candidate], job: &Job)
         if set.iter().any(|i| taken(&candidates[*i].destination)) {
             let number = last.entry(paths::collision_key(&leader)).or_insert(1);
             let numbered = |n: usize| -> Vec<String> {
+                // A long name gives up its end for the number, and all of a set the same.
+                let longest = endings.iter().max_by_key(|end| end.len()).map_or("", String::as_str);
+                let stem = crate::names::shortened(stem, &format!(" {n}{longest}"));
                 endings.iter().map(|end| paths::join(folder, &format!("{stem} {n}{end}"))).collect()
             };
             // A folder can have only so many files with one name before something else is wrong.

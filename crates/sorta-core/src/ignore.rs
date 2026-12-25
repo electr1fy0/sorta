@@ -90,6 +90,8 @@ impl Ignore {
             let text = match std::fs::read(&path) {
                 Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                // It says nothing about files, only a file does.
+                Err(_) if path.is_dir() => continue,
                 Err(e) => return Err(Error::io(&path, &e)),
             };
             let source = path.display().to_string();

@@ -263,6 +263,7 @@ impl Sorta {
         let request = Request { root: watch.root.clone(), ..Default::default() };
         let mut draft = Draft::new(self, &request, Mode::Sort, job)?;
         let files = std::mem::take(&mut draft.scan.files);
+        draft.bring_folders_in();
         let sorted = draft.sorted_files(request.max_depth, job)?;
         watch.follow_renamed(&files);
         watch.forget_missing(files.iter().chain(&sorted).map(|file| file.rel.as_str()).collect());

@@ -463,6 +463,7 @@ impl Sorta {
     pub fn plan_sort(&self, request: &Request, job: &Job) -> Result<Plan> {
         let deep = |config: &Config| config.rules.iter().any(|rule| rule.subfolders && !rule.off);
         let mut draft = Draft::new(self, request, Mode::Sort, job)?;
+        draft.bring_folders_in();
         let files = std::mem::take(&mut draft.scan.files);
         let mut sorted = draft.sorted_files(request.max_depth, job)?;
         if request.max_depth < usize::MAX && deep(&draft.config) {
@@ -988,6 +989,20 @@ impl Draft {
         })
     }
 
+    /// Writes the folders of rules from the sorted folder if they are inside it. `~/Downloads/Bills` is `Bills` in
+    /// Downloads, and must be known as the folder that this rule fills.
+    pub(crate) fn bring_folders_in(&mut self) {
+        let sorted = paths::on_disk(&self.root.path, &self.into);
+        for rule in &mut self.config.rules {
+            if let Some(inside) = elsewhere::from_inside(&sorted, &rule.folder) {
+                rule.folder = inside;
+            }
+            if let Some(inside) = rule.also.copy_to.as_ref().and_then(|to| elsewhere::from_inside(&sorted, to)) {
+                rule.also.copy_to = Some(inside);
+            }
+        }
+    }
+
     /// In how long each of these files will be old enough for a rule that doesn't want it now.
     pub(crate) fn due(&self, files: &[FoundFile], sorta: &Sorta) -> Vec<(String, Duration)> {
         let now = (sorta.clock)();
@@ -1034,6 +1049,7 @@ impl Draft {
         sorta: &Sorta,
         job: &Job,
     ) -> Result<Vec<Candidate>> {
+        self.bring_folders_in();
         let folders = &request.folders;
         let asked = files.len();
         self.together.add(sorted.iter());
