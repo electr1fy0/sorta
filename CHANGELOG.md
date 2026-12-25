@@ -1,22 +1,32 @@
 # Changes
 
-## Unreleased
+## 0.17.0
+
+Say where to look when you type a sort, see what each word became, and pick your own color and icon.
+
+### New
 
 - What you type as a sentence, in the bar or in the search of a rule, is shown below in parts: which files, how old, where to. Press a part to change it, take it out or use its words as a name. Both now read the same words the same way.
-- A folder that has its own rules is left to them when the folder around it is sorted, also by a rule that includes subfolders or looks for extra copies. The preview says so.
-- On **All folders**, each of your folders is drawn with its own symbol, gray or in the color you gave it, apart from the blue folders that files go to.
+- When you type a sort, name the folder to look in: **PDFs in Downloads to Work** or **screenshots on my desktop to Trash**. It works in all eight languages, also for folders inside those in the sidebar, and leaves some out with **except in Work**.
+- The bar understands many more everyday words, such as **today's screenshots**, **excel files**, **copy PDFs to Backup** and **get rid of duplicates**. Other words are looked for in names, so **invoices to Bills** works, and the bar says so.
 - **Accent color** in **Settings** changes the color of ticks, switches and marked words. Pick one of six, or **System** to use your computer's own.
 - **App icon** in **Settings** has five versions of Sorta's icon, for the Dock on a Mac and the taskbar on Windows. In Finder and Explorer it stays blue.
-- The switch for watching a folder stays in place: it now comes before the words that say what happens to new files.
 - There are many more icons to pick for a folder in the sidebar, and a search to find one, in your language or in English.
-- When you type a sort, name the folder to look in: **PDFs in Downloads to Work** or **screenshots on my desktop to Trash**. It works in all eight languages, also for folders inside those in the sidebar, and leaves some out with **except in Work**.
+
+### Changed
+
 - ⌘K (Ctrl+K) and Ctrl+Option+K (Ctrl+Alt+K) now open the same bar. It looks in every folder unless you name one. Over an open folder, ⌘K starts with **In Downloads,** typed already; delete it to look everywhere. It opens on every page.
 - **to Work** goes to the folder called Work in the sidebar, if there is one.
-- The bar understands many more everyday words, such as **today's screenshots**, **excel files**, **copy PDFs to Backup** and **get rid of duplicates**. Other words are looked for in names, so **invoices to Bills** works, and the bar says so.
-- No blue ring around the text you type: the ⌘K bar is only the bar, without a box in it, and other text fields get a quiet border. Buttons and rows still show a ring when you move with the keyboard.
-- On a Mac, the bar is the system's glass, unless you turned transparency off.
-- Files in the bar from any app no longer sometimes stay hidden on a Mac until you type more.
 - **clean up** by itself no longer means to clean up names. Say **clean up the names**.
+- On a Mac, the bar is the system's glass, unless you turned transparency off.
+- No blue ring around the text you type: the ⌘K bar is only the bar, without a box in it, and other text fields get a quiet border. Buttons and rows still show a ring when you move with the keyboard.
+- On **All folders**, each of your folders is drawn with its own symbol, gray or in the color you gave it, apart from the blue folders that files go to.
+- The switch for watching a folder stays in place: it now comes before the words that say what happens to new files.
+
+### Fixed
+
+- A folder that has its own rules is left to them when the folder around it is sorted, also by a rule that includes subfolders or looks for extra copies. The preview says so.
+- Files in the bar from any app no longer sometimes stay hidden on a Mac until you type more.
 
 ## 0.16.0
 

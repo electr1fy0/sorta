@@ -47,6 +47,12 @@ pub fn apply(k: &mut Kit, accent: Color) {
     (k.c.text_accent, k.c.icon_accent) = (ink, ink);
 }
 
+/// Marked words on glass, which is grayer than the page: light gray in the light theme, and lighter in the dark one.
+pub fn on_glass(k: &mut Kit) {
+    let glass = Color::srgb(if k.dark { 0x2c2c30 } else { 0xd8d8dc });
+    k.c.text_accent = legible(k.c.text_accent, glass, 4.5);
+}
+
 /// The colors to pick from, for Settings.
 pub fn picker(app: &App, k: &Kit, system: Color) -> El {
     let picked = app.settings.accent.as_deref();

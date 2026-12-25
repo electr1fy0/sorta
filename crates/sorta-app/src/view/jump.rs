@@ -6,7 +6,7 @@ use rune::{Color, Cx, El, Key, KeyEvent, Mods, ScrollSpec, Span, SystemMaterial,
 use rune_kit::{Button, ButtonVariant, Checkbox, Kit, TextInput, glyphs, headless};
 use sorta_core::{Operation, Plan, shown, t};
 
-use super::{ChildIf, divider, files, label, muted, parts, small, theme};
+use super::{ChildIf, accent, divider, files, label, muted, parts, small, theme};
 use crate::global;
 use crate::parts::Host;
 use crate::rows::{self, file_name};
@@ -211,6 +211,7 @@ pub fn window(app: &App, cx: &mut Cx<App>) -> El {
         // Grays get lost on glass, which can be any color. These take some of it on, as the system's do.
         k.c.text_muted = k.c.text_base.alpha(0.75);
         k.c.text_faint = k.c.text_base.alpha(0.6);
+        accent::on_glass(&mut k);
     }
     if let Some((words, changes)) = &app.jump.done {
         let body = frame(&k, cx).child(done(&k, words, !changes.is_empty()));
@@ -248,6 +249,11 @@ pub fn overlay(app: &App, k: &Kit, window: f32, frosted: bool, layer: &mut Vec<E
     if !app.jump.open || app.jump.window {
         return;
     }
+    let mut k = k.clone();
+    if frosted {
+        accent::on_glass(&mut k);
+    }
+    let k = &k;
     let height = (window - TOP - AROUND).max(80.0);
     let found = found(app, k, height);
     let note = app.jump_note().map(|why| muted(k, why).wrap().px(16.0).pb(12.0).key("jump-note"));
