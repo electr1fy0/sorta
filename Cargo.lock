@@ -2424,6 +2424,7 @@ dependencies = [
  "sorta-core",
  "sorta-thumbnail",
  "sorta-update",
+ "sorta-words",
  "sys-locale",
  "tempfile",
  "windows-registry",
@@ -2443,6 +2444,8 @@ dependencies = [
  "serde_json",
  "sorta-core",
  "sorta-update",
+ "sorta-words",
+ "sys-locale",
  "tar",
  "tempfile",
  "zip",
@@ -2515,6 +2518,15 @@ dependencies = [
  "tempfile",
  "ureq",
  "windows-registry",
+]
+
+[[package]]
+name = "sorta-words"
+version = "0.17.1"
+dependencies = [
+ "dunce",
+ "sorta-core",
+ "tempfile",
 ]
 
 [[package]]

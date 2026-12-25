@@ -7,9 +7,9 @@ use sorta_core::i18n::{Lang, language};
 use sorta_core::names::{Block, Pattern, Recipe};
 use sorta_core::{t, tn};
 
-use crate::builder::Split;
 use crate::rename::{Kind, part_name};
 use crate::rows::file_name;
+use sorta_words::Split;
 
 // In plain words
 

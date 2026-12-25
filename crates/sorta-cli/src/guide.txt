@@ -20,8 +20,9 @@ overwritten. Changes to rules, templates and watching happen right away; --dry-r
 Commands
   sort DIR              Sort the folder by its rules.
   do DIR FLAGS          Do something once: say which files and what happens to them.
+  say "WORDS"           Do something once, said in a sentence. See below.
   move DIR [FILE]       Move and rename the files you choose. See below.
-  apply TOKEN           Apply a preview.
+  apply TOKEN           Apply a preview, or several: apply TOKEN TOKEN.
   undo [DIR]            Undo the last change to DIR, or --id ID.
   history [DIR]         Past changes, newest first.
   rules                 The rules of a folder. See below.
@@ -70,6 +71,16 @@ What happens
 
 With new names or tags and no --move or --trash, files stay where they are. A file's ending never
 changes.
+
+In words
+  sorta say "PDFs in Downloads to Work" --json
+  sorta say "screenshots older than a month to Trash" --in ~/Desktop
+
+"say" reads what a person would type in the app's bar, in the app's language or English. Without a
+folder in the words and without --in, it looks in every folder that Sorta has. Nothing is guessed: with
+a word it doesn't know the status is "unclear" and "why" says what is missing. Words that only say which
+files, such as "PDFs over 50 MB", give the status "found" with the files. If you decide what happens,
+the flags of "do" are more exact.
 
 Whole folders
   sorta rules add --in ~/Downloads --folders --older-than "60 days" --move Archive
@@ -214,6 +225,8 @@ Output with --json is one line on stdout:
   Preview  status "preview", token, summary, changes [{id, kind, from, to, size, reason, optional, folder, tags}],
            skipped [{path, reason}], unmatched [path], warnings, duplicate_groups
   Applied  status "applied", id, summary, changes, skipped
+  say      status "preview", "found" or "unclear"; folders [{token, root, summary, changes, skipped}],
+           rule, looked_in, failed [{root, error}]. "apply" with several tokens has folders and failed too.
 
 Paths in results are relative to "root" and use "/". The exit code is 0 for success, 1 for an error
 and 2 for a command that isn't valid. Settings and history live in ~/.sorta, or SORTA_DIR if set.

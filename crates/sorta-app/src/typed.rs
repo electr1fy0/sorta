@@ -1,19 +1,18 @@
 //! A rule typed as a sentence in the builder's search. What is understood fills in the rule as it is typed, and
 //! goes again with the words. Return, a button or a change by hand keeps it.
 
-use std::collections::BTreeSet;
 use std::ops::Range;
-use std::path::{Path, PathBuf};
+use std::path::PathBuf;
 
 use rune::TextEdit;
 use sorta_core::i18n::tr;
 use sorta_core::t;
 
-use crate::builder::{Act, Ask, RuleEditor, Split};
-use crate::jump::{self, Meant};
+use crate::builder::{Act, RuleEditor};
 use crate::rename::NameField;
-use crate::sentence::{self, Reading, Said, Slot};
 use crate::state::App;
+use sorta_words::sentence::{self, Reading, Said, Slot};
+use sorta_words::{Ask, Meant, Split};
 
 /// What a sentence can change in the rule.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -65,7 +64,7 @@ const OFFERED: usize = 3;
 
 impl RuleEditor {
     /// A new rule that says this.
-    #[allow(dead_code)]
+    #[cfg(test)]
     pub fn of_said(said: &Said) -> Self {
         let mut editor = RuleEditor::default();
         editor.apply_said(said);
@@ -270,7 +269,7 @@ impl RuleEditor {
         }
         let own = self.spots.of_path(&self.root).filter(|_| !self.all);
         // Read as the bar reads it. A single word is still a search.
-        let meant = jump::meant(&self.query.text, &self.spots, &self.known_folders, own, Reading::is_sentence);
+        let meant = sorta_words::meant(&self.query.text, &self.spots, &self.known_folders, own, Reading::is_sentence);
         let Meant { reading, places } = meant;
         if !reading.is_sentence() {
             return false;
@@ -310,27 +309,6 @@ impl RuleEditor {
 /// A number for each way to ask, to keep the keys of lines apart.
 fn ask_number(ask: Ask) -> usize {
     Ask::ALL.iter().position(|other| *other == ask).unwrap_or_default()
-}
-
-/// The folders that a sentence could mean: those inside, and those that rules already move files to.
-pub fn folders_of(root: &Path, used: impl Iterator<Item = String>) -> Vec<String> {
-    let mut folders = BTreeSet::new();
-    let inside = std::fs::read_dir(root).into_iter().flatten().flatten();
-    for entry in inside.take(2000) {
-        let name = entry.file_name().to_string_lossy().into_owned();
-        if !name.starts_with('.') && entry.file_type().is_ok_and(|kind| kind.is_dir()) {
-            folders.insert(name);
-        }
-    }
-    for folder in used {
-        let (folder, _) = Split::of(&folder);
-        if !folder.is_empty() && !folder.contains('{') {
-            folders.insert(folder.to_owned());
-        }
-    }
-    let mut folders: Vec<String> = folders.into_iter().collect();
-    folders.sort_by_key(|folder| folder.to_lowercase());
-    folders
 }
 
 impl App {
@@ -381,5 +359,51 @@ impl App {
             words = words
         ));
         true
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_sentence_is_the_same_rule_in_the_builder_and_in_the_bar() {
+        let sentences = [
+            "pdfs to Bills",
+            "pdfs and images older than 2 weeks to Old stuff",
+            "screenshots older than a month to Trash",
+            "photos to Pictures by month",
+            "videos larger than 1 GB or older than a year to Archive",
+            "files from github.com to Code",
+            "pdfs not named draft to Bills",
+            "everything to Stuff",
+            "extra copies to Trash",
+            "empty folders to Trash",
+            "folders older than a year to Archive",
+            "pdfs including subfolders to Bills",
+            "pdfs without subfolders to Bills",
+            "clean up names of pdfs",
+            "pdfs to Bills and clean up the names",
+            "copy pdfs to Backup",
+            "pdfs to Bills and copy to Backup",
+            "rename photos to {date} {name}",
+            "replace draft with final in pdfs",
+            "pdfs in kebab case",
+            "tag pdfs with Work",
+            "pdfs containing \"account statement\" to Bank",
+            "invoices smaller than 2 MB",
+            "pdfs",
+            "to Trash",
+        ];
+        for text in sentences {
+            let mut reading = sentence::read_with(text, &[]);
+            reading.look_in_names(text);
+            let (editor, said) = (RuleEditor::of_said(&reading.said).rule(false), reading.said.rule());
+            match (editor, said) {
+                (Ok(editor), Ok(said)) => assert_eq!(format!("{editor:?}"), format!("{said:?}"), "{text}"),
+                (Err(_), Err(_)) => {}
+                (editor, said) => panic!("{text}: {editor:?} and {said:?}"),
+            }
+        }
     }
 }

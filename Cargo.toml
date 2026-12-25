@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-app", "crates/sorta-thumbnail", "crates/sorta-update", "crates/sorta-read"]
+members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-app", "crates/sorta-thumbnail", "crates/sorta-update", "crates/sorta-read", "crates/sorta-words"]
 # The desktop app pulls in Rune, so plain `cargo build` and `cargo test` skip it.
-default-members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-update"]
+default-members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-update", "crates/sorta-words"]
 
 [workspace.package]
 version = "0.17.1"
@@ -16,6 +16,7 @@ sorta-core = { path = "crates/sorta-core" }
 sorta-read = { path = "crates/sorta-read" }
 sorta-thumbnail = { path = "crates/sorta-thumbnail" }
 sorta-update = { path = "crates/sorta-update" }
+sorta-words = { path = "crates/sorta-words" }
 # Rune is pre-release. Every Rune line must use the same rev; upgrade in its own change.
 rune = { git = "https://github.com/anomalyco/rune", rev = "b687979a634e95f9e10fe6a118adb9117ee73eeb", features = ["native-file-dialog"] }
 rune-kit = { git = "https://github.com/anomalyco/rune", rev = "b687979a634e95f9e10fe6a118adb9117ee73eeb" }

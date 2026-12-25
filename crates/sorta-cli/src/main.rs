@@ -5,6 +5,7 @@ mod output;
 mod rule;
 mod rules;
 mod run;
+mod say;
 mod update;
 mod watch;
 
@@ -66,6 +67,15 @@ enum Command {
         #[arg(long, value_name = "GROUP=PATH")]
         keep: Vec<String>,
     },
+    /// Do something once, said in words: sorta say "PDFs in Downloads to Work"
+    Say {
+        /// Which files, and what happens to them, as in the app's ⌘K bar
+        #[arg(required = true)]
+        words: Vec<String>,
+        /// The folder to look in if the words name none. Without it, that is every folder in Sorta
+        #[arg(long = "in", value_name = "DIR")]
+        within: Option<PathBuf>,
+    },
     /// Show and change the rules of a folder
     Rules {
         /// The folder whose rules these are
@@ -89,9 +99,10 @@ enum Command {
         /// The file with the list. Without it, the list is read from standard input
         list: Option<PathBuf>,
     },
-    /// Apply a preview
+    /// Apply a preview, or those of several folders together
     Apply {
-        token: String,
+        #[arg(required = true, value_name = "TOKEN")]
+        tokens: Vec<String>,
         /// Only these changes
         #[arg(long, value_name = "ID", value_delimiter = ',')]
         only: Option<Vec<String>>,

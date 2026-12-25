@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use rune::{PointerPress, TextEdit};
 use sorta_core::{Job, Request, Rules, Sorta};
 
-use crate::builder::{Act, Ask, Menu, Split, Swap};
+use crate::builder::{Act, Menu, Swap};
 use crate::global;
 use crate::lesson::Task;
 use crate::rename::{Kind, NameField};
@@ -16,6 +16,7 @@ use crate::tray;
 use crate::update::Status;
 use crate::view::RESTING;
 use crate::view::arrivals;
+use sorta_words::{Ask, Split};
 
 const FILES: [(&str, usize); 20] = [
     ("Invoice March.pdf", 48_000),

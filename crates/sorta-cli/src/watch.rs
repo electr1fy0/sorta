@@ -21,19 +21,22 @@ const PATIENCE: Duration = Duration::from_secs(20);
 
 /// The part of the app's settings that matters here.
 #[derive(Default)]
-struct Settings {
-    folders: Vec<(PathBuf, bool)>,
+pub struct Settings {
+    pub folders: Vec<(PathBuf, bool)>,
+    /// The language that someone chose for the app.
+    pub language: Option<String>,
     paused: bool,
     program: Option<PathBuf>,
 }
 
 impl Settings {
-    fn read(sorta: &Sorta) -> Self {
+    pub fn read(sorta: &Sorta) -> Self {
         let data = std::fs::read(sorta.data_dir().join("app.json")).ok();
         let value: Value = data.and_then(|data| serde_json::from_slice(&data).ok()).unwrap_or_default();
         let folder = |folder: &Value| Some((PathBuf::from(folder["path"].as_str()?), folder["automatic"] == true));
         Settings {
             folders: value["folders"].as_array().into_iter().flatten().filter_map(folder).collect(),
+            language: value["language"].as_str().map(str::to_owned),
             paused: value["paused"] == true,
             program: value["program"].as_str().map(PathBuf::from),
         }
@@ -125,7 +128,7 @@ pub fn set(dir: &Path, on: bool, sorta: &Sorta, global: &Global, output: &Output
 }
 
 /// Without the `\\?\` that Windows puts in front of a full path.
-fn plain(path: PathBuf) -> PathBuf {
+pub fn plain(path: PathBuf) -> PathBuf {
     match path.to_str().and_then(|text| text.strip_prefix(r"\\?\")) {
         Some(rest) if rest.as_bytes().get(1) == Some(&b':') => PathBuf::from(rest),
         _ => path,

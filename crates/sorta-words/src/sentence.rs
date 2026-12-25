@@ -10,10 +10,12 @@ use std::ops::Range;
 
 use sorta_core::case::Case;
 use sorta_core::conditions::{Age, Size};
-use sorta_core::config::{Matcher, is_known_type, kind_word};
+use sorta_core::config::{Matcher, Rule, is_known_type, kind_word, split_words};
 use sorta_core::i18n::{Lang, language};
+use sorta_core::names::{Pattern, Recipe, Replace};
+use sorta_core::{Error, Extras, HAS_TAGS, Result, t};
 
-use crate::builder::{Ask, Split};
+use crate::{Ask, Split, question};
 
 /// What a phrase means.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -238,6 +240,66 @@ impl Said {
 }
 
 impl Said {
+    /// The folders that files or copies go to.
+    pub fn targets(&self) -> impl Iterator<Item = &str> {
+        self.folder.iter().chain(&self.copy_to).map(String::as_str)
+    }
+
+    /// The rule that says this, as the rule builder makes it from the same words.
+    pub fn rule(&self) -> Result<Rule> {
+        let mut asks: Vec<(Ask, String)> = Vec::new();
+        for (ask, text) in &self.lines {
+            let ask = *ask;
+            if ask == Ask::Every {
+                asks.clear();
+            } else {
+                asks.retain(|(other, _)| *other != Ask::Every);
+            }
+            let joins = matches!(ask, Ask::Type | Ask::NotType | Ask::From | Ask::NotFrom | Ask::Mostly);
+            match asks.iter_mut().find(|(other, _)| *other == ask) {
+                Some((_, old)) if joins => *old = format!("{}, {text}", old.trim().trim_end_matches(',')),
+                Some((_, old)) if !ask.takes_words() => old.clone_from(text),
+                _ => asks.push((ask, text.clone())),
+            }
+        }
+        let (words, only_if) = question(&asks, self.any, true)?;
+        let folder = self.folder.as_deref().map(|folder| {
+            let (folder, split) = Split::of(folder);
+            let folder = folder.trim().trim_end_matches('/');
+            format!("{folder}{}", self.split.unwrap_or(split).ending())
+        });
+        let folder = folder.filter(|_| !self.trash).unwrap_or_default();
+        let mut names = Recipe::default();
+        if !self.trash {
+            let replace = self.replace.clone().map(|(find, with)| Replace { find, with, regex: false });
+            let pattern = self.rename.as_deref().map(Pattern::parse).transpose()?;
+            names = Recipe { clean: self.clean, replace, pattern, case: self.case, files: None };
+        }
+        let tags = self.tags.iter().flat_map(|tags| split_words(tags)).map(str::to_owned);
+        let tags: Vec<String> = tags.filter(|_| HAS_TAGS && !self.trash).collect();
+        let copy_to = self.copy_to.clone().filter(|_| !self.folders);
+        // New names and tags alone leave files where they are.
+        let changes = !names.changes_nothing() || !tags.is_empty();
+        let stay = !self.trash && folder.is_empty() && copy_to.is_none() && changes;
+        if !stay && !self.trash && folder.is_empty() {
+            return Err(Error::new("invalid_config", t!("choose a folder for these files")));
+        }
+        let also = Extras { copy_to, run: None, tags };
+        Rule {
+            folder,
+            trash: self.trash,
+            stay,
+            subfolders: self.subfolders.unwrap_or(true) && !self.folders,
+            folders: self.folders,
+            words,
+            only_if,
+            names,
+            also,
+            ..Rule::default()
+        }
+        .checked()
+    }
+
     /// Whether a rule can have all of it.
     fn fits_together(&self) -> bool {
         let renames = self.rename.is_some() || self.replace.is_some() || self.clean || self.case.is_some();

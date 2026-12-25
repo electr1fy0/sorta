@@ -2,7 +2,7 @@
 
 use sorta_core::conditions::Age;
 
-use crate::builder::Ask;
+use sorta_words::Ask;
 
 /// How far the pointer goes for one step, in points.
 pub const STEP: f32 = 6.0;

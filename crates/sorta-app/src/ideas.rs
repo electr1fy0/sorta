@@ -5,7 +5,7 @@ use sorta_core::config::{is_known_type, kind_word, kinds};
 use sorta_core::i18n::tr;
 use sorta_core::n;
 
-use crate::builder::Ask;
+use sorta_words::Ask;
 
 /// A condition to pick below the search box.
 #[derive(Debug, Clone, PartialEq, Eq)]

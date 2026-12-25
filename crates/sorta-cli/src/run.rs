@@ -57,17 +57,7 @@ pub fn review(sorta: &Sorta, plan: &Plan, global: &Global, output: &Output) -> R
 
 pub fn apply(sorta: &Sorta, plan: &Plan, selected: Option<&HashSet<String>>, output: &Output) -> Result<Record> {
     let record = sorta.apply(plan, selected, &Job::default())?;
-    let value = json!({
-        "status": "applied",
-        "id": record.id,
-        "root": record.root,
-        "mode": record.mode,
-        "summary": record.summary(),
-        "changes": changes(&record.operations),
-        "skipped": record.skipped,
-        "notes": record.notes,
-    });
-    output.result(value, || {
+    output.result(applied(&record), || {
         let mut text = format!("{}.\n{}", record.summary(), skipped(&record.skipped));
         for note in &record.notes {
             text += &format!("Note: {}: {}\n", visible(&note.path), note.reason);
@@ -78,6 +68,61 @@ pub fn apply(sorta: &Sorta, plan: &Plan, selected: Option<&HashSet<String>>, out
         text
     });
     Ok(record)
+}
+
+/// Applies plans of several folders, which are one change in the app's history.
+pub fn apply_together(sorta: &Sorta, plans: &[Plan], only: Option<&HashSet<String>>, output: &Output) -> Result<()> {
+    let batch = format!("{}-{}", jiff::Timestamp::now().as_nanosecond(), std::process::id());
+    let (mut done, mut failed) = (Vec::new(), Vec::new());
+    for plan in plans {
+        let picked = |op: &&Operation| only.map_or(!op.optional, |only| only.contains(&op.id));
+        let ids: HashSet<String> = plan.operations.iter().filter(picked).map(|op| op.id.clone()).collect();
+        if ids.is_empty() {
+            continue;
+        }
+        // One folder that can't be changed doesn't keep the others from being sorted.
+        match sorta.apply_in_batch(plan, &ids, &batch, &Job::default()) {
+            Ok(record) => done.push(record),
+            Err(error) => failed.push((plan.root.clone(), error)),
+        }
+    }
+    if done.is_empty()
+        && let Some((_, error)) = failed.pop()
+    {
+        return Err(error);
+    }
+    let folders: Vec<Value> = done.iter().map(applied).collect();
+    let errors: Vec<Value> = failed.iter().map(|(root, error)| json!({"root": root, "error": error})).collect();
+    output.result(json!({"status": "applied", "folders": folders, "failed": errors}), || {
+        let mut text = String::new();
+        for record in &done {
+            text += &format!("{}: {}.\n{}", visible(&record.root), record.summary(), skipped(&record.skipped));
+            for note in &record.notes {
+                text += &format!("Note: {}: {}\n", visible(&note.path), note.reason);
+            }
+            if record.can_undo() {
+                text += &format!("To put them back: sorta undo {}\n", quoted_path(&record.root));
+            }
+        }
+        for (root, error) in &failed {
+            text += &format!("{}: {error}\n", visible(root));
+        }
+        text
+    });
+    Ok(())
+}
+
+fn applied(record: &Record) -> Value {
+    json!({
+        "status": "applied",
+        "id": record.id,
+        "root": record.root,
+        "mode": record.mode,
+        "summary": record.summary(),
+        "changes": changes(&record.operations),
+        "skipped": record.skipped,
+        "notes": record.notes,
+    })
 }
 
 /// Asks which changes to make. `None` means the person said no.
@@ -125,7 +170,7 @@ pub fn changes(operations: &[Operation]) -> Vec<Value> {
     operations.iter().map(change).collect()
 }
 
-fn describe(plan: &Plan) -> String {
+pub fn describe(plan: &Plan) -> String {
     let mut text = String::new();
     if plan.operations.is_empty() {
         text += match plan.mode {

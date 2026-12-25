@@ -9,6 +9,8 @@ use std::path::{Path, PathBuf};
 use sorta_core::{Job, Plan, Request, Result, Rules, Sorta, full_path, own, t};
 
 use crate::finished::{Finished, Stayed};
+use sorta_words::roots;
+
 use crate::rows::{file_name, items, rows};
 use crate::state::{App, Folder, Page, next_request, plan_in_steps, sentence};
 
@@ -136,16 +138,6 @@ impl All {
         warnings.dedup();
         warnings
     }
-}
-
-/// The folders with their real paths. One that is listed twice, through a link, is there once.
-pub fn roots(folders: impl Iterator<Item = PathBuf>) -> Vec<(PathBuf, String)> {
-    let mut seen = HashSet::new();
-    let real = folders.map(|path| {
-        let real = dunce::canonicalize(&path).unwrap_or_else(|_| path.clone());
-        (path, real.to_string_lossy().into_owned())
-    });
-    real.filter(|(_, root)| seen.insert(root.clone())).collect()
 }
 
 /// What became of changes to several folders.

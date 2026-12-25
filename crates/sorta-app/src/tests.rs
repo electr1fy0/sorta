@@ -6,7 +6,6 @@ use std::time::{Duration, Instant};
 use rune::TextEdit;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
 
-use crate::builder::Ask;
 use crate::history::{self, Line};
 use crate::lesson::Task;
 use crate::rename::{Kind, NameField};
@@ -17,6 +16,7 @@ use crate::state::{App, Page, Step};
 use crate::system::Trouble;
 use crate::update::Status;
 use crate::view::{arrivals, pages, view};
+use sorta_words::Ask;
 
 const FRAME: f64 = 1.0 / 60.0;
 
@@ -1277,7 +1277,7 @@ fn a_rule_asks_for_more_than_a_name() {
     let mut small = Runtime::new(scenes::demo(), view, (680.0, 460.0), Env { system_dark: false, scale: 1.0 });
     small.update(|app, _| {
         app.new_rule();
-        for ask in crate::builder::Ask::ALL.into_iter().filter(|ask| *ask != crate::builder::Ask::Every) {
+        for ask in Ask::ALL.into_iter().filter(|ask| *ask != Ask::Every) {
             app.add_ask(ask);
         }
     });
@@ -1294,7 +1294,7 @@ fn a_file_without_a_rule_gets_one() {
     ui.rt.update(|app, _| {
         app.new_rule();
         assert!(app.rule.lines.is_empty(), "nothing is filled in from a file");
-        app.rule.add(crate::builder::Ask::Type, ".psd");
+        app.rule.add(Ask::Type, ".psd");
     });
     ui.wait();
     ui.click("rule-save");

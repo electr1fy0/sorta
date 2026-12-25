@@ -7,8 +7,8 @@ use serde_json::json;
 use sorta_core::{Error, Job, Record, Request, Result, Rules, Sorta, Status, Verdict};
 
 use crate::output::{Output, print_line, size, visible};
-use crate::run::{apply, review};
-use crate::{Command, Global, rules, update, watch};
+use crate::run::{apply, apply_together, review};
+use crate::{Command, Global, rules, say, update, watch};
 
 pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
     let sorta = Sorta::from_env()?;
@@ -43,6 +43,9 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
             plan.unmatched.clear();
             review(&sorta, &plan, global, output)?;
         }
+        Command::Say { words, within } => {
+            say::run(&words.join(" "), within.as_deref(), &sorta, global, output)?;
+        }
         Command::Rules { within, command } => {
             rules::run(command.unwrap_or(rules::Command::List), &within, &sorta, global, output)?;
         }
@@ -56,9 +59,15 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
             let moves = read_moves(list.as_deref())?;
             review(&sorta, &sorta.plan_moves(&request(dir), &moves, &job)?, global, output)?;
         }
-        Command::Apply { token, only } => {
-            let plan = sorta.load_preview(&token)?;
-            apply(&sorta, &plan, only.map(|ids| ids.into_iter().collect()).as_ref(), output)?;
+        Command::Apply { tokens, only } => {
+            let plans = tokens.iter().map(|token| sorta.load_preview(token)).collect::<Result<Vec<_>>>()?;
+            let only = only.map(|ids| ids.into_iter().collect());
+            match plans.as_slice() {
+                [plan] => {
+                    apply(&sorta, plan, only.as_ref(), output)?;
+                }
+                plans => apply_together(&sorta, plans, only.as_ref(), output)?,
+            }
         }
         Command::Undo { dir, id } => {
             let record = match (id, dir) {
@@ -118,7 +127,7 @@ fn history(sorta: &Sorta, dir: Option<&Path>, output: &Output) -> Result<()> {
             json!({
                 "id": record.id, "root": record.root, "mode": record.mode, "status": record.status,
                 "created_at": record.created_at, "summary": record.summary(), "count": record.operations.len(),
-                "can_undo": record.can_undo(), "undo_of": record.undo_of, "undone_by": record.undone_by,
+                "can_undo": record.can_undo(), "undo_of": record.undo_of, "undone_by": record.undone_by, "batch": record.batch,
             })
         })
         .collect();

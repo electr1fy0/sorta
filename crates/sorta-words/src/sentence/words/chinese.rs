@@ -1,7 +1,7 @@
 use sorta_core::case::Case;
 
 use super::Lexicon;
-use crate::builder::Split;
+use crate::Split;
 use crate::sentence::Tag;
 
 pub(super) const LEXICON: Lexicon = Lexicon {

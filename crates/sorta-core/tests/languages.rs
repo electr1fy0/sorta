@@ -41,6 +41,7 @@ fn keys() -> BTreeMap<String, bool> {
     let mut files = Vec::new();
     sources(&crates.join("sorta-core/src"), &mut files);
     sources(&crates.join("sorta-app/src"), &mut files);
+    sources(&crates.join("sorta-words/src"), &mut files);
     let line = Regex::new(&format!(r"(?:^|[^\w.])[tn]!\(\s*{TEXT}")).unwrap();
     let count = Regex::new(&format!(r#"(?:\btn!|\bsay_count)\([^"]*?{TEXT},\s*(?:n!\(\s*)?{TEXT}"#)).unwrap();
     let comment = Regex::new(r"(?m)^\s*//.*$").unwrap();

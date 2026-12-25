@@ -5,7 +5,7 @@ use sorta_core::case::Case;
 use sorta_core::i18n::Lang;
 
 use super::Tag;
-use crate::builder::Split;
+use crate::Split;
 
 mod chinese;
 mod french;

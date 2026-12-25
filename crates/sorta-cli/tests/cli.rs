@@ -514,3 +514,69 @@ fn the_undo_command_works_as_printed() {
     let out = shell.env("SORTA_DIR", bench.temp.path().join("data")).output().unwrap();
     assert!(out.status.success() && dir.join("a.txt").exists(), "{line}\n{}", String::from_utf8_lossy(&out.stderr));
 }
+
+/// Adds folders to the sidebar of the app.
+fn in_the_app(bench: &Bench, folders: &[&str]) {
+    let folders: Vec<Value> =
+        folders.iter().map(|name| serde_json::json!({"path": bench.dir.join(name), "automatic": false})).collect();
+    let data = bench.temp.path().join("data");
+    std::fs::create_dir_all(&data).unwrap();
+    let settings = serde_json::json!({"folders": folders, "language": "en"});
+    std::fs::write(data.join("app.json"), settings.to_string()).unwrap();
+}
+
+#[test]
+fn words_sort_files_of_every_folder_as_one_change() {
+    let files =
+        [("Inbox/a.pdf", "a"), ("Inbox/b.txt", "b"), ("Desk/a.pdf", "other"), ("Desk/c.pdf", "c"), ("Work/w.txt", "w")];
+    let bench = Bench::new(&files);
+    in_the_app(&bench, &["Inbox", "Desk", "Work"]);
+    let preview = bench.ok(&["say", "pdfs to Work"]);
+    assert_eq!((&preview["status"], &preview["rule"]["type"]), (&"preview".into(), &serde_json::json!(["pdf"])));
+    let folders = preview["folders"].as_array().unwrap();
+    assert_eq!(folders.len(), 2, "{preview}");
+    assert!(bench.has("Inbox/a.pdf") && bench.has("Desk/a.pdf"));
+
+    let tokens: Vec<&str> = folders.iter().map(|folder| folder["token"].as_str().unwrap()).collect();
+    let applied = bench.ok(&[&["apply"], &tokens[..]].concat());
+    assert_eq!(applied["folders"].as_array().unwrap().len(), 2, "{applied}");
+    // Both files called a.pdf are there.
+    assert!(bench.has("Work/a.pdf") && bench.has("Work/a 2.pdf") && bench.has("Work/c.pdf"));
+    let history = bench.ok(&["history"]);
+    assert!(history[0]["batch"].is_string() && history[0]["batch"] == history[1]["batch"], "{history}");
+    for record in history.as_array().unwrap() {
+        bench.ok(&["undo", "--id", record["id"].as_str().unwrap(), "--yes"]);
+    }
+    assert!(bench.has("Inbox/a.pdf") && bench.has("Desk/a.pdf") && bench.has("Desk/c.pdf"));
+}
+
+#[test]
+fn only_some_files_of_what_the_words_say_move() {
+    let bench = Bench::new(&[("Inbox/a.pdf", "a"), ("Desk/c.pdf", "c"), ("Work/w.txt", "w")]);
+    in_the_app(&bench, &["Inbox", "Desk", "Work"]);
+    let preview = bench.ok(&["say", "pdfs", "to", "Work"]);
+    let folders = preview["folders"].as_array().unwrap();
+    let tokens: Vec<&str> = folders.iter().map(|folder| folder["token"].as_str().unwrap()).collect();
+    let id = folders.iter().flat_map(|folder| folder["changes"].as_array().unwrap());
+    let id = id.clone().find(|op| op["from"] == "c.pdf").unwrap()["id"].as_str().unwrap();
+    bench.ok(&[&["apply"], &tokens[..], &["--only", id]].concat());
+    assert!(bench.has("Inbox/a.pdf") && bench.has("Work/c.pdf"));
+}
+
+#[test]
+fn words_that_are_not_clear_change_nothing() {
+    let bench = Bench::new(&[("Inbox/a.pdf", "a"), ("Desk/c.pdf", "c")]);
+    assert_eq!(bench.error(&["say", "pdfs to Work"]), (1, "no_folders".into()));
+    in_the_app(&bench, &["Inbox", "Desk"]);
+    let unclear = bench.ok(&["say", "pdfs in Nowhere to Work"]);
+    assert_eq!(unclear["status"], "unclear");
+    assert!(unclear["why"].as_str().unwrap().contains("Nowhere"), "{unclear}");
+    assert_eq!(bench.error(&["say", "old pdfs to Work", "--yes"]), (1, "not_understood".into()));
+
+    let found = bench.ok(&["say", "pdfs in Desk", "--yes"]);
+    assert_eq!((&found["status"], &found["folders"][0]["files"][0]["path"]), (&"found".into(), &"c.pdf".into()));
+    let one = bench.ok(&["say", "pdfs to Work", "--in", "Desk"]);
+    assert_eq!(one["looked_in"].as_array().unwrap().len(), 1, "{one}");
+    bench.ok(&["say", "pdfs in Desk to Work", "--yes"]);
+    assert!(bench.has("Desk/Work/c.pdf") && bench.has("Inbox/a.pdf"));
+}

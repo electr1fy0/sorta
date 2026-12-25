@@ -18,13 +18,14 @@ use sorta_core::Kind as Change;
 use sorta_core::case::Case;
 
 use super::{ChildIf, Quiet, SEARCH, centered_under, divider, drawings, files, folder, label, muted, rename, small};
-use crate::builder::{Act, Ask, Hit, Line, Menu as Open, NONE, PAGE, Preview, RuleEditor, Split};
+use crate::builder::{Act, Hit, Line, Menu as Open, NONE, PAGE, Preview, RuleEditor};
 use crate::ideas::Idea;
 use crate::parts::Host;
 use crate::rows::{self, GroupIcon, file_name};
 use crate::rule::rule_sentence;
-use crate::sentence::Slot;
 use crate::state::App;
+use sorta_words::sentence::Slot;
+use sorta_words::{Ask, Split};
 
 /// A line of the rule, and the room for what it is about.
 const LINE: f32 = 36.0;

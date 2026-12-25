@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **sorta say "PDFs in Downloads to Work"** does in a terminal what the ⌘K bar does in the app: it reads the sentence, shows the files and moves them once you agree. **sorta apply** takes several previews at once.
+
 ### Changed
 
 - A part of a typed sentence in the ⌘K bar opens inside the bar, not in a card over it, so it is the same glass as the bar on a Mac and no longer covers the files.

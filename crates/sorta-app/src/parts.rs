@@ -7,9 +7,9 @@ use rune::TextEdit;
 use sorta_core::conditions::{Age, Size};
 use sorta_core::config::kind_word;
 
-use crate::builder::Ask;
-use crate::sentence::{self, Part, What};
 use crate::state::App;
+use sorta_words::Ask;
+use sorta_words::sentence::{self, Part, What};
 
 /// Which box the sentence is typed in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -201,7 +201,7 @@ mod tests {
     use super::*;
 
     fn first(text: &str, of: impl Fn(&What) -> bool) -> Part {
-        sentence::read(text).parts.into_iter().find(|part| of(&part.what)).expect("such a part")
+        sentence::read_with(text, &[]).parts.into_iter().find(|part| of(&part.what)).expect("such a part")
     }
 
     #[test]

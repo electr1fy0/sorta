@@ -7,6 +7,7 @@
 | `sorta-update` | Finding, checking and installing new versions, for both programs |
 | `sorta-thumbnail` | Small pictures of files, from macOS and Windows |
 | `sorta-read` | Text in pictures and scans, read by the system |
+| `sorta-words` | What typed sentences mean, for the app and the command |
 | `sorta-app` | The desktop app, built with [Rune](https://github.com/anomalyco/rune) |
 
 Both programs call `sorta-core` directly. The app does slow work on other threads and sends the
@@ -193,7 +194,7 @@ opened when a rule with a condition could win.
 ## Typed rules
 
 The search of the rule builder also takes a whole rule, such as `screenshots older than a week to Trash`
-(`sorta-app/src/sentence.rs` reads it, `typed.rs` puts it in the builder). There is no model and no guessing:
+(`sorta-words/src/sentence.rs` reads it, `sorta-app/src/typed.rs` puts it in the builder). There is no model and no guessing:
 
 - A language is a list of phrases (`sentence/words.rs` and `sentence/words/`), and `{}` in one is where an age, a
   size, a website or someone's own words go. The app's language and English are read together.
@@ -209,7 +210,7 @@ The search of the rule builder also takes a whole rule, such as `screenshots old
 - Under the box, each understood part is shown with what it became (`view/parts.rs`). Pressing one offers other
   ages, sizes, kinds or folders, taking it out, or looking for its words in names (which puts them in quotes).
   Each change is made to the words, which are then read again (`parts.rs`), so the two never disagree.
-- The bar and the rule builder read a sentence the same way (`jump::meant`). What a rule can't do, such as looking
+- The bar, the rule builder and `sorta say` read a sentence the same way (`meant` in `sorta-words/src/spots.rs`). What a rule can't do, such as looking
   in another folder, is said under the box, and the rule isn't saved or run.
 - A change to the phrases needs its case in `sentence/tests.rs`, which has a list of sentences for each language.
 
@@ -686,6 +687,19 @@ The app owns watching and the list of folders, and only the app writes `app.json
   Then it waits until `app.json` says so. The app notes its own path there (`program`) so that it can be found.
 - A folder that gets rules from the command goes into the list `added` in Sorta's data folder. The app takes it from
   there and shows the folder. Saving rules doesn't watch anything, and the command says so each time.
+
+`sorta say WORDS` does what the ⌘K bar does. The crate `sorta-words` reads the words, finds the folders they name and
+plans each folder, for the bar and the command alike. The words are read in the app's language and English; what the
+command says is English. In JSON it answers `unclear`, `found` or `preview`, and a preview has a token for each
+folder. `sorta apply` takes several tokens and makes them one change in History.
+
+### The Raycast extension
+
+`raycast/` is an extension for Raycast that only runs the command with `--json`: `say` and `apply` for **Sort Files**,
+`watch`, `unwatch` and `sort` for **Sorted Folders**, `history` and `undo` for **Undo Sorting**. It reads no words and
+decides nothing about files itself. What Return does is the preview on screen, by its tokens, and until the answer for
+the words in the field is there Return does nothing. It finds the command through `program` in `app.json`, or where the
+installers put it. `npm run dev` in that folder adds it to Raycast, and `npm run publish` sends it to Raycast's store.
 
 ## A new folder and the first launch
 

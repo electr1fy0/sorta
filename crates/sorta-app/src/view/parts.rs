@@ -10,11 +10,12 @@ use sorta_core::i18n::tr;
 use sorta_core::t;
 
 use super::{ChildIf, Quiet, label, small};
-use crate::builder::{Act, Ask};
-use crate::jump::name_of;
+use crate::builder::Act;
 use crate::parts::{self, Host};
-use crate::sentence::{Part, What};
 use crate::state::App;
+use sorta_words::Ask;
+use sorta_words::name_of;
+use sorta_words::sentence::{Part, What};
 
 fn key(host: Host) -> &'static str {
     match host {
@@ -23,7 +24,7 @@ fn key(host: Host) -> &'static str {
     }
 }
 
-fn places(app: &App, host: Host) -> &crate::jump::Spots {
+fn places(app: &App, host: Host) -> &sorta_words::Spots {
     match host {
         Host::Rule => &app.rule.spots,
         Host::Bar => &app.jump.spots,

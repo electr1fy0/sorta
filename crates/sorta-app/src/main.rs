@@ -26,7 +26,6 @@ mod rule;
 #[cfg(any(test, debug_assertions))]
 mod scenes;
 mod scrub;
-mod sentence;
 mod settings;
 mod shortcuts;
 mod show;

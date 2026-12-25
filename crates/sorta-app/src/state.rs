@@ -2230,13 +2230,4 @@ fn each(ids: &[String], work: impl Fn(&str) -> Result<Record>) -> Result<Record>
 }
 
 /// Whether there are copies in the holding folder to delete.
-/// An error as something to read.
-pub fn sentence(error: &Error) -> String {
-    let text = error.to_string();
-    let mut chars = text.chars();
-    let mut text: String = chars.next().map(|c| c.to_uppercase().chain(chars).collect()).unwrap_or_default();
-    if !text.ends_with(['.', '!', '?', '。', '！', '？', '।']) {
-        text.push_str(t!("."));
-    }
-    text
-}
+pub use sorta_words::as_sentence as sentence;

@@ -4,235 +4,20 @@
 //! other app it is the same bar.
 
 use std::collections::HashSet;
-use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use rune::{TextEdit, Tx};
-use sorta_core::config::Rule;
-use sorta_core::{Job, Kind as Change, Operation, Plan, Request, Rules, own, t};
+use sorta_core::{Job, Kind as Change, Operation, Plan, t};
+use sorta_words::{Planned, Spots, Understood, as_sentence, longer_name, name_of, plan_once, roots, understand};
 
-use crate::all;
 use crate::builder::RuleEditor;
 use crate::finished::{Finished, Stayed};
 use crate::lesson::Task;
 use crate::parts::Picked;
-use crate::rows::{count_items, file_name};
-use crate::sentence::{self, Part, Place, Reading};
-use crate::state::{App, Page, sentence as sentence_of};
-use crate::typed::folders_of;
-
-/// What the typed words say.
-#[derive(Debug, Clone, Default)]
-pub struct Understood {
-    /// The words that mean something, which light up.
-    pub known: Vec<Range<usize>>,
-    /// Only once every word is understood and they say which files and what happens to them. Anything less could
-    /// move files that nobody meant.
-    pub rule: Option<Rule>,
-    /// The words say which files and nothing about them yet, so `rule` only finds them.
-    pub finds: bool,
-    /// What is still in the way.
-    pub why_not: Option<String>,
-    /// Only the word at the end isn't understood, which may not be finished yet.
-    pub typing: bool,
-    /// The folders to look in, by their number among the spots. Without any, it is all of them.
-    pub places: Vec<usize>,
-    /// What each part of the words became.
-    pub parts: Vec<Part>,
-}
-
-/// A folder that nobody has, so that no file counts as being there already.
-const NOWHERE: &str = "Sorta \u{2063}found";
-
-/// A folder that the words can name.
-#[derive(Debug, Clone)]
-pub struct Spot {
-    pub path: PathBuf,
-    /// The folder of the sidebar that it is in, if it isn't one itself.
-    pub inside: Option<PathBuf>,
-}
-
-/// The folders that the words can name, and what each can be called.
-#[derive(Debug, Clone, Default)]
-pub struct Spots {
-    pub all: Vec<Spot>,
-    places: Vec<Place>,
-}
-
-impl Spots {
-    /// The folders of the sidebar, and those right inside them.
-    pub fn of(roots: &[PathBuf]) -> Self {
-        let mut spots = Spots::default();
-        for path in roots {
-            let names = vec![name_of(path), longer_name(path), written(path), path.to_string_lossy().into_owned()];
-            spots.all.push(Spot { path: path.clone(), inside: None });
-            spots.places.push(Place { names, saved: true });
-        }
-        let saved: Vec<String> = roots.iter().map(|path| name_of(path).to_lowercase()).collect();
-        for root in roots {
-            for name in folders_of(root, std::iter::empty()) {
-                let path = root.join(&name);
-                if roots.contains(&path) {
-                    continue;
-                }
-                let mut names = vec![longer_name(&path), written(&path), path.to_string_lossy().into_owned()];
-                // A folder of the sidebar is meant by its name first.
-                if !saved.contains(&name.to_lowercase()) {
-                    names.push(name);
-                }
-                spots.all.push(Spot { path, inside: Some(root.clone()) });
-                spots.places.push(Place { names, saved: false });
-            }
-        }
-        spots
-    }
-
-    pub fn of_path(&self, path: &Path) -> Option<usize> {
-        self.all.iter().position(|spot| spot.path == path)
-    }
-
-    pub fn saved(&self) -> impl Iterator<Item = usize> {
-        self.all.iter().enumerate().filter(|(_, spot)| spot.inside.is_none()).map(|(at, _)| at)
-    }
-
-    /// The folder of the sidebar that these words name, such as `Work` or `work/2025`, and what comes after it.
-    fn saved_called<'a>(&self, words: &'a str) -> Option<(&Path, &'a str)> {
-        let words = words.trim_end_matches(['/', '\\']);
-        let (name, rest) = words.split_once(['/', '\\']).unwrap_or((words, ""));
-        let found = sentence::place_called(name, &self.places)?;
-        let [at] = found.as_slice() else { return None };
-        Some((&self.all[*at].path, rest))
-    }
-
-    /// Where files go that are sorted to `folder`, which was said with these folders to look in.
-    fn destination(&self, folder: &str, places: &[usize], inside: &[usize]) -> String {
-        if sorta_core::is_elsewhere(folder) {
-            return folder.to_owned();
-        }
-        let full = |path: &Path, rest: &str| {
-            let path = if rest.is_empty() { path.to_path_buf() } else { path.join(rest) };
-            path.to_string_lossy().into_owned()
-        };
-        if let [at] = inside {
-            return full(&self.all[*at].path, folder);
-        }
-        if let [at] = places {
-            let spot = &self.all[*at];
-            // What is there already is meant before a folder of the same name elsewhere.
-            if spot.path.join(folder).is_dir() {
-                return folder.to_owned();
-            }
-            if let Some(beside) = spot.inside.as_ref().map(|root| root.join(folder)).filter(|path| path.is_dir()) {
-                return full(&beside, "");
-            }
-        }
-        match self.saved_called(folder) {
-            Some((path, rest)) => full(path, rest),
-            None => folder.to_owned(),
-        }
-    }
-}
-
-pub fn name_of(path: &Path) -> String {
-    file_name(&path.to_string_lossy()).to_owned()
-}
-
-/// Its name with that of the folder that it is in, which tells two of the same name apart.
-fn longer_name(path: &Path) -> String {
-    match path.parent().and_then(Path::file_name) {
-        Some(parent) => format!("{}/{}", parent.to_string_lossy(), name_of(path)),
-        None => name_of(path),
-    }
-}
-
-/// As people write it, with `~`.
-fn written(path: &Path) -> String {
-    sorta_core::shown(&path.to_string_lossy())
-}
-
-/// What typed words say, in the bar and in the rule builder alike.
-pub struct Meant {
-    pub reading: Reading,
-    /// The folders to look in, by their number among the spots. Without any, it is all of them.
-    pub places: Vec<usize>,
-}
-
-/// Reads what was typed. With `names`, words that mean nothing else are looked for in the names of files.
-/// `here` is the folder that is meant when the words name none.
-pub fn meant(
-    text: &str,
-    spots: &Spots,
-    folders: &[String],
-    here: Option<usize>,
-    names: impl Fn(&Reading) -> bool,
-) -> Meant {
-    let mut reading = sentence::read_with(text, &spots.places);
-    if names(&reading) {
-        reading.look_in_names(text);
-    }
-    reading.spell(folders);
-    let mut places = reading.places.clone();
-    if !reading.not_places.is_empty() {
-        if places.is_empty() {
-            places = spots.saved().collect();
-        }
-        places.retain(|at| !reading.not_places.contains(at));
-    }
-    places.sort_unstable();
-    places.dedup();
-    let near: Vec<usize> = here.filter(|_| reading.places.is_empty()).into_iter().collect();
-    let near = if near.is_empty() { &reading.places } else { &near };
-    for target in [&mut reading.said.folder, &mut reading.said.copy_to].into_iter().flatten() {
-        *target = spots.destination(target, near, &reading.inside);
-    }
-    Meant { reading, places }
-}
-
-fn understand(text: &str, spots: &Spots, folders: &[String]) -> Understood {
-    let Meant { reading, places } = meant(text, spots, folders, None, |_| true);
-    // The word that is still being typed isn't a mistake yet.
-    let lost = reading.unknown.iter().find(|range| range.end < text.len()).or_else(|| reading.unknown.first());
-    let says_nothing = !reading.asks() && !reading.said.acts();
-    let typing = lost.map_or(says_nothing, |range| range.end == text.len());
-    let why_not = match &reading.no_place {
-        Some(name) => Some(t!("There is no folder \u{201c}{name}\u{201d} to look in", name = name)),
-        None => lost.map(|range| {
-            let words = text.get(range.clone()).unwrap_or_default();
-            t!("Sorta doesn't understand \u{201c}{words}\u{201d}", words = words)
-        }),
-    };
-    let known = reading.lit.clone();
-    let parts = reading.parts.clone();
-    let mut read = Understood { known, why_not, typing, places, parts, ..Understood::default() };
-    if !reading.unknown.is_empty() {
-        return read;
-    }
-    if read.places.is_empty() && !reading.not_places.is_empty() {
-        read.why_not = Some(t!("no folder is left to look in").to_owned());
-        return read;
-    }
-    let mut editor = RuleEditor::of_said(&reading.said);
-    let first = read.places.first().copied().unwrap_or_default();
-    editor.root = spots.all.get(first).map(|spot| spot.path.clone()).unwrap_or_default();
-    read.finds = reading.asks() && !reading.said.acts();
-    if read.finds {
-        // A rule has to say where files go. Nothing goes there: Return and the button stay off.
-        editor.folder = TextEdit::new(NOWHERE);
-    }
-    let rule = match editor.refused() {
-        Some(why) => Err(why),
-        None if !reading.asks() => Err(t!("say which files it is for").to_owned()),
-        None if !read.finds && !reading.said.acts() => Err(t!("add what happens to these files").to_owned()),
-        None => editor.rule(false).map_err(|e| sentence_of(&e)),
-    };
-    match rule {
-        Ok(rule) => read.rule = Some(rule),
-        Err(why) => read.why_not = Some(why),
-    }
-    read
-}
+use crate::rows::count_items;
+use crate::state::{App, Page};
 
 #[derive(Default)]
 pub struct Jump {
@@ -389,21 +174,11 @@ impl App {
     /// The folders of the sidebar that are there now.
     pub fn saved_roots(&self) -> Vec<PathBuf> {
         let there = self.settings.folders.iter().map(|folder| folder.path.clone()).filter(|path| path.is_dir());
-        all::roots(there).into_iter().map(|(path, _)| path).collect()
+        roots(there).into_iter().map(|(path, _)| path).collect()
     }
 
     fn open_jump_in(&mut self, roots: Vec<PathBuf>) {
-        let mut used = Vec::new();
-        for root in &roots {
-            let document = self.sorta.config(Some(root), &Rules::Automatic).ok();
-            let rules = document.iter().flat_map(|document| &document.config.rules);
-            used.push((root, rules.map(|rule| rule.folder.clone()).collect::<Vec<_>>()));
-        }
-        let mut folders: Vec<String> =
-            used.into_iter().flat_map(|(root, rules)| folders_of(root, rules.into_iter())).collect();
-        folders.sort();
-        folders.dedup();
-        let spots = Spots::of(&roots);
+        let (spots, folders) = Spots::look(&self.sorta, &roots);
         self.jump = Jump { open: true, roots, spots, folders, ..Jump::default() };
     }
 
@@ -441,37 +216,17 @@ impl App {
         jump.plans.clear();
         (jump.unticked, jump.ticked) = Default::default();
         jump.read = read;
-        let places = &jump.read.places;
-        let all: Vec<usize> = if places.is_empty() { jump.spots.saved().collect() } else { places.clone() };
-        jump.roots = all.into_iter().map(|at| jump.spots.all[at].path.clone()).collect();
+        jump.roots = jump.spots.paths(&jump.read.places);
         jump.asked = false;
         // A command only runs for a rule that someone saved with it.
         let Some(rule) = jump.read.rule.clone().filter(|rule| rule.also.run.is_none()) else { return self.fit_bar() };
         jump.working = true;
         let (roots, search) = (jump.roots.clone(), jump.search.clone());
-        let saved: Vec<PathBuf> = jump.spots.saved().map(|at| jump.spots.all[at].path.clone()).collect();
+        let saved = jump.spots.paths(&[]);
         self.run(move |sorta, link| {
             let job = Job { cancelled: Some(&search), progress: None };
-            // Also the folders that aren't looked in keep their files.
-            let names: Vec<String> =
-                all::roots(roots.iter().cloned().chain(saved)).into_iter().map(|(_, root)| root).collect();
-            let real = all::roots(roots.into_iter());
-            let (mut plans, mut stuck) = (Vec::new(), None);
-            for (at, (root, _)) in real.iter().enumerate() {
-                let request = Request { root: root.clone(), ..Request::default() };
-                let result = sorta
-                    .config(Some(root), &Rules::Automatic)
-                    .and_then(|document| sorta.plan_once(&request, &rule, &document.config, &job));
-                match result {
-                    Ok(mut plan) => {
-                        // A folder inside another one keeps its files to itself.
-                        own(&names, at, &mut plan);
-                        plans.push(plan);
-                    }
-                    Err(e) if e.code == "cancelled" => return,
-                    Err(e) => stuck = Some(sentence_of(&e)),
-                }
-            }
+            let Ok(Planned { plans, failed }) = plan_once(sorta, &rule, &roots, &saved, &job) else { return };
+            let stuck = failed.last().map(|(_, e)| as_sentence(e));
             link.send(move |app| {
                 // Something else may have been typed since.
                 if app.jump.open && Arc::ptr_eq(&app.jump.search, &search) {
