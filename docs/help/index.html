@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Describes Sorta 0.16.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<!-- Describes Sorta 0.17.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -155,6 +155,16 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 .time { display: flex; align-items: center; justify-content: center; gap: 12px; min-height: 40px; font-size: 14px; }
 .time input { width: min(260px, 60%); height: 40px; accent-color: #fff; cursor: pointer; }
 
+.inside { position: relative; display: grid; grid-template-columns: repeat(3, 1fr); max-width: 340px; margin: 16px auto 14px; font-size: 13px; color: #ffffffcc; }
+.inside > div > .box { width: min(92px, 88%); margin-inline: auto; }
+.inside > div:first-of-type > .box { visibility: hidden; }
+.inside b { display: block; width: max-content; margin: 4px auto 0; padding: 0 9px; font-size: 11px; color: #111216; background: #fff; border-radius: 99px; visibility: hidden; }
+.inside.own b { visibility: visible; }
+.inside .file { left: calc(16.67% - 21px); top: 8px; width: 42px; height: 52px; transform: rotate(-9deg); transition: left .6s cubic-bezier(.3, 1.15, .5, 1), top .6s, transform .6s; }
+.inside .held { left: calc(50% - 21px); top: 2px; transform: rotate(7deg); }
+.inside.done .loose, .inside.done.deep .held { left: calc(83.33% - 21px); top: 14px; transform: rotate(-6deg) scale(.85); }
+.inside.done.deep .held { transform: rotate(10deg) scale(.85); transition-delay: 90ms; }
+
 .copies { display: flex; justify-content: center; align-items: flex-start; gap: clamp(8px, 3vw, 22px); height: 122px; margin-bottom: 14px; }
 .copies > div { position: relative; width: 82px; font-size: 12px; color: #ffffffcc; transition: transform .55s cubic-bezier(.5, 0, .4, 1), opacity .3s .25s; }
 .copies > div > svg { display: block; width: 72px; height: 88px; margin-bottom: 6px; }
@@ -236,6 +246,9 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   .play { padding-inline: 12px; }
   .slot { font-size: 12px; }
   .file { --drop: 62px; left: calc(50% - 19px); width: 38px; height: 47px; }
+  .inside .file { left: calc(16.67% - 15px); width: 30px; height: 37px; }
+  .inside .held { left: calc(50% - 15px); }
+  .inside.done .loose, .inside.done.deep .held { left: calc(83.33% - 15px); top: 12px; }
   h2 i { width: 40px; height: 30px; }
 }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
@@ -336,7 +349,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   </article>
   <article class="fold" id="looks">
     <h3>Make it yours</h3>
-    <p>Right-click a folder in the sidebar to pick its icon and a color for its lines. In <b class="ui">Settings</b>, under <b class="ui">Appearance</b>, <b class="ui">Theme</b> is <b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</p>
+    <p>Right-click a folder in the sidebar to pick its icon and a color for its lines. There are many icons, so there is a search, in your language or in English. In <b class="ui">Settings</b>, under <b class="ui">Appearance</b>, <b class="ui">Theme</b> is <b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</p>
     <p>Drag the folders in the sidebar into the order you want, or move the one in focus with <kbd>⌥ ↑</kbd> and <kbd>⌥ ↓</kbd>, or Alt with the arrows on Windows and Linux. A folder’s page has its path as the title, such as <code>~/Downloads</code>.</p>
   </article>
   <article class="fold" id="language" data-words="language languages translation spanish español german deutsch french français portuguese português hindi हिन्दी japanese 日本語 chinese 中文">
@@ -418,8 +431,9 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   </article>
   <article class="fold" id="typing" data-words="command bar quick type global shortcut hotkey any app sentence once ctrl k">
     <h3>Type what to sort</h3>
-    <p>Press <kbd>⌘ K</kbd> (<kbd>Ctrl K</kbd>) and type what to do, such as <code>move last week’s PDFs to Work</code>. You see the files, can leave any out, and press Return. No rule is saved, and <b class="ui">Undo</b> takes it back. Words that only say which files, such as <code>PDFs over 50 MB</code>, list them. On <b class="ui">All folders</b> it works on every folder. <b class="ui">Keep as a rule</b> opens it in the rule builder, when the files are all in one folder.</p>
-    <p><kbd>Ctrl Option K</kbd> (<kbd>Ctrl Alt K</kbd>) opens the same bar from any app, over every folder, without Sorta’s window. Sorta has to be running. Change the keys or turn them off in <b class="ui">Settings</b>. On Linux with Wayland, your desktop may ask first, pick other keys, or not offer this at all.</p>
+    <p>Press <kbd>⌘ K</kbd> (<kbd>Ctrl K</kbd>) and type what to do, such as <code>move last week’s PDFs to Work</code>. You see the files, can leave any out, and press Return. No rule is saved, and <b class="ui">Undo</b> takes it back. Words that only say which files, such as <code>PDFs over 50 MB</code>, list them. <b class="ui">Keep as a rule</b> opens it in the rule builder, when the files are all in one folder.</p>
+    <p>It looks in every folder of your sidebar, also with another folder open. Name the folder to look only there, as in <code>PDFs in Downloads to Work</code>, or leave one out with <code>except in Work</code>. A folder right inside one of yours can be named too. Over an open folder the bar starts with <code>In Downloads,</code> already typed. Delete that to look everywhere.</p>
+    <p><kbd>Ctrl Option K</kbd> (<kbd>Ctrl Alt K</kbd>) opens the same bar from any app, without Sorta’s window. It starts empty. Sorta has to be running. Change the keys or turn them off in <b class="ui">Settings</b>. On Linux with Wayland, your desktop may ask first, pick other keys, or not offer this at all.</p>
   </article>
   <article class="fold">
     <h3>All folders at once</h3>
@@ -431,7 +445,30 @@ article.fold + article:not(.fold) { margin-top: 34px; }
   <article class="fold" id="subfolders">
     <h3>Folders inside the folder</h3>
     <p>A rule about files looks at the files lying loose in your folder, and leaves the folders in it as they are. To move those folders themselves, make a <a href="#folder-rules">rule about folders</a>.</p>
-    <p>To take their files too, turn on <b class="ui">Include subfolders</b> next to <b class="ui">Condition</b> in the rule. It is on for new rules, and off for ready-made ones and templates. Projects and the folders that your rules fill are left alone. Look through the list before you move, because those files leave their subfolder.</p>
+    <p>To take their files too, turn on <b class="ui">Include subfolders</b> next to <b class="ui">Condition</b> in the rule. It is on for new rules, and off for ready-made ones and templates. Projects and folders with rules of their own are left alone, and so mostly are the folders that your rules fill. <a href="#nested">Which rules win</a>. Look through the list before you move, because those files leave their subfolder.</p>
+  </article>
+  <article class="fold" id="nested" data-words="subfolder subfolders nested folder inside folder own rules which rules win precedence priority override parent child">
+    <h3>Which rules win in folders inside folders</h3>
+    <p>Say <code>School</code> is inside <code>Downloads</code>, and a rule of <code>Downloads</code> moves PDFs to <code>Papers</code>. Pick a case, then sort.</p>
+    <div class="play plum" data-play="nested">
+      <div class="picks" role="group" aria-label="Cases to try">
+        <button type="button" aria-pressed="true" data-case="own">School has its own rules</button>
+        <button type="button" aria-pressed="false" data-case="deep">Include subfolders is on</button>
+        <button type="button" aria-pressed="false" data-case="plain">Neither</button>
+      </div>
+      <div class="inside own" aria-hidden="true">
+        <svg class="file loose"><use href="#f-doc"/></svg>
+        <svg class="file held"><use href="#f-doc"/></svg>
+        <div><span class="box"><svg viewBox="0 0 160 120"><use href="#back"/></svg><svg viewBox="0 0 160 120"><use href="#lid"/></svg></span>Loose</div>
+        <div><span class="box"><svg viewBox="0 0 160 120"><use href="#back"/></svg><svg viewBox="0 0 160 120"><use href="#lid"/></svg></span>School<b>own rules</b></div>
+        <div><span class="box"><svg viewBox="0 0 160 120"><use href="#back"/></svg><svg viewBox="0 0 160 120"><use href="#lid"/></svg></span>Papers</div>
+      </div>
+      <button type="button" class="go">Sort Downloads</button>
+      <p role="status">Two PDFs. One is loose, one is in School.</p>
+    </div>
+    <p>Rules of its own always win: <code>Downloads</code> leaves <code>School</code> alone, even with <b class="ui">Include subfolders</b> on, and the list says why. A folder has them once you give it some or choose <b class="ui">Start empty</b>. Without them, <code>School</code>’s files only move if a rule of <code>Downloads</code> has <b class="ui">Include subfolders</b> on.</p>
+    <p><b class="ui">All folders</b> goes by the folder in your sidebar nearest to each file. A sentence typed with <kbd>⌘ K</kbd> uses only that sentence, not saved rules. Watching takes only files that arrive directly in the watched folder. A <a href="#folder-rules">rule about folders</a> never moves a folder with rules of its own, or one holding it.</p>
+    <p><b class="ui">Include subfolders</b> passes by the folders your rules fill, except to find extra copies, give new names or take old files by <b class="ui">Age</b>. <a href="#protected">Projects and apps</a> are never looked into. Within one folder’s rules, the <a href="#two-rules">top rule wins</a>.</p>
   </article>
   <article class="fold">
     <h3>If a name is taken</h3>
@@ -708,7 +745,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
     <h3>Finder tags on a Mac</h3>
     <p>The condition <b class="ui">Tag</b> takes files that have a Finder tag, or that don’t. The action <b class="ui">Add a Finder tag</b> puts one on, with or without moving the file. The tags that are already there stay, and <b class="ui">Undo</b> takes off only what was added. Windows and Linux don’t have these.</p>
   </article>
-  <article>
+  <article id="two-rules">
     <h3>When two rules fit</h3>
     <p>The top one wins, also between a rule about files and a rule about folders. A file rule with <b class="ui">Include subfolders</b> that is above takes its files out first, and then the folder moves. A folder rule above keeps the whole folder together, and when the folder has to stay, the rules below leave its files alone.</p>
     <p>To change the order, drag a rule by its dots. From the keyboard, go to the dots and press <kbd>⌥ ↑</kbd> or <kbd>⌥ ↓</kbd>, or Alt with the arrows on Windows and Linux.</p>
@@ -1357,6 +1394,22 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
         note.querySelector("s").textContent = button.dataset.was;
         note.querySelector("b").lastChild.textContent = button.dataset.now;
       });
+    } else if (kind === "nested") {
+      const room = scene.querySelector(".inside");
+      const say = () => {
+        const done = room.classList.contains("done"), is = room.classList;
+        go.textContent = done ? "Undo" : "Sort Downloads";
+        note.textContent = !done ? "Two PDFs. One is loose, one is in School."
+          : is.contains("deep") ? "Both PDFs are in Papers, also the one from School."
+          : `The loose PDF is in Papers. The one in School stays${is.contains("own") ? ", because School has its own rules" : ""}.`;
+      };
+      for (const button of picks) button.addEventListener("click", () => {
+        press(button);
+        room.classList.remove("own", "deep", "plain");
+        room.classList.add(button.dataset.case);
+        say();
+      });
+      go.addEventListener("click", () => { room.classList.toggle("done"); say(); });
     } else if (kind === "rules") {
       const folder = note.querySelector(".to svg").outerHTML;
       for (const button of picks) button.addEventListener("click", () => {
