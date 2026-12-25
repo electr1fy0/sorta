@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.17.1
+
+Typed sentences leave out everything you say to leave out, and many rare cases in sorting and undo are fixed.
 
 ### Fixed
 
@@ -35,7 +37,6 @@ The `sorta` command:
 - File names with control characters in them can't change what the terminal shows, and the `sorta undo` command it prints works for folders with quotes or `$` in their names.
 - Folders that can't be opened are named, and `sorta recover` says what to do about files that it can't put back.
 
-||||||| parent of 551625a (fix: frost the card that opens from a part in the typing bar, on a Mac)
 ## 0.17.0
 
 Say where to look when you type a sort, see what each word became, and pick your own color and icon.
