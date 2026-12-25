@@ -1,0 +1,87 @@
+{
+  "$schema": "https://www.raycast.com/schemas/extension.json",
+  "name": "sorta",
+  "title": "Sorta",
+  "description": "Sort files by typing what you want, preview every change, and undo it.",
+  "icon": "icon.png",
+  "author": "electr1fy0",
+  "license": "MIT",
+  "platforms": [
+    "macOS",
+    "Windows"
+  ],
+  "categories": [
+    "Productivity",
+    "System"
+  ],
+  "keywords": [
+    "files",
+    "folders",
+    "downloads",
+    "organize",
+    "rename"
+  ],
+  "commands": [
+    {
+      "name": "sort-files",
+      "title": "Sort Files",
+      "description": "Type which files and where they go, such as “PDFs in Downloads to Work”, and see them before they move.",
+      "mode": "view",
+      "keywords": [
+        "move",
+        "tidy",
+        "trash"
+      ]
+    },
+    {
+      "name": "folders",
+      "title": "Sorted Folders",
+      "description": "Sort a folder by its rules, or turn watching for new files on or off.",
+      "mode": "view",
+      "keywords": [
+        "watch",
+        "rules"
+      ]
+    },
+    {
+      "name": "undo",
+      "title": "Undo Sorting",
+      "description": "See past changes and put the files back.",
+      "mode": "view",
+      "keywords": [
+        "history",
+        "restore"
+      ]
+    }
+  ],
+  "preferences": [
+    {
+      "name": "command",
+      "title": "Sorta Command",
+      "description": "Only needed if Sorta is installed in an unusual place.",
+      "type": "textfield",
+      "required": false,
+      "placeholder": "Found automatically"
+    }
+  ],
+  "dependencies": {
+    "@raycast/api": "^2.18.1",
+    "@raycast/utils": "^2.3.3"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "^2.2.0",
+    "@types/node": "26.6.5",
+    "@types/react": "19.3.0",
+    "eslint": "^10.0.0",
+    "prettier": "^3.10.3",
+    "typescript": "^6.0.3"
+  },
+  "scripts": {
+    "build": "ray build",
+    "dev": "ray develop",
+    "fix-lint": "ray lint --fix",
+    "lint": "ray lint",
+    "test": "node --test test/*.test.ts",
+    "publish": "npx @raycast/api@latest publish"
+  }
+}
