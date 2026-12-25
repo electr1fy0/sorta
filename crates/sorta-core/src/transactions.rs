@@ -6,7 +6,7 @@
 use crate::rewind::Disk;
 use crate::t;
 use std::borrow::Cow;
-use std::collections::{BTreeSet, HashMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashMap, HashSet};
 use std::fs::{File, TryLockError};
 use std::io;
 use std::path::{MAIN_SEPARATOR_STR, Path, PathBuf, is_separator};
@@ -247,10 +247,12 @@ impl Sorta {
             }
         }
         if !notes.is_empty() {
-            let _lock = self.lock(job)?;
-            record = self.find(&record.id)?;
             record.notes.append(&mut notes);
-            self.save(&record)?;
+            // The files have moved, so notes that can't be kept are no reason to say that this failed.
+            let _ = self.lock(&Job::default()).and_then(|_lock| {
+                let kept = Record { notes: record.notes.clone(), ..self.find(&record.id)? };
+                self.save(&kept)
+            });
         }
         Ok(record)
     }
@@ -334,6 +336,7 @@ impl Sorta {
         step("saved intent")?;
 
         let mut mover = Mover::new(&record, step);
+        mover.check_sets();
         let mut moved_all = Ok(());
         for turn in turns(&record.operations, record.undo_of.is_some()) {
             mover.turn = turn;
@@ -362,6 +365,7 @@ impl Sorta {
                 remove_emptied_copies(&root.path, &plan.folder_copies, &record.operations);
                 record.created_folders.retain(|rel| stat(&paths::on_disk(&root.path, rel)).is_ok());
                 self.save(&record)?;
+                self.forget(&record);
                 Ok(record)
             }
             // A simulated crash stops here, as a real one would.
@@ -1028,11 +1032,47 @@ impl<'a> Mover<'a> {
         }
     }
 
+    /// Keeps files together that belong together. If one of them can't go, such as a photo that changed after the
+    /// preview, its video stays too. What goes back when undoing goes one by one.
+    fn check_sets(&mut self) {
+        let operations = &self.record.operations;
+        if self.record.undo_of.is_some() || operations.iter().all(|op| op.with.is_empty()) {
+            return;
+        }
+        let mut sets: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (n, op) in operations.iter().enumerate().filter(|(_, op)| !op.folder) {
+            sets.entry(op.set(false)).or_default().push(n);
+        }
+        let leaving: HashSet<_> = operations.iter().map(|op| paths::collision_key(&op.source)).collect();
+        for set in sets.into_values().filter(|set| set.len() > 1) {
+            let reasons = set.iter().map(|&n| {
+                let to = &operations[n].destination;
+                let taken = !operations[n].kind.stays_put()
+                    && !leaving.contains(&paths::collision_key(to))
+                    && stat(&paths::on_disk(&self.root, to)).is_ok();
+                match self.check(n) {
+                    Ok(()) => taken.then(|| t!("{path} already exists", path = to)),
+                    Err(Failure::File(reason)) => Some(reason),
+                    Err(Failure::Stop(error)) => Some(error.to_string()),
+                }
+            });
+            let reasons: Vec<Option<String>> = reasons.collect();
+            if reasons.iter().all(Option::is_none) {
+                continue;
+            }
+            for (n, reason) in set.into_iter().zip(reasons) {
+                let because = || t!("a file that belongs with it can't move").into();
+                self.failures[n] = Some(reason.unwrap_or_else(because));
+            }
+        }
+    }
+
     fn run(&mut self, job: &Job) -> Result<()> {
         let operations = &self.record.operations;
         // A file steps aside first if its name is where another file is going. That covers swaps,
         // and changing only the case of a name on a disk that ignores case.
-        let moves = (0..operations.len()).filter(|n| self.turn[*n] && !operations[*n].kind.stays_put());
+        let goes = |n: &usize| self.turn[*n] && self.failures[*n].is_none() && !operations[*n].kind.stays_put();
+        let moves = (0..operations.len()).filter(goes);
         let wanted: HashSet<_> = moves.clone().map(|n| paths::collision_key(&operations[n].destination)).collect();
         let (aside, direct): (Vec<_>, Vec<_>) =
             moves.partition(|n| wanted.contains(&paths::collision_key(&operations[*n].source)));
@@ -1765,6 +1805,27 @@ mod tests {
     }
 
     #[test]
+    fn a_change_that_moves_nothing_is_not_in_the_history() {
+        let bench = Bench::new(&[("a.txt", "a")]);
+        let plan = bench.sort();
+        std::fs::write(bench.root.join("a.txt"), "longer").unwrap();
+        assert_eq!(bench.apply(&plan).unwrap().skipped.len(), 1);
+        assert!(bench.sorta.records(None).unwrap().is_empty());
+    }
+
+    #[test]
+    fn a_command_that_cannot_be_noted_does_not_hide_that_files_moved() {
+        let bench = Bench::new(&[("a.txt", "a")]);
+        let mut plan = bench.sort();
+        plan.operations[0].run = "not allowed".into();
+        let job = Job::default();
+        let record = bench.sorta.apply_with(&plan, None, false, None, &job, &|_| Ok(()), None).unwrap();
+        std::fs::remove_dir_all(bench.sorta.records_dir()).unwrap();
+        let record = bench.sorta.run_commands(record, &job).unwrap();
+        assert_eq!((record.operations.len(), record.notes.len()), (1, 1));
+    }
+
+    #[test]
     fn only_chosen_files_move() {
         let bench = Bench::new(&[("a.txt", "a"), ("b.txt", "b")]);
         let plan = bench.sort();
@@ -2152,6 +2213,15 @@ mod tests {
         assert_eq!(photo.len(), 3);
         bench.apply(&undo).unwrap();
         assert_eq!(bench.files(), before);
+
+        // Also when one of them changes after the preview, or something is in its way by then.
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        std::fs::write(bench.root.join("IMG_2041.HEIC"), "edited since").unwrap();
+        std::fs::create_dir_all(bench.root.join("Videos")).unwrap();
+        std::fs::write(bench.root.join("Videos/Film.en.srt"), "other").unwrap();
+        let record = bench.apply(&plan).unwrap();
+        let moved: Vec<_> = record.operations.iter().map(|op| op.destination.as_str()).collect();
+        assert_eq!(moved, ["Images/DSC1.JPG", "Images/DSC1.NEF", "Pages/other.html"], "{:?}", record.skipped);
     }
 
     #[test]
