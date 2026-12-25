@@ -8,7 +8,7 @@
 
 ### Changed
 
-- A part of a typed sentence in the ⌘K bar opens inside the bar, not in a card over it, so it is the same glass as the bar on a Mac and no longer covers the files.
+- On a Mac, the card that opens from a part of a typed sentence looks more like the system's glass: clearer, rounder, with a light edge.
 - A folder without rules says **No rules yet** and offers **New rule**, not **All sorted**. Without templates, it no longer offers something else to try.
 - Previewing a large folder is about twice as fast on a Mac: 10,000 files take 0.26 s, not 0.45 s, and 40,000 take 1.1 s, not 2.2 s.
 - Previewing the undo of a big change no longer slows down the more files it has: for 40,000 files it takes 0.7 s on a Mac, not 2.4 s.
