@@ -675,13 +675,17 @@ impl Sorta {
         let plan_id = Uuid::new_v4().to_string();
         let mut operations = Vec::new();
         let mut skipped = Vec::new();
-        let left: Vec<_> = record.operations.iter().filter(|op| !record.is_put_back(&op.destination)).collect();
+        // Looked up for every file, so a long change takes as long per file as a short one.
+        let back: HashSet<&str> = record.put_back.iter().map(String::as_str).collect();
+        let is_back = |op: &Operation| record.undone_by.is_some() || back.contains(op.destination.as_str());
+        let left: Vec<_> = record.operations.iter().filter(|op| !is_back(op)).collect();
+        let folders: Vec<_> = left.iter().filter(|op| op.folder && op.kind != Kind::Tag).collect();
         let moved = left.iter().filter(|op| !op.kind.stays_put());
         let leaving: HashSet<_> = moved.map(|op| paths::collision_key(&op.destination)).collect();
         for &op in &left {
             let trashed = op.kind == Kind::Trash;
             // A file that got a new name in a folder is wherever the folder went afterwards.
-            let carried = left.iter().filter(|folder| folder.folder && !op.folder && folder.kind != Kind::Tag);
+            let carried = folders.iter().filter(|_| !op.folder);
             let carried = carried.into_iter().find_map(|folder| {
                 let rest = paths::inside(&folder.source, &op.destination)?;
                 Some(match folder.kind {
