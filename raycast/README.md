@@ -1,14 +1,18 @@
 # Sorta for Raycast
 
-Type which files and where they go, see them, and press Return.
+Type which files go where, see exactly what would move, and say yes.
 
-- **Sort Files** takes a sentence, such as `PDFs in Downloads to Work` or `screenshots older than a month to Trash`. The files show up as you type, and nothing moves before you press Return. Leave a file out with `⌘L`.
-- **Sorted Folders** lists your folders in Sorta. Sort one by its rules, or have Sorta watch it for new files.
-- **Undo Sorting** lists what was moved and puts it back.
+Open **Sort Files** and type a sentence, such as `PDFs in Downloads to Work` or `screenshots older than a month to Trash`. You see how Sorta understood it, and every file with the folder it goes to. Nothing moves until you choose **Move 3 files to Work** at the top and confirm it. Press Return on a file to leave it out.
+
+With nothing typed, you can also:
+
+- sort a folder by its rules, with the rule that takes each file next to it
+- have Sorta sort new files in a folder automatically, or stop that
+- undo a change, after seeing which files go back
 
 ## Setup
 
-The extension needs [Sorta](https://trysorta.app), which is free and open source. Install it, open it once and add a folder. The extension finds it by itself. If Sorta is in an unusual place, set **Sorta Command** in the extension's preferences to the path of its `sorta` command.
+The extension needs [Sorta](https://trysorta.app), which is free and open source. Install it, open it once and add a folder. The extension finds it on its own. If Sorta is in an unusual place, set **Sorta Command** in the extension's preferences to the path of its `sorta` command.
 
 A Mac asks once whether Raycast may open folders such as Downloads and Desktop.
 

@@ -198,6 +198,7 @@ pub(crate) fn compile(
         size: item.file.fingerprint.size,
         fingerprint: item.file.fingerprint,
         reason: item.reason,
+        rule: item.rule,
         group_id: item.group_id,
         with: item.with,
         trashed: String::new(),

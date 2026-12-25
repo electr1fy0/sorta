@@ -571,6 +571,8 @@ fn words_that_are_not_clear_change_nothing() {
     let unclear = bench.ok(&["say", "pdfs in Nowhere to Work"]);
     assert_eq!(unclear["status"], "unclear");
     assert!(unclear["why"].as_str().unwrap().contains("Nowhere"), "{unclear}");
+    let unclear = bench.ok(&["say", "old pdfs to Work"]);
+    assert_eq!((&unclear["unknown"], unclear["parts"].as_array().unwrap().len()), (&serde_json::json!(["old"]), 2));
     assert_eq!(bench.error(&["say", "old pdfs to Work", "--yes"]), (1, "not_understood".into()));
 
     let found = bench.ok(&["say", "pdfs in Desk", "--yes"]);
@@ -579,4 +581,27 @@ fn words_that_are_not_clear_change_nothing() {
     assert_eq!(one["looked_in"].as_array().unwrap().len(), 1, "{one}");
     bench.ok(&["say", "pdfs in Desk to Work", "--yes"]);
     assert!(bench.has("Desk/Work/c.pdf") && bench.has("Inbox/a.pdf"));
+}
+
+#[test]
+fn a_preview_says_which_rule_takes_each_file_and_how_words_were_read() {
+    let bench = Bench::new(&[("Inbox/a.txt", "a"), ("Inbox/b.png", "b"), ("Work/w.md", "w")]);
+    in_the_app(&bench, &["Inbox", "Work"]);
+    let rules = "top_rule_wins: true\nrules:\n  - {folder: Zip, keywords: [.zip]}\n  - {name: Notes, folder: Docs, keywords: [.txt]}\n";
+    std::fs::create_dir_all(bench.dir.join("Inbox/.sorta")).unwrap();
+    bench.write("Inbox/.sorta/config", rules);
+    let preview = bench.ok(&["sort", "Inbox"]);
+    assert_eq!(preview["changes"][0]["rule"], 2, "{preview}");
+    let used = &preview["rules"];
+    assert_eq!(
+        (used.as_array().unwrap().len(), &used[0]["number"], &used[0]["title"]),
+        (1, &2.into(), &"Notes".into())
+    );
+
+    let said = bench.ok(&["say", "pngs to Work in Inbox"]);
+    let parts = said["parts"].as_array().unwrap().iter();
+    let read: Vec<String> =
+        parts.map(|part| format!("{} {}", part["what"].as_str().unwrap(), part["value"].as_str().unwrap())).collect();
+    assert_eq!(read[..2], ["Look in Inbox", "Type is .png"], "{said}");
+    assert!(read[2].starts_with("Move to "), "{said}");
 }

@@ -677,6 +677,7 @@ impl Sorta {
                 Some(_) if taken => skip(t!("another file now has its old name")),
                 // Editing a file after it moved is normal, so its new state is what goes back.
                 Some(stat) => operations.push(Operation {
+                    rule: None,
                     id: operation_id(&plan_id, op.kind, &op.destination, &op.source),
                     kind: if op.kind == Kind::Dedupe { Kind::Move } else { op.kind },
                     source: op.destination.clone(),
@@ -1740,6 +1741,7 @@ mod tests {
         plan.operations = pairs
             .iter()
             .map(|(from, to)| Operation {
+                rule: None,
                 id: format!("{from}>{to}"),
                 kind: Kind::Rename,
                 source: (*from).into(),

@@ -695,11 +695,21 @@ folder. `sorta apply` takes several tokens and makes them one change in History.
 
 ### The Raycast extension
 
-`raycast/` is an extension for Raycast that only runs the command with `--json`: `say` and `apply` for **Sort Files**,
-`watch`, `unwatch` and `sort` for **Sorted Folders**, `history` and `undo` for **Undo Sorting**. It reads no words and
-decides nothing about files itself. What Return does is the preview on screen, by its tokens, and until the answer for
-the words in the field is there Return does nothing. It finds the command through `program` in `app.json`, or where the
-installers put it. `npm run dev` in that folder adds it to Raycast, and `npm run publish` sends it to Raycast's store.
+`raycast/` is an extension for Raycast with one command, **Sort Files**. It only runs `sorta` with `--json`, reads no
+words and decides nothing about files itself.
+
+- With nothing typed it lists the folders (`watch`), to sort by their rules, and the last changes (`history`), to undo.
+  Typed words go to `say`, and `parts` and `unknown` in its answer are the line that says how they were read.
+- Nothing moves without its list. Each file has the rule that takes it (`rule` and `rules` in a preview) and where it
+  goes. A folder inside the sorted one is written as `Downloads/Documents`, since `Documents` alone could be another
+  one. Long names lose their middle, so that the goal always fits.
+- Only the first line of a list changes files. It says what it does, as in **Move 3 files to Work**, and asks once
+  more. Return on a file leaves it out, and after a change Return only closes the window. Undo has the same list.
+- What is applied is the preview on screen, by its tokens, and until the answer for the words in the field is there
+  Return does nothing. Turning on watching first says which rules will move files.
+
+The extension finds the command through `program` in `app.json`, or where the installers put it. `npm run dev` in that
+folder adds it to Raycast, and `npm run publish` sends it to Raycast's store.
 
 ## A new folder and the first launch
 

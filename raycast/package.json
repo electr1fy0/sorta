@@ -2,7 +2,7 @@
   "$schema": "https://www.raycast.com/schemas/extension.json",
   "name": "sorta",
   "title": "Sorta",
-  "description": "Sort files by typing what you want, preview every change, and undo it.",
+  "description": "Type which files go where, see them first, and press Return. Undo it any time.",
   "icon": "icon.png",
   "author": "electr1fy0",
   "license": "MIT",
@@ -23,34 +23,18 @@
   ],
   "commands": [
     {
-      "name": "sort-files",
+      "name": "sort",
       "title": "Sort Files",
-      "description": "Type which files and where they go, such as “PDFs in Downloads to Work”, and see them before they move.",
+      "description": "Type which files and where they go, such as “PDFs in Downloads to Work”, sort a folder by its rules, or undo a sort.",
       "mode": "view",
       "keywords": [
+        "sorta",
         "move",
-        "tidy",
-        "trash"
-      ]
-    },
-    {
-      "name": "folders",
-      "title": "Sorted Folders",
-      "description": "Sort a folder by its rules, or turn watching for new files on or off.",
-      "mode": "view",
-      "keywords": [
-        "watch",
-        "rules"
-      ]
-    },
-    {
-      "name": "undo",
-      "title": "Undo Sorting",
-      "description": "See past changes and put the files back.",
-      "mode": "view",
-      "keywords": [
-        "history",
-        "restore"
+        "organize",
+        "folder",
+        "undo",
+        "trash",
+        "watch"
       ]
     }
   ],

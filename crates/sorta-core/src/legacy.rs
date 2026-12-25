@@ -69,6 +69,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
         };
         let size = u64::try_from(op.file.size).unwrap_or_default();
         operations.push(Operation {
+            rule: None,
             id: format!("{}_{}", line.id, operations.len()),
             kind,
             source,

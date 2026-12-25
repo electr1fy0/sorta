@@ -5,10 +5,11 @@ use std::ops::Range;
 use std::path::{Path, PathBuf};
 
 use sorta_core::config::Rule;
+use sorta_core::i18n::tr;
 use sorta_core::{Error, Rules, Sorta, refused_folder, t};
 
-use crate::Split;
-use crate::sentence::{self, Part, Place, Reading};
+use crate::sentence::{self, Part, Place, Reading, What};
+use crate::{Ask, Split};
 
 /// What the typed words say.
 #[derive(Debug, Clone, Default)]
@@ -22,6 +23,8 @@ pub struct Understood {
     pub finds: bool,
     /// What is still in the way.
     pub why_not: Option<String>,
+    /// The words that aren't understood.
+    pub unknown: Vec<String>,
     /// Only the word at the end isn't understood, which may not be finished yet.
     pub typing: bool,
     /// The folders to look in, by their number among the spots. Without any, it is all of them.
@@ -87,6 +90,34 @@ impl Spots {
         folders.sort();
         folders.dedup();
         (Self::of(roots), folders)
+    }
+
+    /// What a part of a sentence says, as the quiet words before it and what was meant.
+    pub fn says(&self, what: &What) -> (String, String) {
+        let plain = |words: &str| (String::new(), words.to_owned());
+        match what {
+            What::Files(ask @ (Ask::ExtraCopy | Ask::Every | Ask::Empty), _) => plain(tr(ask.field())),
+            What::Files(ask, value) => (format!("{} {}", tr(ask.field()), tr(ask.words())), value.clone()),
+            What::Places(found, out) => {
+                let mut names: Vec<String> =
+                    found.iter().filter_map(|at| self.all.get(*at)).map(|spot| name_of(&spot.path)).collect();
+                names.dedup();
+                let words = if *out { t!("Not in") } else { t!("Look in") };
+                (words.to_owned(), names.join(tr(", ")))
+            }
+            What::MoveTo(folder) => (t!("Move to").to_owned(), sorta_core::shown(folder)),
+            What::CopyTo(folder) => (t!("Copy to").to_owned(), sorta_core::shown(folder)),
+            What::Trash => plain(t!("Move to Trash")),
+            What::TagWith(tags) => (t!("Tag").to_owned(), tags.clone()),
+            What::RenameTo(pattern) => (t!("Rename").to_owned(), pattern.clone()),
+            What::Replace(old, new) => (t!("Replace text").to_owned(), format!("{old} \u{2192} {new}")),
+            What::Clean => plain(t!("Clean up")),
+            What::Case(case) => (t!("Letter case").to_owned(), case.as_str().to_owned()),
+            What::Split(split) => plain(tr(split.label())),
+            What::Subfolders(true) => plain(t!("Include subfolders")),
+            What::Subfolders(false) => plain(t!("Without subfolders")),
+            What::Folders => plain(t!("Folders")),
+        }
     }
 
     /// The folders to look in for these places: all of the sidebar if there are none.
@@ -221,7 +252,8 @@ pub fn understand_in(text: &str, spots: &Spots, folders: &[String], here: Option
     };
     let known = reading.lit.clone();
     let parts = reading.parts.clone();
-    let mut read = Understood { known, why_not, typing, places, parts, ..Understood::default() };
+    let unknown = reading.unknown.iter().filter_map(|range| text.get(range.clone())).map(str::to_owned).collect();
+    let mut read = Understood { known, unknown, why_not, typing, places, parts, ..Understood::default() };
     if !reading.unknown.is_empty() {
         return read;
     }

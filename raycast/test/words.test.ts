@@ -1,7 +1,23 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Applied, Change, Past, Preview } from "../src/sorta.ts";
-import { count, full, goes, label, outcome, picked, short, together } from "../src/words.ts";
+import {
+  asks,
+  count,
+  cut,
+  cutPath,
+  full,
+  groups,
+  headline,
+  lands,
+  outcome,
+  picked,
+  place,
+  reading,
+  short,
+  spread,
+  together,
+} from "../src/words.ts";
 
 const change = (from: string, to: string, more: Partial<Change> = {}): Change => ({
   id: from,
@@ -22,18 +38,77 @@ test("counts files and folders", () => {
   assert.equal(count(2, 1), "2 files and 1 folder");
 });
 
-test("the main action says what it does", () => {
-  assert.equal(label([change("a", "Work/a")]), "Move 1 File");
-  assert.equal(label([change("a", "a", { kind: "trash" }), change("b", "b")]), "Move 2 Files to Trash");
-  assert.equal(label([change("a", "Old/a", { folder: true })]), "Move 1 Folder");
+const names = { home: "/Users/x", folders: ["/Users/x/Work", "/Users/x/Downloads"] };
+const of = (changes: Change[], more: Partial<Preview> = {}): Preview => ({
+  token: "t",
+  root: "/Users/x/Downloads",
+  changes,
+  skipped: [],
+  ...more,
 });
 
-test("a change says where the file goes", () => {
-  assert.equal(goes(change("a.pdf", "Work/a.pdf"), "/Users/x"), "Work");
-  assert.equal(goes(change("a.pdf", "/Users/x/Work/a.pdf"), "/Users/x"), "~/Work");
-  assert.equal(goes(change("a.pdf", "b.pdf", { kind: "rename" }), "/Users/x"), "b.pdf");
-  assert.equal(goes(change("in/a.pdf", "Work/b.pdf"), "/Users/x"), "Work/b.pdf");
-  assert.equal(goes(change("a.pdf", "x", { kind: "trash" }), "/Users/x"), "Trash");
+test("the first line says what Return does", () => {
+  const says = (...changes: Change[]) => headline([of(changes)], changes, names);
+  assert.equal(says(change("a", "/Users/x/Work/a")), "Move 1 file to Work");
+  assert.equal(says(change("a", "/Users/x/Work/a"), change("b", "/Users/x/Work/new")), "Move 2 files to Work");
+  assert.equal(says(change("a", "Work/a"), change("b", "Bills/b")), "Move 2 files to 2 folders");
+  assert.equal(says(change("a", "a", { kind: "trash" })), "Move 1 file to Trash");
+  assert.equal(says(change("a", "Old/a", { folder: true })), "Move 1 folder to Downloads/Old");
+  const back = [change("/Users/x/Work/a", "a")];
+  assert.equal(headline([of(back)], back, names, true), "Put back 1 file");
+});
+
+test("every file says where it lands", () => {
+  const where = (one: Change) => lands(one, "/Users/x/Downloads", names);
+  assert.equal(where(change("a.pdf", "Bills/a.pdf")), "Downloads/Bills");
+  assert.equal(where(change("a.pdf", "/Users/x/Work/2026/a.pdf")), "Work/2026");
+  assert.equal(where(change("a.pdf", "/Users/x/Music/a.pdf")), "~/Music");
+  assert.equal(where(change("a.pdf", "Bills/b.pdf")), "Downloads/Bills/b.pdf");
+  assert.equal(where(change("a.pdf", "b.pdf", { kind: "rename" })), "b.pdf");
+  assert.equal(where(change("a.pdf", "x", { kind: "trash" })), "Trash");
+  assert.equal(where(change("/Users/x/Work/a.pdf", "a.pdf")), "Downloads");
+});
+
+test("files are listed by where they go and by rule", () => {
+  const rules = [{ number: 2, title: "Papers", type: ["pdf"], older_than: "30 days" }];
+  const preview = of([change("a", "Docs/a", { rule: 2 }), change("b", "Docs/b", { rule: 2 }), change("c", "Else/c")], {
+    rules,
+  });
+  const found = groups(preview, names);
+  assert.deepEqual(
+    found.map((group) => [group.title, group.changes.length]),
+    [
+      ["Downloads → Downloads/Docs", 2],
+      ["Downloads → Downloads/Else", 1],
+    ],
+  );
+  const back = of([change("/Users/x/Work/a", "a")]);
+  assert.equal(groups(back, names)[0].title, "Work → Downloads");
+  assert.deepEqual(spread([preview], preview.changes, names), ["2 → Downloads/Docs", "1 → Downloads/Else"]);
+  assert.deepEqual(spread([back], back.changes, names), []);
+  assert.equal(asks(found[0].rule!), "type is pdf, older than 30 days");
+  assert.equal(asks({ number: 1, title: "", name: [["a", "b"], ["c"]] }), "name contains a or b, name contains c");
+});
+
+test("what was understood is one line, in the order of the bar", () => {
+  const parts = [
+    { words: "pdfs", what: "Type is", value: ".pdf" },
+    { words: "to work", what: "Move to", value: "~/Work" },
+  ];
+  assert.equal(reading(parts, names), "Look in all folders · Type is .pdf · Move to Work");
+});
+
+test("long names keep their start and end", () => {
+  assert.equal(cut("short.pdf", 20), "short.pdf");
+  assert.equal(cutPath("Work/Accounts/Invoices 2026", 20), "Work/…/Invoices 2026");
+  assert.equal(cutPath("Work/Bills", 20), "Work/Bills");
+  assert.equal(cut("a very long name of a file.pdf", 15), "a very …ile.pdf");
+});
+
+test("a folder is written so that it is found again", () => {
+  const all = ["/Users/x/Work", "/Users/x/My Files", "/Users/x/a/Inbox", "/Users/x/b/Inbox"];
+  const written = all.map((path) => place(path, all, "/Users/x"));
+  assert.deepEqual(written, ["Work", '"My Files"', '"~/a/Inbox"', '"~/b/Inbox"']);
 });
 
 test("extra copies that may be there on purpose are only picked by hand", () => {

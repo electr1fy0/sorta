@@ -7,6 +7,8 @@ use sorta_core::i18n::{Lang, set_language};
 use sorta_core::{Error, Job, Plan, Result, Sorta, apart};
 use sorta_words::{Planned, Spots, plan_once, roots, understand_in};
 
+use sorta_words::sentence::{Part, What};
+
 use crate::Global;
 use crate::output::{Output, print_line, visible};
 use crate::rule::Shown;
@@ -39,13 +41,30 @@ pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, o
     let read = understand_in(words, &spots, &names, here);
     set_language(Lang::English);
 
+    let mut said: Vec<&Part> = read.parts.iter().collect();
+    // Where to look, then which files, then what happens to them.
+    said.sort_by_key(|part| match part.what {
+        What::Places(..) => 0,
+        What::Files(..) | What::Folders | What::Subfolders(_) => 1,
+        _ => 2,
+    });
+    let parts: Vec<Value> = said
+        .iter()
+        .map(|part| {
+            let (what, value) = spots.says(&part.what);
+            json!({"words": words.get(part.at.clone()), "what": what, "value": value})
+        })
+        .collect();
     let Some(rule) = &read.rule else {
         let why = read.why_not.unwrap_or_default();
         if !output.json || global.yes {
             return Err(Error::new("not_understood", why));
         }
         // Something else can still be typed.
-        output.result(json!({"status": "unclear", "why": why, "typing": read.typing}), String::new);
+        output.result(
+            json!({"status": "unclear", "why": why, "typing": read.typing, "parts": parts, "unknown": read.unknown}),
+            String::new,
+        );
         return Ok(());
     };
     if rule.also.run.is_some() {
@@ -70,7 +89,7 @@ pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, o
     if read.finds {
         let files = |plan: &Plan| json!({"root": plan.root, "files": changes(&plan.operations).into_iter().map(found).collect::<Vec<_>>()});
         let value = json!({
-            "status": "found", "looked_in": looked_in,
+            "status": "found", "parts": parts, "looked_in": looked_in,
             "folders": plans.iter().map(files).collect::<Vec<_>>(), "failed": failed,
         });
         output.result(value, || {
@@ -106,7 +125,7 @@ pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, o
         })
     };
     let value = json!({
-        "status": "preview", "rule": Shown::new(0, rule), "looked_in": looked_in,
+        "status": "preview", "parts": parts, "rule": Shown::new(0, rule), "looked_in": looked_in,
         "folders": plans.iter().zip(&tokens).map(folder).collect::<Vec<_>>(), "failed": failed,
     });
     let ask = picked && output.can_ask() && !global.dry_run;

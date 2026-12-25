@@ -15,7 +15,15 @@ export type Change = {
   optional: boolean;
   folder: boolean;
   tags: string[];
+  /** The number of the rule that takes it. */
+  rule?: number | null;
 };
+
+/** A rule, with a key for each thing it asks. */
+export type Rule = { number: number; title: string; [ask: string]: unknown };
+
+/** What a part of the typed words was read as, such as `Look in` and `Downloads`. */
+export type Part = { words: string; what: string; value: string };
 
 export type Skipped = { path: string; reason: string };
 
@@ -25,19 +33,21 @@ export type Preview = {
   root: string;
   changes: Change[];
   skipped: Skipped[];
+  rules?: Rule[];
 };
 
 export type Failed = { root: string; error: { code: string; message: string } };
 
 /** What typed words mean. */
 export type Said =
-  | { status: "unclear"; why: string; typing: boolean }
+  | { status: "unclear"; why: string; typing: boolean; parts: Part[]; unknown: string[] }
   | {
       status: "found";
+      parts: Part[];
       folders: { root: string; files: { path: string; size: number; folder: boolean }[] }[];
       failed: Failed[];
     }
-  | { status: "preview"; folders: Preview[]; failed: Failed[]; rule: { name?: string[][] } };
+  | { status: "preview"; folders: Preview[]; failed: Failed[]; parts: Part[] };
 
 export type Applied = { id: string; root: string; summary: string; changes: Change[]; skipped: Skipped[] };
 
@@ -145,11 +155,7 @@ export async function apply(tokens: string[], only?: string[]): Promise<{ folder
   return "folders" in done ? done : { folders: [done], failed: [] };
 }
 
-/** Takes changes back, the last one first. */
-export async function undo(ids: string[]): Promise<Applied[]> {
-  const done: Applied[] = [];
-  for (const id of ids) {
-    done.push(await sorta<Applied>(["undo", "--id", id, "--yes"]));
-  }
-  return done;
+/** What putting these changes back would do. Nothing moves. */
+export function undoing(ids: string[]): Promise<Preview[]> {
+  return Promise.all(ids.map((id) => sorta<Preview>(["undo", "--id", id])));
 }

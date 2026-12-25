@@ -1,4 +1,4 @@
-import type { Applied, Change, Failed, Past, Preview } from "./sorta";
+import type { Applied, Change, Failed, Part, Past, Preview, Rule } from "./sorta";
 
 /** `1 file`, `3 folders`, or `2 files and 1 folder`. */
 export function count(files: number, folders = 0): string {
@@ -14,9 +14,82 @@ function counted(changes: { folder: boolean }[]): string {
   return count(changes.length - folders, folders);
 }
 
-/** What the main action does, such as `Move 3 Files to Trash`. */
-export function label(changes: Change[]): string {
-  const what = counted(changes).replace(/file|folder/g, (word) => word[0].toUpperCase() + word.slice(1));
+/** How folders are called here: those of Sorta by their name, and others by their path. */
+export type Names = { home: string; folders: string[] };
+
+/** What a folder is called, such as `Work`, `Work/2026` or `~/Music`. */
+export function called(path: string, { home, folders }: Names): string {
+  const slashed = path.replace(/\\/g, "/");
+  const inside = folders
+    .map((folder) => folder.replace(/\\/g, "/"))
+    .filter((folder) => slashed === folder || slashed.startsWith(`${folder}/`))
+    .sort((a, b) => b.length - a.length)[0];
+  return inside ? name(inside) + slashed.slice(inside.length) : short(path, home);
+}
+
+/** The folder that a file goes to, or what happens to it where it is. */
+export function goal(change: Change, root: string, names: Names): string {
+  if (change.kind === "trash") {
+    return "Trash";
+  }
+  if (change.kind === "tag") {
+    return `Tag ${change.tags.join(", ")}`;
+  }
+  if (parent(change.to) === parent(change.from)) {
+    return "New name";
+  }
+  // A folder inside the sorted one is `Downloads/Documents`, since `Documents` alone could be another folder.
+  return called(parent(full(root, change.to)) ?? root, names);
+}
+
+/** The goal of one file, with its new name if it gets one. */
+export function lands(change: Change, root: string, names: Names): string {
+  const to = goal(change, root, names);
+  if (change.kind === "trash" || change.kind === "tag" || name(change.from) === name(change.to)) {
+    return to;
+  }
+  return to === "New name" ? name(change.to) : `${to}/${name(change.to)}`;
+}
+
+/** Cuts the middle out of long text, so that both its start and its end can be read. */
+export function cut(text: string, most: number): string {
+  const letters = [...text];
+  if (letters.length <= most) {
+    return text;
+  }
+  const end = Math.floor((most - 1) / 2);
+  return `${letters.slice(0, most - 1 - end).join("")}…${letters.slice(-end).join("")}`;
+}
+
+/** Shortens a path to where it starts and the folder it ends in, as in `Work/…/Invoices`. */
+export function cutPath(path: string, most: number): string {
+  const parts = path.split("/");
+  if ([...path].length <= most || parts.length < 3) {
+    return cut(path, most);
+  }
+  const start = `${parts[0]}/…/`;
+  const last = parts[parts.length - 1];
+  return start.length + 8 < most ? start + cut(last, most - start.length) : cut(path, most);
+}
+
+/** What Return on the first line does, such as `Move 3 files to Work`. */
+export function headline(previews: Preview[], changes: Change[], names: Names, back = false): string {
+  const what = counted(changes);
+  if (back) {
+    return `Put back ${what}`;
+  }
+  const ids = new Set(changes.map((change) => change.id));
+  const goals = new Set(
+    previews.flatMap(({ root, changes }) =>
+      changes.filter((change) => ids.has(change.id)).map((change) => goal(change, root, names)),
+    ),
+  );
+  const [only] = goals;
+  const to = goals.size === 1 ? cutPath(only, 40) : `${goals.size} folders`;
+  const kinds = new Set(changes.map((change) => change.kind));
+  if (kinds.size > 1) {
+    return `Change ${what}`;
+  }
   switch (changes[0]?.kind) {
     case "trash":
       return `Move ${what} to Trash`;
@@ -25,8 +98,103 @@ export function label(changes: Change[]): string {
     case "tag":
       return `Tag ${what}`;
     default:
-      return `Move ${what}`;
+      return `Move ${what} to ${to}`;
   }
+}
+
+/** How many go where, such as `3 to Documents`, when they don't all go to one place. */
+export function spread(previews: Preview[], changes: Change[], names: Names): string[] {
+  const ids = new Set(changes.map((change) => change.id));
+  const counts = new Map<string, number>();
+  for (const { root, changes } of previews) {
+    for (const change of changes.filter((change) => ids.has(change.id))) {
+      const to = goal(change, root, names);
+      counts.set(to, (counts.get(to) ?? 0) + 1);
+    }
+  }
+  return counts.size < 2 ? [] : [...counts].map(([to, many]) => `${many} → ${cutPath(to, 40)}`);
+}
+
+export type Group = { key: string; title: string; rule?: Rule; changes: Change[] };
+
+/** Files that go from one folder to another by the same rule are listed together, as in `Downloads → Work`. */
+export function groups(preview: Preview, names: Names): Group[] {
+  const found = new Map<string, Group>();
+  for (const change of preview.changes) {
+    const to = goal(change, preview.root, names);
+    const rule = preview.rules?.find((rule) => rule.number === change.rule);
+    const from = called(parent(full(preview.root, change.from)) ?? preview.root, names);
+    const key = `${rule?.number ?? ""} ${from} ${to}`;
+    const title = `${cutPath(from, 40)} → ${cutPath(to, 40)}`;
+    const group = found.get(key) ?? { key: `${preview.token} ${key}`, title, rule, changes: [] };
+    group.changes.push(change);
+    found.set(key, group);
+  }
+  return [...found.values()];
+}
+
+/** What a rule asks of a file, such as `type is pdf, older than 30 days`. */
+export function asks(rule: Rule): string {
+  const words: Record<string, string> = {
+    type: "type is",
+    not_type: "type is not",
+    name: "name contains",
+    not_name: "name doesn’t contain",
+    starts_with: "name starts with",
+    ends_with: "name ends with",
+    named: "name is",
+    name_regex: "name matches",
+    older_than: "older than",
+    newer_than: "newer than",
+    not_used_for: "not opened for",
+    larger_than: "larger than",
+    smaller_than: "smaller than",
+    from: "website is",
+    not_from: "website is not",
+    text: "text contains",
+    not_text: "text doesn’t contain",
+    tag: "tag is",
+    not_tag: "tag is not",
+    mostly: "mostly",
+    only_has: "has only",
+    has_type: "has some",
+    has_no_type: "has no",
+    has_name: "has a file named",
+  };
+  const said: string[] = [];
+  if (rule.every) {
+    said.push("every file");
+  }
+  for (const [key, start] of Object.entries(words)) {
+    const value = rule[key];
+    const lists = Array.isArray(value) && Array.isArray(value[0]) ? value : value === undefined ? [] : [value];
+    said.push(...lists.map((list) => `${start} ${Array.isArray(list) ? list.join(" or ") : list}`));
+  }
+  if (rule.extra_copy) {
+    said.push("is an extra copy");
+  }
+  if (rule.empty) {
+    said.push("is empty");
+  }
+  return said.join(rule.any ? " or " : ", ");
+}
+
+/** How the typed words were read, such as `Look in Downloads · Type is .pdf · Move to Work`. */
+export function reading(parts: Part[], names: Names): string {
+  const shown = parts.map(({ what, value }) => {
+    const isPlace = /^(Move|Copy) to$/.test(what) && /^([/~]|[A-Za-z]:)/.test(value);
+    const path = value.replace(/^~(?=[/\\]|$)/, names.home);
+    return `${what} ${isPlace ? called(path, names) : value}`.trim();
+  });
+  const says = parts.some(({ what }) => what === "Look in" || what === "Not in");
+  return (says ? shown : ["Look in all folders", ...shown]).join(" · ");
+}
+
+/** The words for a folder, which `sorta` finds again whatever is in its name. */
+export function place(path: string, all: string[], home: string): string {
+  const only = all.filter((other) => name(other).toLowerCase() === name(path).toLowerCase()).length === 1;
+  const words = only ? name(path) : short(path, home);
+  return /^[\p{L}\p{N}]+$/u.test(words) ? words : `"${words}"`;
 }
 
 /** What happened, and what stayed. */
@@ -63,23 +231,6 @@ export function short(path: string, home: string): string {
 export function full(root: string, path: string): string {
   const isFull = /^([/~]|[A-Za-z]:|\\\\)/.test(path);
   return isFull ? path : `${root.replace(/[/\\]$/, "")}/${path}`;
-}
-
-/** Where a change puts the file, in a few words. */
-export function goes(change: Change, home: string): string {
-  if (change.kind === "trash") {
-    return "Trash";
-  }
-  if (change.kind === "tag") {
-    return change.tags.join(", ");
-  }
-  const renamed = name(change.from) !== name(change.to);
-  const folder = parent(change.to);
-  const stays = folder === parent(change.from);
-  if (renamed) {
-    return stays ? name(change.to) : short(change.to, home);
-  }
-  return folder ? short(folder, home) : change.to;
 }
 
 /** The changes that are picked: the sure ones that weren't left out, and extra copies that someone took in. */

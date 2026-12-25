@@ -1,16 +1,29 @@
 //! Showing a plan, asking about it and applying it.
 
-use std::collections::{BTreeMap, HashSet};
+use std::collections::{BTreeMap, BTreeSet, HashSet};
 use std::fmt;
+use std::path::Path;
 
 use serde_json::{Value, json};
-use sorta_core::{Error, Job, Kind, Mode, Operation, Plan, Record, Result, Skipped, Sorta, count_files};
+use sorta_core::{Error, Job, Kind, Mode, Operation, Plan, Record, Result, Rules, Skipped, Sorta, count_files};
 
 use crate::Global;
 use crate::output::{Output, print_line, quoted_path, size, visible};
+use crate::rule::Shown;
 
 /// How many files to list for each folder before saying "and 12 more".
 const SHOWN: usize = 8;
+
+/// The rules of the folder that take files in this plan, numbered as `sorta rules` numbers them.
+fn rules_of(sorta: &Sorta, plan: &Plan) -> Vec<Shown> {
+    let used: BTreeSet<usize> = plan.operations.iter().filter_map(|op| op.rule).collect();
+    if plan.mode != Mode::Sort || used.is_empty() {
+        return Vec::new();
+    }
+    let document = sorta.config(Some(Path::new(&plan.root)), &Rules::Automatic).ok();
+    let rules = document.map(|document| document.config.rules).unwrap_or_default();
+    used.into_iter().filter_map(|at| Some(Shown::new(at + 1, rules.get(at)?))).collect()
+}
 
 /// Previews a plan, then applies it if `--yes` was given or the person agrees.
 pub fn review(sorta: &Sorta, plan: &Plan, global: &Global, output: &Output) -> Result<Option<Record>> {
@@ -20,6 +33,7 @@ pub fn review(sorta: &Sorta, plan: &Plan, global: &Global, output: &Output) -> R
     }
     let ask = output.can_ask() && !global.dry_run && !plan.operations.is_empty();
     let token = if ask { String::new() } else { sorta.save_preview(plan)? };
+    let rules = rules_of(sorta, plan);
     let value = json!({
         "status": "preview",
         "token": token,
@@ -31,6 +45,7 @@ pub fn review(sorta: &Sorta, plan: &Plan, global: &Global, output: &Output) -> R
         "unmatched": plan.unmatched,
         "folder_copies": plan.folder_copies,
         "warnings": plan.warnings,
+        "rules": rules,
         "duplicate_groups": plan.duplicate_groups.iter().map(|group| {
             json!({"id": group.id, "keep": group.keeper, "members": group.members, "size": group.size})
         }).collect::<Vec<_>>(),
@@ -164,7 +179,7 @@ pub fn changes(operations: &[Operation]) -> Vec<Value> {
     let change = |op: &Operation| {
         json!({
             "id": op.id, "kind": op.kind, "from": op.source, "to": op.destination,
-            "size": op.size, "reason": op.reason, "optional": op.optional, "folder": op.folder, "tags": op.tags,
+            "size": op.size, "reason": op.reason, "rule": op.rule.map(|at| at + 1), "optional": op.optional, "folder": op.folder, "tags": op.tags,
         })
     };
     operations.iter().map(change).collect()

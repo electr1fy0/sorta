@@ -113,6 +113,9 @@ pub struct Operation {
     pub size: u64,
     pub fingerprint: Fingerprint,
     pub reason: String,
+    /// The rule that wants this, by its place in the rules that the plan was made with. It isn't kept.
+    #[serde(skip)]
+    pub rule: Option<usize>,
     /// The [`DuplicateGroup`] this file belongs to.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub group_id: String,
