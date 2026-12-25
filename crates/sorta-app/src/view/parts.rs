@@ -1,7 +1,7 @@
 //! What each part of a typed sentence became, below the box it is typed in. A part is pressed to change it, to
 //! take it out, or to have its words looked for in names instead.
 
-use rune::{El, TextEdit, Tx, col, row};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, row};
 use rune_kit::{Button, ButtonVariant, Kit, Popover, TextInput};
 use sorta_core::i18n::tr;
 use sorta_core::t;
@@ -70,10 +70,12 @@ fn chip(app: &App, k: &Kit, host: Host, index: usize, part: &Part) -> El {
     line.role("button")
         .label(spoken.trim().to_owned())
         .focusable(true)
+        .press_on_return()
         .on_press(move |app: &mut App, tx: &mut Tx| {
             app.open_part(host, index);
             tx.focus("part-edit", false);
         })
+        .on_key(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| escape(app, event, tx, host))
         .key(format!("part-{}:{index}", key(host)))
         .child_if(before)
         .child_if(value)
@@ -129,6 +131,7 @@ pub fn overlay(app: &App, k: &Kit, host: Host, layer: &mut Vec<El>) {
                 app.change_part(host, index, &new);
                 refocus(host, tx);
             })
+            .on_key_preview(move |app: &mut App, event: &KeyEvent, tx: &mut Tx| escape(app, event, tx, host))
             .quiet(k)
             .key("part-edit")
     });
@@ -153,6 +156,20 @@ pub fn overlay(app: &App, k: &Kit, host: Host, layer: &mut Vec<El>) {
         .on_close(move |app: &mut App| app.close_part(host))
         .child(body)
         .build_overlay(k, layer);
+}
+
+/// Escape closes an open part first, and what is around it the next time.
+fn escape(app: &mut App, event: &KeyEvent, tx: &mut Tx, host: Host) -> bool {
+    let picked = match host {
+        Host::Rule => app.rule.picked_part.part,
+        Host::Bar => app.jump.picked_part.part,
+    };
+    let closes = event.key == Key::Escape && picked.is_some();
+    if closes {
+        app.close_part(host);
+        refocus(host, tx);
+    }
+    closes
 }
 
 /// Back to the box that the sentence is typed in.

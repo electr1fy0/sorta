@@ -3156,6 +3156,11 @@ fn other_words_are_looked_for_in_names() {
     assert!(!ui.downloads.join("Work").exists(), "the month could be the date");
     let mut ui = typed_in_bar("invoices to Work");
     assert!(ui.sees("part-jump:0") && ui.sees("jump-hit:Invoice April.pdf"));
+    ui.press(Key::Tab);
+    ui.press(Key::Enter);
+    assert!(ui.sees("part-remove"), "Return opens a part");
+    ui.press(Key::Escape);
+    assert!(!ui.sees("part-remove") && ui.app().jump.open, "Escape closes only the part");
     ui.click("jump-go");
     assert!(ui.downloads.join("Work/Invoice April.pdf").exists());
 }
@@ -3212,6 +3217,9 @@ fn a_part_of_a_sentence_is_changed_where_it_is_shown() {
     ui.click("choice:2");
     assert_eq!(ui.app().rule.query.text, "pdfs older than 1 month to Bills");
     assert!(said(&ui).contains(&(Ask::OlderThan, "1 month".to_owned())));
+    ui.click("part-rule:1");
+    ui.press(Key::Escape);
+    assert!(!ui.sees("part-remove") && ui.sees("part-rule:1"), "Escape closes only the part");
     ui.click("part-rule:1");
     ui.click("part-remove");
     assert_eq!(ui.app().rule.query.text, "pdfs to Bills");
