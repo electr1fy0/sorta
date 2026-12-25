@@ -1180,6 +1180,7 @@ impl<'a> Mover<'a> {
         if self.record.undo_of.is_none() {
             return;
         }
+        let mut folders = BTreeSet::new();
         for (n, op) in self.record.operations.iter().enumerate() {
             if self.failures[n].is_some() {
                 continue;
@@ -1198,9 +1199,11 @@ impl<'a> Mover<'a> {
             };
             match reason {
                 Some(reason) => self.notes.push(Skipped { path: made.path.clone(), reason }),
-                None => remove_empty(&self.root, &made.folders),
+                None => folders.extend(made.folders.iter().cloned()),
             }
         }
+        // Only the first copy into a folder knows that Sorta made it, and the others are in there until now.
+        remove_empty(&self.root, &folders.into_iter().collect::<Vec<_>>());
     }
 
     fn report(&mut self, job: &Job) {
@@ -1434,6 +1437,28 @@ mod tests {
         let record = t.apply(&plan).unwrap();
         assert_eq!(record.skipped.iter().map(|skipped| skipped.path.as_str()).collect::<Vec<_>>(), ["a.pdf"]);
         assert_eq!(t.files(), ["Backup/b.txt", "a.pdf", "taken"]);
+    }
+
+    #[test]
+    fn a_rule_that_copies_leaves_its_copies_alone() {
+        let t = Bench::new(&[("a.pdf", "a"), ("in/b.pdf", "b")]);
+        let rule = "{folder: Docs, copy_to: 'Backup/{year}', keywords: [.pdf], subfolders: true}";
+        let extra = "{trash: true, extra_copy: true, subfolders: true}";
+        let rules = format!("top_rule_wins: true\nrules:\n  - {rule}\n  - {extra}");
+        for max_depth in [0, 9] {
+            let request = Request { rules: Rules::Text(rules.clone()), max_depth, ..t.request() };
+            let plan = t.sorta.plan_sort(&request, &Job::default()).unwrap();
+            if max_depth == 0 {
+                assert_eq!(plan.operations.len(), 2);
+                t.apply(&plan).unwrap();
+            }
+            let again = t.sorta.plan_sort(&request, &Job::default()).unwrap();
+            assert!(again.operations.is_empty(), "{:?}", again.operations);
+        }
+        // Undo takes away the copies, and the folders that were made for them.
+        let record = t.sorta.last_to_undo(&t.root).unwrap().unwrap();
+        t.sorta.apply(&t.sorta.undo_plan(&record.id).unwrap(), None, &Job::default()).unwrap();
+        assert_eq!(t.tree().into_keys().collect::<Vec<_>>(), ["a.pdf", "in", "in/b.pdf"]);
     }
 
     const TRASH_RULES: &str = "rules:

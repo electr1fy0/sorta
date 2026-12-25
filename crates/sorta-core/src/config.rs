@@ -286,6 +286,20 @@ fn compile(source: &str) -> std::result::Result<Regex, String> {
     Regex::new(source).map_err(|e| t!("invalid regex {pattern}: {error}", pattern = format!("{source:?}"), error = e))
 }
 
+/// Whether `folder` is what `template`, such as `Archive/{year}`, comes to for some date.
+fn is_dated(template: &str, folder: &str) -> bool {
+    let clean = paths::clean(template);
+    if !clean.contains('{') {
+        return clean == folder;
+    }
+    let source = regex::escape(&clean)
+        .replace(r"\{date\}", r"\d{4}-\d\d-\d\d")
+        .replace(r"\{year\}", r"\d{4}")
+        .replace(r"\{month\}", r"\d\d")
+        .replace(r"\{day\}", r"\d\d");
+    Regex::new(&format!("^{source}$")).is_ok_and(|regex| regex.is_match(folder))
+}
+
 impl Rule {
     /// Makes sure that a rule someone wrote can work.
     pub fn checked(mut self) -> Result<Self> {
@@ -420,19 +434,12 @@ impl Rule {
 
     /// Whether files with this rule go into `folder`, for some date.
     pub(crate) fn could_fill(&self, folder: &str) -> bool {
-        if self.trash || self.stay {
-            return false;
-        }
-        let clean = paths::clean(&self.folder);
-        if !self.has_dates() {
-            return clean == folder;
-        }
-        let source = regex::escape(&clean)
-            .replace(r"\{date\}", r"\d{4}-\d\d-\d\d")
-            .replace(r"\{year\}", r"\d{4}")
-            .replace(r"\{month\}", r"\d\d")
-            .replace(r"\{day\}", r"\d\d");
-        Regex::new(&format!("^{source}$")).is_ok_and(|regex| regex.is_match(folder))
+        !self.trash && !self.stay && is_dated(&self.folder, folder)
+    }
+
+    /// Whether it puts copies of files into `folder`, for some date.
+    pub(crate) fn could_copy_to(&self, folder: &str) -> bool {
+        self.also.copy_to.as_ref().is_some_and(|template| is_dated(template, folder))
     }
 
     /// Whether a file with this name can still fit, whatever else is asked.

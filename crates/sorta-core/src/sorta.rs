@@ -574,7 +574,11 @@ impl Sorta {
         let is_set_aside = |file: &FoundFile| {
             let folder = paths::parent(&file.rel).and_then(|folder| paths::inside(into, folder));
             folder.is_some_and(|folder| {
-                paths::ancestors(folder).any(|folder| asking.iter().any(|rule| rule.could_fill(folder)))
+                paths::ancestors(folder).any(|folder| {
+                    // A copy that a rule makes on purpose is no extra one.
+                    asking.iter().any(|rule| rule.could_fill(folder))
+                        || config.rules.iter().any(|rule| rule.could_copy_to(folder))
+                })
             })
         };
         files.retain(|file| !is_set_aside(file));
@@ -1075,8 +1079,15 @@ impl Draft {
             let is_same = |rule: &Rule, folder: &str| {
                 !rule.trash && !rule.stay && paths::collision_key(&rule.folder) == paths::collision_key(folder)
             };
-            let fills = |folder: &str| rules.iter().any(|rule| rule.could_fill(folder) || is_same(rule, folder));
+            // Copies that a rule made must not be copied again.
+            let fills = |folder: &str| {
+                rules.iter().any(|rule| rule.could_fill(folder) || rule.could_copy_to(folder) || is_same(rule, folder))
+            };
             *known.entry(folder.to_owned()).or_insert_with(|| paths::ancestors(folder).any(fills))
+        };
+        let is_copy_of = |rule: &Rule, file: &FoundFile| {
+            let folder = paths::parent(&file.rel).and_then(|folder| paths::inside(&into, folder));
+            folder.is_some_and(|folder| paths::ancestors(folder).any(|folder| rule.could_copy_to(folder)))
         };
         let now = (sorta.clock)();
         let copies =
@@ -1134,6 +1145,10 @@ impl Draft {
             let anywhere = by_age || rule.is_some_and(|rule| rules[rule].goes_anywhere());
             let deep = deep && (is_inner || i >= asked) && (anywhere || !is_filled(&file));
             if is_inner && !deep {
+                continue;
+            }
+            // A copy that this rule made would get a copy of its own, and that one another the next time.
+            if rule.is_some_and(|rule| is_copy_of(&rules[rule], &file)) && !by_hand.contains_key(file.rel.as_str()) {
                 continue;
             }
             let trash = rule.is_some_and(|rule| rules[rule].trash);
