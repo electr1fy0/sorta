@@ -29,12 +29,34 @@ impl Candidate {
     }
 }
 
+/// What is on its way out of the paths that the files of a plan have now.
+struct Leaving {
+    names: HashSet<String>,
+    objects: HashSet<(u64, u64)>,
+}
+
+impl Leaving {
+    fn new<'a>(items: impl Iterator<Item = &'a Candidate>) -> Self {
+        let moving = items.filter(|item| !item.kind.stays_put()).map(|item| &item.file);
+        let (names, objects) = moving
+            .map(|file| (paths::collision_key(&file.rel), (file.fingerprint.device, file.fingerprint.inode)))
+            .unzip();
+        Leaving { names, objects }
+    }
+
+    /// Whether nothing will have this path. Where `docs` and `Docs` are two files, one of them can stay.
+    fn frees(&self, root: &Path, rel: &str, key: &str) -> bool {
+        stat(&paths::on_disk(root, rel)).map_or(true, |found| {
+            self.names.contains(key) && self.objects.contains(&(found.device, found.inode))
+        })
+    }
+}
+
 /// Gives files whose place is taken the first free number, as in `report 2.pdf`. Files that belong together
 /// get the same one. Whatever can't be helped this way is left to [`compile`].
 pub(crate) fn number_taken(root: &Path, candidates: &mut [Candidate], job: &Job) -> Result<()> {
     let moving = |item: &&Candidate| !item.kind.stays_put();
-    let leaving: HashSet<String> =
-        candidates.iter().filter(moving).map(|item| paths::collision_key(&item.file.rel)).collect();
+    let leaving = Leaving::new(candidates.iter());
     let mut sets: BTreeMap<String, Vec<usize>> = BTreeMap::new();
     for (i, item) in candidates.iter().enumerate().filter(|(_, item)| moving(item)) {
         // The file that leads the others comes first.
@@ -57,7 +79,7 @@ pub(crate) fn number_taken(root: &Path, candidates: &mut [Candidate], job: &Job)
             .collect();
         let is_free = |used: &HashSet<String>, rel: &str| {
             let key = paths::collision_key(rel);
-            !used.contains(&key) && (leaving.contains(&key) || stat(&paths::on_disk(root, rel)).is_err())
+            !used.contains(&key) && leaving.frees(root, rel, &key)
         };
         // A folder or a link with that name is rare enough to leave to the person.
         let taken = |rel: &str| {
@@ -111,8 +133,7 @@ pub(crate) fn compile(
     // Skipping a file means its name stays taken, which can block another file in the next round.
     loop {
         // Files go to the Trash last, so their names are still taken while others move.
-        let moving = candidates.iter().filter(|item| !item.kind.stays_put());
-        let sources: HashSet<String> = moving.map(|item| paths::collision_key(&item.file.rel)).collect();
+        let leaving = Leaving::new(candidates.iter());
         let mut destinations = HashSet::new();
         let before = candidates.len();
         let mut kept: Vec<Candidate> = Vec::with_capacity(before);
@@ -125,7 +146,7 @@ pub(crate) fn compile(
                 continue;
             }
             let key = paths::collision_key(&item.destination);
-            let taken = || !sources.contains(&key) && stat(&paths::on_disk(root, &item.destination)).is_ok();
+            let taken = || !leaving.frees(root, &item.destination, &key);
             // A file that only gets a new name stays where it is.
             let moves = paths::parent(&item.destination) != paths::parent(&item.file.rel);
             let to = || paths::on_disk(root, &item.destination);
