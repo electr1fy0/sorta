@@ -25,7 +25,7 @@ pub const RADIUS: f32 = if cfg!(target_os = "macos") { 12.0 } else { 0.0 };
 const BARE: f32 = 102.0;
 /// With only what happened.
 const DONE: f32 = 58.0;
-const OPEN_PART: f32 = 330.0;
+const OPEN_PART: f32 = 380.0;
 
 #[derive(Default)]
 pub struct Hotkey {
