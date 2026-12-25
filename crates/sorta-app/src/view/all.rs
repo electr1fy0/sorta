@@ -60,6 +60,9 @@ fn base(k: &Kit) -> El {
     row().w_full().h(ROW_HEIGHT).px(8.0).gap(8.0).center_y().radius(k.radius.md)
 }
 
+/// How wide the drawing of a folder is at the start of its lines.
+const FOLDER: f32 = 24.0;
+
 /// The line that a folder starts with: all of its ticks in one, and what to say about it.
 fn head(app: &App, at: usize, k: &Kit) -> El {
     let Some(part) = app.all.parts.get(at) else { return row().h(ROW_HEIGHT) };
@@ -67,9 +70,10 @@ fn head(app: &App, at: usize, k: &Kit) -> El {
     let name = file_name(&part.path.to_string_lossy()).to_owned();
     let saved = app.settings.folder(&part.path);
     let drawing = objects::of(&name, saved.and_then(|folder| folder.icon.as_deref()));
-    let tint = saved.and_then(|folder| objects::color(folder.color.as_deref())).unwrap_or(k.c.icon_base);
+    let tint = saved.and_then(|folder| objects::color(folder.color.as_deref()));
     let operations: Vec<usize> = part.list.plan.iter().flat_map(|plan| 0..plan.operations.len()).collect();
     let waiting = part.list.plan.iter().flat_map(|plan| &plan.operations);
+    let count = waiting.clone().count();
     let detail = match &part.found {
         Found::Reading => t!("Reading…").to_owned(),
         Found::Asks => t!("No rules yet").to_owned(),
@@ -108,7 +112,7 @@ fn head(app: &App, at: usize, k: &Kit) -> El {
     }
     let title = title
         .child(mark)
-        .child(row().w(28.0).min_w(28.0).justify_center().child(icon(drawing, 16.0).color(tint)))
+        .child(row().w(28.0).min_w(28.0).justify_center().child(drawings::added_folder(FOLDER, count, drawing, tint)))
         .child(text(name.clone()).font(k.ty.ui_medium).color(k.c.text_base).truncate().shrink().min_w(0.0))
         .child(small(k, detail).truncate().shrink().min_w(0.0));
     let button = match &part.found {

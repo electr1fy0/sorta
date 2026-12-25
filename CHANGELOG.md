@@ -3,7 +3,7 @@
 ## Unreleased
 
 - A folder that has its own rules is left to them when the folder around it is sorted, also by a rule that includes subfolders or looks for extra copies. The preview says so.
-- On **All folders**, the folders are drawn like the folders that files go to, each with its own symbol on the front.
+- On **All folders**, each of your folders is drawn with its own symbol, gray or in the color you gave it, apart from the blue folders that files go to.
 - The switch for watching a folder stays in place: it now comes before the words that say what happens to new files.
 - There are many more icons to pick for a folder in the sidebar, and a search to find one, in your language or in English.
 - When you type a sort, name the folder to look in: **PDFs in Downloads to Work** or **screenshots on my desktop to Trash**. It works in all eight languages, also for folders inside those in the sidebar, and leaves some out with **except in Work**.

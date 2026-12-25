@@ -129,6 +129,11 @@ pub fn playground(toy: &Toy) -> El {
 /// The same folder for a line of a list, `width` by six sevenths of it. The more `files` it has, the fuller it
 /// looks. `open` draws it open.
 pub fn folder(width: f32, files: usize, open: bool) -> El {
+    drawn(width, files, open, None)
+}
+
+/// Blue, or in `tint` for a folder that isn't one where files go.
+fn drawn(width: f32, files: usize, open: bool, tint: Option<Color>) -> El {
     // Drawn for 28 points.
     let at = |points: f32| points * width / 28.0;
     let sheets: &[(f32, f32, u32)] = match files {
@@ -147,11 +152,45 @@ pub fn folder(width: f32, files: usize, open: bool) -> El {
             // Named, so that a paper never turns into the lid when there are fewer.
             layer = layer.child(sheet.fill(Color::srgb(color)).box_shadow(edge).rotate(turn).key(format!("sheet:{i}")));
         }
-        layer.child(icon(if open { &LID_OPEN } else { &LID }, width).absolute(0.0, 0.0).key("lid"))
+        let lid = match tint {
+            Some(tint) => icon(&TINTED_LID, width).color(tint),
+            None => icon(if open { &LID_OPEN } else { &LID }, width),
+        };
+        layer.child(lid.absolute(0.0, 0.0).key("lid"))
     };
-    let back = row().w(width).h(at(24.0)).child(icon(&SMALL_BACK, width).absolute(0.0, 0.0));
+    let behind = match tint {
+        Some(tint) => icon(&TINTED_BACK, width).color(tint),
+        None => icon(&SMALL_BACK, width),
+    };
+    let back = row().w(width).h(at(24.0)).child(behind.absolute(0.0, 0.0));
     back.child(inside(open)).a11y_hidden()
 }
+
+/// A folder that someone added to Sorta, with what it is for on its front. It is gray, or the color that was picked
+/// for it, so that it isn't taken for one that files move to. `symbol` is its icon in the sidebar, and a plain folder
+/// has none to add.
+pub fn added_folder(width: f32, files: usize, symbol: &'static Icon, picked: Option<Color>) -> El {
+    let folder = drawn(width, files, false, Some(picked.unwrap_or(Color::srgb(0x80858f))));
+    if std::ptr::eq(symbol, &objects::PLAIN_FOLDER) {
+        return folder;
+    }
+    // In the middle of the front, which covers the lower part of the folder.
+    let size = width * 0.5;
+    let mark = icon(symbol, size).color(Color::srgb(0xffffff));
+    folder.child(mark.absolute((width - size) / 2.0, width * 15.6 / 28.0 - size / 2.0))
+}
+
+/// The back is the front's color, made darker.
+static TINTED_BACK: Icon = Icon {
+    name: "sorta-tinted-folder-back",
+    view: 28.0,
+    body: r##"<path d="M2 5c0-1.700 1.300-3 3-3h6c1 0 1.800.400 2.400 1.100L15 5h8c1.700 0 3 1.300 3 3v13H2z" fill="currentColor"/><path d="M2 5c0-1.700 1.300-3 3-3h6c1 0 1.800.400 2.400 1.100L15 5h8c1.700 0 3 1.300 3 3v13H2z" fill="#000" fill-opacity=".32"/>"##,
+};
+static TINTED_LID: Icon = Icon {
+    name: "sorta-tinted-folder-front",
+    view: 28.0,
+    body: r##"<path d="M1 11c-.1-1.200.900-2 2-2h22c1.100 0 2.100.8 2 2l-.8 9.800c-.1 1.300-1.200 2.200-2.500 2.200H4.300c-1.300 0-2.4-.9-2.500-2.200z" fill="currentColor"/><path d="M1.500 10.500c.3-.6.900-.9 1.700-.9h21.600c.8 0 1.400.3 1.7.9" fill="none" stroke="#fff" stroke-opacity=".4" stroke-width=".8"/>"##,
+};
 
 static SMALL_BACK: Icon = Icon {
     name: "sorta-small-folder-back",

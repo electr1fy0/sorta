@@ -214,6 +214,10 @@ pub fn symbol(k: &Kit, symbol: GroupIcon, files: usize, open: bool, over: bool) 
         let drawn = drawings::folder(FOLDER - 5.0, files, open || over).scale(if over { 1.18 } else { 1.0 });
         return row().w(FOLDER).min_w(FOLDER).justify_center().child(drawn);
     }
+    // Files that no rule takes are a blank page, drawn like the folders.
+    if symbol == GroupIcon::Stays {
+        return row().w(FOLDER).min_w(FOLDER).justify_center().child(drawings::file_kind("", FOLDER - 4.0));
+    }
     // The bin and the new names are drawn, like the folders.
     let drawn = matches!(symbol, GroupIcon::Trash | GroupIcon::Rename);
     let mark = icon(glyph(symbol), if drawn { FOLDER } else { 16.0 }).color(k.c.icon_base);
@@ -226,7 +230,7 @@ fn glyph(icon: GroupIcon) -> &'static Icon {
         GroupIcon::Copies => &glyphs::COPY,
         GroupIcon::Rename => &objects::TAG,
         GroupIcon::Trash => &objects::BIN,
-        GroupIcon::Stays => &glyphs::FILE,
+        GroupIcon::Stays => &objects::PAGE,
     }
 }
 

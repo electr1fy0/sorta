@@ -565,8 +565,8 @@ folder, grouped by folder, with one button that moves it all. Every folder keeps
 rules. There is no **Save as rule** and no watching switch there, as both belong to one folder.
 
 - A folder inside another one in the sidebar owns its files: no file is in the list twice.
-- Each folder starts with the same blue drawing as the folders that files go to, with its sidebar symbol on the front.
-  The sidebar keeps its outlines.
+- Each folder starts with a drawn folder with its sidebar symbol on the front, gray or in the color picked for it. Blue
+  folders are only the ones that files move to. The sidebar keeps its outlines.
 - A folder with no rules yet asks for them, and one that can't be read says why. Neither holds the others back.
 - The search above looks through all of them, and names say which folder a file is in. A folder to move to that is
   given by name is made inside the folder each file is in.
