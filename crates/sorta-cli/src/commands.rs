@@ -6,7 +6,7 @@ use jiff::tz::TimeZone;
 use serde_json::json;
 use sorta_core::{Error, Job, Record, Request, Result, Rules, Sorta, Status, Verdict};
 
-use crate::output::{Output, print_line, size};
+use crate::output::{Output, print_line, size, visible};
 use crate::run::{apply, review};
 use crate::{Command, Global, rules, update, watch};
 
@@ -78,8 +78,9 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
             let request = Request { max_depth: usize::MAX, ..request(dir) };
             let files = sorta.largest(&request, count, &job)?;
             let value = files.iter().map(|(path, size)| json!({"path": path, "size": size})).collect();
-            output
-                .result(value, || files.iter().map(|(path, bytes)| format!("{:>8}  {path}\n", size(*bytes))).collect());
+            output.result(value, || {
+                files.iter().map(|(path, bytes)| format!("{:>8}  {}\n", size(*bytes), visible(path))).collect()
+            });
         }
         Command::Why { file, within } => why(&sorta, &file, within.as_deref(), output)?,
         Command::Guide => print_line(include_str!("guide.txt").trim_end()),
@@ -134,7 +135,7 @@ fn history(sorta: &Sorta, dir: Option<&Path>, output: &Output) -> Result<()> {
                 Status::RolledBack => "  (put back)",
                 Status::NeedsAttention => "  (needs attention)",
             };
-            format!("{time}  {:<20}  {}{state}\n", record.summary(), record.root)
+            format!("{time}  {:<20}  {}{state}\n", record.summary(), visible(&record.root))
         };
         records.iter().map(line).collect()
     });

@@ -9,6 +9,8 @@ use sorta_core::config::{Matcher, Pattern as Word, Place, Rule, name_types, spli
 use sorta_core::names::{Pattern, Replace};
 use sorta_core::{Error, Result};
 
+use crate::output::visible;
+
 /// Which files a rule is for.
 #[derive(Args, Default)]
 #[command(next_help_heading = "Which files")]
@@ -674,14 +676,6 @@ impl Shown {
         }
         out.join(" ")
     }
-}
-
-/// Shows every character, so that none can hide a part of a command on the screen.
-pub fn visible(text: &str) -> String {
-    let hidden = |c: char| {
-        c.is_control() || matches!(c, '\u{200b}'..='\u{200f}' | '\u{202a}'..='\u{202e}' | '\u{2066}'..='\u{2069}')
-    };
-    text.chars().map(|c| if hidden(c) { c.escape_default().to_string() } else { c.to_string() }).collect()
 }
 
 /// Quotes a value that a shell would split or read as something else.

@@ -479,3 +479,38 @@ fn agents_can_read_the_skill() {
     assert!(fields[1].1.len() < 1024 && !fields[1].1.contains(": "), "it must stay plain YAML");
     assert!(body.contains("sorta guide"));
 }
+
+#[cfg(unix)]
+#[test]
+fn a_file_name_cannot_talk_to_the_terminal() {
+    let bench = Bench::new(&[("\u{1b}[2Jgone\nLeft alone.txt", "a"), ("\u{202e}txt.exe", "b")]);
+    bench.rules("rules:\n  - folder: Text\n    keywords: [.txt, .exe]\n");
+    let shown = [
+        bench.text(&["sort", "."]),
+        bench.text(&["large", "."]),
+        bench.text(&["sort", ".", "--yes"]),
+        bench.text(&["undo", "."]),
+        bench.text(&["history"]),
+    ];
+    for text in &shown {
+        assert!(!text.contains(['\u{1b}', '\u{202e}']) && !text.lines().any(|line| line.starts_with("Left")), "{text}");
+    }
+    assert!(shown[0].contains("gone\\nLeft alone.txt"), "{}", shown[0]);
+}
+
+#[cfg(unix)]
+#[test]
+fn the_undo_command_works_as_printed() {
+    let bench = Bench::new(&[]);
+    let dir = bench.temp.path().join("it's $HOME \"now\"");
+    std::fs::create_dir_all(dir.join(".sorta")).unwrap();
+    std::fs::write(dir.join("a.txt"), "a").unwrap();
+    std::fs::write(dir.join(".sorta/config"), "rules:\n  - folder: Text\n    keywords: [.txt]\n").unwrap();
+    std::fs::create_dir_all(&bench.dir).unwrap();
+    let text = bench.text(&["sort", dir.to_str().unwrap(), "--yes"]);
+    let line = text.lines().find_map(|line| line.strip_prefix("To put them back: sorta ")).unwrap();
+    let mut shell = Command::new("sh");
+    shell.args(["-c", &format!("'{}' {line} --yes", env!("CARGO_BIN_EXE_sorta"))]);
+    let out = shell.env("SORTA_DIR", bench.temp.path().join("data")).output().unwrap();
+    assert!(out.status.success() && dir.join("a.txt").exists(), "{line}\n{}", String::from_utf8_lossy(&out.stderr));
+}

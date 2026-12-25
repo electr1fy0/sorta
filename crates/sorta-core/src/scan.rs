@@ -29,6 +29,8 @@ pub(crate) struct Scan {
     pub pages: HashSet<String>,
     /// Folders that were not looked into because of the depth limit.
     pub closed_folders: usize,
+    /// The folders in `skipped` that the system didn't let us read.
+    pub unread: HashSet<String>,
 }
 
 fn is_placeholder(name: &str) -> bool {
@@ -118,6 +120,7 @@ impl<'a> Scanner<'a> {
             Ok(entries) => entries,
             Err(e) if rel.is_some() => {
                 self.skip(&t!("cannot open this folder: {error}", error = e), rel);
+                self.found.unread.extend(rel.map(str::to_owned));
                 return Ok(());
             }
             Err(e) => return Err(Error::io(path, &e)),
@@ -133,6 +136,7 @@ impl<'a> Scanner<'a> {
                 }
                 Err(e) => {
                     self.skip(&t!("cannot read all of this folder: {error}", error = e), rel);
+                    self.found.unread.extend(rel.map(str::to_owned));
                     break;
                 }
             }

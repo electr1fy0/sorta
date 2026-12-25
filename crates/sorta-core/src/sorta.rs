@@ -472,9 +472,11 @@ impl Sorta {
             found.files.retain(|file| !known.contains(file.rel.as_str()));
             draft.together.add(found.files.iter());
             draft.scan.pages.extend(found.pages);
-            // The top scan didn't come this far, so it doesn't say which folders were left to their own rules.
-            let theirs = found.skipped.into_iter().filter(|skipped| skipped.reason == tr(crate::ignore::OWN_RULES));
-            draft.skipped.extend(theirs);
+            // The top scan didn't come this far, so it doesn't say which folders were left to their own rules, or
+            // couldn't be opened.
+            let own = tr(crate::ignore::OWN_RULES);
+            found.skipped.retain(|skipped| skipped.reason == own || found.unread.contains(&skipped.path));
+            draft.skipped.extend(found.skipped);
             draft.inner = found.files.iter().map(|file| file.rel.clone()).collect();
             sorted.extend(found.files);
         }

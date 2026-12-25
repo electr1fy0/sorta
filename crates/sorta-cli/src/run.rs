@@ -7,7 +7,7 @@ use serde_json::{Value, json};
 use sorta_core::{Error, Job, Kind, Mode, Operation, Plan, Record, Result, Skipped, Sorta, count_files};
 
 use crate::Global;
-use crate::output::{Output, print_line, size};
+use crate::output::{Output, print_line, quoted_path, size, visible};
 
 /// How many files to list for each folder before saying "and 12 more".
 const SHOWN: usize = 8;
@@ -70,10 +70,10 @@ pub fn apply(sorta: &Sorta, plan: &Plan, selected: Option<&HashSet<String>>, out
     output.result(value, || {
         let mut text = format!("{}.\n{}", record.summary(), skipped(&record.skipped));
         for note in &record.notes {
-            text += &format!("Note: {}: {}\n", note.path, note.reason);
+            text += &format!("Note: {}: {}\n", visible(&note.path), note.reason);
         }
         if record.can_undo() {
-            text += &format!("To put them back: sorta undo {}\n", quoted(&record.root));
+            text += &format!("To put them back: sorta undo {}\n", quoted_path(&record.root));
         }
         text
     });
@@ -103,7 +103,7 @@ fn choose(plan: &Plan) -> Result<Option<HashSet<String>>> {
     struct Choice<'a>(&'a Operation);
     impl fmt::Display for Choice<'_> {
         fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-            write!(f, "{} → {}", self.0.source, self.0.destination)
+            write!(f, "{} → {}", visible(&self.0.source), visible(&self.0.destination))
         }
     }
     let all: Vec<usize> = (0..plan.operations.len()).filter(|i| !plan.operations[*i].optional).collect();
@@ -139,7 +139,7 @@ fn describe(plan: &Plan) -> String {
     let in_copy: HashSet<&str> =
         plan.folder_copies.iter().flat_map(|copy| copy.files.iter().map(String::as_str)).collect();
     for copy in &plan.folder_copies {
-        let (folder, original) = (&copy.folder, &copy.original);
+        let (folder, original) = (visible(&copy.folder), visible(&copy.original));
         text += &match copy.differ.len() {
             0 => format!("{folder} is the same as {original} ({})\n", count_files(copy.files.len())),
             differ => format!(
@@ -170,7 +170,7 @@ fn describe(plan: &Plan) -> String {
         folders.entry(heading).or_default().push(line);
     }
     for (folder, files) in folders {
-        text += &format!("{folder} ({})\n", files.len());
+        text += &format!("{} ({})\n", visible(&folder), files.len());
         text += &list(&files);
     }
     let extra = plan.operations.iter().filter(|op| op.is_extra_copy() && !op.optional);
@@ -183,7 +183,7 @@ fn describe(plan: &Plan) -> String {
     if !optional.is_empty() {
         text += &format!("Also identical, not picked ({})\n", optional.len());
         for op in optional {
-            text += &format!("  {}  {}\n", op.id, op.source);
+            text += &format!("  {}  {}\n", op.id, visible(&op.source));
         }
     }
     text += &skipped(&plan.skipped);
@@ -205,13 +205,9 @@ fn skipped(skipped: &[Skipped]) -> String {
 }
 
 fn list(lines: &[String]) -> String {
-    let mut text: String = lines.iter().take(SHOWN).map(|line| format!("  {line}\n")).collect();
+    let mut text: String = lines.iter().take(SHOWN).map(|line| format!("  {}\n", visible(line))).collect();
     if lines.len() > SHOWN {
         text += &format!("  and {} more\n", lines.len() - SHOWN);
     }
     text
-}
-
-fn quoted(path: &str) -> String {
-    if path.contains(char::is_whitespace) { format!("\"{path}\"") } else { path.to_owned() }
 }

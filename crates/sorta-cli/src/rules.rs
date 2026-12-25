@@ -8,8 +8,8 @@ use sorta_core::config::{Config, Rule};
 use sorta_core::{ConfigDocument, Error, Result, Rules, Sorta, Template};
 
 use crate::Global;
-use crate::output::Output;
-use crate::rule::{Flags, Part, Shown, visible};
+use crate::output::{Output, visible};
+use crate::rule::{Flags, Part, Shown};
 use crate::watch;
 
 /// RULE is the number that the list shows, the title of a rule, or the folder that it moves to.

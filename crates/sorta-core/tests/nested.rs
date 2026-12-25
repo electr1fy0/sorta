@@ -102,3 +102,21 @@ fn rules_kept_outside_the_folder_count_too() {
     let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
     assert_eq!(sources(&plan), Vec::<&str>::new(), "{:?}", plan.skipped);
 }
+
+#[cfg(unix)]
+#[test]
+fn a_folder_that_cannot_be_opened_is_named() {
+    use std::os::unix::fs::PermissionsExt;
+
+    let bench = bench();
+    let shut = bench.root.join("plain");
+    fs::set_permissions(&shut, fs::Permissions::from_mode(0o000)).unwrap();
+    // Root can open everything.
+    if fs::read_dir(&shut).is_err() {
+        let plan = bench.sorta.plan_sort(&bench.request(), &Job::default()).unwrap();
+        assert_eq!(sources(&plan), ["top.txt"]);
+        let said = plan.skipped.iter().find(|skipped| skipped.path == "plain").map(|skipped| &skipped.reason);
+        assert!(said.is_some_and(|reason| reason.starts_with("cannot open this folder")), "{:?}", plan.skipped);
+    }
+    fs::set_permissions(&shut, fs::Permissions::from_mode(0o755)).unwrap();
+}
