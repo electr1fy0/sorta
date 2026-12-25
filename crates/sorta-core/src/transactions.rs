@@ -628,13 +628,19 @@ impl Sorta {
         for &op in &left {
             let trashed = op.kind == Kind::Trash;
             // A file that got a new name in a folder is wherever the folder went afterwards.
-            let carried = left.iter().filter(|folder| folder.folder && !op.folder && !folder.kind.stays_put());
+            let carried = left.iter().filter(|folder| folder.folder && !op.folder && folder.kind != Kind::Tag);
             let carried = carried.into_iter().find_map(|folder| {
                 let rest = paths::inside(&folder.source, &op.destination)?;
-                Some(paths::join(Some(&folder.destination), rest))
+                Some(match folder.kind {
+                    Kind::Trash => Path::new(&folder.trashed).join(rest),
+                    _ => paths::on_disk(&root.path, &paths::join(Some(&folder.destination), rest)),
+                })
             });
-            let at = carried.as_deref().unwrap_or(&op.destination);
-            let now_at = if trashed { PathBuf::from(&op.trashed) } else { paths::on_disk(&root.path, at) };
+            let now_at = match carried {
+                Some(path) => path,
+                None if trashed => PathBuf::from(&op.trashed),
+                None => paths::on_disk(&root.path, &op.destination),
+            };
             let unplugged = !trashed && is_elsewhere(&op.destination) && !now_at.parent().is_some_and(Path::is_dir);
             let real = disk.real(&now_at);
             let found = match &real {

@@ -505,7 +505,7 @@ impl Draft {
         // The check before the move compares the folder without them.
         for i in 0..operations.len() {
             let op = &operations[i];
-            if !op.folder || op.kind.stays_put() {
+            if !op.folder {
                 continue;
             }
             let except = leaving(operations.iter(), &op.source);
@@ -935,6 +935,20 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_goes_to_the_trash_after_a_file_left_it() {
+        let t = Bench::new(&["Trip/ticket.pdf", "Trip/beach.jpg"]);
+        let before = t.files();
+        let plan = t.plan(&ORDER.replace("folder: Archive", "trash: true"));
+        assert_eq!(plan.operations.len(), 2, "{:?}", plan.skipped);
+        let record = t.sorta.apply(&plan, None, &Job::default()).unwrap();
+        assert!(record.skipped.is_empty(), "{:?}", record.skipped);
+        assert!(!t.root.join("Trip").exists() && t.root.join("Papers/ticket.pdf").is_file());
+        let undo = t.sorta.undo_plan(&record.id).unwrap();
+        t.sorta.apply(&undo, None, &Job::default()).unwrap();
+        assert_eq!(t.files(), before);
+    }
+
+    #[test]
     fn files_renamed_or_trashed_first_come_back_with_their_folder() {
         let rules = "top_rule_wins: true\nrules:\n  - {trash: true, keywords: [junk], subfolders: true}\n  \
                      - {stay: true, keywords: [notes], case: snake, subfolders: true}\n  \
@@ -946,6 +960,22 @@ mod tests {
         assert_eq!(record.operations.len(), 3, "{:?} {:?}", record.operations, record.skipped);
         assert!(t.root.join("Archive/Old/my_notes.txt").is_file() && !t.root.join("Archive/Old/junk.tmp2").exists());
         let undo = t.sorta.undo_plan(&record.id).unwrap();
+        t.sorta.apply(&undo, None, &Job::default()).unwrap();
+        assert_eq!(t.files(), before);
+    }
+
+    #[test]
+    fn a_file_renamed_in_a_folder_that_went_to_the_trash_gets_its_name_back() {
+        let t = Bench::new(&["Old/My Notes.txt", "Old/kept.txt"]);
+        let before = t.files();
+        let plan = t.plan(
+            "top_rule_wins: true\nrules:\n  - {stay: true, keywords: [notes], case: snake, subfolders: true}\n  \
+             - {trash: true, keywords: [Old], fit: folders}\n",
+        );
+        let record = t.sorta.apply(&plan, None, &Job::default()).unwrap();
+        assert_eq!(record.operations.len(), 2, "{:?}", record.skipped);
+        let undo = t.sorta.undo_plan(&record.id).unwrap();
+        assert!(undo.skipped.is_empty(), "{:?}", undo.skipped);
         t.sorta.apply(&undo, None, &Job::default()).unwrap();
         assert_eq!(t.files(), before);
     }
