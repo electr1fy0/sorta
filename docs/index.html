@@ -1375,7 +1375,7 @@ Put back 10 files.</span></pre>
     };
 
     // Taking over ends the show at once, with everything as it is.
-    let turn = 0, round = 0, taken = false;
+    let turn = 0, taken = false;
     const take = () => {
       if (taken) return;
       taken = true;
@@ -1540,10 +1540,6 @@ Put back 10 files.</span></pre>
         pointer.classList.remove("down");
         return true;
       };
-      // Any folder will do, so every round shows another one.
-      const folder = ["Desktop", "Downloads"][round++ % 2];
-      part(".bar b").textContent = folder;
-      captions[0].textContent = `Your ${folder}, already figured out.`;
       say(0);
       point(at);
       if (app.classList.contains("waiting")) {
