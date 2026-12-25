@@ -148,8 +148,10 @@ The builder (`builder.rs`, `ideas.rs` and `view/rule.rs` in the app) replaces th
   It also says which files a rule above takes, and which are in place already. "Do it once" applies that plan.
 - What happens has a fixed order: clean up, replace, name, letter case, move or Trash, copy, command.
 - `subfolders: true` looks in the folders inside, but not in projects or in the folders that rules fill, with all that is
-  in them. Only a rule about an age of days or longer takes a file out of those. It is on for rules that someone makes in the app, off for the
-  ones that Sorta comes with, and a file without it means what it did. Watching never looks inside.
+  in them. Only a rule about an age of days or longer takes a file out of those. It is on for rules that someone makes in
+  the app, off for the ones that Sorta comes with, and a file without it means what it did. Watching never looks inside.
+- A folder that has rules of its own is left to them, whether it is in the sidebar or not. No rule of a folder around it
+  takes a file out of it or moves it, the preview says why, and so does `sorta why`.
 - Up to v0.10.0 a folder could include subfolders for all of its rules (`subfolders` in `app.json`). The app turns it on
   in each of its rules when it starts (`App::update_rules`). 
 - `stay: true` only renames. A name that has what the rule adds is left alone, so watching never adds it twice. For a
@@ -563,6 +565,8 @@ folder, grouped by folder, with one button that moves it all. Every folder keeps
 rules. There is no **Save as rule** and no watching switch there, as both belong to one folder.
 
 - A folder inside another one in the sidebar owns its files: no file is in the list twice.
+- Each folder starts with the same blue drawing as the folders that files go to, with its sidebar symbol on the front.
+  The sidebar keeps its outlines.
 - A folder with no rules yet asks for them, and one that can't be read says why. Neither holds the others back.
 - The search above looks through all of them, and names say which folder a file is in. A folder to move to that is
   given by name is made inside the folder each file is in.

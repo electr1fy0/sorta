@@ -1,3 +1,4 @@
+use crate::i18n::tr;
 use crate::t;
 use std::collections::HashSet;
 use std::path::{Path, PathBuf};
@@ -5,7 +6,7 @@ use std::sync::Arc;
 
 use crate::folders::Inside;
 use crate::guard::{Names, is_housekeeping, is_package, is_system, whole};
-use crate::ignore::Ignore;
+use crate::ignore::{Ignore, OWN_RULES};
 use crate::platform::{FileKind, Stat, stat, unsupported};
 use crate::sorta::Job;
 use crate::{Error, Fingerprint, Progress, Result, Skipped, paths};
@@ -55,7 +56,8 @@ pub(crate) fn scan_folder(root: &Path, rel: &str, ignore: &Ignore, job: &Job) ->
     for ancestor in paths::ancestors(rel) {
         let found = stat(&paths::on_disk(root, ancestor));
         let open = found.is_ok_and(|found| found.is_dir() && !found.hidden && found.device == top.device);
-        if !open || paths::name(ancestor).starts_with('.') || ignore.explain(ancestor, true).is_some() {
+        let theirs = ignore.has_own_rules(&paths::on_disk(root, ancestor));
+        if !open || theirs || paths::name(ancestor).starts_with('.') || ignore.explain(ancestor, true).is_some() {
             return Ok(Vec::new());
         }
     }
@@ -212,6 +214,10 @@ impl<'a> Scanner<'a> {
                 self.skip(&t!("cannot read: {error}", error = e), Some(&rel));
                 return Ok(());
             }
+        }
+        if stat.is_dir() && depth < self.max_depth && self.ignore.has_own_rules(path) {
+            self.skip(tr(OWN_RULES), Some(&rel));
+            return Ok(());
         }
         match stat.kind {
             FileKind::Dir if depth < self.max_depth => self.folder(path, Some(&rel), &stat, depth + 1)?,

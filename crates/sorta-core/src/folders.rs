@@ -13,7 +13,7 @@ use crate::config::{Config, Rule, TRASH};
 use crate::duplicates::Copies;
 use crate::guard::{Names, is_housekeeping, is_package, is_system, whole};
 use crate::hash::sha256;
-use crate::ignore::{Ignore, UNFINISHED};
+use crate::ignore::{Ignore, OWN_RULES, UNFINISHED};
 use crate::platform::{self, FileKind, stat, unsupported};
 use crate::scan::FoundFile;
 use crate::sorta::{Draft, Job, Request, Root, Sorta, rule_folder};
@@ -94,6 +94,13 @@ pub(crate) fn survey(
         };
         let mut names = Names::default();
         entries.iter().for_each(|entry| names.add(&entry.file_name().to_string_lossy()));
+        // Rules that can't be written into their folder are kept with Sorta, so nothing inside shows them.
+        if ignore.is_some_and(|ignore| ignore.has_own_rules(&folder)) {
+            inside.stays.get_or_insert_with(|| match folder == path {
+                true => tr(OWN_RULES).into(),
+                false => t!("{path} has its own rules", path = rel),
+            });
+        }
         if let Some(kind) = whole(&folder, &names, false) {
             // A project that was asked about can be huge, and no rule goes into one.
             if folder == path {

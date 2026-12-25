@@ -180,6 +180,20 @@ pub struct Sorta {
     pub(crate) clock: fn() -> Zoned,
 }
 
+/// Where the rules of a folder can be: in the folder, or in Sorta's own if they can't be there. The first one that
+/// exists counts.
+pub(crate) fn rules_paths(data_dir: &Path, root: &Path) -> Vec<PathBuf> {
+    let real = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let root = real(root);
+    let id = sha256(root.to_string_lossy().as_bytes());
+    let name = root.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
+    let kept = data_dir.join("folders").join(format!("{name}-{}", &id[..12])).join("config");
+    // In the home folder, `.sorta` is Sorta's own.
+    let inside = root.join(".sorta");
+    let ours = real(&inside) == real(data_dir);
+    [Some(kept), (!ours).then(|| inside.join("config"))].into_iter().flatten().collect()
+}
+
 /// A folder that is ready to be read.
 pub(crate) struct Root {
     pub path: PathBuf,
@@ -231,18 +245,8 @@ impl Sorta {
         self.data_dir.join("config")
     }
 
-    /// Where the rules of a folder can be: in the folder, or in Sorta's own if they can't be there. The first one
-    /// that exists counts.
     fn rules_paths(&self, root: &Path) -> Vec<PathBuf> {
-        let real = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned());
-        let root = real(root);
-        let id = sha256(root.to_string_lossy().as_bytes());
-        let name = root.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
-        let kept = self.data_dir.join("folders").join(format!("{name}-{}", &id[..12])).join("config");
-        // In the home folder, `.sorta` is Sorta's own.
-        let inside = root.join(".sorta");
-        let ours = real(&inside) == real(&self.data_dir);
-        [Some(kept), (!ours).then(|| inside.join("config"))].into_iter().flatten().collect()
+        rules_paths(&self.data_dir, root)
     }
 
     fn rules_file(&self, root: &Path) -> Option<PathBuf> {
@@ -401,6 +405,11 @@ impl Sorta {
         let is_dir = stat(&paths::on_disk(&root.path, rel)).is_ok_and(|stat| stat.is_dir());
         // A file is also ignored when a folder above it is.
         let ignored = paths::ancestors(rel).find_map(|path| ignore.explain(path, is_dir || path != rel).cloned());
+        let theirs = || {
+            let mut folders = paths::ancestors(rel).filter(|path| is_dir || *path != rel);
+            let folder = folders.find(|path| ignore.has_own_rules(&paths::on_disk(&root.path, path)))?;
+            Some(IgnoreRule { pattern: folder.to_owned(), source: "a folder with its own rules".to_owned() })
+        };
         let closed = || {
             let (folder, kind) = guard::closed_above(&root.path, rel, false)?;
             Some(IgnoreRule { pattern: folder.to_owned(), source: kind.to_owned() })
@@ -410,7 +419,7 @@ impl Sorta {
             let kind = unsupported(&paths::on_disk(&root.path, rel)).ok().flatten()?;
             Some(IgnoreRule { pattern: rel.to_owned(), source: format!("a {kind}") })
         };
-        Ok(ignored.or_else(closed).or_else(kind))
+        Ok(ignored.or_else(theirs).or_else(closed).or_else(kind))
     }
 
     fn allowed_path(&self) -> PathBuf {
@@ -463,6 +472,9 @@ impl Sorta {
             found.files.retain(|file| !known.contains(file.rel.as_str()));
             draft.together.add(found.files.iter());
             draft.scan.pages.extend(found.pages);
+            // The top scan didn't come this far, so it doesn't say which folders were left to their own rules.
+            let theirs = found.skipped.into_iter().filter(|skipped| skipped.reason == tr(crate::ignore::OWN_RULES));
+            draft.skipped.extend(theirs);
             draft.inner = found.files.iter().map(|file| file.rel.clone()).collect();
             sorted.extend(found.files);
         }

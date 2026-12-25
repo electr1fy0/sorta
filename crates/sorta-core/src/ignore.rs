@@ -3,9 +3,10 @@
 
 use std::io;
 use std::path::Path;
+use std::path::PathBuf;
 use std::sync::LazyLock;
 
-use crate::{Error, Result};
+use crate::{Error, Result, n};
 
 const BUILT_IN: [&str; 3] = ["node_modules", "__pycache__", "bower_components"];
 
@@ -51,7 +52,12 @@ pub struct IgnoreRule {
 #[derive(Debug, Clone)]
 pub struct Ignore {
     rules: Vec<IgnoreRule>,
+    /// Where Sorta keeps the rules that can't be in their folder.
+    data_dir: PathBuf,
 }
+
+/// Why a folder inside the sorted one is left alone.
+pub(crate) const OWN_RULES: &str = n!("it has its own rules");
 
 static NEVER: LazyLock<Vec<IgnoreRule>> = LazyLock::new(|| {
     let patterns = UNFINISHED.iter().map(|end| format!("*{end}")).chain(IN_USE.map(str::to_owned));
@@ -91,7 +97,12 @@ impl Ignore {
             rules.extend(lines.map(|line| rule(line, &source)));
         }
         rules.retain(|rule| !rule.pattern.is_empty());
-        Ok(Ignore { rules })
+        Ok(Ignore { rules, data_dir: data_dir.to_owned() })
+    }
+
+    /// Whether this folder has rules of its own. The folders around it leave it to them.
+    pub(crate) fn has_own_rules(&self, folder: &Path) -> bool {
+        crate::sorta::rules_paths(&self.data_dir, folder).iter().any(|path| path.is_file())
     }
 
     /// The first rule that ignores `rel`, a path inside the folder.
