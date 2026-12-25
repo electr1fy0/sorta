@@ -165,3 +165,32 @@ fn a_folder_that_is_not_there_is_named() {
     // Folders keep their place in the list that was asked about.
     assert!(across.groups.iter().flat_map(|same| &same.members).all(|one| one.root > 0));
 }
+
+#[test]
+fn files_with_one_name_from_several_folders_all_arrive() {
+    let bench = Bench::new(&[
+        ("in", &[("a.pdf", "1"), ("b.pdf", "x"), ("film.mp4", "f"), ("film.srt", "s")]),
+        ("desk", &[("a.pdf", "2"), ("b.pdf", "y"), ("film.mp4", "g"), ("film.en.srt", "t")]),
+        ("third", &[("a.pdf", "3")]),
+        ("out", &[("a.pdf", "0")]),
+    ]);
+    let out = bench.roots[3].to_str().unwrap().replace('\\', "/");
+    let rules = format!("rules:\n  - {{folder: '{out}', keywords: [.pdf, .mp4]}}\n");
+    let job = Job::default();
+    let plan = |root: &PathBuf| {
+        let request = Request { root: root.clone(), rules: Rules::Text(rules.clone()), ..Request::default() };
+        bench.sorta.plan_sort(&request, &job).unwrap()
+    };
+    let mut plans: Vec<Plan> = bench.roots[..3].iter().map(plan).collect();
+    sorta_core::apart(&mut plans);
+    for plan in &plans {
+        let ids: HashSet<String> = plan.operations.iter().map(|op| op.id.clone()).collect();
+        let record = bench.sorta.apply_in_batch(plan, &ids, "batch", &job).unwrap();
+        assert_eq!((record.operations.len(), record.skipped.len()), (plan.operations.len(), 0), "{:?}", record.skipped);
+    }
+    let names = files_in(&bench.roots[3]);
+    let films = ["film 2.en.srt", "film 2.mp4", "film.mp4", "film.srt"];
+    assert!(films.iter().all(|film| names.iter().any(|name| name == film)), "{names:?}");
+    assert_eq!(names.iter().filter(|name| name.to_lowercase().starts_with('a')).count(), 4, "{names:?}");
+    assert!(names.iter().any(|name| name == "a 4.pdf"), "{names:?}");
+}

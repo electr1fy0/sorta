@@ -1910,6 +1910,16 @@ rules:
     }
 
     #[test]
+    fn a_word_that_starts_with_an_exclamation_mark_stays() {
+        for fit in ["all", "any"] {
+            let text =
+                format!("rules:\n  - {{folder: A, keywords: [.pdf], older_than: 1 year, all: ['!!x'], fit: {fit}}}\n");
+            let rule = sorta_core::config::Config::parse(&text).unwrap().rules.remove(0);
+            assert!(RuleEditor::of(&rule).rule(false).unwrap().same_as(&rule), "{fit}");
+        }
+    }
+
+    #[test]
     fn a_second_type_joins_its_line_and_a_second_word_narrows_down() {
         let idea = |ask, text: &str| Idea { ask, text: text.into(), count: None };
         let mut asks = vec![(Ask::Name, "invoice".to_owned()), (Ask::OlderThan, "2 days".to_owned())];

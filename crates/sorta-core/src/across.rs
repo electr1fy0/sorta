@@ -8,8 +8,11 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use crate::duplicates::{self, Member};
+use crate::names::shortened;
+use crate::platform::stat;
 use crate::sorta::{Job, Root};
-use crate::{DuplicateGroup, Plan, Result, Rules, Sorta};
+use crate::together::ending_after;
+use crate::{DuplicateGroup, Kind, Plan, Result, Rules, Sorta, is_elsewhere, paths};
 
 /// The full path of a file in a folder, as it is written here.
 pub fn full_path(root: &str, rel: &str) -> String {
@@ -41,6 +44,63 @@ pub fn own(roots: &[String], at: usize, plan: &mut Plan) {
     plan.unmatched.retain(|file| mine(file));
     plan.pending.retain(|file| mine(file));
     plan.skipped.retain(|skipped| mine(&skipped.path));
+}
+
+/// Gives files of several folders that would get the same path a number, as in `report 2.pdf`. Each plan only knows of
+/// its own files, and the plans run in this order. Files that belong together get the same number.
+pub fn apart(plans: &mut [Plan]) {
+    let full = |root: &str, rel: &str| if is_elsewhere(rel) { rel.to_owned() } else { full_path(root, rel) };
+    let mut used: HashSet<String> = HashSet::new();
+    for plan in plans {
+        let root = plan.root.clone();
+        let key = |rel: &str| paths::collision_key(&full(&root, rel));
+        let mut own: HashSet<String> = HashSet::new();
+        let mut sets: BTreeMap<String, Vec<usize>> = BTreeMap::new();
+        for (i, op) in plan.operations.iter().enumerate().filter(|(_, op)| op.kind == Kind::Move) {
+            own.insert(key(&op.destination));
+            // The file that leads the others comes first.
+            let set = sets.entry(if op.with.is_empty() { &op.source } else { &op.with }.clone()).or_default();
+            set.insert(if op.with.is_empty() { 0 } else { set.len() }, i);
+        }
+        for set in sets.into_values() {
+            if !set.iter().any(|i| used.contains(&key(&plan.operations[*i].destination))) {
+                continue;
+            }
+            let leader = plan.operations[set[0]].destination.clone();
+            let folder = paths::parent(&leader);
+            let name = paths::name(&leader);
+            let (stem, own_ending) =
+                if plan.operations[set[0]].folder { (name, "") } else { paths::split_extension(name) };
+            let endings: Vec<String> = set
+                .iter()
+                .map(|i| ending_after(&leader, &plan.operations[*i].destination).unwrap_or(own_ending).to_owned())
+                .collect();
+            let place = |name: &str| match folder {
+                Some(folder) => format!("{}/{name}", folder.trim_end_matches('/')),
+                None => name.to_owned(),
+            };
+            let is_free = |rel: &str| {
+                let key = key(rel);
+                !used.contains(&key) && !own.contains(&key) && stat(Path::new(&full(&root, rel))).is_err()
+            };
+            // One that has a number already gets the next one instead of a second one.
+            let plain = stem.rsplit_once(' ').filter(|(plain, number)| {
+                number.parse::<usize>().is_ok() && !is_free(&place(&format!("{plain}{own_ending}")))
+            });
+            let stem = plain.map_or(stem, |(plain, _)| plain);
+            let longest = endings.iter().max_by_key(|end| end.len()).map_or("", String::as_str);
+            let numbered = |n: usize| -> Vec<String> {
+                let stem = shortened(stem, &format!(" {n}{longest}"));
+                endings.iter().map(|end| place(&format!("{stem} {n}{end}"))).collect()
+            };
+            let found = (2..10_000).map(numbered).find(|names| names.iter().all(|rel| is_free(rel)));
+            for (i, destination) in set.iter().zip(found.into_iter().flatten()) {
+                own.insert(key(&destination));
+                plan.operations[*i].destination = destination;
+            }
+        }
+        used.extend(own);
+    }
 }
 
 /// The same files in the folders.

@@ -39,7 +39,7 @@ mod transactions;
 mod trash;
 mod watch;
 
-pub use across::{Across, Same, full_path, own, owner};
+pub use across::{Across, Same, apart, full_path, own, owner};
 pub use actions::{Extras, run_command};
 pub use duplicates::Member;
 pub use elsewhere::{is_elsewhere, shown};

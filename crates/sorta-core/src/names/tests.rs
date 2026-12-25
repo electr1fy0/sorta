@@ -175,6 +175,16 @@ fn steps_work_together() {
 }
 
 #[test]
+fn text_with_accents_is_replaced_however_a_name_writes_it() {
+    let replace = |find: &str| Replace { find: find.into(), with: "Zoe".into(), regex: false };
+    for (find, name) in [("Zoë", "Zoe\u{308} 1.txt"), ("Zoe\u{308}", "ZOË 1.txt")] {
+        let found = replace(find).finder().unwrap().unwrap().find(name);
+        assert_eq!(found.len(), 1, "{find} {name}");
+        assert_eq!(&name[found[0].end..], " 1.txt");
+    }
+}
+
+#[test]
 fn cleaning_never_merges_two_files() {
     let bench = Bench::new(&["beach.jpg", "beach (1).jpg", "lamp copy.jpg"]);
     let recipe = Recipe { clean: true, ..Default::default() };

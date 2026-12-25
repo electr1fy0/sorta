@@ -1,5 +1,39 @@
 # Changes
 
+## Unreleased
+
+### Fixed
+
+Typed sentences:
+
+- **except pdfs and images** and **not pdfs or images** leave out all of the list. Before, only the first was left out and the rest was sorted, or put in the Trash, with the others. The same goes for **not drafts, invoices to Bills**.
+- **older than a month or bigger than 1 GB** takes files that are one of the two, and **pdfs older than a month or bigger than 1 GB**, which can be meant in two ways, is no longer guessed at.
+- **but newer than**, **1,000 MB**, **to Trash folder**, **except my invoices**, **named tax or named bill** and **screenshots and pdfs** do what they say.
+
+Sorting and undo:
+
+- Sorta tidies up after a change that a crash or a power cut stopped while it made copies. It left a half-written, hidden file, and the finished copies.
+- Photos with their videos, films with their subtitles and other files that belong together stay together when one of them changes during a sort.
+- On **All folders**, files with one name that go to the same place from different folders all arrive, as `report.pdf` and `report 2.pdf`. The later ones stayed.
+- Names that differ only in capitals no longer stop a whole change on Linux.
+- A watched folder on Linux sorts a file again that you deleted and downloaded again.
+- **Undo** gives a file its old name back after a folder went to the Trash with it, and a folder goes to the Trash also when another rule took a file out of it first.
+- Very long names get their number when the name is taken, and a change that moved nothing isn't in **History**.
+- A folder called `.gitignore` no longer stops a sort, and a rule that names a folder inside the sorted one in full, such as `~/Downloads/Work`, works like one that says `Work`.
+- Renaming with a pattern a second time changes nothing, also for names that are only a date or end in a space or a dash.
+
+Rules and settings:
+
+- Rules find names with accents however the computer writes them, such as `Zoë` in a name from a zip file or an older Mac.
+- Rules about text read files that Excel and older programs save without Unicode, letters such as `&uuml;` in web pages, and web pages with scripts.
+- One setting that Sorta can't read no longer resets all the others, and a damaged settings file is kept as `app.json.damaged`.
+- A word that starts with an exclamation mark keeps it when you open and save its rule.
+
+The `sorta` command:
+
+- File names with control characters in them can't change what the terminal shows, and the `sorta undo` command it prints works for folders with quotes or `$` in their names.
+- Folders that can't be opened are named, and `sorta recover` says what to do about files that it can't put back.
+
 ## 0.17.0
 
 Say where to look when you type a sort, see what each word became, and pick your own color and icon.

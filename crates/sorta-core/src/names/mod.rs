@@ -17,6 +17,7 @@ use jiff::Timestamp;
 use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
 use regex::{NoExpand, Regex};
+use unicode_normalization::UnicodeNormalization;
 
 pub(crate) use self::clean::{copy_marks, drops_a_version, without_copy_mark};
 pub use self::details::FileType;
@@ -44,7 +45,13 @@ impl Replace {
         if self.find.is_empty() {
             return Ok(None);
         }
-        let source = if self.regex { self.find.clone() } else { format!("(?i){}", regex::escape(&self.find)) };
+        // A Mac and some zip files write `ë` as two characters, which look the same.
+        let (one, two) = (self.find.nfc().collect::<String>(), self.find.nfd().collect::<String>());
+        let source = match self.regex {
+            true => self.find.clone(),
+            false if one == two => format!("(?i){}", regex::escape(&one)),
+            false => format!("(?i)(?:{}|{})", regex::escape(&one), regex::escape(&two)),
+        };
         Regex::new(&source).map(|regex| Some(Finder(regex))).map_err(|e| {
             let why = e.to_string();
             let why = why.lines().last().unwrap_or_default().trim_start_matches("error: ");

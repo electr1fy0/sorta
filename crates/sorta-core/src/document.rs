@@ -19,6 +19,21 @@ const MAX_TEXT_BYTES: usize = 500_000;
 /// A scan can have a page number or a stamp as real text. A page of writing has far more.
 const FEW_LETTERS: usize = 40;
 
+/// What Windows-1252 has at 0x80 to 0x9f. From there on it is the same as Unicode.
+const WINDOWS: [char; 32] = [
+    '€', '\u{81}', '‚', 'ƒ', '„', '…', '†', '‡', 'ˆ', '‰', 'Š', '‹', 'Œ', '\u{8d}', 'Ž', '\u{8f}', '\u{90}', '‘', '’',
+    '“', '”', '•', '–', '—', '˜', '™', 'š', '›', 'œ', '\u{9d}', 'ž', 'Ÿ',
+];
+
+/// How web pages write the characters from U+00A0 to U+00FF.
+const LETTERS: &str = "\
+    nbsp iexcl cent pound curren yen brvbar sect uml copy ordf laquo not shy reg macr deg plusmn sup2 sup3 acute \
+    micro para middot cedil sup1 ordm raquo frac14 frac12 frac34 iquest Agrave Aacute Acirc Atilde Auml Aring \
+    AElig Ccedil Egrave Eacute Ecirc Euml Igrave Iacute Icirc Iuml ETH Ntilde Ograve Oacute Ocirc Otilde Ouml \
+    times Oslash Ugrave Uacute Ucirc Uuml Yacute THORN szlig agrave aacute acirc atilde auml aring aelig ccedil \
+    egrave eacute ecirc euml igrave iacute icirc iuml eth ntilde ograve oacute ocirc otilde ouml divide oslash \
+    ugrave uacute ucirc uuml yacute thorn yuml";
+
 const PICTURES: [&str; 10] = ["jpg", "jpeg", "png", "heic", "heif", "tif", "tiff", "webp", "bmp", "gif"];
 const PLAIN: [&str; 4] = ["txt", "md", "csv", "tsv"];
 
@@ -96,8 +111,21 @@ fn plain(path: &Path) -> Option<String> {
     Some(match bytes.get(..2) {
         Some([0xff, 0xfe]) => wide(u16::from_le_bytes),
         Some([0xfe, 0xff]) => wide(u16::from_be_bytes),
-        _ => String::from_utf8_lossy(&bytes).into_owned(),
+        _ => utf8_or_windows(&bytes),
     })
+}
+
+/// Text in UTF-8, or in the encoding that Excel and older programs use for much of Europe and America.
+fn utf8_or_windows(bytes: &[u8]) -> String {
+    let mut text = String::with_capacity(bytes.len());
+    for chunk in bytes.utf8_chunks() {
+        text += chunk.valid();
+        text.extend(chunk.invalid().iter().map(|byte| match byte {
+            0x80..=0x9f => WINDOWS[usize::from(byte - 0x80)],
+            _ => char::from(*byte),
+        }));
+    }
+    text
 }
 
 /// The text of the parts of a zip file that `wanted` picks, as office documents and books are.
@@ -125,12 +153,12 @@ fn packed(path: &Path, wanted: impl Fn(&str) -> bool) -> Option<String> {
 fn without_tags(markup: &str) -> String {
     let mut text = String::new();
     let mut rest = markup;
-    // Scripts and styles are not for reading.
-    let mut hidden = false;
     loop {
         let (between, tag) = rest.split_once('<').unwrap_or((rest, ""));
-        if !hidden {
-            unescape(between, &mut text);
+        unescape(between, &mut text);
+        if let Some(comment) = tag.strip_prefix("!--") {
+            rest = comment.split_once("-->").map_or("", |(_, after)| after);
+            continue;
         }
         let Some((tag, after)) = tag.split_once('>') else { break };
         rest = after;
@@ -138,7 +166,8 @@ fn without_tags(markup: &str) -> String {
         let name = tag.trim_start_matches('/').split([' ', '/', '\n', '\t', '\r']).next().unwrap_or_default();
         let name = name.rsplit(':').next().unwrap_or_default().to_ascii_lowercase();
         match name.as_str() {
-            "script" | "style" => hidden = !closes && !tag.ends_with('/'),
+            // Scripts and styles are not for reading, and a `<` in them starts no tag.
+            "script" | "style" if !closes && !tag.ends_with('/') => rest = &rest[end_of(&name, rest)..],
             "tab" | "s" => text.push('\t'),
             "br" | "line-break" => text.push('\n'),
             // A cell of a table in a web page.
@@ -158,6 +187,12 @@ fn without_tags(markup: &str) -> String {
     text
 }
 
+/// Where the end tag of this name starts, or where the text ends.
+fn end_of(name: &str, text: &str) -> usize {
+    let ends = |rest: &str| rest.get(..name.len()).is_some_and(|start| start.eq_ignore_ascii_case(name));
+    text.match_indices("</").map(|(at, _)| at).find(|at| ends(&text[at + 2..])).unwrap_or(text.len())
+}
+
 fn unescape(escaped: &str, into: &mut String) {
     let mut rest = escaped;
     while let Some((before, after)) = rest.split_once('&') {
@@ -170,8 +205,12 @@ fn unescape(escaped: &str, into: &mut String) {
                 "quot" => '"',
                 "apos" => '\'',
                 "nbsp" => ' ',
+                name if !name.starts_with('#') => {
+                    let at = LETTERS.split(' ').position(|letter| letter == name)?;
+                    char::from(u8::try_from(0xa0 + at).ok()?)
+                }
                 number => {
-                    let number = number.strip_prefix('#')?;
+                    let number = &number[1..];
                     let code = match number.strip_prefix(['x', 'X']) {
                         Some(hex) => u32::from_str_radix(hex, 16),
                         None => number.parse(),
@@ -212,6 +251,23 @@ mod tests {
         let path = dir.path().join(name);
         std::fs::write(&path, data).unwrap();
         text_of(&path, name.rsplit_once('.').unwrap().1, data.len() as u64)
+    }
+
+    #[test]
+    fn text_from_older_programs_is_read() {
+        assert_eq!(read_as("a.csv", b"Ums\xe4tze;5 \x80"), "Umsätze;5 €");
+        assert_eq!(read_as("a.txt", "Umsätze".as_bytes()), "Umsätze");
+        assert_eq!(
+            read_as("a.html", b"<p>M&uuml;ller &amp; S&ouml;hne &yuml;&half;</p>").trim(),
+            "Müller & Söhne ÿ&half;"
+        );
+    }
+
+    #[test]
+    fn scripts_and_comments_hide_only_themselves() {
+        let page = "<SCRIPT>for (i=0; i<3; i++) {}</Script><!-- a > b <script> --><p>Invoice</p><style>a<b";
+        assert_eq!(read_as("a.html", page.as_bytes()).trim(), "Invoice");
+        assert_eq!(read_as("b.html", b"<p>Bill</p><!-- never ends").trim(), "Bill");
     }
 
     #[test]

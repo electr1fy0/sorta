@@ -373,7 +373,8 @@ fn was_in(records: &[Record], file: &FoundFile, destination: &str) -> bool {
     let print = &file.fingerprint;
     records.iter().filter(|record| record.status == Status::Done && record.undo_of.is_none()).any(|record| {
         record.operations.iter().filter(|op| op.kind == Kind::Move && !record.is_put_back(&op.destination)).any(|op| {
-            let same = op.fingerprint.device == print.device && same_number(&op.fingerprint, nanoseconds(record), print)
+            let same = op.fingerprint.device == print.device
+                && same_number(&op.fingerprint, nanoseconds(record), print)
                 || paths::name(&op.destination) == name
                     && (op.fingerprint.size, op.fingerprint.mod_time) == (print.size, print.mod_time);
             same && paths::on_disk(Path::new(&record.root), &op.source).parent() == folder

@@ -9,6 +9,7 @@ use jiff::civil::Date;
 use regex::Regex;
 use serde::Deserialize;
 use serde_json::Value;
+use unicode_normalization::{UnicodeNormalization, is_nfc};
 
 use crate::actions::Extras;
 use crate::case::Case;
@@ -201,10 +202,16 @@ impl Matcher {
     }
 
     pub fn matches(&self, filename: &str, lower: &str) -> bool {
+        // A Mac and some zip files write `ë` as two characters, which look the same.
+        if !filename.is_ascii() && !is_nfc(filename) {
+            let filename: String = filename.nfc().collect();
+            return self.matches(&filename, &filename.to_lowercase());
+        }
+        let small = |text: &str| text.to_lowercase().nfc().collect::<String>();
         let hit = match &self.pattern {
             Pattern::CatchAll => true,
-            Pattern::Keyword(word) => lower.contains(&word.to_lowercase()),
-            Pattern::Extension(extension) => lower.ends_with(&extension.to_lowercase()),
+            Pattern::Keyword(word) => lower.contains(&small(word)),
+            Pattern::Extension(extension) => lower.ends_with(&small(extension)),
             Pattern::Regex(regex) => regex.is_match(filename),
         };
         hit != self.negate
@@ -1270,6 +1277,18 @@ mod tests {
 
     fn folder<'a>(config: &'a Config, name: &str) -> &'a str {
         config.rule_for(name, |_| false).map_or("-", |i| &config.rules[i].folder)
+    }
+
+    #[test]
+    fn letters_with_accents_fit_however_they_are_written() {
+        let two = |text: &str| text.nfd().collect::<String>();
+        for (word, name) in [("Zoë".to_owned(), two("Brief an ZOË.pdf")), (two("Zoë"), "Brief an Zoë.pdf".to_owned())]
+        {
+            let config = Config::parse(&format!("rules:\n  - {{folder: Post, keywords: ['{word}']}}\n")).unwrap();
+            assert_eq!(folder(&config, &name), "Post", "{word} {name}");
+        }
+        let config = Config::parse("rules:\n  - {folder: Post, keywords: ['regex(^Zoë)']}\n").unwrap();
+        assert_eq!(folder(&config, &two("Zoë.pdf")), "Post");
     }
 
     #[test]

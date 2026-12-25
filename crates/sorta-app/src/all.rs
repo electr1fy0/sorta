@@ -326,7 +326,10 @@ impl App {
         let batch = format!("{}-{}", jiff::Timestamp::now().as_nanosecond(), std::process::id());
         self.change_many(t!("Moving…"), move |sorta, job| {
             let mut outcome = Outcome::default();
-            for (plan, ids) in &plans {
+            let (mut plans, picked): (Vec<Plan>, Vec<HashSet<String>>) = plans.into_iter().unzip();
+            // Two folders can send files with one name to the same place.
+            sorta_core::apart(&mut plans);
+            for (plan, ids) in plans.iter().zip(&picked) {
                 let result = sorta.apply_in_batch(plan, ids, &batch, job);
                 outcome.add(file_name(&plan.root), result);
                 if outcome.cancelled {
