@@ -34,6 +34,9 @@ pub struct Settings {
     /// Sorta's blue.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub accent: Option<String>,
+    /// The app icon that was picked, a key of [`crate::app_icon::CHOICES`]. Without one it is the usual.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub app_icon: Option<String>,
     /// The code of the app's language, such as `de`, if not the system's.
     pub language: Option<String>,
     /// The keys that open the bar from any app. None are the usual ones, and empty is off.

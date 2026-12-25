@@ -1,4 +1,4 @@
-use sorta_core::i18n::Lang;
+use sorta_core::i18n::{Lang, tr};
 use sorta_core::t;
 use std::collections::HashMap;
 use std::hash::{DefaultHasher, Hash, Hasher};
@@ -13,6 +13,7 @@ use sorta_core::config::{Config, Rule};
 
 use super::sidebar::pick_folder;
 use super::{ChildIf, accent, divider, drawings, heading, label, muted, objects, small, templates};
+use crate::app_icon;
 use crate::global;
 use crate::right_click;
 use crate::rows::file_name;
@@ -694,7 +695,35 @@ fn appearance(app: &App, k: &Kit, system: Color, layer: &mut Vec<El>) -> El {
         .on_pick(|app: &mut App, i, _| app.set_theme(Theme::ALL[i]))
         .build(k);
     let accent = setting(k, t!("Accent color"), "", accent::picker(app, k, system));
-    group(k, t!("Appearance"), [setting(k, t!("Theme"), "", theme), accent, language_setting(app, k, layer)])
+    let icon = app_icon::is_offered().then(|| icon_setting(app, k));
+    let lines = [Some(setting(k, t!("Theme"), "", theme)), Some(accent), icon, Some(language_setting(app, k, layer))];
+    group(k, t!("Appearance"), lines.into_iter().flatten())
+}
+
+/// Sorta's own icons, to pick one.
+fn icon_setting(app: &App, k: &Kit) -> El {
+    let picked = app_icon::of(app.settings.app_icon.as_deref()).key;
+    let mut line = row().role("radiogroup").label(t!("App icon")).gap(2.0).center_y().shrink();
+    for choice in &app_icon::CHOICES {
+        let on = choice.key == picked;
+        let cell = row().size(40.0, 40.0).center_y().justify_center().radius(k.radius.lg);
+        let cell = if on { cell.border(1.5, k.c.border_focus) } else { cell.hover_fill(k.c.hover) };
+        let cell = cell
+            .cursor(Cursor::Pointer)
+            .role("radio")
+            .checked(on)
+            .label(tr(choice.name))
+            .focusable(true)
+            .on_press(|app: &mut App| app.set_app_icon(choice.key))
+            .child(icon(&choice.drawing, 38.0).a11y_hidden());
+        line = line.child(cell.key(format!("app-icon:{}", choice.key)));
+    }
+    let detail = if cfg!(windows) {
+        t!("On the taskbar, from the next time you open a window.")
+    } else {
+        t!("In the Dock, while Sorta is open.")
+    };
+    setting(k, t!("App icon"), detail, line)
 }
 
 fn general(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {

@@ -486,6 +486,9 @@ layout stays as calm as it was: buttons, settings and the rule builder are plain
 - The accent color, also in **Appearance**, is Sorta's blue, one of five others or the system's (`view/accent.rs`). It
   colors what is on, picked or marked. Drawn folders and files keep their own colors. Words in it are darkened or
   lightened until they can be read, and a tick on a light color, such as a Mac's yellow, is dark.
+- **App icon** offers the stacked S in five looks (`app_icon.rs`). `assets/icons` has the drawings, and
+  `scripts/icons.cjs` makes the pictures from them. The choice shows while Sorta runs. Changing the icon in the
+  installed app would break its signature, and Linux ignores what a window asks for, so it isn't offered there.
 - A folder in the list has more papers the more files go into it. It is open while its files are listed and under a
   dragged file, never just under the pointer.
 - The folders of the sidebar are dragged into order, or moved with Alt and an arrow. The title of a folder's page

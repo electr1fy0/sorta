@@ -2491,6 +2491,18 @@ fn the_accent_color_is_chosen_in_settings() {
 }
 
 #[test]
+fn the_app_icon_is_chosen_in_settings() {
+    let mut ui = Ui::open();
+    ui.click("settings");
+    let saved = |ui: &Ui| crate::settings::Settings::load(ui.rt.state.sorta.data_dir(), None).app_icon;
+    ui.click("app-icon:paper");
+    assert_eq!(saved(&ui).as_deref(), Some("paper"));
+    ui.click("app-icon:blue");
+    assert_eq!(saved(&ui), None);
+    assert_eq!(crate::app_icon::of(Some("from a later version")).key, "blue");
+}
+
+#[test]
 fn an_accent_color_can_be_read_in_both_looks() {
     use crate::view::accent;
     let yellow = rune::Color::srgb(0xffcc00);

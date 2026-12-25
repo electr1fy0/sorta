@@ -25,6 +25,7 @@ use sorta_core::{
 };
 
 use crate::all::{All, Outcome};
+use crate::app_icon;
 use crate::back::Back;
 use crate::builder::RuleEditor;
 use crate::dropped::Drops;
@@ -695,6 +696,13 @@ impl App {
     pub fn set_accent(&mut self, accent: &str) {
         self.settings.accent = Some(accent).filter(|key| *key != crate::view::accent::USUAL).map(str::to_owned);
         self.save_settings();
+    }
+
+    /// Shows another icon of Sorta's in the Dock or on the taskbar.
+    pub fn set_app_icon(&mut self, key: &str) {
+        self.settings.app_icon = Some(key).filter(|key| *key != app_icon::CHOICES[0].key).map(str::to_owned);
+        self.save_settings();
+        app_icon::show(Some(key));
     }
 
     /// Takes back what was picked for a folder's icon.

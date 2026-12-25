@@ -198,6 +198,10 @@ pub fn show() {
     if let Some(handle) = HANDLE.get() {
         handle.set_dock_icon(true);
         handle.open();
+        handle.update_if(|app, _| {
+            crate::app_icon::show_again(app.settings.app_icon.clone());
+            false
+        });
     }
 }
 

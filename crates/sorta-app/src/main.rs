@@ -7,6 +7,7 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod all;
+mod app_icon;
 mod back;
 mod builder;
 mod dropped;
@@ -144,6 +145,9 @@ fn main() {
     set_language(asked.unwrap_or_else(|| settings.language()));
     // On a Mac, the window's buttons are in the middle of the toolbar, which is 48 points tall.
     let chrome = Chrome { full_size_content: true, traffic_lights: Some((16.0, 17.0)), drag_regions: true };
+    if settings.app_icon.is_some() {
+        app_icon::show(settings.app_icon.as_deref());
+    }
     let mut app = rune::App::new(spec)
         .chrome(chrome)
         .on_key_capture(shortcuts::on_key)
