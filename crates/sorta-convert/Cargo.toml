@@ -14,4 +14,5 @@ image = { version = "0.25", default-features = false, features = ["bmp", "jpeg",
 windows = { version = "0.62", features = ["Foundation", "Graphics_Imaging", "Storage", "Storage_Streams"] }
 
 [dev-dependencies]
+image = { version = "0.25", default-features = false, features = ["jpeg", "png"] }
 tempfile = "3"

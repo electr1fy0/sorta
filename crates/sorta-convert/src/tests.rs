@@ -32,12 +32,27 @@ fn a_png_becomes_a_jpeg_and_back() {
     let back = dir.path().join("back.png");
     convert(&jpg, &back, Format::Png).unwrap();
     assert!(std::fs::read(&back).unwrap().starts_with(b"\x89PNG"));
-    #[cfg(not(target_os = "macos"))]
-    {
-        let picture = image::open(&back).unwrap().to_rgb8();
-        assert_eq!((picture.width(), picture.height()), (40, 20));
-        assert!(picture.get_pixel(5, 5)[0] > 200 && picture.get_pixel(5, 5)[1] < 60);
-        assert!(picture.get_pixel(35, 5).0.iter().all(|channel| *channel > 240), "see-through turns white");
+    let picture = image::open(&back).unwrap().to_rgb8();
+    assert_eq!((picture.width(), picture.height()), (40, 20));
+    let (red, clear) = (picture.get_pixel(5, 5).0, picture.get_pixel(35, 5).0);
+    assert!(red[0] > 180 && red[1] < 80, "{red:?}");
+    assert!(clear.iter().all(|channel| *channel > 240), "see-through turns white, not {clear:?}");
+}
+
+/// Only a Mac can make a HEIC file to try.
+#[cfg(target_os = "macos")]
+#[test]
+fn a_heic_becomes_a_jpeg_and_a_png() {
+    let (dir, png) = folder("half.png");
+    std::fs::write(&png, PICTURE).unwrap();
+    let heic = dir.path().join("half.heic");
+    let made = std::process::Command::new("sips").args(["-s", "format", "heic"]).arg(&png).arg("--out").arg(&heic);
+    assert!(made.output().unwrap().status.success() && heic.exists());
+    for format in Format::ALL {
+        let out = dir.path().join(format!("out.{}", format.ending()));
+        convert(&heic, &out, format).unwrap();
+        let picture = image::open(&out).unwrap();
+        assert_eq!((picture.width(), picture.height()), (40, 20), "{format:?}");
     }
 }
 
