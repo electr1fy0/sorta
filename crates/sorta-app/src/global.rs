@@ -82,11 +82,22 @@ fn register_later(app: &App, handle: AppHandle<App>, keys: Shortcut) {
     let (link, asked) = (app.link.clone(), keys.clone());
     let work = move || {
         let result = register(&handle, keys);
-        link.send(move |app| match result {
-            // Someone may have picked other keys while the desktop asked.
-            Ok(id) if app.hotkey.recorder.shortcut() == Some(&asked) => app.hotkey.id = Some(id),
-            Ok(id) => _ = handle_of().map(|handle| handle.unregister_shortcut(id)),
-            Err(e) => app.hotkey_failed(e),
+        link.send(move |app| {
+            // Someone may have picked other keys while the desktop asked, and then this answer is about old ones.
+            let wanted = app.hotkey.recorder.shortcut() == Some(&asked);
+            let unused = match result {
+                Ok(id) if wanted => app.hotkey.id.replace(id),
+                Ok(id) => Some(id),
+                Err(e) => {
+                    if wanted {
+                        app.hotkey_failed(e);
+                    }
+                    None
+                }
+            };
+            if let Some((handle, id)) = handle_of().zip(unused) {
+                handle.unregister_shortcut(id).ok();
+            }
         });
     };
     if rune::task::spawn("sorta-keys", work).is_err() {

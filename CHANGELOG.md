@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Typed rules for the Trash refuse "last month", "this week" and the like, as they already did "yesterday": a rule only knows "newer than a month", which takes recent files too.
 - Recovering a swap or a change of capitals that also made a copy elsewhere puts the files back.
 - A picture that is saved over while it is converted stays, and isn't moved to the Trash.
 - When a file is copied to another disk and the original can't be removed, the reason says where the copy is.
