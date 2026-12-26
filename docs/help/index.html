@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Describes Sorta 0.20.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<!-- Describes Sorta 0.21.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -362,7 +362,7 @@ header nav a { white-space: nowrap; }
   <article class="fold" id="looks">
     <h3>Make it yours</h3>
     <p>Right-click a folder in the sidebar and choose <b class="ui">Change icon</b> to pick its icon and a color for its lines. The same menu shows the folder or removes it from the list. There are many icons, so there is a search, in your language or in English. In <b class="ui">Settings</b>, under <b class="ui">Appearance</b>, <b class="ui">Theme</b> is <b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</p>
-    <p><b class="ui">Accent color</b> changes ticks, switches and marked words. <b class="ui">System</b> follows your computer’s own color. <b class="ui">App icon</b> has five versions of Sorta’s icon. The one you pick shows in the Dock while Sorta is open, or on the Windows taskbar from the next window you open. In Finder and Explorer it stays blue. Linux doesn’t have this choice.</p>
+    <p><b class="ui">Accent color</b> changes ticks, switches, marked words and the drawn folders. <b class="ui">System</b> follows your computer’s own color. <b class="ui">App icon</b> has five versions of Sorta’s icon. The one you pick shows in the Dock while Sorta is open, or on the Windows taskbar from the next window you open. In Finder and Explorer it stays blue. Linux doesn’t have this choice.</p>
     <p>Drag the folders in the sidebar into the order you want, or move the one in focus with <kbd>⌥ ↑</kbd> and <kbd>⌥ ↓</kbd>, or Alt with the arrows on Windows and Linux. A folder’s page has its path as the title, such as <code>~/Downloads</code>.</p>
   </article>
   <article class="fold" id="language" data-words="language languages translation spanish español german deutsch french français portuguese português hindi हिन्दी japanese 日本語 chinese 中文">
@@ -390,7 +390,7 @@ header nav a { white-space: nowrap; }
     <h4>Appearance</h4>
     <dl class="rows">
       <div><dt><b class="ui">Theme</b></dt><dd><b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</dd></div>
-      <div><dt><b class="ui">Accent color</b></dt><dd>The color of ticks, switches and marked words.</dd></div>
+      <div><dt><b class="ui">Accent color</b></dt><dd>The color of ticks, switches, marked words and drawn folders.</dd></div>
       <div><dt><b class="ui">App icon</b></dt><dd>On a Mac and Windows, one of <a href="#looks">five versions</a> of the icon.</dd></div>
       <div><dt><b class="ui">Language</b></dt><dd>The computer’s, or <a href="#language">one you pick</a>.</dd></div>
     </dl>
@@ -1043,6 +1043,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
         <tr><td>Undo the change you just made</td><td><kbd>⌘ Z</kbd></td><td><kbd>Ctrl Z</kbd></td></tr>
         <tr><td>The files of the folder</td><td><kbd>⌘ 1</kbd></td><td><kbd>Ctrl 1</kbd></td></tr>
         <tr><td><b class="ui">Rules</b></td><td><kbd>⌘ 2</kbd></td><td><kbd>Ctrl 2</kbd></td></tr>
+        <tr><td>Go back from <b class="ui">Rules</b>, as the arrow at the top does</td><td><kbd>⌘ [</kbd></td><td><kbd>Alt ←</kbd></td></tr>
         <tr><td><b class="ui">History</b></td><td><kbd>⌘ 3</kbd></td><td><kbd>Ctrl 3</kbd></td></tr>
         <tr><td>Go back in time on a folder’s page</td><td><kbd>⌘ Y</kbd></td><td><kbd>Ctrl Y</kbd></td></tr>
         <tr><td>Find a file in History</td><td><kbd>⌘ F</kbd></td><td><kbd>Ctrl F</kbd></td></tr>
