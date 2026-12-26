@@ -1383,10 +1383,20 @@ fn goes_on(text: &str, pieces: &[Piece], i: usize, join: Tag, known: &Known) -> 
         Piece::Phrase(found) => match found.tag {
             Tag::Kind(_) | Tag::Types(_) | Tag::Screenshots | Tag::From | Tag::Name | Tag::Text | Tag::Tagged => true,
             // `not older than a week and bigger than 5 MB` asks for the size.
-            Tag::Older | Tag::Newer | Tag::Unused | Tag::Larger | Tag::Smaller => join == Tag::Or,
+            // `except PDFs and those of today` leaves out both too.
+            Tag::Older | Tag::Newer | Tag::Unused | Tag::Larger | Tag::Smaller => {
+                join == Tag::Or || i > 0 && stands_for_files(&text[pieces[i - 1].at()])
+            }
             _ => false,
         },
     }
+}
+
+/// A word for the files that aren't named again, as in `and those of today`.
+fn stands_for_files(word: &str) -> bool {
+    const WORDS: &str = "lo|los|las|todo|todos|aquellos|alles|die|das|ceux|celles|tout|o|os|as|tudo|aqueles";
+    let word = word.to_lowercase();
+    WORDS.split('|').any(|one| one == word)
 }
 
 /// Words that can follow where files go, and aren't part of its name.
@@ -1792,7 +1802,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     joined = Some(found.tag);
                 }
             }
-            piece if joined.is_some() && is_article(text, piece) => {}
+            piece if joined.is_some() && (is_article(text, piece) || stands_for_files(&text[piece.at()])) => {}
             _ => (ruling, joined) = (false, None),
         }
         let before = said.clone();

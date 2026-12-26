@@ -1234,3 +1234,13 @@ fn what_follows_except_is_a_name_only_if_it_can_be_one() {
         ],
     );
 }
+
+#[test]
+fn what_is_kept_goes_on_after_and() {
+    // Today's files are kept too, and were the ones that went to the Trash.
+    check(Lang::Spanish, &[("borrar todo excepto pdfs y lo de hoy", "Every=; NotType=.pdf; OlderThan=1 day; trash")]);
+    check(
+        Lang::German,
+        &[("lösche alles außer PDFs und alles von heute", "Every=; NotType=.pdf; OlderThan=1 day; trash")],
+    );
+}

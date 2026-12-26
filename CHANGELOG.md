@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Typed words such as `borrar todo excepto pdfs y lo de hoy` keep today's files too, instead of trashing them.
 - Typed words such as `mover a Trabajo todas las fotos`, `nach Archiv alle PDFs` or `a Trabajo por favor` name the folder `Trabajo` or `Archiv`, and keep the kind of file. Before, the rest was part of the folder's name, and every file of that age went there.
 - A Japanese or Chinese name isn't cut at a particle any more, so `はがき` no longer means every name with `き`, and a folder that is there is meant whole.
 - `把PDF留下，其他删掉`, `除了发票外删除` and Hindi `बिल छोड़कर` no longer put the files to keep in the Trash.
