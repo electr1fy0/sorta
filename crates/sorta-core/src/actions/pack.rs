@@ -117,7 +117,7 @@ fn rewrite(
         if zip.metadata().ok().map(|found| (found.len(), found.modified().ok())) != before {
             return Err(io::Error::other("it changed"));
         }
-        fs::rename(temp, zip)
+        if before.is_none() { crate::platform::rename_new(temp, zip) } else { fs::rename(temp, zip) }
     })();
     if written.is_err() {
         let _ = fs::remove_file(temp);
@@ -128,10 +128,14 @@ fn rewrite(
 }
 
 /// Puts files into a zip, which is made if it isn't there. Their names have to be free in it.
-pub(crate) fn add(zip: &Path, files: &[Packing], temp: &Path) -> io::Result<()> {
+pub(crate) fn add(zip: &Path, files: &[Packing], temp: &Path, created: bool) -> io::Result<()> {
     let mut old = open(zip)?;
+    if old.is_none() != created {
+        return Err(io::Error::other("the archive changed after preview"));
+    }
     let fill = |writer: &mut ZipWriter<File>| {
         if let Some(old) = &mut old {
+            writer.set_raw_comment(old.comment().into())?;
             for i in 0..old.len() {
                 writer.raw_copy_file(old.by_index_raw(i)?)?;
             }
@@ -165,14 +169,15 @@ pub(crate) fn holds(zip: &Path, entry: &str, sha256: &str) -> bool {
 }
 
 /// Takes files out of a zip again, if it still has them as they were. A zip that has nothing left goes.
-pub(crate) fn remove(zip: &Path, files: &[(&str, &str)], temp: &Path) -> io::Result<()> {
+pub(crate) fn remove(zip: &Path, files: &[(&str, &str)], temp: &Path, created: bool) -> io::Result<()> {
     let gone: HashSet<&str> =
         files.iter().filter(|(entry, sha256)| holds(zip, entry, sha256)).map(|(entry, _)| *entry).collect();
     let Some(mut old) = open(zip)?.filter(|_| !gone.is_empty()) else { return Ok(()) };
-    if gone.len() == old.len() {
+    if created && gone.len() == old.len() && old.comment().is_empty() {
         return fs::remove_file(zip);
     }
     let fill = |writer: &mut ZipWriter<File>| {
+        writer.set_raw_comment(old.comment().into())?;
         for i in 0..old.len() {
             let file = old.by_index_raw(i)?;
             if !gone.contains(file.name()) {

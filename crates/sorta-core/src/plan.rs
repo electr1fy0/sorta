@@ -142,6 +142,9 @@ pub struct Operation {
     /// The zip that the file goes into before it goes to the Trash. Undo takes it out again.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub zip: String,
+    /// Only an archive made by this transaction may disappear when emptied.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub created_zip: bool,
     /// What the file is called in that zip.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub entry: String,

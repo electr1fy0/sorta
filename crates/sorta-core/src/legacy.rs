@@ -85,6 +85,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
             original: None,
             copy: String::new(),
             zip: String::new(),
+            created_zip: false,
             entry: String::new(),
             copied: None,
             optional: false,

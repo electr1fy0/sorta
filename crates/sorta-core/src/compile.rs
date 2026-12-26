@@ -196,6 +196,7 @@ pub(crate) fn compile(
         converted: None,
         original: None,
         zip: String::new(),
+        created_zip: false,
         entry: String::new(),
         folder: item.file.folder.is_some(),
         tags: Vec::new(),

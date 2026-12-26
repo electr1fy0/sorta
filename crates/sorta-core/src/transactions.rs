@@ -1,7 +1,7 @@
 //! Making the changes in a plan, and putting everything back.
 //!
 //! A record of every intended move is saved before the first one. Files are recognised by identity,
-//! so after a crash the disk itself shows how far the work got and nothing else has to be logged.
+//! with receipts for outputs and Finder tags that cannot be inferred from a move.
 
 use crate::rewind::Disk;
 use crate::t;
@@ -21,7 +21,7 @@ use crate::compile::{blocked_parent, operation_id};
 use crate::hash::{hash_open, hash_unchanged, sync_folder, write_atomic};
 use crate::names;
 use crate::platform::change_tags;
-use crate::platform::{Stat, rename_new, stat};
+use crate::platform::{rename_new, stat};
 use crate::sorta::{Job, Root, Sorta, count_items, summary};
 use crate::{
     Error, Fingerprint, FolderCopy, Kind, Mode, Operation, Plan, Progress, Result, Skipped, past, paths, trash,
@@ -193,6 +193,10 @@ impl Sorta {
         self.data_dir.join("transactions")
     }
 
+    fn receipts(&self, record: &Record) -> PathBuf {
+        self.records_dir().join(format!("{}.receipts", crate::hash::sha256(record.id.as_bytes())))
+    }
+
     fn save(&self, record: &Record) -> Result<()> {
         let path = self.records_dir().join(format!("{}.json", record.id));
         let data = serde_json::to_vec(record).map_err(|e| Error::new("journal_failed", e.to_string()))?;
@@ -201,6 +205,9 @@ impl Sorta {
         // folder of records can be new itself.
         sync_folder(&self.records_dir());
         sync_folder(&self.data_dir);
+        if !record.is_pending() {
+            let _ = std::fs::remove_dir_all(self.receipts(record));
+        }
         Ok(())
     }
 
@@ -345,7 +352,7 @@ impl Sorta {
         self.save(&record)?;
         step("saved intent")?;
 
-        let mut mover = Mover::new(&record, step);
+        let mut mover = Mover::new(&record, step, self.receipts(&record));
         mover.check_sets();
         let mut moved_all = Ok(());
         for turn in turns(&record.operations, record.undo_of.is_some()) {
@@ -403,17 +410,30 @@ impl Sorta {
             );
         }
         record.warnings.clear();
+        record.skipped.clear();
+        let receipts = self.receipts(record);
         // The last to move go back first, so that a folder is there again before what left it.
         for turn in turns(&record.operations, record.undo_of.is_some()).iter().rev() {
             let mut staged = Vec::new();
             for (n, op) in record.operations.iter().enumerate().filter(|(n, _)| turn[*n]) {
-                // Tags that were put on come off again, and those that were taken off go back.
-                for rel in [&op.source, &op.destination] {
-                    let path = paths::on_disk(&root, rel);
-                    for (tags, add) in [(&op.tags, false), (&op.untag, true)] {
-                        if !tags.is_empty() && op.kind != Kind::Trash && stat(&path).is_ok() {
-                            let _ = change_tags(&path, tags, add);
+                // Reverse only completed tag changes, and only on the original object.
+                if (!op.tags.is_empty() || !op.untag.is_empty())
+                    && let Some(tags) = recorded::<Tagged>(&receipts, &format!("{n}.tags"))
+                {
+                    let path = [&op.destination, &op.source]
+                        .into_iter()
+                        .map(|rel| paths::on_disk(&root, rel))
+                        .find(|path| stat(path).is_ok_and(|found| tags.file.same_object(&(&found).into())));
+                    if let Some(path) = path {
+                        for (names, add) in [(&tags.added, false), (&tags.removed, true)] {
+                            if !names.is_empty()
+                                && let Err(e) = change_tags(&path, names, add)
+                            {
+                                record.warnings.push(format!("{}: {e}", op.source));
+                            }
                         }
+                    } else {
+                        record.warnings.push(t!("{file} could not be found", file = op.source));
                     }
                 }
                 if op.kind == Kind::Tag {
@@ -443,7 +463,14 @@ impl Sorta {
                 }
                 let stage = stage_path(&record.id, n);
                 if op.goes_elsewhere() {
-                    elsewhere::clear_copy(&paths::on_disk(&root, &op.source), &paths::on_disk(&root, &op.destination));
+                    if let Err(e) = elsewhere::recover_source(
+                        &paths::on_disk(&root, &op.source),
+                        &paths::on_disk(&root, &op.destination),
+                        &op.fingerprint,
+                    ) {
+                        record.warnings.push(e.to_string());
+                        continue;
+                    }
                     match locate(&root, op, &stage) {
                         Place::Source => {}
                         // Straight back, without a stop in between that would copy it twice.
@@ -496,15 +523,29 @@ impl Sorta {
                 }
             }
         }
-        for op in record.operations.iter().filter(|op| !op.copy.is_empty()) {
-            take_back_copy(&root, op, crate::past::nanoseconds(record));
-        }
-        for (n, op) in record.operations.iter().enumerate().filter(|(_, op)| !op.convert.is_empty()) {
-            if record.undo_of.is_none() {
-                take_back_converted(&root, op, &convert_temp(&record.id, n), crate::past::nanoseconds(record));
+        let mut copy_folders = BTreeSet::new();
+        for (n, op) in record.operations.iter().enumerate() {
+            if !op.copy.is_empty() {
+                elsewhere::clear_part(&paths::on_disk(&root, &op.copy));
+                if let Some(made) = recorded::<Made>(&receipts, &format!("{n}.copy")) {
+                    take_back_output(&root, &made, &mut record.warnings);
+                    copy_folders.extend(made.folders);
+                }
+            }
+            if !op.convert.is_empty() && record.undo_of.is_none() {
+                let dest = paths::on_disk(&root, &op.destination);
+                let temp = convert_temp(&record.id, n);
+                let _ = std::fs::remove_file(dest.with_file_name(format!("{temp}.{}", op.convert)));
+                let original = stat(&paths::on_disk(&root, &op.source));
+                if original.is_ok_and(|found| op.fingerprint.same_metadata(&(&found).into()))
+                    && let Some(made) = recorded::<Made>(&receipts, &format!("{n}.converted"))
+                {
+                    take_back_output(&root, &made, &mut record.warnings);
+                }
             }
         }
         if record.undo_of.is_none() {
+            remove_empty(&root, &copy_folders.into_iter().collect::<Vec<_>>());
             take_back_packed(&root, record);
         }
         remove_staging(&root, &record.id);
@@ -786,6 +827,7 @@ impl Sorta {
                                 converted: op.converted.clone(),
                                 original: None,
                                 zip: String::new(),
+                                created_zip: false,
                                 entry: String::new(),
                                 copy: String::new(),
                                 copied: op.copied.clone(),
@@ -817,6 +859,7 @@ impl Sorta {
                     converted: None,
                     original: None,
                     zip: op.zip.clone(),
+                    created_zip: op.created_zip,
                     entry: op.entry.clone(),
                     copy: String::new(),
                     copied: op.copied.clone(),
@@ -976,8 +1019,8 @@ fn locate(root: &Path, op: &Operation, stage: &str) -> Place {
         places.iter().find(|(_, found)| found.as_ref().is_some_and(same)).map(|(place, _)| *place)
     };
     find(&|found| op.fingerprint.same_object(found))
-        // A folder has no size or time to know it by, so the one place that has a folder is it.
-        .or_else(|| find(&|_| op.folder && places.iter().filter(|(_, found)| found.is_some()).count() == 1))
+        // A sole directory at a candidate path could belong to someone else.
+        .or(op.folder.then_some(Place::Lost))
         // Some disks give a file a new identity when it moves.
         .or_else(|| find(&|found| op.fingerprint.size == found.size && op.fingerprint.mod_time == found.mod_time))
         // A copy on another disk can have its time rounded, down to two seconds.
@@ -1029,44 +1072,23 @@ fn copy_name(to: &str, n: usize) -> String {
     paths::parent(to).map_or_else(|| name.clone(), |parent| format!("{}/{name}", parent.trim_end_matches('/')))
 }
 
-/// Takes away the copy that an interrupted change made of a file, whole or half-written. The change stopped before it
-/// could note its copies, so this is one with the same content that is newer than the change.
-fn take_back_copy(root: &Path, op: &Operation, since: i64) {
-    let source = paths::on_disk(root, &op.source);
-    // A Mac says that a file is as old as its content, but not when its details last changed.
-    let newer = |found: &Stat| found.created.max(found.change_time) >= since;
-    for path in (1..MOST_COPIES).map(|n| paths::on_disk(root, &copy_name(&op.copy, n))) {
-        elsewhere::clear_part(&path);
-        // It took the first free name.
-        let Ok(found) = stat(&path) else { break };
-        let same = || elsewhere::same_content(&source, &path).unwrap_or(false);
-        if found.is_file() && newer(&found) && stat(&source).is_ok_and(|one| one.size == found.size) && same() {
-            let _ = trash::put(&path);
-            break;
-        }
+fn take_back_output(root: &Path, made: &Made, warnings: &mut Vec<String>) {
+    let path = paths::on_disk(root, &made.path);
+    match made.untouched(&path) {
+        Ok(true) => match trash::put(&path) {
+            Ok(_) => {}
+            Err(e) => warnings.push(format!("{}: {e}", made.path)),
+        },
+        Ok(false) => warnings.push(format!("{}: {}", made.path, t!("it changed, so it stays"))),
+        Err(e) if e.kind() == io::ErrorKind::NotFound => {}
+        Err(e) => warnings.push(format!("{}: {e}", made.path)),
     }
-    let folders = paths::ancestors(paths::parent(&op.copy).unwrap_or_default());
-    let made = folders.filter(|folder| stat(&paths::on_disk(root, folder)).is_ok_and(|found| found.created >= since));
-    remove_empty(root, &made.map(str::to_owned).collect::<Vec<_>>());
 }
 
 /// The name of the file that a picture is written to before it gets its own. It starts with a dot, so nothing
 /// else looks at it.
 fn convert_temp(id: &str, n: usize) -> String {
     format!(".sorta-converting-{}-{n}", id.get(..8).unwrap_or(id))
-}
-
-/// Takes away the picture that an interrupted change made of a file, whole or half-written. The first one only
-/// goes to the Trash once the new one is whole, so while the first is there the new one can go.
-fn take_back_converted(root: &Path, op: &Operation, temp: &str, since: i64) {
-    let made = paths::on_disk(root, &op.destination);
-    let _ = std::fs::remove_file(made.with_file_name(format!("{temp}.{}", op.convert)));
-    let first = stat(&paths::on_disk(root, &op.source));
-    // Linux stamps files with a clock that can be a few milliseconds behind.
-    let newer = stat(&made).is_ok_and(|found| found.created.max(found.change_time) >= since - 50_000_000);
-    if first.is_ok() && newer {
-        let _ = trash::put(&made);
-    }
 }
 
 /// Copies the file at `from` to `to`, or to a free name next to it. Nothing is copied if the same file is
@@ -1158,6 +1180,7 @@ fn name_entries(root: &Path, operations: &mut [Operation], job: &Job) -> Result<
     let mut taken: HashMap<String, Option<HashSet<String>>> = HashMap::new();
     for op in operations.iter_mut().filter(|op| !op.zip.is_empty()) {
         job.check()?;
+        op.created_zip = matches!(stat(&paths::on_disk(root, &op.zip)), Err(e) if e.kind() == io::ErrorKind::NotFound);
         let names = taken.entry(op.zip.clone()).or_insert_with(|| pack::names(&paths::on_disk(root, &op.zip)).ok());
         let Some(names) = names else { continue };
         let file = std::fs::File::open(paths::on_disk(root, &op.source));
@@ -1195,8 +1218,9 @@ fn take_back_packed(root: &Path, record: &Record) {
         }
     }
     for (zip, files) in zips {
+        let created = record.operations.iter().any(|op| op.zip == zip && op.created_zip);
         let zip = paths::on_disk(root, zip);
-        let _ = pack::remove(&zip, &files, &pack_temp(&zip, &record.id));
+        let _ = pack::remove(&zip, &files, &pack_temp(&zip, &record.id), created);
     }
 }
 
@@ -1242,7 +1266,26 @@ fn remove_staging(root: &Path, id: &str) {
     }
 }
 
+#[derive(Serialize, Deserialize)]
+struct Tagged {
+    file: Fingerprint,
+    added: Vec<String>,
+    removed: Vec<String>,
+}
+
+fn receipt(dir: &Path, name: &str, value: &impl Serialize) -> io::Result<()> {
+    let data = serde_json::to_vec(value)?;
+    write_atomic(&dir.join(name), &data)?;
+    sync_folder(dir);
+    Ok(())
+}
+
+fn recorded<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Option<T> {
+    serde_json::from_slice(&std::fs::read(dir.join(name)).ok()?).ok()
+}
+
 struct Mover<'a> {
+    receipts: PathBuf,
     root: PathBuf,
     record: &'a Record,
     step: &'a dyn Fn(&str) -> Result<()>,
@@ -1265,8 +1308,9 @@ struct Mover<'a> {
 }
 
 impl<'a> Mover<'a> {
-    fn new(record: &'a Record, step: &'a dyn Fn(&str) -> Result<()>) -> Self {
+    fn new(record: &'a Record, step: &'a dyn Fn(&str) -> Result<()>, receipts: PathBuf) -> Self {
         Mover {
+            receipts,
             root: PathBuf::from(&record.root),
             record,
             step,
@@ -1402,7 +1446,12 @@ impl<'a> Mover<'a> {
         let to = paths::on_disk(&self.root, &op.destination);
         (self.step)("before convert").map_err(Failure::Stop)?;
         to.parent().map_or(Ok(()), std::fs::create_dir_all).map_err(|e| failed(describe(&e)))?;
-        convert::write(&from, &to, format, &convert_temp(&self.record.id, n)).map_err(|e| match e {
+        let output = convert::write(&from, &to, format, &convert_temp(&self.record.id, n), |temp| {
+            let made = Made::of(temp, op.destination.clone())?;
+            receipt(&self.receipts, &format!("{n}.converted"), &made)?;
+            Ok(made)
+        })
+        .map_err(|e| match e {
             convert::Error::Unreadable(reason) => failed(reason),
             convert::Error::Disk(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 Failure::File(t!("{path} already exists", path = op.destination))
@@ -1410,7 +1459,10 @@ impl<'a> Mover<'a> {
             convert::Error::Disk(e) => failed(describe(&e)),
         })?;
         (self.step)("after convert").map_err(Failure::Stop)?;
-        let made = Made::of(&to, op.destination.clone()).and_then(|made| Ok((made, stat(&to)?)));
+        if !output.untouched(&to).unwrap_or(false) {
+            return Err(failed(t!("it changed, so it stays").into()));
+        }
+        let made = stat(&to).map(|found| (output, found));
         // The first picture only leaves once the new one is there, and only to where it can come back from.
         match made.and_then(|made| Ok((made, trash::put(&from)?))) {
             Ok(((made, found), place)) => {
@@ -1418,7 +1470,11 @@ impl<'a> Mover<'a> {
                 self.trashed.insert(n, place.and_then(|place| place.to_str().map(str::to_owned)).unwrap_or_default());
             }
             Err(e) => {
-                let _ = std::fs::remove_file(&to);
+                if let Some(made) = recorded::<Made>(&self.receipts, &format!("{n}.converted"))
+                    && made.untouched(&to).unwrap_or(false)
+                {
+                    let _ = std::fs::remove_file(&to);
+                }
                 return Err(failed(describe(&e)));
             }
         }
@@ -1442,7 +1498,24 @@ impl<'a> Mover<'a> {
                         [] => Ok(Vec::new()),
                         tags => change_tags(&path, tags, add),
                     };
-                    let changed = change(&op.tags, true).and_then(|added| Ok((added, change(&op.untag, false)?)));
+                    let changed = (|| -> io::Result<_> {
+                        let file = Fingerprint::from(&stat(&path)?);
+                        let added = change(&op.tags, true)?;
+                        let removed = match change(&op.untag, false) {
+                            Ok(removed) => removed,
+                            Err(error) => {
+                                let _ = change(&added, false);
+                                return Err(error);
+                            }
+                        };
+                        let tags = Tagged { file, added, removed };
+                        if let Err(error) = receipt(&self.receipts, &format!("{n}.tags"), &tags) {
+                            let _ = change(&tags.added, false);
+                            let _ = change(&tags.removed, true);
+                            return Err(error);
+                        }
+                        Ok((tags.added, tags.removed))
+                    })();
                     let changed = changed.map_err(|e| t!("couldn't tag it: {error}", error = e));
                     (self.step)("after tag")?;
                     changed
@@ -1515,7 +1588,9 @@ impl<'a> Mover<'a> {
                     (self.step)("before pack")?;
                     let path = paths::on_disk(&self.root, zip);
                     let made = path.parent().map_or(Ok(()), std::fs::create_dir_all);
-                    let written = made.and_then(|()| pack::add(&path, &files, &pack_temp(&path, &record.id)));
+                    let written = made.and_then(|()| {
+                        pack::add(&path, &files, &pack_temp(&path, &record.id), record.operations[ready[0]].created_zip)
+                    });
                     (self.step)("after pack")?;
                     written.map_err(|e| t!("couldn't compress it: {error}", error = describe(&e)))
                 }
@@ -1543,7 +1618,8 @@ impl<'a> Mover<'a> {
         }
         for (zip, files) in zips {
             let path = paths::on_disk(&self.root, zip);
-            if let Err(e) = pack::remove(&path, &files, &pack_temp(&path, &self.record.id)) {
+            let created = self.record.operations.iter().any(|op| op.zip == zip && op.created_zip);
+            if let Err(e) = pack::remove(&path, &files, &pack_temp(&path, &self.record.id), created) {
                 self.notes.push(Skipped { path: zip.to_owned(), reason: describe(&e) });
             }
         }
@@ -1622,7 +1698,12 @@ impl<'a> Mover<'a> {
             job.report(Progress { stage: "copying", completed: 0, total: 0 });
             let at = if op.kind == Kind::Trash { &op.source } else { &op.destination };
             match copy_file(&self.root, at, &op.copy) {
-                Ok(Some(made)) => _ = self.copied.insert(n, made),
+                Ok(Some(made)) => {
+                    if let Err(e) = receipt(&self.receipts, &format!("{n}.copy"), &made) {
+                        self.notes.push(Skipped { path: made.path.clone(), reason: describe(&e) });
+                    }
+                    self.copied.insert(n, made);
+                }
                 Ok(None) => {}
                 Err(reason) if op.kind == Kind::Trash => self.failures[n] = Some(reason),
                 Err(reason) => self.notes.push(Skipped { path: at.clone(), reason }),
@@ -2027,6 +2108,114 @@ mod tests {
         assert_eq!(crate::platform::tags(&path), ["Work", "Done"], "{:?}", back.notes);
     }
 
+    fn stop_before_changes(b: &Bench, p: &Plan) -> String {
+        let crash = |_: &str| Err(Error::new("crash", ""));
+        let err = b.sorta.apply_with(p, None, false, None, &Job::default(), &crash, None).unwrap_err();
+        assert_eq!(err.code, "crash");
+        b.sorta.interrupted().unwrap()[0].id.clone()
+    }
+    #[test]
+    fn recovery_keeps_unrelated_conversion_destinations() {
+        let (b, p) = pictures(&["a.png"], "{folder: Pics, keywords: [.png], convert: jpg}");
+        let id = stop_before_changes(&b, &p);
+        let file = b.root.join("Pics/a.jpg");
+        std::fs::create_dir_all(file.parent().unwrap()).unwrap();
+        std::fs::write(&file, "unrelated").unwrap();
+        b.sorta.recover(&id, &Job::default()).unwrap();
+        assert!(file.exists(), "unrelated file removed");
+    }
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn recovery_leaves_manually_added_tags_alone() {
+        let b = Bench::new(&[("a.txt", "one")]);
+        let file = b.root.join("a.txt");
+        let p = replan(&b, "{stay: true, catch_all: true, add_tag: Work, remove_tag: urgent}");
+        let id = stop_before_changes(&b, &p);
+        change_tags(&file, &["Work".into()], true).unwrap();
+        b.sorta.recover(&id, &Job::default()).unwrap();
+        assert_eq!(crate::platform::tags(&file), ["Work"]);
+    }
+    #[test]
+    fn undo_keeps_a_replacement_with_the_same_size_and_time() {
+        let b = Bench::new(&[("a.txt", "one")]);
+        let plan = replan(&b, "{folder: Docs, keywords: [.txt], copy_to: Backup}");
+        let record = b.apply(&plan).unwrap();
+        let file = b.root.join("Backup/a.txt");
+        let mtime = file.metadata().unwrap().modified().unwrap();
+        std::fs::remove_file(&file).unwrap();
+        std::fs::write(&file, "two").unwrap();
+        std::fs::File::options().write(true).open(&file).unwrap().set_modified(mtime).unwrap();
+        b.apply(&b.sorta.undo_plan(&record.id).unwrap()).unwrap();
+        assert!(file.exists(), "unrelated replacement trashed");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_saved_tag_preview_cannot_replace_an_earlier_one() {
+        let b = Bench::new(&[("a.txt", "one")]);
+        let p = replan(&b, "{stay: true, catch_all: true, add_tag: Work}");
+        let q = replan(&b, "{stay: true, catch_all: true, add_tag: Personal}");
+        assert_ne!(p.operations[0].tags, q.operations[0].tags);
+        let token = b.sorta.save_preview(&p).unwrap();
+        b.sorta.save_preview(&q).unwrap();
+        assert_eq!(b.sorta.load_preview(&token).unwrap().operations[0].tags, p.operations[0].tags);
+    }
+    #[test]
+    fn a_preview_expires_even_if_no_other_plan_is_saved() {
+        let b = Bench::new(&[("a.txt", "one")]);
+        let token = b.sorta.save_preview(&b.sort()).unwrap();
+        let file = b.sorta.data_dir.join("previews").join(format!("{token}.json"));
+        std::fs::File::options()
+            .write(true)
+            .open(file)
+            .unwrap()
+            .set_modified(std::time::SystemTime::now() - std::time::Duration::from_secs(90000))
+            .unwrap();
+        assert!(b.sorta.load_preview(&token).is_err());
+    }
+    #[test]
+    fn undo_preserves_a_preexisting_empty_archive_and_comment() {
+        let b = Bench::new(&[("a.txt", "one")]);
+        let file = b.root.join("Old.zip");
+        let mut z = zip::ZipWriter::new(std::fs::File::create(&file).unwrap());
+        z.set_comment("personal").unwrap();
+        z.finish().unwrap();
+        let p = replan(&b, PACK);
+        let r = b.apply(&p).unwrap();
+        assert_eq!(r.operations.len(), 1);
+        b.apply(&b.sorta.undo_plan(&r.id).unwrap()).unwrap();
+        assert!(file.exists(), "original empty archive deleted");
+        let zip = zip::ZipArchive::new(File::open(file).unwrap()).unwrap();
+        assert!(zip.is_empty());
+        assert_eq!(zip.comment(), b"personal");
+    }
+
+    #[test]
+    fn recovery_keeps_a_different_folder_at_the_destination() {
+        let b = Bench::new(&[("plain/one.txt", "original")]);
+        let p = replan(&b, "{folder: Old, fit: folders, catch_all: true}");
+        assert_eq!(p.operations.len(), 1, "{:?}", p);
+        assert_eq!(p.operations[0].destination, "Old/plain");
+        let id = stop_before_changes(&b, &p);
+        std::fs::rename(b.root.join("plain"), b.root.join("elsewhere")).unwrap();
+        let other = b.root.join("Old/plain");
+        std::fs::create_dir_all(&other).unwrap();
+        std::fs::write(other.join("two.txt"), "unrelated").unwrap();
+        b.sorta.recover(&id, &Job::default()).unwrap();
+        assert!(other.join("two.txt").exists(), "recovery moved an unrelated folder");
+    }
+
+    #[test]
+    fn saving_a_second_preview_preserves_the_first_selection() {
+        let b = Bench::new(&[("a.txt", "one")]);
+        let p = b.sort();
+        let token = b.sorta.save_preview(&p).unwrap();
+        let ids = HashSet::from([p.operations[0].id.clone()]);
+        b.sorta.save_preview(&b.sort()).unwrap();
+        let original = b.sorta.load_preview(&token).unwrap();
+        b.sorta.apply(&original, Some(&ids), &Job::default()).unwrap();
+    }
+
     const PICTURE: &[u8] = include_bytes!("../../sorta-convert/testdata/half.png");
 
     fn pictures(names: &[&str], rules: &str) -> (Bench, Plan) {
@@ -2388,6 +2577,7 @@ mod tests {
                 converted: None,
                 original: None,
                 zip: String::new(),
+                created_zip: false,
                 entry: String::new(),
                 copy: String::new(),
                 copied: None,
