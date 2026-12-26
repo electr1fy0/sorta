@@ -67,8 +67,41 @@ pub(crate) fn by_inode(root: &Path, inode: u64) -> io::Result<Option<Stat>> {
 pub(crate) use imp::numbers_below;
 pub(crate) use imp::{downloaded_from, is_in_use, stat, stat_open, unsupported};
 
-/// Which of these files a program has open to write. Linux can tell, for the programs of this user. Windows says so
-/// file by file, see [`is_in_use`], and a Mac doesn't say.
+/// Ask once per batch, only for files that would otherwise move. The system reports device and
+/// inode so aliases, accents and newlines in a name don't affect the answer.
+#[cfg(target_os = "macos")]
+pub(crate) fn written_now<'a>(paths: impl Iterator<Item = &'a Path>) -> HashSet<PathBuf> {
+    let files: Vec<_> = paths.filter(|path| path.is_file()).collect();
+    let mut written = HashSet::new();
+    // Even 128 paths of PATH_MAX bytes leave room for the environment.
+    for batch in files.chunks(128) {
+        let Ok(output) = std::process::Command::new("/usr/sbin/lsof").args(["-nP", "-FaiD", "--"]).args(batch).output()
+        else {
+            continue;
+        };
+        // lsof can exit with 1 when only some of the files are open.
+        let text = String::from_utf8_lossy(&output.stdout);
+        let mut busy = HashSet::new();
+        for record in text.split("\nf").skip(1) {
+            let field = |prefix: &str| record.lines().find_map(|line| line.strip_prefix(prefix));
+            if matches!(field("a"), Some("w" | "u"))
+                && let Some(device) = field("D0x").and_then(|hex| u64::from_str_radix(hex, 16).ok())
+                && let Some(inode) = field("i").and_then(|number| number.parse::<u64>().ok())
+            {
+                busy.insert((device, inode));
+            }
+        }
+        for &path in batch {
+            if stat(path).is_ok_and(|file| busy.contains(&(file.device, file.inode))) {
+                written.insert(path.to_owned());
+            }
+        }
+    }
+    written
+}
+
+/// Linux can tell for the programs of this user. Windows says so file by file, see [`is_in_use`].
+#[cfg(not(target_os = "macos"))]
 pub(crate) fn written_now<'a>(paths: impl Iterator<Item = &'a Path>) -> HashSet<PathBuf> {
     let mut written = HashSet::new();
     if !cfg!(target_os = "linux") {
@@ -278,22 +311,25 @@ pub(crate) fn change_tags(path: &Path, names: &[String], add: bool) -> io::Resul
         None => Vec::new(),
     };
     let name_of = |tag: &str| tag_key(tag.split('\n').next().unwrap_or_default());
+    let mut keys: HashSet<_> = noted.iter().map(|tag| name_of(tag)).collect();
     let mut changed = Vec::new();
     for name in names {
-        let has = noted.iter().any(|tag| name_of(tag) == tag_key(name));
-        if has != add {
+        let key = tag_key(name);
+        let different = if add { keys.insert(key) } else { keys.remove(&key) };
+        if different {
             if add {
                 // Finder's own colors go by these names.
                 const COLORS: [&str; 7] = ["gray", "green", "purple", "blue", "yellow", "red", "orange"];
                 let color = COLORS.iter().position(|color| *color == name.to_lowercase());
                 noted.push(color.map_or_else(|| name.clone(), |color| format!("{name}\n{}", color + 1)));
-            } else {
-                noted.retain(|tag| name_of(tag) != tag_key(name));
             }
             changed.push(name.clone());
         }
     }
     if !changed.is_empty() {
+        if !add {
+            noted.retain(|tag| keys.contains(&name_of(tag)));
+        }
         imp::note_tags(path, &plist_of_texts(&noted))?;
     }
     Ok(changed)
@@ -339,6 +375,22 @@ fn plist_of_texts(texts: &[String]) -> Vec<u8> {
     out
 }
 
+/// On FAT a Mac lists decomposed letters, but rename can require the spelling used to create the file.
+/// Only try another spelling of the last component if both names still identify the same file.
+#[cfg(target_os = "macos")]
+pub(crate) fn other_spelling(path: &Path) -> Option<PathBuf> {
+    use unicode_normalization::UnicodeNormalization;
+
+    let name = path.file_name()?.to_str()?;
+    let composed: String = name.nfc().collect();
+    let other = path.with_file_name(if composed == name { name.nfd().collect::<String>() } else { composed });
+    if other == path {
+        return None;
+    }
+    let (a, b) = (stat(path).ok()?, stat(&other).ok()?);
+    (a.inode != 0 && a.device == b.device && a.inode == b.inode).then_some(other)
+}
+
 /// Moves a file and fails with `AlreadyExists` if anything has the new name.
 pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
     match imp::rename_new(from, to) {
@@ -352,7 +404,17 @@ pub(crate) fn rename_new(from: &Path, to: &Path) -> io::Result<()> {
             } else {
                 File::create_new(to)?;
             }
-            std::fs::rename(from, to).inspect_err(|_| {
+            let moved = std::fs::rename(from, to);
+            #[cfg(target_os = "macos")]
+            let moved = moved.or_else(|error| {
+                if error.kind() == io::ErrorKind::NotFound
+                    && let Some(other) = other_spelling(from)
+                {
+                    return std::fs::rename(other, to);
+                }
+                Err(error)
+            });
+            moved.inspect_err(|_| {
                 let _ = if folder { std::fs::remove_dir(to) } else { std::fs::remove_file(to) };
             })
         }
@@ -520,7 +582,7 @@ mod imp {
                     data.truncate(size);
                     return Ok(Some(data));
                 }
-                Err(Errno::RANGE) => data.resize(rustix::fs::lgetxattr(path, name, &mut [0u8; 0])? + 1, 0),
+                Err(Errno::RANGE) => data.resize(rustix::fs::lgetxattr_query(path, name)? + 1, 0),
                 Err(e) if e == MISSING || e == Errno::NOTSUP => return Ok(None),
                 Err(e) => return Err(e.into()),
             }

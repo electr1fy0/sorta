@@ -72,6 +72,8 @@ pub struct Watch {
     /// Names of files to leave alone. Not their identity, because many apps save a file as a new one,
     /// and some disks give every file a new identity each time they are connected.
     known: BTreeSet<String>,
+    /// Device numbers can change on remount. The creation time helps recognize a replacement at the same path.
+    created: i64,
     /// Whether `known` differs from what is saved.
     unsaved: bool,
     /// The known files as they were last seen, by number: their name, size and time. A new name for one of them
@@ -200,12 +202,15 @@ impl Sorta {
     pub fn watch(&self, root: &Path) -> Result<Watch> {
         let root = self.open_root(root)?.path;
         let saved = self.watch_path(&root);
-        let known = std::fs::read(&saved).ok().and_then(|data| read_known(&data));
+        let created = stat(&root).map_err(|e| Error::io(&root, &e))?.created;
+        let saved_files = std::fs::read(&saved).ok().and_then(|data| read_known(&data));
+        let known = saved_files.filter(|(before, _)| !replaced(*before, created));
         let now = Instant::now();
         let mut watch = Watch {
-            unsaved: known.is_none(),
+            created,
+            unsaved: known.as_ref().is_none_or(|(before, _)| *before != created),
             known: match known {
-                Some(known) => known,
+                Some((_, known)) => known,
                 None => {
                     // Fails if Sorta shouldn't move files here at all.
                     Draft::new(
@@ -496,6 +501,17 @@ impl Watch {
             (self.notices, self.asked, self.folder) = (None, None, None);
             Error::io(&self.root, &e)
         })?;
+        if replaced(self.created, found.created) {
+            // A different disk or folder took this path. Its existing files are not arrivals.
+            self.known = files_here(&self.root)?;
+            self.created = found.created;
+            self.unsaved = true;
+            self.waiting.clear();
+            self.seen.clear();
+            self.gone.clear();
+            self.folder = None;
+            self.save()?;
+        }
         let folder = Some((found.device, found.inode));
         if self.folder != folder {
             // It is another folder now, or the first time.
@@ -692,7 +708,8 @@ impl Watch {
 
     fn save(&mut self) -> Result<()> {
         if self.unsaved {
-            let data = serde_json::to_vec(&self.known).map_err(|e| Error::new("save_failed", e.to_string()))?;
+            let data = serde_json::to_vec(&(self.created, &self.known))
+                .map_err(|e| Error::new("save_failed", e.to_string()))?;
             write_atomic(&self.saved, &data).map_err(|e| Error::io(&self.saved, &e))?;
             self.unsaved = false;
         }
@@ -700,12 +717,20 @@ impl Watch {
     }
 }
 
-/// Reads the names of known files. Before 0.9.1 each came with a number.
-fn read_known(data: &[u8]) -> Option<BTreeSet<String>> {
-    serde_json::from_slice(data).ok().or_else(|| {
+fn replaced(before: i64, now: i64) -> bool {
+    before != 0 && now != 0 && before != now
+}
+
+/// Older versions saved just the names, or each name with a file number.
+fn read_known(data: &[u8]) -> Option<(i64, BTreeSet<String>)> {
+    if let Ok(saved) = serde_json::from_slice(data) {
+        return Some(saved);
+    }
+    let names = serde_json::from_slice(data).ok().or_else(|| {
         let numbered: Vec<(String, u64)> = serde_json::from_slice(data).ok()?;
         Some(numbered.into_iter().map(|(name, _)| name).collect())
-    })
+    })?;
+    Some((0, names))
 }
 
 /// Everything in a folder but unfinished downloads, also what Sorta can't move now, such as a file that
@@ -981,7 +1006,7 @@ mod tests {
         assert_eq!(t.look() + t.look(), 0);
     }
 
-    #[cfg(target_os = "linux")]
+    #[cfg(any(target_os = "linux", target_os = "macos"))]
     #[test]
     fn a_file_that_is_open_to_write_waits() {
         let mut t = setup();
@@ -1070,6 +1095,41 @@ mod tests {
         }
         assert!(t.root.join("Installers/app.dmg").exists());
         assert_eq!(t.look() + t.look() + t.look(), 0);
+    }
+
+    #[test]
+    fn a_safari_download_moves_only_after_it_leaves_its_package() {
+        let mut t = setup();
+        let package = t.root.join("paper.pdf.download");
+        fs::create_dir(&package).unwrap();
+        fs::write(package.join("Info.plist"), "metadata").unwrap();
+        fs::write(package.join("paper.pdf"), "half").unwrap();
+        assert_eq!(t.look() + t.look(), 0);
+        fs::write(package.join("paper.pdf"), "complete").unwrap();
+        fs::rename(package.join("paper.pdf"), t.root.join("paper.pdf")).unwrap();
+        fs::remove_dir_all(package).unwrap();
+        assert_eq!(t.look() + t.look(), 1);
+        assert_eq!(fs::read(t.root.join("Documents/paper.pdf")).unwrap(), b"complete");
+    }
+
+    #[test]
+    fn arrivals_while_the_watched_folder_is_away_are_found_when_it_returns() {
+        let mut t = setup();
+        let away = t.root.with_file_name("Ünïcode Inbox");
+        fs::rename(&t.root, &away).unwrap();
+        assert!(t.sorta.sort_arrivals(&mut t.watch, &Job::default()).is_err());
+        let file = fs::File::create(away.join("copy.pdf")).unwrap();
+        std::io::Write::write_all(&mut &file, b"copy").unwrap();
+        // A copy can keep its original modification time.
+        file.set_modified(SystemTime::now() - Duration::from_secs(3 * 365 * 24 * 3600)).unwrap();
+        drop(file);
+        fs::rename(away, &t.root).unwrap();
+        assert_eq!(t.look() + t.look(), 1);
+        assert_eq!(fs::read(t.root.join("Documents/copy.pdf")).unwrap(), b"copy");
+        assert!(t.root.join("old.pdf").exists());
+        fs::write(t.root.join("after.pdf"), "after").unwrap();
+        assert_eq!(t.look() + t.look(), 1);
+        assert!(t.root.join("Documents/after.pdf").exists());
     }
 
     #[test]
@@ -1303,6 +1363,31 @@ mod tests {
         t.look();
         sleep(60);
         assert_eq!(t.look(), 1);
+    }
+
+    #[test]
+    fn another_folder_at_the_same_path_keeps_its_existing_files() {
+        for restart in [false, true] {
+            let mut t = setup();
+            t.look();
+            let other = t.root.with_file_name("archive");
+            sleep(20);
+            fs::create_dir(&other).unwrap();
+            if !replaced(t.watch.created, stat(&other).unwrap().created) {
+                continue; // This disk doesn't distinguish their creation times.
+            }
+            fs::write(other.join("archive.pdf"), "archive").unwrap();
+            fs::rename(&t.root, t.root.with_file_name("away")).unwrap();
+            fs::rename(other, &t.root).unwrap();
+            if restart {
+                t.watch = t.sorta.watch(&t.root).unwrap();
+                t.watch.pace = HURRY;
+            }
+            assert_eq!(t.look() + t.look(), 0);
+            fs::write(t.root.join("new.pdf"), "new").unwrap();
+            assert_eq!(t.look() + t.look(), 1);
+            assert!(t.root.join("archive.pdf").exists() && t.root.join("Documents/new.pdf").exists());
+        }
     }
 
     #[test]

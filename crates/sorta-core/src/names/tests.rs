@@ -276,7 +276,7 @@ fn a_letter_keeps_its_accent_when_another_is_replaced() {
 #[test]
 fn a_name_longer_than_a_disk_takes_is_shortened() {
     let recipe = Recipe {
-        pattern: Some(Pattern::parse(&format!("{} {{name}}", "क".repeat(90))).unwrap()),
+        pattern: Some(Pattern::parse(&format!("{} {{name}}", "क".repeat(260))).unwrap()),
         ..Recipe::default()
     };
     let dir = tempfile::tempdir().unwrap();
@@ -288,5 +288,6 @@ fn a_name_longer_than_a_disk_takes_is_shortened() {
     let wish = [Wish { file: &file, folder: None }];
     let names = name_files(dir.path(), &recipe, &wish, &BTreeMap::new(), &cache, &crate::Job::default()).unwrap();
     let name = names[0].clone().unwrap().unwrap();
-    assert!(name.ends_with(".txt") && name.len() <= 255, "{name}");
+    let letters = if cfg!(any(windows, target_os = "macos")) { 251 } else { 83 };
+    assert_eq!(name, format!("{}.txt", "क".repeat(letters)));
 }

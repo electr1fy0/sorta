@@ -3751,6 +3751,17 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn an_exfat_disk_works_like_any_other() {
+        on_disk("ExFAT", "20m");
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn accented_names_on_fat32_move_and_come_back() {
+        on_disk("MS-DOS FAT32", "100m");
+    }
+
+    #[cfg(target_os = "macos")]
+    fn on_disk(format: &str, size: &str) {
         let mut bench = Bench::new(&[]);
         let image = bench._temp.path().join("disk.dmg");
         let disk = bench._temp.path().join("disk");
@@ -3759,17 +3770,17 @@ mod tests {
             assert!(std::process::Command::new("hdiutil").args(args).status().unwrap().success(), "{args:?}");
         };
         let (image, mount) = (image.to_str().unwrap(), disk.to_str().unwrap());
-        hdiutil(&["create", "-quiet", "-size", "20m", "-fs", "ExFAT", "-volname", "SORTA", image]);
+        hdiutil(&["create", "-quiet", "-size", size, "-fs", format, "-volname", "SORTA", image]);
         hdiutil(&["attach", "-quiet", "-nobrowse", "-mountpoint", mount, image]);
         let work = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
             bench.root = dunce::canonicalize(&disk).unwrap().join("root");
             std::fs::create_dir_all(bench.root.join("pics")).unwrap();
-            for name in ["a.txt", "B.TXT", "pics/c.png"] {
+            for name in ["a.txt", "B.TXT", "pics/c.png", "Café.txt", "nai\u{308}ve.txt", "ガ.txt"] {
                 std::fs::write(bench.root.join(name), name).unwrap();
             }
-            let before = bench.files();
+            let before = bench.tree();
             let sorted = bench.apply(&bench.sort()).unwrap();
-            assert_eq!((sorted.operations.len(), sorted.skipped.len()), (2, 0), "{:?}", sorted.skipped);
+            assert_eq!((sorted.operations.len(), sorted.skipped.len()), (5, 0), "{:?}", sorted.skipped);
             let upper = Recipe { case: Some(Case::Upper), ..Recipe::default() };
             let plan = bench.sorta.plan_rename(&bench.request(), &upper, &Job::default()).unwrap();
             let renamed = bench.apply(&plan).unwrap();
@@ -3777,7 +3788,12 @@ mod tests {
             for record in [renamed, sorted] {
                 bench.apply(&bench.sorta.undo_plan(&record.id).unwrap()).unwrap();
             }
-            assert_eq!(bench.files(), before);
+            assert_eq!(bench.tree(), before);
+            std::fs::write(bench.root.join("Über.txt"), "trash").unwrap();
+            let file = bench.root.join("U\u{308}ber.txt");
+            let trashed = trash::put_on_disk(&file).unwrap().unwrap();
+            trash::take_back(&trashed, &file).unwrap();
+            assert_eq!(std::fs::read(file).unwrap(), b"trash");
         }));
         hdiutil(&["detach", "-quiet", "-force", mount]);
         work.unwrap();

@@ -22,6 +22,8 @@ pub(crate) fn plan_path(rel: &str, taken: &mut BTreeSet<String>) -> String {
 /// Moves a file to the Trash and says where it is now, if the system tells.
 #[cfg(not(test))]
 pub(crate) use imp::put;
+#[cfg(all(test, target_os = "macos"))]
+pub(crate) use imp::put as put_on_disk;
 #[cfg(test)]
 pub(crate) use tests::put;
 
@@ -34,7 +36,10 @@ pub(crate) fn take_back(trashed: &Path, to: &Path) -> io::Result<()> {
 
 #[cfg(target_os = "macos")]
 mod imp {
-    use objc2_foundation::{NSFileManager, NSString, NSURL};
+    use objc2_foundation::{
+        NSFileManager, NSFileNoSuchFileError, NSFileReadNoSuchFileError, NSSearchPathDirectory, NSSearchPathDomainMask,
+        NSString, NSURL,
+    };
 
     use super::*;
 
@@ -42,9 +47,28 @@ mod imp {
         let text = path.to_str().ok_or(io::ErrorKind::InvalidInput)?;
         let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(text), path.is_dir());
         let mut trashed = None;
-        NSFileManager::defaultManager()
-            .trashItemAtURL_resultingItemURL_error(&url, Some(&mut trashed))
-            .map_err(|e| io::Error::other(e.localizedDescription().to_string()))?;
+        let manager = NSFileManager::defaultManager();
+        if let Err(error) = manager.trashItemAtURL_resultingItemURL_error(&url, Some(&mut trashed)) {
+            // Foundation decomposes accents even if given the exact name on FAT. Ask it for this
+            // volume's Trash and move the file there without replacing anything.
+            if error.domain().to_string() == "NSCocoaErrorDomain"
+                && [NSFileNoSuchFileError, NSFileReadNoSuchFileError].contains(&error.code())
+                && let Some(other) = crate::platform::other_spelling(path)
+                && let Ok(bin) = manager.URLForDirectory_inDomain_appropriateForURL_create_error(
+                    NSSearchPathDirectory::TrashDirectory,
+                    NSSearchPathDomainMask::UserDomainMask,
+                    Some(&url),
+                    false,
+                )
+                && let Some(folder) = bin.path()
+                && let Some(name) = other.file_name()
+            {
+                let dest = PathBuf::from(folder.to_string()).join(name);
+                crate::platform::rename_new(&other, &dest)?;
+                return Ok(Some(dest));
+            }
+            return Err(io::Error::other(error.localizedDescription().to_string()));
+        }
         Ok(trashed.and_then(|url| url.path()).map(|path| PathBuf::from(path.to_string())))
     }
 

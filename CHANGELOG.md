@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- On a Mac, files with names such as `Café.txt` and `ガ.txt` on a FAT disk can be moved, renamed, sent to the Trash and put back.
+- When a different folder takes a watched folder's place, Sorta leaves its existing files alone if the disk reports a different creation time.
+- On a Mac, watched folders wait for programs that still have a file open for writing, even during a long pause.
+- Long lists of Finder tags no longer cause Sorta to hang. Adding or removing many tags at once is faster.
 - "from PDFs" and "from photos" are no longer read as a website called `pdfs` or `photos`.
 - Typed words such as `borrar todo excepto pdfs y lo de hoy` keep today's files too, instead of trashing them.
 - Of two ages or sizes, the narrower one counts. "older than a year but not from last month" trashed files that were only a month old.
