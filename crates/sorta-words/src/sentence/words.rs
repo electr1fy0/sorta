@@ -252,7 +252,7 @@ const ENGLISH: Lexicon = Lexicon {
     places: &[],
     keeps: "keep|keeping|leave|leaving|spare|sparing",
     kept_after: "",
-    vague: "yesterday|from yesterday|yesterday's|yesterday’s|last year|from last year|last year's|last year’s",
+    vague: "yesterday|from yesterday|yesterday's|yesterday’s|last year|from last year|last year's|last year’s|last week|from last week|last week's|last week’s|since last week|last month|from last month|last month's|last month’s|since last month|since yesterday|this week|from this week|this week's|this week’s|this month|from this month|this month's|this month’s|this year|from this year|this year's|this year’s",
     puts: "put|stick|place|drop|store|keep|save|dump|file|file away|toss",
     small: "do|does|modified|created|changed|edited|updated|opened|dated|taken|received|make|makes|give|turn|set|change|lower|upper|save|names|include|includes|today|today's|yesterday|yesterday's|last|past|this|week|the|rest|else|outside|clean|tidy|declutter|fix|clear|empty|from|on|in|at|already|which|who|why|how|to|for|by|with|than|then|when|if|into|until|since|before|after|between|during|except|not|no|never|don't|doesn't|didn't|won't|old|older|oldest|new|newer|newest|recent|recently|latest|big|bigger|biggest|huge|large|larger|largest|heavy|small|smaller|smallest|tiny|unused|useless|unopened|first|second|half|size|age|date|name|rename|copy|convert|compress|zip up|unzip|email|share|print|open|play|edit|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|evening|tonight|summer|winter|spring|autumn|me|him|her|someone",
     loose: "in|on|inside|under",

@@ -121,7 +121,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
     ],
     keeps: "garde|gardez|garder|conserve|conservez|conserver",
     kept_after: "",
-    vague: "hier|d’hier|d'hier|de l’année dernière|l’année dernière",
+    vague: "hier|d’hier|d'hier|de l’année dernière|l’année dernière|la semaine dernière|de la semaine dernière|de la semaine passée|le mois dernier|du mois dernier|de cette semaine|cette semaine|de ce mois|de ce mois-ci|ce mois-ci|de cette année|cette année",
     puts: "mets|mettre|mettez|range|ranger|rangez|pose|garde|garder|déplace|déplacer",
     small: "plus|dernier|derniers|dernière|dernières|hier|aujourd’hui|reste|de|du|des|dans|sur|à|au|aux|avec|pour|par|depuis|jusque|que|qui|si|quand|entre|jamais|aucun|vieux|vieille|vieilles|ancien|anciens|ancienne|anciennes|nouveau|nouveaux|nouvelle|nouvelles|récent|récents|récente|récentes|gros|grosse|grosses|grand|grands|grande|grandes|petit|petits|petite|petites|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|renommer",
     loose: "dans|sur",
