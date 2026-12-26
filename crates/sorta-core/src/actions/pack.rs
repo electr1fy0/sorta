@@ -153,9 +153,8 @@ pub(crate) fn add(zip: &Path, files: &[Packing], temp: &Path, created: bool) -> 
     let fill = |writer: &mut ZipWriter<File>| {
         if let Some(old) = &mut old {
             writer.set_raw_comment(old.comment().into())?;
-            for i in 0..old.len() {
-                writer.raw_copy_file(old.by_index_raw(i)?)?;
-            }
+            // As they are: copying them one by one would lose that some are encrypted or links.
+            writer.merge_archive(ZipArchive::new(File::open(zip)?)?)?;
         }
         for file in files {
             let from = File::open(&file.from)?;
@@ -202,6 +201,14 @@ pub(crate) fn remove(zip: &Path, files: &[(&str, &str, u64)], temp: &Path, creat
     let Some(mut old) = open(zip)?.filter(|_| !gone.is_empty()) else { return Ok(()) };
     if created && gone.len() == old.len() && old.comment().is_empty() {
         return fs::remove_file(zip);
+    }
+    // Entries can only be copied one by one as plain files: an encrypted one would no longer open, and a link
+    // would turn into a file. Such a zip stays as it is, with a spare copy of what was to be taken out.
+    for i in 0..old.len() {
+        let file = old.by_index_raw(i)?;
+        if !gone.contains(file.name()) && (file.encrypted() || file.is_symlink()) {
+            return Ok(());
+        }
     }
     let fill = |writer: &mut ZipWriter<File>| {
         writer.set_raw_comment(old.comment().into())?;

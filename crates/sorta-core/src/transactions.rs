@@ -2214,6 +2214,32 @@ mod tests {
     }
 
     #[test]
+    fn a_zip_of_your_own_keeps_its_encrypted_files_and_links() {
+        use zip::unstable::write::FileOptionsExt;
+        let bench = Bench::new(&[("a.txt", "one")]);
+        let zip = bench.root.join("Old.zip");
+        let mut writer = zip::ZipWriter::new(std::fs::File::create(&zip).unwrap());
+        let options = zip::write::SimpleFileOptions::default();
+        writer.start_file("secret", options.with_deprecated_encryption(b"pw").unwrap()).unwrap();
+        std::io::Write::write_all(&mut writer, b"hidden").unwrap();
+        writer.add_symlink("link", "secret", options).unwrap();
+        writer.finish().unwrap();
+        let read = || {
+            let mut archive = zip::ZipArchive::new(std::fs::File::open(&zip).unwrap()).unwrap();
+            assert!(archive.by_name("link").unwrap().is_symlink());
+            let mut secret = String::new();
+            std::io::Read::read_to_string(&mut archive.by_name_decrypt("secret", b"pw").unwrap(), &mut secret).unwrap();
+            assert_eq!(secret, "hidden");
+        };
+        let record = bench.apply(&replan(&bench, PACK)).unwrap();
+        assert!(record.skipped.is_empty(), "{:?}", record.skipped);
+        read();
+        undo(&bench, &record.id);
+        assert_eq!(there(&bench), ["Old.zip", "a.txt"]);
+        read();
+    }
+
+    #[test]
     fn an_interrupted_compression_loses_no_file() {
         for stop in ["before pack", "after pack", "before trash", "after trash", "before commit"] {
             let (bench, plan) = compressing(&[("a.txt", "one")], PACK);
