@@ -1864,6 +1864,24 @@ impl App {
         tx.wake_at(clock);
     }
 
+    /// Opens or closes the list of every file that going back is about.
+    pub fn see_all_of_the_past(&mut self, open: bool) {
+        let Some(back) = &mut self.back else { return };
+        back.show_all(open);
+        if !open {
+            // They were not moved while the list covered them.
+            back.tiles.clear();
+            back.moving = false;
+            back.arrange(back.at, None);
+        }
+    }
+
+    pub fn open_folder_of_the_past(&mut self, name: &str) {
+        if let Some(back) = &mut self.back {
+            back.toggle_folder(name);
+        }
+    }
+
     /// Undoes everything since the chosen moment.
     pub fn put_back_to_then(&mut self) {
         let Some(back) = self.looking_back().filter(|_| !self.is_applying()) else { return };

@@ -1071,10 +1071,6 @@
   "Remettre {n} fichier",
   "Remettre {n} fichiers"
  ],
- "{n} files can't, and are dashed.": [
-  "{n} fichier ne peut pas, il est en pointillés.",
-  "{n} fichiers ne peuvent pas, ils sont en pointillés."
- ],
  "{n} files go back.": [
   "{n} fichier revient.",
   "{n} fichiers reviennent."
@@ -1258,5 +1254,44 @@
   "Guide": "Guide",
   "Enter Full Screen": "Activer le mode plein écran",
   "Exit Full Screen": "Quitter le mode plein écran",
-  "Sorta Help": "Aide de Sorta"
+  "Sorta Help": "Aide de Sorta",
+ "{n} files stay as they are.": [
+   "1 fichier reste tel quel.",
+   "{n} fichiers restent tels quels."
+ ],
+ "{n} files can't go back.": [
+   "1 fichier ne peut pas revenir.",
+   "{n} fichiers ne peuvent pas revenir."
+ ],
+ "{n} files can't go back: other files have their names.": [
+   "1 fichier ne peut pas revenir : un autre fichier a son nom.",
+   "{n} fichiers ne peuvent pas revenir : d’autres fichiers ont leurs noms."
+ ],
+ "{n} files can't go back: other files took their place.": [
+   "1 fichier ne peut pas revenir : un autre fichier a pris sa place.",
+   "{n} fichiers ne peuvent pas revenir : d’autres fichiers ont pris leur place."
+ ],
+ "{n} files can't go back: they were moved or deleted.": [
+   "1 fichier ne peut pas revenir : il a été déplacé ou supprimé.",
+   "{n} fichiers ne peuvent pas revenir : ils ont été déplacés ou supprimés."
+ ],
+ "{n} files can't go back: they are no longer in the Trash.": [
+   "1 fichier ne peut pas revenir : il n’est plus dans la corbeille.",
+   "{n} fichiers ne peuvent pas revenir : ils ne sont plus dans la corbeille."
+ ],
+ "{n} files can't go back: only you can take them out of the Trash.": [
+   "1 fichier ne peut pas revenir : vous seul pouvez le sortir de la corbeille.",
+   "{n} fichiers ne peuvent pas revenir : vous seul pouvez les sortir de la corbeille."
+ ],
+ "{n} files can't go back: their folder isn't there. Is the disk connected?": [
+   "1 fichier ne peut pas revenir : son dossier n’est pas là. Le disque est-il branché ?",
+   "{n} fichiers ne peuvent pas revenir : leur dossier n’est pas là. Le disque est-il branché ?"
+ ],
+ "{n} files can't go back: {reason}": [
+   "1 fichier ne peut pas revenir : {reason}",
+   "{n} fichiers ne peuvent pas revenir : {reason}"
+ ],
+ "Show why": "Voir pourquoi",
+ "Show less": "Voir moins",
+ "to {folder}": "vers {folder}"
 }

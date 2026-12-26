@@ -1,7 +1,7 @@
 //! Looking at a folder as it was before earlier changes: where each file is at the chosen moment, and how it
 //! gets there on screen. `sorta_core::rewind` works out what can go back, and `view/back.rs` draws it.
 
-use std::collections::{BTreeMap, HashMap};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use rune::Live;
@@ -12,11 +12,13 @@ use crate::rows::file_name;
 /// The width and height of a folder above the files.
 pub const FOLDER: (f32, f32) = (96.0, 92.0);
 /// The same for a file.
-pub const TILE: (f32, f32) = (112.0, 90.0);
+pub const TILE: (f32, f32) = (112.0, 82.0);
 /// Where the files start, below the folders.
 pub const FILES_TOP: f32 = 120.0;
 /// The room around it all.
 pub const MARGIN: f32 = 24.0;
+/// The room for a line of words among the files.
+pub const HEAD: f32 = 24.0;
 
 /// In seconds.
 const FLIGHT: f64 = 0.42;
@@ -79,6 +81,44 @@ impl Tile {
     }
 }
 
+/// Where the files on screen are, and the words among them.
+#[derive(Default)]
+pub struct Grid {
+    /// How many files that go back there is no room for, and where it says so.
+    pub more: Option<(usize, [f32; 2])>,
+    /// The files that can't go back, below the ones that do.
+    pub cant: Option<Cant>,
+    /// How many files at the top have nothing happen to them, and the height where it says so.
+    pub rest: Option<(usize, f32)>,
+}
+
+pub struct Cant {
+    pub count: usize,
+    /// Why, if it is the same for all of them.
+    pub why: Option<String>,
+    /// The height of the line above them.
+    pub y: f32,
+    pub more: Option<(usize, [f32; 2])>,
+}
+
+/// Every file that goes back or can't, when there are too many to draw.
+#[derive(Default)]
+pub struct List {
+    pub open: HashSet<String>,
+    pub lines: Vec<Line>,
+    /// Changes with the lines.
+    pub version: u64,
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub enum Line {
+    /// A folder that files come back from, and how many.
+    Folder(String, usize),
+    File(usize),
+    /// Why the files below can't go back, and how many they are.
+    Why(String, usize),
+}
+
 /// The page that looks back.
 pub struct Back {
     pub folder: PathBuf,
@@ -98,13 +138,11 @@ pub struct Back {
     order: Vec<usize>,
     /// How many files are in each folder at the chosen moment.
     pub counts: HashMap<String, usize>,
-    /// How many files would come back to the top, going all the way.
-    returnable: usize,
     /// How many files go back to the chosen moment, and how many can't.
     pub goes: (usize, usize),
-    /// The files at the chosen moment that there is no room for, and all of them.
-    pub more: usize,
-    pub total: usize,
+    pub grid: Grid,
+    /// The full list, while it is open.
+    pub list: Option<List>,
     /// Tiles have somewhere to go.
     pub moving: bool,
 }
@@ -130,10 +168,9 @@ impl Back {
             tiles: Vec::new(),
             order: Vec::new(),
             counts: HashMap::new(),
-            returnable: 0,
             goes: (0, 0),
-            more: 0,
-            total: 0,
+            grid: Grid::default(),
+            list: None,
             moving: false,
         }
     }
@@ -193,12 +230,10 @@ impl Back {
         let mut order = std::mem::take(&mut self.order);
         order.sort_by_cached_key(|&i| {
             let item = &self.items[i];
-            let loose = matches!(item.source, Source::Loose(_));
             let name = self.there(i, 0).map_or_else(String::new, |there| there.name.to_lowercase());
-            (!loose, std::cmp::Reverse(item.newest), name)
+            (std::cmp::Reverse(item.newest), name)
         });
         self.order = order;
-        self.returnable = self.files(0).into_iter().filter(|&i| !self.is_loose(i)).count();
         self.count();
         // The items are others now.
         self.tiles.clear();
@@ -242,16 +277,80 @@ impl Back {
         self.goes = self.rewind.as_ref().map_or((0, 0), |rewind| rewind.counts(self.at));
     }
 
-    /// The files at the top of the folder then, in the order they are shown: those that are there now, and after
-    /// them what comes back, the last to move first. So going further back only adds to the end, and nothing that
-    /// is on screen has to make way.
+    /// The files at the top of the folder then, in the order they are shown: the last to move first. So going
+    /// further back only adds to the end, and little that is on screen has to make way.
     pub fn files(&self, at: usize) -> Vec<usize> {
         let here = |&i: &usize| self.there(i, at).is_some_and(|there| there.within.is_empty());
         self.order.iter().copied().filter(here).collect()
     }
 
-    fn is_loose(&self, item: usize) -> bool {
-        matches!(self.items[item].source, Source::Loose(_))
+    /// What the chosen moment does to a file, if it moves it or would.
+    fn step(&self, item: usize) -> Option<Then<'_>> {
+        let Source::Moved(i) = self.items.get(item)?.source else { return None };
+        Some(self.rewind.as_ref()?.files[i].at(self.at)).filter(|then| *then != Then::Untouched)
+    }
+
+    /// Opens the full list, or closes it.
+    pub fn show_all(&mut self, open: bool) {
+        self.list = open.then(List::default);
+        self.fill_list();
+        // A single folder has nothing to choose between.
+        let Some(list) = &mut self.list else { return };
+        let mut folders = list.lines.iter().filter_map(|line| match line {
+            Line::Folder(name, _) => Some(name.clone()),
+            _ => None,
+        });
+        if let (Some(only), None) = (folders.next(), folders.next()) {
+            list.open.insert(only);
+            self.fill_list();
+        }
+    }
+
+    pub fn toggle_folder(&mut self, name: &str) {
+        let Some(list) = &mut self.list else { return };
+        if !list.open.remove(name) {
+            list.open.insert(name.to_owned());
+        }
+        self.fill_list();
+    }
+
+    /// The folder that a file is in now, which it would come back from.
+    pub fn now_in(&self, item: usize) -> &str {
+        match (self.items.get(item).map(|item| item.source), &self.rewind) {
+            (Some(Source::Moved(i)), Some(rewind)) if rewind.files[i].put.is_empty() => TRASH,
+            (Some(Source::Moved(i)), Some(rewind)) => parent(&rewind.files[i].put),
+            _ => "",
+        }
+    }
+
+    fn fill_list(&mut self) {
+        let Some(mut list) = self.list.take() else { return };
+        let mut from: HashMap<&str, Vec<usize>> = HashMap::new();
+        let mut stays: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for &i in &self.order {
+            match self.step(i) {
+                Some(Then::Stays { why, .. }) => stays.entry(why).or_default().push(i),
+                Some(_) => from.entry(self.now_in(i)).or_default().push(i),
+                None => {}
+            }
+        }
+        let mut lines = Vec::new();
+        // As on the shelf, and then those that were only renamed.
+        for folder in self.folders.iter().map(String::as_str).chain([""]) {
+            let Some(files) = from.remove(folder) else { continue };
+            lines.push(Line::Folder(folder.to_owned(), files.len()));
+            if list.open.contains(folder) {
+                lines.extend(files.into_iter().map(Line::File));
+            }
+        }
+        for (why, files) in stays {
+            lines.push(Line::Why(why.to_owned(), files.len()));
+            lines.extend(files.into_iter().map(Line::File));
+        }
+        list.version += 1;
+        list.lines = lines;
+        // With nothing to list, there is nothing to see.
+        self.list = Some(list).filter(|list| !list.lines.is_empty());
     }
 
     /// How many folders there is room for. The last place says how many more there are.
@@ -260,18 +359,69 @@ impl Back {
         if self.folders.len() > room { room - 1 } else { self.folders.len() }
     }
 
-    /// Columns and lines of files that fit.
-    fn room(&self) -> (usize, usize) {
-        let columns = ((self.size.0 - 2.0 * MARGIN) / TILE.0).max(1.0) as usize;
-        let lines = ((self.size.1 - FILES_TOP) / TILE.1).max(1.0) as usize;
-        (columns, lines)
+    fn columns(&self) -> usize {
+        ((self.size.0 - 2.0 * MARGIN) / TILE.0).max(1.0) as usize
     }
 
-    /// The place of the file with this number among those shown.
-    pub fn slot(&self, n: usize) -> [f32; 2] {
-        let (columns, _) = self.room();
+    /// The place of the file with this number among those that start at `top`.
+    fn slot(&self, n: usize, top: f32) -> [f32; 2] {
+        let columns = self.columns();
         let left = MARGIN.max((self.size.0 - columns as f32 * TILE.0) / 2.0);
-        [left + (n % columns) as f32 * TILE.0, FILES_TOP + (n / columns) as f32 * TILE.1]
+        [left + (n % columns) as f32 * TILE.0, top + (n / columns) as f32 * TILE.1]
+    }
+
+    /// Puts the files that go back first, then those that can't. Returns each one's place.
+    fn lay_out(&mut self) -> Vec<(usize, [f32; 2])> {
+        let (mut comes, mut cant, mut rest) = (Vec::new(), Vec::new(), 0);
+        for i in self.files(self.at) {
+            match self.step(i) {
+                Some(Then::Stays { why, .. }) => cant.push((why.to_owned(), i)),
+                Some(_) => comes.push(i),
+                None => rest += 1,
+            }
+        }
+        // The same reasons next to each other.
+        cant.sort_by(|a, b| a.0.cmp(&b.0));
+        let why = cant.first().filter(|first| cant.last().is_some_and(|last| last.0 == first.0));
+        let why = why.map(|(why, _)| why.clone());
+        let cant: Vec<usize> = cant.into_iter().map(|(_, i)| i).collect();
+
+        let columns = self.columns();
+        let words = [rest, cant.len()].iter().filter(|count| **count > 0).count() as f32 * HEAD;
+        let lines = ((self.size.1 - FILES_TOP - words) / TILE.1).max(1.0) as usize;
+        let (above, below) = (comes.len().div_ceil(columns), cant.len().div_ceil(columns));
+        // Those that go back have the room first, but a line stays for the others.
+        let below = match comes.is_empty() {
+            true => below.min(lines),
+            false => below.min(lines.saturating_sub(above).max(1)).min(lines - 1),
+        };
+        let above = above.min(lines - below);
+        // The last place says how many don't fit.
+        let fit = |count: usize, lines: usize| match lines * columns {
+            room if count > room => room.saturating_sub(1),
+            _ => count,
+        };
+
+        let mut places = Vec::new();
+        let shown = fit(comes.len(), above);
+        places.extend(comes.iter().take(shown).enumerate().map(|(n, &i)| (i, self.slot(n, FILES_TOP))));
+        let more = (shown < comes.len()).then(|| (comes.len() - shown, self.slot(shown, FILES_TOP)));
+        let mut end = FILES_TOP + above as f32 * TILE.1;
+
+        let cant = (!cant.is_empty()).then(|| {
+            let y = end;
+            let top = y + HEAD;
+            let shown = fit(cant.len(), below);
+            places.extend(cant.iter().take(shown).enumerate().map(|(n, &i)| (i, self.slot(n, top))));
+            // Without a line for them, only the words above are there.
+            let more = (below > 0 && shown < cant.len()).then(|| (cant.len() - shown, self.slot(shown, top)));
+            end = top + below as f32 * TILE.1;
+            Cant { count: cant.len(), why, y, more }
+        });
+        // Alone on the page, it isn't pressed against the line.
+        let rest = (rest > 0).then_some((rest, if end > FILES_TOP { end } else { FILES_TOP + HEAD }));
+        self.grid = Grid { more, cant, rest };
+        places
     }
 
     /// Where a file is when it is in a folder, seen as a tile that shrank into it.
@@ -294,25 +444,9 @@ impl Back {
             return;
         }
         self.count();
-        let mut files = self.files(self.at);
-        self.total = files.len();
-        let (columns, lines) = self.room();
-        let room = columns * lines;
-        if files.len() > room {
-            // The last place says how many don't fit. A folder full of other files leaves some of it for those
-            // that come back.
-            let room = room.saturating_sub(1);
-            let loose = room.saturating_sub(self.returnable).max(room / 3);
-            let mut kept = 0;
-            files.retain(|&i| {
-                kept += usize::from(self.is_loose(i));
-                !self.is_loose(i) || kept <= loose
-            });
-            files.truncate(room);
-        }
-        let shown = files.len();
-        self.more = self.total - shown;
-        let places: HashMap<usize, usize> = files.iter().enumerate().map(|(n, i)| (*i, n)).collect();
+        self.fill_list();
+        let files = self.lay_out();
+        let places: HashSet<usize> = files.iter().map(|(i, _)| *i).collect();
 
         let now = clock.unwrap_or(0.0);
         let mut old: HashMap<usize, Tile> = self.tiles.drain(..).map(|tile| (tile.item, tile)).collect();
@@ -325,8 +459,7 @@ impl Back {
             moved += 1;
             now + (NEXT * f64::from(moved - 1)).min(SPREAD)
         };
-        for (n, &item) in files.iter().enumerate() {
-            let [x, y] = self.slot(n);
+        for &(item, [x, y]) in &files {
             let later = self.there(item, self.at).is_some_and(|there| there.later);
             let to = [x, y, if later { 0.35 } else { 1.0 }, 1.0];
             let tile = old.remove(&item);
@@ -350,7 +483,7 @@ impl Back {
                 Some(there) if !there.within.is_empty() => self.mouth(there.within),
                 _ => [from[0], from[1], 0.0, 0.8],
             };
-            if clock.is_none() || from[2] <= 0.0 || places.contains_key(&item) {
+            if clock.is_none() || from[2] <= 0.0 || places.contains(&item) {
                 continue;
             }
             let starts = next(from, to);

@@ -1071,10 +1071,6 @@
   "1 Datei zurücklegen",
   "{n} Dateien zurücklegen"
  ],
- "{n} files can't, and are dashed.": [
-  "1 Datei kann nicht und ist gestrichelt.",
-  "{n} Dateien können nicht und sind gestrichelt."
- ],
  "{n} files go back.": [
   "1 Datei geht zurück.",
   "{n} Dateien gehen zurück."
@@ -1258,5 +1254,44 @@
   "Guide": "Anleitung",
   "Enter Full Screen": "Vollbildmodus aktivieren",
   "Exit Full Screen": "Vollbildmodus beenden",
-  "Sorta Help": "Sorta-Hilfe"
+  "Sorta Help": "Sorta-Hilfe",
+ "{n} files stay as they are.": [
+   "1 Datei bleibt, wie sie ist.",
+   "{n} Dateien bleiben, wie sie sind."
+ ],
+ "{n} files can't go back.": [
+   "1 Datei kann nicht zurück.",
+   "{n} Dateien können nicht zurück."
+ ],
+ "{n} files can't go back: other files have their names.": [
+   "1 Datei kann nicht zurück: Eine andere Datei hat ihren Namen.",
+   "{n} Dateien können nicht zurück: Andere Dateien haben ihre Namen."
+ ],
+ "{n} files can't go back: other files took their place.": [
+   "1 Datei kann nicht zurück: Eine andere Datei liegt jetzt an ihrem Platz.",
+   "{n} Dateien können nicht zurück: Andere Dateien liegen jetzt an ihrem Platz."
+ ],
+ "{n} files can't go back: they were moved or deleted.": [
+   "1 Datei kann nicht zurück: Sie wurde bewegt oder gelöscht.",
+   "{n} Dateien können nicht zurück: Sie wurden bewegt oder gelöscht."
+ ],
+ "{n} files can't go back: they are no longer in the Trash.": [
+   "1 Datei kann nicht zurück: Sie ist nicht mehr im Papierkorb.",
+   "{n} Dateien können nicht zurück: Sie sind nicht mehr im Papierkorb."
+ ],
+ "{n} files can't go back: only you can take them out of the Trash.": [
+   "1 Datei kann nicht zurück: Nur du kannst sie aus dem Papierkorb holen.",
+   "{n} Dateien können nicht zurück: Nur du kannst sie aus dem Papierkorb holen."
+ ],
+ "{n} files can't go back: their folder isn't there. Is the disk connected?": [
+   "1 Datei kann nicht zurück: Ihr Ordner ist nicht da. Ist die Festplatte angeschlossen?",
+   "{n} Dateien können nicht zurück: Ihr Ordner ist nicht da. Ist die Festplatte angeschlossen?"
+ ],
+ "{n} files can't go back: {reason}": [
+   "1 Datei kann nicht zurück: {reason}",
+   "{n} Dateien können nicht zurück: {reason}"
+ ],
+ "Show why": "Gründe zeigen",
+ "Show less": "Weniger zeigen",
+ "to {folder}": "nach {folder}"
 }

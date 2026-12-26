@@ -1071,10 +1071,6 @@
   "{n}個のファイルを戻す",
   "{n}個のファイルを戻す"
  ],
- "{n} files can't, and are dashed.": [
-  "{n}個のファイルは戻せないため、点線で表示されます。",
-  "{n}個のファイルは戻せないため、点線で表示されます。"
- ],
  "{n} files go back.": [
   "{n}個のファイルが戻ります。",
   "{n}個のファイルが戻ります。"
@@ -1258,5 +1254,44 @@
   "Guide": "ガイド",
   "Enter Full Screen": "フルスクリーンにする",
   "Exit Full Screen": "フルスクリーンを解除",
-  "Sorta Help": "Sortaヘルプ"
+  "Sorta Help": "Sortaヘルプ",
+ "{n} files stay as they are.": [
+   "{n}個のファイルはそのままです。",
+   "{n}個のファイルはそのままです。"
+ ],
+ "{n} files can't go back.": [
+   "{n}個のファイルは戻せません。",
+   "{n}個のファイルは戻せません。"
+ ],
+ "{n} files can't go back: other files have their names.": [
+   "{n}個のファイルは戻せません。同じ名前の別のファイルがあります。",
+   "{n}個のファイルは戻せません。同じ名前の別のファイルがあります。"
+ ],
+ "{n} files can't go back: other files took their place.": [
+   "{n}個のファイルは戻せません。今は別のファイルがその場所にあります。",
+   "{n}個のファイルは戻せません。今は別のファイルがその場所にあります。"
+ ],
+ "{n} files can't go back: they were moved or deleted.": [
+   "{n}個のファイルは戻せません。移動または削除されています。",
+   "{n}個のファイルは戻せません。移動または削除されています。"
+ ],
+ "{n} files can't go back: they are no longer in the Trash.": [
+   "{n}個のファイルは戻せません。もうゴミ箱にありません。",
+   "{n}個のファイルは戻せません。もうゴミ箱にありません。"
+ ],
+ "{n} files can't go back: only you can take them out of the Trash.": [
+   "{n}個のファイルは戻せません。ゴミ箱から取り出せるのはあなただけです。",
+   "{n}個のファイルは戻せません。ゴミ箱から取り出せるのはあなただけです。"
+ ],
+ "{n} files can't go back: their folder isn't there. Is the disk connected?": [
+   "{n}個のファイルは戻せません。フォルダがありません。ディスクは接続されていますか？",
+   "{n}個のファイルは戻せません。フォルダがありません。ディスクは接続されていますか？"
+ ],
+ "{n} files can't go back: {reason}": [
+   "{n}個のファイルは戻せません：{reason}",
+   "{n}個のファイルは戻せません：{reason}"
+ ],
+ "Show why": "理由を表示",
+ "Show less": "閉じる",
+ "to {folder}": "{folder}へ"
 }
