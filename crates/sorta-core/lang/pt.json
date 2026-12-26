@@ -890,23 +890,23 @@
   "Nenhuma regra serve para {names}, então ficaram."
  ],
  "{n} will move": [
-  "1 será movido",
+  "{n} será movido",
   "{n} serão movidos"
  ],
  "{n} will be renamed": [
-  "1 será renomeado",
+  "{n} será renomeado",
   "{n} serão renomeados"
  ],
  "{n} will go to the Trash": [
-  "1 irá para o Lixo",
+  "{n} irá para o Lixo",
   "{n} irão para o Lixo"
  ],
  "{n} will get a tag": [
-  "1 receberá uma etiqueta",
+  "{n} receberá uma etiqueta",
   "{n} receberão uma etiqueta"
  ],
  "{n} stay": [
-  "1 fica",
+  "{n} fica",
   "{n} ficam"
  ],
  "Nothing will change.": "Nada vai mudar.",
@@ -1068,19 +1068,19 @@
  "{name}, arrived later": "{name}, chegou depois",
  "{n} more": "mais {n}",
  "Put {n} files back": [
-  "Devolver 1 arquivo",
+  "Devolver {n} arquivo",
   "Devolver {n} arquivos"
  ],
  "{n} files can't, and are dashed.": [
-  "1 arquivo não pode e aparece tracejado.",
+  "{n} arquivo não pode e aparece tracejado.",
   "{n} arquivos não podem e aparecem tracejados."
  ],
  "{n} files go back.": [
-  "1 arquivo volta.",
+  "{n} arquivo volta.",
   "{n} arquivos voltam."
  ],
  "{n} more folders": [
-  "mais 1 pasta",
+  "mais {n} pasta",
   "mais {n} pastas"
  ],
   "Not used: {words}": "Não usado: {words}",
@@ -1201,7 +1201,7 @@
   "not for files in subfolders": "não vale para arquivos em subpastas",
   "with “Any of them”, only one word or type can be ruled out": "com “Qualquer uma”, só é possível excluir uma palavra ou um tipo",
  "{n} will be compressed": [
-  "1 será compactado",
+  "{n} será compactado",
   "{n} serão compactados"
  ],
   "a rule for folders can't convert them": "uma regra para pastas não pode convertê-las",

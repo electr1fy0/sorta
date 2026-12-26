@@ -897,3 +897,30 @@ fn a_word_for_leaving_alone_still_rules_out_next_to_the_trash() {
     assert!(reading.unknown.is_empty(), "{:?}", reading.unknown);
     assert!(say(&reading, "borrar todo, dejar los pdfs").contains("NotType=.pdf"));
 }
+
+#[test]
+fn what_a_rule_cannot_turn_around_is_not_guessed() {
+    for text in [
+        "trash PDFs except not opened for 2 weeks",
+        "trash PDFs except not named invoice",
+    ] {
+        let reading = read_in(text, Lang::English, true, &[]);
+        assert!(!reading.unknown.is_empty(), "{text}: {}", say(&reading, text));
+    }
+}
+
+#[test]
+fn half_is_never_six() {
+    for (lang, text) in [
+        (Lang::Chinese, "把半年前的PDF移到废纸篓"),
+        (Lang::Chinese, "把半天前的PDF移到废纸篓"),
+        (Lang::Chinese, "把半个月前的PDF移到废纸篓"),
+        (Lang::Japanese, "半年以上前のPDFをゴミ箱へ"),
+        (Lang::Japanese, "半日より古いPDFをゴミ箱へ"),
+    ] {
+        let reading = read_in(text, lang, true, &[]);
+        let said = say(&reading, text);
+        println!("{text}: {said}");
+        assert!(!said.contains("=6 days") && !said.contains("=6 years") && !said.contains("=6 hours"), "{text}: {said}");
+    }
+}

@@ -4,6 +4,8 @@
 
 ### Fixed
 
+- Typed rules: "except not opened for…" and "except not named…" are no longer read the other way round. In Chinese and Japanese, half no longer counts as six.
+- French, Portuguese and Hindi say 0, not 1, when nothing is picked.
 - Saving rules keeps "remove a tag".
 - A rule with a broken pattern that narrowed what it took is skipped, so it no longer takes more files. A rule for the Trash is also skipped when the fields of the file can't be checked.
 - A rule that compresses can't write its zip into a folder that runs or trusts what is in it.
