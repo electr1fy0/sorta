@@ -209,7 +209,9 @@ install_linux() {
 
   id=io.github.electr1fy0.sorta
   cp "$data/sorta-app/$id.svg" "$data/icons/hicolor/scalable/apps/"
-  sed "s|^Exec=[^ ]*|Exec=\"$data/sorta-app/usr/bin/sorta-app\"|" "$data/sorta-app/$id.desktop" \
+  # The folder can have characters that mean something to sed.
+  program=$(printf '%s' "$data/sorta-app/usr/bin/sorta-app" | sed 's/[\\&|]/\\&/g')
+  sed "s|^Exec=[^ ]*|Exec=\"$program\"|" "$data/sorta-app/$id.desktop" \
     >"$data/applications/$id.desktop"
   link "$data/sorta-app/usr/share/sorta-app/bin/sorta" sorta
   link "$data/sorta-app/usr/bin/sorta-app" sorta-app
