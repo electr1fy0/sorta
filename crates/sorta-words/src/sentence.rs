@@ -1267,7 +1267,8 @@ fn leave_kept(text: &str, pieces: &mut [Piece], known: &Known) {
         let after_comma = i > 0 && pieces[i - 1].is(&[Tag::And]);
         acted |= pieces[i].is(&[Tag::Trash, Tag::To, Tag::CopyTo]);
         let Piece::Phrase(found) = &mut pieces[i] else { continue };
-        if found.tag != Tag::Filler || !(trashes || after_comma && acted) {
+        // In some languages the word for keeping also says to leave files alone.
+        if !matches!(found.tag, Tag::Filler | Tag::Leave) || !(trashes || after_comma && acted) {
             continue;
         }
         let word = text[found.at.clone()].to_lowercase();

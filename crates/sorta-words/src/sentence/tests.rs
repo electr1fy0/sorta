@@ -890,3 +890,10 @@ fn what_is_left_alone_is_said_in_many_ways() {
         ],
     );
 }
+
+#[test]
+fn a_word_for_leaving_alone_still_rules_out_next_to_the_trash() {
+    let reading = read_in("borrar todo, dejar los pdfs", Lang::Spanish, true, &[]);
+    assert!(reading.unknown.is_empty(), "{:?}", reading.unknown);
+    assert!(say(&reading, "borrar todo, dejar los pdfs").contains("NotType=.pdf"));
+}

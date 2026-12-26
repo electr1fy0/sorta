@@ -789,6 +789,7 @@ impl Sorta {
                                 entry: String::new(),
                                 copy: String::new(),
                                 copied: op.copied.clone(),
+                                rule: None,
                                 optional: false,
                                 folder: false,
                                 tags: Vec::new(),
