@@ -55,6 +55,9 @@ pub struct Record {
     pub mode: Mode,
     pub status: Status,
     pub created_at: Timestamp,
+    /// Counts up with every change, as the clock can be set back. Changes of older versions have none.
+    #[serde(default)]
+    pub seq: u64,
     pub operations: Vec<Operation>,
     /// The rules that the operations are by. See [`rule_behind`](crate::rule_behind). Versions before this
     /// didn't note them.
@@ -297,11 +300,17 @@ impl Sorta {
         }
         let folder = folder_in(&plan.root, &plan.into);
         // Only an undo needs to know what came before. Anything else only has to know what was interrupted.
-        let read;
+        let (read, newest);
         let records = match known {
-            Some(records) => records,
+            Some(records) => {
+                newest = 0;
+                records
+            }
             None => {
-                read = if plan.undo_of.is_some() { self.records(None)? } else { self.pending()? };
+                (read, newest) = match plan.undo_of {
+                    Some(_) => (self.records(None)?, 0),
+                    None => self.pending()?,
+                };
                 &read
             }
         };
@@ -334,6 +343,7 @@ impl Sorta {
         }
         let mut skipped = Vec::new();
         let operations = keep_verified_duplicates(plan, &root.path, operations, &mut skipped, job)?;
+        let seq = records.iter().map(|record| record.seq).fold(newest, u64::max) + 1;
         let mut record = Record {
             id: Uuid::new_v4().to_string(),
             root: root.text,
@@ -341,6 +351,7 @@ impl Sorta {
             mode: plan.mode,
             status: Status::Applying,
             created_at: Timestamp::now(),
+            seq,
             created_folders: missing_folders(&root.path, &operations),
             operations,
             rules: plan.rules.clone(),
@@ -608,7 +619,7 @@ impl Sorta {
 
     /// Transactions that were interrupted. A running one isn't listed.
     pub fn interrupted(&self) -> Result<Vec<Record>> {
-        let mut pending = self.pending()?;
+        let mut pending = self.pending()?.0;
         pending.sort_by_key(|record| std::cmp::Reverse(record.created_at));
         if pending.is_empty() {
             return Ok(pending);
@@ -632,26 +643,32 @@ impl Sorta {
     }
 
     /// Changes that were interrupted or are running now. Every change asks this first, so only those are read in
-    /// full: of the others, a long history is just looked over.
-    fn pending(&self) -> Result<Vec<Record>> {
+    /// full: of the others, a long history is just looked over. Also gives the highest number that a change has.
+    fn pending(&self) -> Result<(Vec<Record>, u64)> {
         #[derive(Deserialize)]
         struct Head {
             status: Status,
+            #[serde(default)]
+            seq: u64,
         }
         let files = self.record_files()?;
         let found = Job::default().each("history", &files, |path| {
             let data = std::fs::read(path).map_err(|e| Error::io(path, &e))?;
             let head = serde_json::from_slice::<Head>(&data);
-            let pending = head.is_ok_and(|head| matches!(head.status, Status::Applying | Status::NeedsAttention));
             // A broken record is left out here as everywhere.
-            Ok(if pending { serde_json::from_slice::<Record>(&data).ok() } else { None })
+            let Ok(head) = head else { return Ok((0, None)) };
+            let pending = matches!(head.status, Status::Applying | Status::NeedsAttention);
+            Ok((head.seq, if pending { serde_json::from_slice::<Record>(&data).ok() } else { None }))
         })?;
         let mut records = crate::legacy::history(&self.data_dir);
         records.retain(Record::is_pending);
-        for record in found {
-            records.extend(record?);
+        let mut newest = 0;
+        for found in found {
+            let (seq, record) = found?;
+            newest = newest.max(seq);
+            records.extend(record);
         }
-        Ok(records)
+        Ok((records, newest))
     }
 
     /// Past changes, newest first, for one folder or all of them.
@@ -669,7 +686,8 @@ impl Sorta {
         for record in read {
             records.extend(record?);
         }
-        records.sort_by_key(|record| std::cmp::Reverse(record.created_at));
+        // Not by time alone: a clock that was set back would put a new change before older ones.
+        records.sort_by_key(|record| std::cmp::Reverse((record.seq, record.created_at)));
         mark_undone(&mut records);
         if let Some(root) = root {
             self.follow_renames(&mut records, &root)?;
@@ -2105,6 +2123,22 @@ mod tests {
         let found: Vec<_> = record.operations.iter().map(|op| (op.source.as_str(), by(op))).collect();
         assert_eq!(found, [("a.png", Some("Pics".to_owned())), ("b.txt", Some("Docs/Text".to_owned()))]);
         assert_eq!(record.rules.len(), 2);
+    }
+
+    #[test]
+    fn a_clock_that_was_set_back_leaves_the_order_of_changes() {
+        let b = Bench::new(&[("a.txt", "a")]);
+        let first = b.apply(&b.sort()).unwrap();
+        // The clock was a day ahead back then.
+        let path = b.sorta.records_dir().join(format!("{}.json", first.id));
+        let mut saved: serde_json::Value = serde_json::from_slice(&std::fs::read(&path).unwrap()).unwrap();
+        saved["created_at"] = (Timestamp::now() + jiff::SignedDuration::from_hours(24)).to_string().into();
+        std::fs::write(&path, saved.to_string()).unwrap();
+
+        std::fs::write(b.root.join("b.txt"), "b").unwrap();
+        let second = b.apply(&b.sort()).unwrap();
+        assert_eq!(b.sorta.records(None).unwrap()[0].id, second.id);
+        assert_eq!(b.sorta.last_to_undo(&b.root).unwrap().unwrap().id, second.id);
     }
 
     #[test]
