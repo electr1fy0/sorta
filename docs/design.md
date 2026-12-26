@@ -438,7 +438,7 @@ just happened into words.
 
 ## Going back in time
 
-The clock button on a folder's page (⌘Y) opens a slider over the sorts that Sorta made there. It shows the
+The button on a folder's page with a clock that goes back (⌘Y) opens a slider over the sorts that Sorta made there. It shows the
 folder as it was, and puts it back that way. The engine is `sorta-core/src/rewind.rs`, the page is
 `sorta-app/src/back.rs` and `view/back.rs`.
 

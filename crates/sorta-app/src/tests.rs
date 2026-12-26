@@ -3332,3 +3332,32 @@ fn the_bar_s_window_is_as_tall_as_what_is_in_it() {
     ui.press(Key::Escape);
     assert_eq!(tall(&ui), short);
 }
+
+#[test]
+fn never_touch_is_a_tag_for_each_entry() {
+    let mut ui = Ui::open();
+    ui.shortcut(Key::Command('2'));
+    let kept = |ui: &Ui| ui.app().rules.document.as_ref().unwrap().config.ignore.clone();
+    ui.type_in("ignore", "*.psd, Work in progress");
+    ui.press(Key::Enter);
+    assert_eq!(kept(&ui), ["*.psd", "Work in progress"]);
+
+    // Changing one leaves it in its place.
+    ui.click("ignore-edit:*.psd");
+    ui.type_keys("d");
+    ui.press(Key::Enter);
+    assert_eq!(kept(&ui), ["*.psdd", "Work in progress"]);
+    ui.click("ignore-remove:*.psdd");
+    assert_eq!(kept(&ui), ["Work in progress"]);
+
+    // What is picked means that file only, and nothing from outside the folder can be.
+    let root = ui.app().rules.root.clone().unwrap();
+    std::fs::create_dir_all(root.join("Old")).unwrap();
+    let outside = root.parent().unwrap().join("elsewhere.txt");
+    let picked = [root.join("Work [1], final.pdf"), root.join("Old/a*.txt"), outside];
+    ui.rt.update(move |app, _| app.leave_alone(&root, &picked));
+    ui.wait();
+    assert_eq!(kept(&ui), ["Work in progress", "Work \\[1], final.pdf", "Old/a\\*.txt"]);
+    assert!(ui.app().rules.error.is_some());
+    assert!(ui.sees("ignore-remove:Work \\[1], final.pdf"));
+}

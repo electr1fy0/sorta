@@ -446,7 +446,7 @@
  "Work in progress, *.psd": "चल रहा काम, *.psd",
  "When two rules fit a file, the top one wins.": "जब किसी फ़ाइल पर दो नियम लागू हों, तो ऊपर वाला जीतता है।",
  "All of them look into folders inside too.": "ये सब अंदर के फ़ोल्डर भी देखते हैं।",
- "Files and folders to leave alone, with commas between them. * stands for anything. Unfinished downloads and lock files are always left alone.": "जिन फ़ाइलों और फ़ोल्डरों को छोड़ना है, कॉमा से अलग करके लिखें। * का मतलब कुछ भी। अधूरे डाउनलोड और लॉक फ़ाइलें हमेशा छोड़ी जाती हैं।",
+  "* stands for anything. Unfinished downloads and lock files are always left alone.": "* का मतलब कुछ भी। अधूरे डाउनलोड और लॉक फ़ाइलें हमेशा छोड़ दी जाती हैं।",
  "Commands that don't run yet": "कमांड जो अभी नहीं चलते",
  "They came with these rules. Allow one only if you know what it does, because it can change or delete any of your files.": "ये इन नियमों के साथ आए हैं। किसी को तभी अनुमति दें जब पता हो कि वह क्या करता है, क्योंकि वह आपकी कोई भी फ़ाइल बदल या मिटा सकता है।",
  "Allow": "अनुमति दें",
@@ -1187,5 +1187,13 @@
   "Use as a name": "नाम के रूप में लें",
   "Without subfolders": "सबफ़ोल्डर के बिना",
   "What the words mean": "शब्दों का मतलब",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "नियम सिर्फ़ {folder} में देखता है। दूसरे फ़ोल्डरों के लिए बार का उपयोग करें।"
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "नियम सिर्फ़ {folder} में देखता है। दूसरे फ़ोल्डरों के लिए बार का उपयोग करें।",
+  "Choose files…": "फ़ाइलें चुनें…",
+  "Choose folder…": "फ़ोल्डर चुनें…",
+  "Choose what to leave alone": "चुनें कि किसे न छेड़ा जाए",
+  "Couldn't open the file picker: {error}": "फ़ाइल चुनने की विंडो नहीं खुली: {error}",
+  "Only what is inside {folder} can be added here.": "यहाँ सिर्फ़ वही जोड़ा जा सकता है जो {folder} के अंदर है।",
+  "Copy Never touch list": "“कभी न छुएँ” सूची कॉपी करें",
+  "Change {name}": "{name} बदलें",
+  "Remove {name}": "{name} हटाएँ"
 }

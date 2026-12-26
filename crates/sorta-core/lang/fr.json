@@ -446,7 +446,7 @@
  "Work in progress, *.psd": "Travail en cours, *.psd",
  "When two rules fit a file, the top one wins.": "Quand deux règles conviennent à un fichier, celle du haut gagne.",
  "All of them look into folders inside too.": "Toutes regardent aussi dans les sous-dossiers.",
- "Files and folders to leave alone, with commas between them. * stands for anything. Unfinished downloads and lock files are always left alone.": "Fichiers et dossiers à laisser tranquilles, séparés par des virgules. * remplace n’importe quoi. Les téléchargements inachevés et les fichiers de verrou ne sont jamais touchés.",
+  "* stands for anything. Unfinished downloads and lock files are always left alone.": "* remplace n’importe quoi. Les téléchargements inachevés et les fichiers de verrouillage ne sont jamais touchés.",
  "Commands that don't run yet": "Commandes qui ne sont pas encore lancées",
  "They came with these rules. Allow one only if you know what it does, because it can change or delete any of your files.": "Elles sont venues avec ces règles. N’en autorisez une que si vous savez ce qu’elle fait, car elle peut modifier ou supprimer n’importe lequel de vos fichiers.",
  "Allow": "Autoriser",
@@ -1187,5 +1187,13 @@
   "Use as a name": "Utiliser comme nom",
   "Without subfolders": "Sans sous-dossiers",
   "What the words mean": "Ce que veulent dire les mots",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "Une règle ne cherche que dans {folder}. Pour d’autres dossiers, utilisez la barre."
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "Une règle ne cherche que dans {folder}. Pour d’autres dossiers, utilisez la barre.",
+  "Choose files…": "Choisir des fichiers…",
+  "Choose folder…": "Choisir un dossier…",
+  "Choose what to leave alone": "Choisissez ce qu’il faut laisser tranquille",
+  "Couldn't open the file picker: {error}": "Impossible d’ouvrir le sélecteur de fichiers : {error}",
+  "Only what is inside {folder} can be added here.": "Seul ce qui se trouve dans {folder} peut être ajouté ici.",
+  "Copy Never touch list": "Copier la liste « Ne jamais toucher »",
+  "Change {name}": "Modifier {name}",
+  "Remove {name}": "Retirer {name}"
 }

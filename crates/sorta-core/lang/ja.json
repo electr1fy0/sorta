@@ -446,7 +446,7 @@
  "Work in progress, *.psd": "作業中, *.psd",
  "When two rules fit a file, the top one wins.": "2つのルールが当てはまる場合は、上が優先されます。",
  "All of them look into folders inside too.": "すべてサブフォルダの中も対象です。",
- "Files and folders to leave alone, with commas between them. * stands for anything. Unfinished downloads and lock files are always left alone.": "触れないファイルやフォルダをカンマ区切りで。*は任意の文字です。未完了のダウンロードとロックファイルには常に触れません。",
+  "* stands for anything. Unfinished downloads and lock files are always left alone.": "* はどんな文字にも一致します。ダウンロード中のファイルとロックファイルは常にそのままです。",
  "Commands that don't run yet": "まだ実行されないコマンド",
  "They came with these rules. Allow one only if you know what it does, because it can change or delete any of your files.": "このルールに含まれていたコマンドです。どのファイルも変更や削除ができるため、内容がわかる場合だけ許可してください。",
  "Allow": "許可",
@@ -1187,5 +1187,13 @@
   "Use as a name": "名前として扱う",
   "Without subfolders": "サブフォルダを含めない",
   "What the words mean": "言葉の意味",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "ルールが対象にするのは{folder}だけです。ほかのフォルダはバーを使ってください。"
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "ルールが対象にするのは{folder}だけです。ほかのフォルダはバーを使ってください。",
+  "Choose files…": "ファイルを選択…",
+  "Choose folder…": "フォルダを選択…",
+  "Choose what to leave alone": "そのままにするものを選択",
+  "Couldn't open the file picker: {error}": "ファイル選択画面を開けませんでした: {error}",
+  "Only what is inside {folder} can be added here.": "ここに追加できるのは {folder} の中のものだけです。",
+  "Copy Never touch list": "「触らない」リストをコピー",
+  "Change {name}": "{name} を変更",
+  "Remove {name}": "{name} を削除"
 }

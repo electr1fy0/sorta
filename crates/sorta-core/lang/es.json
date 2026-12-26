@@ -446,7 +446,7 @@
  "Work in progress, *.psd": "Trabajo en curso, *.psd",
  "When two rules fit a file, the top one wins.": "Si dos reglas le corresponden a un archivo, gana la de arriba.",
  "All of them look into folders inside too.": "Todas miran también en las subcarpetas.",
- "Files and folders to leave alone, with commas between them. * stands for anything. Unfinished downloads and lock files are always left alone.": "Archivos y carpetas que no tocar, separados por comas. * vale por cualquier cosa. Las descargas sin terminar y los archivos de bloqueo nunca se tocan.",
+  "* stands for anything. Unfinished downloads and lock files are always left alone.": "* vale por cualquier cosa. Las descargas sin terminar y los archivos de bloqueo nunca se tocan.",
  "Commands that don't run yet": "Comandos que aún no se ejecutan",
  "They came with these rules. Allow one only if you know what it does, because it can change or delete any of your files.": "Venían con estas reglas. Permite uno solo si sabes lo que hace, porque puede cambiar o eliminar cualquiera de tus archivos.",
  "Allow": "Permitir",
@@ -1187,5 +1187,13 @@
   "Use as a name": "Usar como nombre",
   "Without subfolders": "Sin subcarpetas",
   "What the words mean": "Qué significan las palabras",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "Una regla solo busca en {folder}. Para buscar en otras carpetas, usa la barra."
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "Una regla solo busca en {folder}. Para buscar en otras carpetas, usa la barra.",
+  "Choose files…": "Elegir archivos…",
+  "Choose folder…": "Elegir carpeta…",
+  "Choose what to leave alone": "Elige lo que no se debe tocar",
+  "Couldn't open the file picker: {error}": "No se pudo abrir el selector de archivos: {error}",
+  "Only what is inside {folder} can be added here.": "Aquí solo se puede añadir lo que está dentro de {folder}.",
+  "Copy Never touch list": "Copiar la lista de «No tocar nunca»",
+  "Change {name}": "Cambiar {name}",
+  "Remove {name}": "Quitar {name}"
 }

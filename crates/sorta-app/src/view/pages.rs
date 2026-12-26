@@ -6,13 +6,13 @@ use std::hash::{DefaultHasher, Hash, Hasher};
 use rune::{Color, Cursor, El, Icon, ScrollSpec, ShortcutError, Tx, col, icon, row, text};
 use rune_kit::{
     Button, ButtonVariant, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Placement, Progress, SegmentedControl,
-    Select, SelectOption, ShortcutRecorder, SortableItem, SortableList, Switch, TextInput, glyphs,
-    watch_scroll_viewport,
+    Select, SelectOption, ShortcutRecorder, SortableItem, SortableList, Switch, glyphs, watch_scroll_viewport,
 };
 use sorta_core::config::{Config, Rule};
 
+use super::never;
 use super::sidebar::pick_folder;
-use super::{ChildIf, Quiet, accent, divider, drawings, heading, label, muted, objects, small, templates};
+use super::{ChildIf, accent, divider, drawings, heading, label, muted, objects, small, templates};
 use crate::app_icon;
 use crate::global;
 use crate::right_click;
@@ -388,7 +388,7 @@ fn more_button(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
                 act(app, tx);
             })
         };
-        Menu::new("rules-more")
+        let mut menu = Menu::new("rules-more")
             .label(t!("More"))
             .placement(Placement::BottomEnd)
             .open(true)
@@ -396,10 +396,15 @@ fn more_button(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
             .item(item(t!("Save these rules as a template\u{2026}"), "save-folder-template", |app, tx| {
                 app.name_folder_template();
                 tx.focus("template-new-name", true);
-            }))
-            .separator()
-            .item(item(t!("Start over"), "start-over", |app, _| app.start_over()))
-            .build_overlay(k, layer);
+            }));
+        if app.rules.document.as_ref().is_some_and(|document| !document.config.ignore.is_empty()) {
+            menu = menu.item(item(t!("Copy Never touch list"), "copy-ignore", |app, tx| {
+                if let Some(document) = &app.rules.document {
+                    tx.copy(document.config.ignore.join(", "));
+                }
+            }));
+        }
+        menu.separator().item(item(t!("Start over"), "start-over", |app, _| app.start_over())).build_overlay(k, layer);
     }
     button
 }
@@ -431,15 +436,6 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
         .child(rules_picker(app, k, layer))
         .child(row().grow(1.0))
         .child(row().gap(8.0).center_y().child(more_button(app, k, layer)).child(add));
-    let ignore = TextInput::new(&page.ignore)
-        .label(t!("Never touch"))
-        .placeholder(t!("Work in progress, *.psd"))
-        .on_edit(|app: &mut App| &mut app.rules.ignore)
-        .on_submit(|app: &mut App, _| app.save_ignore())
-        .on_blur(|app: &mut App, _| app.save_ignore())
-        .quiet(k)
-        .key("ignore")
-        .w_full();
     let list = page.document.as_ref().map(|document| rule_list(app, k, &document.config, layer));
     let inside = page.document.as_ref().is_some_and(|document| all_look_inside(&document.config));
     let mut about = t!("When two rules fit a file, the top one wins.").to_owned();
@@ -450,24 +446,10 @@ pub fn rules(app: &App, k: &Kit, width: f32, layer: &mut Vec<El>) -> El {
     let content = sheet("rules-page")
         .gap(12.0)
         .child(head)
+        .child(never::section(app, k))
         .child(small(k, about).wrap())
         .child_if(list)
-        .child_if(page.document.as_ref().and_then(|document| not_allowed(app, k, &document.config)))
-        .child(
-            col()
-                .w_full()
-                .gap(6.0)
-                .mt(12.0)
-                .child(text(t!("Never touch")).font(k.ty.ui_medium).color(k.c.text_base))
-                .child(ignore)
-                .child(
-                    small(
-                        k,
-                        t!("Files and folders to leave alone, with commas between them. * stands for anything. Unfinished downloads and lock files are always left alone."),
-                    )
-                    .wrap(),
-                ),
-        );
+        .child_if(page.document.as_ref().and_then(|document| not_allowed(app, k, &document.config)));
     let beside = width >= BESIDE;
     let tint = k.c.text_base.alpha(0.03);
     let templates = templates::panel(app, k, layer);
