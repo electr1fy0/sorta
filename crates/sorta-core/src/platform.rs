@@ -129,8 +129,22 @@ pub fn is_here(path: &Path) -> bool {
 /// When a file got to where it is, or last changed if that was later, in nanoseconds since the Unix
 /// epoch. A download or a file from an archive can say it last changed years ago.
 pub(crate) fn arrived(path: &Path, mod_time: i64) -> i64 {
+    here(path).map_or(mod_time, |here| here.max(mod_time))
+}
+
+/// The same for a single file, at the time `now`. It can also say it last changed years from now, which would
+/// keep it new for as long.
+pub(crate) fn arrived_by(path: &Path, mod_time: i64, now: i64) -> i64 {
+    match here(path) {
+        Some(here) if mod_time > now => here,
+        _ => arrived(path, mod_time),
+    }
+}
+
+/// When a file got to where it is, if the system notes that.
+fn here(path: &Path) -> Option<i64> {
     let created = path.symlink_metadata().and_then(|meta| meta.created()).ok().map(nanoseconds);
-    [created, imp::added(path)].into_iter().flatten().fold(mod_time, i64::max)
+    created.max(imp::added(path))
 }
 
 fn nanoseconds(time: SystemTime) -> i64 {

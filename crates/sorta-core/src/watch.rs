@@ -26,7 +26,7 @@ struct Pace {
     /// The same for a file that just got its final name. Browsers note where a file came from after
     /// that, and rules can ask for it.
     settle_whole: Duration,
-    /// The same for a file that was seen to grow. A download that writes under its final name can stall.
+    /// The same for a file that was seen being written. A download that writes under its final name can stall.
     settle_grown: Duration,
     /// How often to look when nothing arrived, for files that became old enough for a rule.
     look_again: Duration,
@@ -113,7 +113,7 @@ struct Arrival {
     /// It has just got its final name.
     whole: bool,
     unfinished: bool,
-    /// Its size changed while it was watched.
+    /// It was written to while it was watched.
     grew: bool,
     /// When Sorta last tried to sort it.
     tried: Option<Instant>,
@@ -164,7 +164,27 @@ pub(crate) fn is_partial(name: &str) -> bool {
 /// A file that a browser or another program is still writing.
 fn is_unfinished(path: &Path, name: &str, size: u64) -> bool {
     let beside = |end: &&str| path.with_file_name(format!("{name}{end}")).symlink_metadata().is_ok();
-    size == 0 || is_partial(name) || UNFINISHED.iter().any(beside)
+    size == 0 || is_partial(name) || UNFINISHED.iter().any(beside) || waits_to_be_merged(path, name)
+}
+
+/// Whether this is one half of a video that yt-dlp still has to put together, such as `film.f137.mp4` while
+/// `film.f251.webm.part` downloads. Moving it would leave the video without picture or sound.
+fn waits_to_be_merged(path: &Path, name: &str) -> bool {
+    let (stem, _) = paths::split_extension(name);
+    let is_format = |id: &str| {
+        id.starts_with(|c: char| c.is_ascii_digit()) || ["hls-", "dash-", "http-"].iter().any(|way| id.starts_with(way))
+    };
+    // The halves are `.f137` and the like, and the video that they are put into is `.temp`.
+    let video =
+        stem.strip_suffix(".temp").or_else(|| stem.rsplit_once(".f").filter(|(_, id)| is_format(id)).map(|(v, _)| v));
+    let Some((video, folder)) = video.zip(path.parent()) else { return false };
+    let (half, merged) = (format!("{video}.f"), format!("{video}.temp."));
+    std::fs::read_dir(folder).into_iter().flatten().flatten().any(|entry| {
+        entry.file_name().to_str().is_some_and(|other| {
+            let downloading = other.starts_with(&half) && (other.ends_with(".part") || other.ends_with(".ytdl"));
+            downloading || other != name && other.starts_with(&merged)
+        })
+    })
 }
 
 impl Sorta {
@@ -536,7 +556,10 @@ impl Watch {
             let arrival = match old {
                 Some(old) if same => Arrival { whole: old.whole || named, set: set.clone(), ..old },
                 old => {
-                    let grew = old.as_ref().is_some_and(|old| old.grew || old.stat.size != stat.size);
+                    // Some programs reserve the whole size first, so only the time moves on.
+                    let grew = old
+                        .as_ref()
+                        .is_some_and(|old| old.grew || old.stat.size != stat.size || old.stat.mod_time < stat.mod_time);
                     // Notes about a file, such as where it came from, leave its content alone.
                     let noted = old.is_some_and(|old| {
                         old.whole
@@ -720,6 +743,37 @@ mod tests {
     }
 
     #[test]
+    fn a_file_written_in_place_waits_as_long_as_one_that_grows() {
+        let mut t = setup();
+        t.watch.pace.settle_grown = Duration::from_secs(3600);
+        let file = fs::File::create(t.root.join("new.pdf")).unwrap();
+        file.set_len(1000).unwrap();
+        let time = SystemTime::now() - Duration::from_secs(60);
+        file.set_modified(time).unwrap();
+        assert_eq!(t.look(), 0);
+        file.set_modified(time + Duration::from_secs(1)).unwrap();
+        assert_eq!(t.look(), 0);
+        assert_eq!(t.look(), 0, "its size is the same, but it is being written");
+        assert!(t.watch.waiting["new.pdf"].grew);
+    }
+
+    #[test]
+    fn the_halves_of_a_video_wait_until_they_are_put_together() {
+        let mut t = setup();
+        fs::write(t.root.join("film.f137.pdf"), "picture").unwrap();
+        fs::write(t.root.join("film.f251.webm.part"), "sou").unwrap();
+        assert_eq!(t.look() + t.look(), 0, "the sound is still downloading");
+        fs::rename(t.root.join("film.f251.webm.part"), t.root.join("film.f251.pdf")).unwrap();
+        fs::write(t.root.join("film.temp.pdf"), "bo").unwrap();
+        assert_eq!(t.look(), 0);
+        fs::remove_file(t.root.join("film.f137.pdf")).unwrap();
+        fs::remove_file(t.root.join("film.f251.pdf")).unwrap();
+        fs::rename(t.root.join("film.temp.pdf"), t.root.join("film.pdf")).unwrap();
+        assert_eq!(t.look() + t.look(), 1);
+        assert!(t.root.join("Documents/film.pdf").exists());
+    }
+
+    #[test]
     fn two_folders_do_not_send_a_file_back_and_forth() {
         let mut t = setup();
         let other = t.root.with_file_name("other");
@@ -763,6 +817,21 @@ mod tests {
         t.watch.due = Instant::now();
         assert_eq!(t.look(), 1);
         assert!(t.root.join("Papers/new.pdf").exists());
+    }
+
+    #[test]
+    fn a_time_still_to_come_does_not_keep_a_file_new_for_ever() {
+        let mut t = setup();
+        let rules = "rules:\n  - {folder: Papers, keywords: [.pdf], older_than: 1 hour}";
+        fs::create_dir(t.root.join(".sorta")).unwrap();
+        fs::write(t.root.join(".sorta/config"), rules).unwrap();
+        let file = fs::File::create(t.root.join("new.pdf")).unwrap();
+        std::io::Write::write_all(&mut &file, b"new").unwrap();
+        file.set_modified(SystemTime::now() + Duration::from_secs(10 * 365 * 24 * 3600)).unwrap();
+        drop(file);
+        assert_eq!(t.look() + t.look(), 0, "it just arrived");
+        let due = t.watch.waiting["new.pdf"].old_enough.expect("it knows when to look");
+        assert!(due < Instant::now() + Duration::from_secs(3700));
     }
 
     #[test]

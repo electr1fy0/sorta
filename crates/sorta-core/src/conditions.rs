@@ -275,16 +275,14 @@ impl Conditions {
             let then = Timestamp::from_nanosecond(i128::from(then)).ok()?;
             age.after(&then.to_zoned(look.now.time_zone().clone()))
         };
-        let arrived = || platform::arrived(&file.path, file.fingerprint.mod_time);
-        let older = self.older_than.and_then(|age| after(age, arrived()));
+        let older = self.older_than.and_then(|age| after(age, arrived(file, look)));
         let unused = self.unused_for.and_then(|age| after(age, look.used(file)));
         [older, unused].into_iter().flatten().filter(|due| *due > look.now.timestamp()).min()
     }
 
     /// The moment after now from which a file is too old for `newer_than`.
     pub(crate) fn no_longer_new(&self, file: &FoundFile, look: &Look) -> Option<Timestamp> {
-        let arrived = platform::arrived(&file.path, file.fingerprint.mod_time);
-        let arrived = Timestamp::from_nanosecond(i128::from(arrived)).ok()?;
+        let arrived = Timestamp::from_nanosecond(i128::from(arrived(file, look))).ok()?;
         let due = self.newer_than?.after(&arrived.to_zoned(look.now.time_zone().clone()))?;
         (due > look.now.timestamp()).then_some(due)
     }
@@ -315,7 +313,7 @@ impl Conditions {
             let limit = age.before(look.now).map(|limit| limit.as_nanosecond());
             limit.is_some_and(|limit| i128::from(then) < limit)
         };
-        let past = |age: Age| since(age, platform::arrived(&file.path, file.fingerprint.mod_time));
+        let past = |age: Age| since(age, arrived(file, look));
         let came_from = |sites: &[String]| {
             let sources = platform::downloaded_from(&file.path);
             sites.iter().any(|site| sources.iter().any(|source| is_from(source, site)))
@@ -427,9 +425,20 @@ impl Conditions {
 impl Look<'_> {
     /// When a file came, changed or was opened, whichever was last.
     fn used(&self, file: &FoundFile) -> i64 {
-        let arrived = platform::arrived(&file.path, file.fingerprint.mod_time);
+        let arrived = arrived(file, self);
         self.opened.at(&file.path).map_or(arrived, |opened| opened.max(arrived))
     }
+}
+
+/// When a file or folder got to where it is, or last changed if that was later.
+fn arrived(file: &FoundFile, look: &Look) -> i64 {
+    let mod_time = file.fingerprint.mod_time;
+    // Something recent keeps a folder, also a time still to come on a file in it.
+    if file.folder.is_some() {
+        return platform::arrived(&file.path, mod_time);
+    }
+    let now = i64::try_from(look.now.timestamp().as_nanosecond()).unwrap_or(i64::MAX);
+    platform::arrived_by(&file.path, mod_time, now)
 }
 
 /// Text to compare. Programs put spaces and line breaks in PDFs where nobody sees any, so none count.

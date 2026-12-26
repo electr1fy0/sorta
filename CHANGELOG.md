@@ -17,6 +17,9 @@
 - **Never touch** and playlists work for names with accents, however a file's name writes them.
 - On a Mac, moving a locked file to another disk no longer leaves a hidden, locked copy there.
 - Typed Spanish, German, French and Portuguese: words such as `sin abrir`, `ohne Tags` or `sauf ceux d'aujourd'hui` no longer become names to leave out, which trashed the wrong files. `supprime pas` and `lösche nicht die PDFs` are refused, `sin factura ni recibo en el nombre` leaves out both, and more ways to say except, sizes and ages are read.
+- Watching no longer moves half of a video that yt-dlp still has to put together.
+- A file that a program writes in place, with its whole size reserved first, waits as long as one that grows.
+- A file that says it changed in the future can still become old enough for a rule.
 - The practice in the first-time setup opens its made-up files again, instead of saying "This is Sorta's own folder". It has done that since 0.13.0.
 - A watched folder sorts files that a crash left behind, or that Recover put back, instead of leaving them for good
   as if you had put them back yourself.
