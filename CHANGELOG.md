@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- A rule that only leaves files alone, only removes a tag, or only converts can be saved in the rule builder again.
 - A saved preview keeps its actions and selection IDs for a day, even if you preview the same files again. Create a fresh preview after upgrading from 0.19.0 or earlier.
 - The command line rejects `--dry-run` for apply, recover and update. Recovery lists files that still need attention.
 - Recovery verifies folders, generated files and Finder tag changes before reversing them. Undo keeps replacement backups and pre-existing archives. Copies and conversions from older versions stay when Sorta cannot verify them.

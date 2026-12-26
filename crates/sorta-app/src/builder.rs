@@ -784,7 +784,7 @@ impl RuleEditor {
             if !rule.stay && !rule.trash && rule.folder.is_empty() {
                 return Err(Error::new("invalid_config", t!("choose a folder for these files")));
             }
-            if rule.stay && rule.names.changes_nothing() && rule.also.tags.is_empty() {
+            if rule.leaves() && !self.leave {
                 return Err(Error::new("invalid_config", t!("add what happens to these files")));
             }
             if self.tags.is_some() && !self.trash && !self.adds_tags() {
@@ -1800,6 +1800,20 @@ rules:
         with_idea(&mut asks, &idea(Ask::Type, ".docx"));
         let said: Vec<_> = asks.iter().map(|(_, text)| text.as_str()).collect();
         assert_eq!(said, ["invoice", "3 days", "bill", ".pdf, .docx"]);
+    }
+
+    #[test]
+    fn rules_that_stay_in_place_can_be_saved() {
+        for (act, text) in [(Act::Leave, ""), (Act::Untag, "Red"), (Act::Convert, "")] {
+            let mut editor = RuleEditor::default();
+            editor.set(act, true);
+            if let Some(tags) = &mut editor.untags {
+                tags.text = text.into();
+            }
+            let asks = [(Ask::Type, ".png".to_owned())];
+            let rule = editor.rule_with(&asks, true, false).unwrap();
+            assert!(rule.stay, "{}", act.label());
+        }
     }
 
     #[test]
