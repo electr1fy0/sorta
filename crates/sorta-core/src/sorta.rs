@@ -1505,6 +1505,22 @@ impl Draft {
         Ok(())
     }
 
+    /// The rules that operations are by, so that history can say which one moved a file, also after it changed.
+    /// The operations point into this list instead of into all rules of the folder.
+    fn written_rules(&mut self) -> Vec<String> {
+        let mut used: Vec<usize> = self.operations.iter().filter_map(|op| op.rule).collect();
+        used.sort_unstable();
+        used.dedup();
+        for op in &mut self.operations {
+            op.rule = op.rule.and_then(|rule| used.binary_search(&rule).ok());
+        }
+        let written = |index: usize| {
+            let rule = Rule { off: false, ..self.config.rules[index].clone() };
+            Config { rules: vec![rule], ..Config::default() }.to_yaml()
+        };
+        used.into_iter().map(written).collect()
+    }
+
     pub fn finish(mut self) -> Result<Plan> {
         self.warnings.sort();
         self.warnings.dedup();
@@ -1514,6 +1530,7 @@ impl Draft {
             copy.files.retain(|file| going.contains(file.as_str()));
         }
         folder_copies.retain(|copy| !copy.files.is_empty());
+        let rules = self.written_rules();
         if Root::open(&self.root.path)?.fingerprint.same_object(&self.root.fingerprint) {
             Ok(Plan {
                 summary: summary(self.mode, &self.operations),
@@ -1523,6 +1540,7 @@ impl Draft {
                 root_fingerprint: self.root.fingerprint,
                 created_at: Timestamp::now(),
                 operations: self.operations,
+                rules,
                 skipped: self.skipped,
                 unmatched: self.unmatched,
                 pending: self.pending,

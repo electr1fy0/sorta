@@ -86,6 +86,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
             folder: false,
             tags: Vec::new(),
             untag: Vec::new(),
+            rule: None,
         });
     }
     // Deleted files can't be put back, and v0.7.0 didn't always say what it had deleted.
@@ -98,6 +99,7 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
         root_fingerprint: Fingerprint::default(),
         mode,
         status: Status::Done,
+        rules: Vec::new(),
         // v0.7.0 used the time as the id. Otherwise keep the order.
         created_at: line.id.parse().or_else(|_| Timestamp::from_second(i64::try_from(n).unwrap_or_default())).ok()?,
         operations,

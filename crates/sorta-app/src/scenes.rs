@@ -909,6 +909,34 @@ pub fn history_files(app: &mut App) {
     draw_pictures(app);
 }
 
+/// The files of one folder, with the rules that moved them, one of which has a name.
+fn history_rules(app: &mut App) {
+    open(app);
+    let downloads = app.folder.path.clone();
+    let rules = "top_rule_wins: true\nrules:\n  - {folder: Documents/Bills, keywords: [invoice], name: Bills}\n  \
+                 - {folder: Documents, keywords: [.pdf, .docx, .xlsx, .md]}\n  \
+                 - {folder: Images, keywords: [.png, .jpg, .heic]}";
+    app.sorta.save_config(&downloads.join(".sorta/config"), rules).expect("rules");
+    let request = Request { root: downloads, ..Request::default() };
+    let plan = app.sorta.plan_sort(&request, &Job::default()).expect("a plan");
+    let record = app.sorta.apply(&plan, None, &Job::default()).expect("a sort");
+    app.page = Page::History;
+    app.read_history();
+    app.toggle_entry(&record.id);
+    app.read_history();
+    let folders: Vec<_> = app
+        .history_lines
+        .iter()
+        .filter_map(|line| match line {
+            crate::history::Line::Folder(group) => Some(group.key.clone()),
+            _ => None,
+        })
+        .collect();
+    app.opened_folders.extend(folders);
+    app.read_history();
+    draw_pictures(app);
+}
+
 /// Some days of sorting to look back over, and what someone did to the files since.
 pub fn past_days(app: &mut App) {
     open(app);
@@ -1332,6 +1360,7 @@ pub const ALL: &[Scene] = &[
     ("history-files", history_files),
     ("history-folder", history_folder),
     ("history-long", history_long),
+    ("history-rules", history_rules),
     ("history-find", history_find),
     ("history-nothing", history_nothing),
     ("today", today),

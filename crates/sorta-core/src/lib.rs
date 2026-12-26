@@ -47,7 +47,9 @@ pub use error::{Error, Result};
 pub use hash::write_atomic;
 pub use past::{FileNow, Past, Place};
 pub use places::{refused_folder, refused_rule};
-pub use plan::{DuplicateGroup, Fingerprint, FolderCopy, Kind, Mode, Operation, Plan, Progress, Skipped};
+pub use plan::{
+    DuplicateGroup, Fingerprint, FolderCopy, Kind, Mode, Operation, Plan, Progress, Skipped, rule_behind, rule_text,
+};
 pub use platform::{HAS_TAGS, is_here};
 pub use review::review_token;
 pub use rewind::{Loose, Rewind, Stop, Then, Trace};

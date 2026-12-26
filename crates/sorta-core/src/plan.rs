@@ -4,6 +4,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 
 use crate::actions::Made;
+use crate::config::{Config, Rule};
 use crate::platform::Stat;
 use crate::{is_elsewhere, sorta, trash};
 
@@ -144,6 +145,20 @@ pub struct Operation {
     /// Finder tags to take off again, to undo that.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub untag: Vec<String>,
+    /// The rule that wants this, as an index into the `rules` of the plan or record. See [`rule_behind`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rule: Option<usize>,
+}
+
+/// The rule that moved a file, as it was then. A file that only went along with another one has that one's rule.
+pub fn rule_behind(rules: &[String], operations: &[Operation], op: &Operation) -> Option<Rule> {
+    Config::parse(rule_text(rules, operations, op)?).ok()?.rules.pop()
+}
+
+/// The same as it is written down, to tell whether two files have one rule.
+pub fn rule_text<'a>(rules: &'a [String], operations: &[Operation], op: &Operation) -> Option<&'a str> {
+    let leader = || operations.iter().find(|other| !op.with.is_empty() && other.source == op.with)?.rule;
+    Some(rules.get(op.rule.or_else(leader)?)?)
 }
 
 /// A folder that is a copy of another one, such as `Review - Copy` of `Review`.
@@ -204,6 +219,9 @@ pub struct Plan {
     pub root_fingerprint: Fingerprint,
     pub created_at: Timestamp,
     pub operations: Vec<Operation>,
+    /// The rules that the operations are by, each written as a rules file of its own.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub skipped: Vec<Skipped>,
     /// Files that no rule wants, or whose names stay the same in a rename.

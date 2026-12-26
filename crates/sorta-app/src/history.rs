@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use jiff::Zoned;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use sorta_core::config::Rule;
 use sorta_core::{Kind, Mode, Operation, Past, Place, Record, Status};
 
 use crate::rows::{file_name, files, folder_of, whereabouts};
@@ -39,7 +40,8 @@ pub enum Line {
     Root(usize, String),
     /// A folder that files of an opened entry went to. Its files are listed once it is opened too.
     Folder(Group),
-    File(At),
+    /// A file, and whether it names its rule.
+    File(At, bool),
     Found(At),
     /// How many more were found.
     More(usize),
@@ -53,10 +55,23 @@ pub struct Group {
     pub files: usize,
     pub trash: bool,
     pub open: bool,
+    /// A file of it, if one rule moved all of them. The heading names that rule then, and the files don't.
+    pub rule: Option<At>,
 }
 
 pub fn day(record: &Record) -> Date {
     record.created_at.to_zoned(TimeZone::system()).date()
+}
+
+/// Which of a folder's rules `then` is by now: the same one, or the one with its name, or one that takes the same files
+/// and only sends them elsewhere.
+pub fn rule_now(rules: &[Rule], then: &Rule) -> Option<usize> {
+    let elsewhere = |rule: &Rule| Rule { folder: then.folder.clone(), ..rule.clone() };
+    let at = |is: &dyn Fn(&Rule) -> bool| rules.iter().position(is);
+    at(&|rule| rule.same_as(then) && rule.name == then.name)
+        .or_else(|| at(&|rule| rule.same_as(then)))
+        .or_else(|| then.name.as_ref().and_then(|name| at(&|rule| rule.name.as_ref() == Some(name))))
+        .or_else(|| at(&|rule| elsewhere(rule).same_as(then)))
 }
 
 /// Whether the change is still worth a line.
@@ -248,18 +263,26 @@ impl Entry {
             }
             for group in in_root.chunk_by(|a, b| a.1 == b.1) {
                 let (root, name, (c, file)) = &group[0];
+                let by = |(.., (c, file)): &(String, String, At)| {
+                    let record = &past[*c].record;
+                    sorta_core::rule_text(&record.rules, &record.operations, &record.operations[*file])
+                };
+                let mut says_rule = true;
                 // Files that stayed where they were have no folder to open.
                 if several && !name.is_empty() {
                     let key = format!("in:{}:{root}:{name}", self.key);
                     let open = open.contains(&key);
                     let trash = past[*c].record.operations[*file].kind == Kind::Trash;
                     let (name, files) = (name.clone(), group.len());
-                    lines.push(Line::Folder(Group { key, name, files, trash, open }));
+                    let rule = by(&group[0]).filter(|rule| group.iter().all(|other| by(other) == Some(*rule)));
+                    let rule = rule.map(|_| group[0].2);
+                    says_rule = rule.is_none();
+                    lines.push(Line::Folder(Group { key, name, files, trash, open, rule }));
                     if !open {
                         continue;
                     }
                 }
-                lines.extend(group.iter().map(|(.., at)| Line::File(*at)));
+                lines.extend(group.iter().map(|(.., at)| Line::File(*at, says_rule)));
             }
         }
         lines

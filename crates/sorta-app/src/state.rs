@@ -1329,6 +1329,22 @@ impl App {
     }
 
     /// Puts one file of a change back. The others stay where they are.
+    /// Opens the rule that moved a file in the builder, or the folder's rules if it isn't among them any more.
+    pub fn open_rule_behind(&mut self, id: &str, file: &str) {
+        let records = self.history.iter().flatten().map(|past| &past.record);
+        let found = records.filter(|record| record.id == id).find_map(|record| {
+            let op = record.operations.iter().find(|op| op.destination == file)?;
+            let then = sorta_core::rule_behind(&record.rules, &record.operations, op)?;
+            Some((PathBuf::from(record.folder().into_owned()), then))
+        });
+        let Some((folder, then)) = found else { return };
+        self.open_rules(Some(folder));
+        let rules = self.rules.document.as_ref().map(|document| document.config.rules.as_slice());
+        if let Some(index) = rules.and_then(|rules| crate::history::rule_now(rules, &then)) {
+            self.change_rule(index);
+        }
+    }
+
     pub fn undo_file(&mut self, id: &str, file: &str) {
         if !self.is_applying() {
             let (id, file) = (id.to_owned(), file.to_owned());

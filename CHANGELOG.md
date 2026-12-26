@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- **History** names the rule that moved each file, and a click opens it. When one rule moved all the files of a folder, the folder's line names it once. Changes made before this don't say which rule it was.
+
 ### Changed
 
 - An opened change in **History** shows the folders that files went to, closed, with the same blue folders as the rest of the app. Open one to see its files. A change across several folders lists them under each folder's name.

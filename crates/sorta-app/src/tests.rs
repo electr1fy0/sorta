@@ -558,6 +558,39 @@ fn history_shows_the_files_of_a_change_and_undoes_one() {
 }
 
 #[test]
+fn history_names_the_rule_that_moved_a_file_and_opens_it() {
+    let mut ui = Ui::open();
+    ui.click("apply");
+    ui.history();
+    let record = ui.app().history.as_ref().unwrap()[0].record.clone();
+    let photo = record.operations.iter().find(|op| op.destination == "Images/beach.jpg").unwrap().clone();
+    let rule = sorta_core::rule_behind(&record.rules, &record.operations, &photo).unwrap();
+    ui.click(&format!("open:{}", record.id));
+    ui.rt.update(|app, _| app.read_history());
+    ui.wait();
+    let heading = ui.app().history_lines.iter().find_map(|line| match line {
+        Line::Folder(group) if group.name == "Images" => Some(group.clone()),
+        _ => None,
+    });
+    let heading = heading.unwrap();
+    let (change, file) = heading.rule.expect("one rule moved all of them");
+    let named = &ui.app().history.as_ref().unwrap()[change].record.operations[file].destination;
+    ui.click(&format!("rule:{}:{named}", record.id));
+
+    assert!(ui.app().page == Page::Rules && ui.app().is_building());
+    let index = ui.app().rule.index.expect("an existing rule, not a new one");
+    assert!(ui.app().rules.document.as_ref().unwrap().config.rules[index].same_as(&rule));
+
+    // The rule sends files elsewhere now, and is still found.
+    let rules = ui.app().rules.document.as_ref().unwrap().config.rules.clone();
+    let mut moved = rules.clone();
+    moved[index].folder = "Pictures".into();
+    assert_eq!(history::rule_now(&moved, &rule), Some(index));
+    moved.remove(index);
+    assert_eq!(history::rule_now(&moved, &rule), None);
+}
+
+#[test]
 fn history_puts_files_back_with_what_belongs_to_them() {
     let mut ui = Ui::new();
     std::fs::write(ui.downloads.join("IMG_2041.MOV"), "the film of a live photo").unwrap();
