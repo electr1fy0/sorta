@@ -111,7 +111,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         ),
         (
             Tag::Filler,
-            "lo|aquellos|aquellas|esos|esas|descargado|descargada|pero|conserva|conservar|deja|dejar|mover|mueve|poner|pon|ordenar|ordena|quiero|por favor|todos|todas|los|las|el|la|mis|estos|estas|un|una|archivos|archivo|ficheros|que son|que están|también|busca|buscar|encuentra|encontrar|muestra|muéstrame|mostrar|enseña|enséñame|lleva|llevar|pasa|pasar|manda|mandar|envía|enviar|guarda|guardar|coloca|mete|organiza|organizar|mi|solo|sólo|dónde están|descargados|descargadas|que descargué|quiero mover|del",
+            "gracias|ahora|si tienen|si tiene|si son|cuando tengan|cuando tienen|cuando son|que tengan|que tienen|lo|aquellos|aquellas|esos|esas|descargado|descargada|pero|conserva|conservar|deja|dejar|mover|mueve|poner|pon|ordenar|ordena|quiero|por favor|todos|todas|los|las|el|la|mis|estos|estas|un|una|archivos|archivo|ficheros|que son|que están|también|busca|buscar|encuentra|encontrar|muestra|muéstrame|mostrar|enseña|enséñame|lleva|llevar|pasa|pasar|manda|mandar|envía|enviar|guarda|guardar|coloca|mete|organiza|organizar|mi|solo|sólo|dónde están|descargados|descargadas|que descargué|quiero mover|del",
         ),
     ],
     places: &[
@@ -127,7 +127,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
     kept_after: "",
     vague: "ayer|de ayer|del año pasado|el año pasado|la semana pasada|de la semana pasada|el mes pasado|del mes pasado|de esta semana|esta semana|de este mes|este mes|de este año|este año",
     puts: "pon|poner|mete|meter|guarda|guardar|coloca|colocar",
-    small: "abrir|abrirlo|abrirlos|usar|usarlos|leer|etiquetar|etiqueta|etiquetas|nombre|título|abierto|abiertos|abiertas|usado|usados|leído|leídos|modificado|modificados|modificada|modificadas|creado|creados|editado|editados|otro|otros|otra|otras|uno|ni|tampoco|jamás|anterior|anteriores|antes|posteriores|al|mínimo|máximo|más|último|últimos|última|últimas|hoy|ayer|resto|de|del|en|a|al|con|por|para|desde|hasta|que|si|cuando|entre|nunca|ningún|viejo|viejos|vieja|viejas|antiguo|antiguos|antigua|antiguas|nuevo|nuevos|nueva|nuevas|reciente|recientes|grande|grandes|pequeño|pequeños|pequeña|pequeñas|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|lunes|martes|miércoles|jueves|viernes|sábado|domingo|renombrar",
+    small: "hace|nada|abrir|abrirlo|abrirlos|usar|usarlos|leer|etiquetar|etiqueta|etiquetas|nombre|título|abierto|abiertos|abiertas|usado|usados|leído|leídos|modificado|modificados|modificada|modificadas|creado|creados|editado|editados|otro|otros|otra|otras|uno|ni|tampoco|jamás|anterior|anteriores|antes|posteriores|al|mínimo|máximo|más|último|últimos|última|últimas|hoy|ayer|resto|de|del|en|a|al|con|por|para|desde|hasta|que|si|cuando|entre|nunca|ningún|viejo|viejos|vieja|viejas|antiguo|antiguos|antigua|antiguas|nuevo|nuevos|nueva|nuevas|reciente|recientes|grande|grandes|pequeño|pequeños|pequeña|pequeñas|enero|febrero|marzo|abril|mayo|junio|julio|agosto|septiembre|octubre|noviembre|diciembre|lunes|martes|miércoles|jueves|viernes|sábado|domingo|renombrar",
     loose: "en|dentro de",
     numbers: &[
         ("un par de", 2),

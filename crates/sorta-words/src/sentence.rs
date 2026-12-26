@@ -921,7 +921,13 @@ fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found
                                     && text[value.clone()].starts_with(unspaced);
                                 let longer = is_target(tag)
                                     && known.folder_at(text, value.start).is_some_and(|stop| stop > value.end);
-                                if value.len() <= 80 && !cut && !longer && !held.any(breaks) {
+                                let target = matches!(tag, Tag::To | Tag::CopyTo | Tag::CompressTo);
+                                let again = target && {
+                                    let name = &text[value.clone()];
+                                    let held = pieces(name, known);
+                                    files_after(name, &held, &(0..held.len())).is_some()
+                                };
+                                if value.len() <= 80 && !again && !cut && !longer && !held.any(breaks) {
                                     offer(Found {
                                         tag,
                                         at: at..end,
@@ -1385,9 +1391,31 @@ fn goes_on(text: &str, pieces: &[Piece], i: usize, join: Tag, known: &Known) -> 
 
 /// Words that can follow where files go, and aren't part of its name.
 fn is_politeness(text: &str, piece: &Piece) -> bool {
-    const AFTER: [&str; 7] = ["please", "now", "right now", "thanks", "thank you", "for me", "if"];
+    const AFTER: &str = "please|now|right now|thanks|thank you|for me|if|por favor|gracias|ahora|obrigado|obrigada|agora|bitte|danke|jetzt|sofort|merci|maintenant|svp|s'il te plaît|s’il te plaît|s'il vous plaît|s’il vous plaît|si tienen|si tiene|si son|cuando tengan|cuando tienen|cuando son|que tengan|que tienen|wenn sie|falls sie|se tiverem|se forem|quando tiverem|quando forem|que tenham|s'ils ont|s’ils ont|s'ils sont|s’ils sont|quand ils ont|quand ils sont|qui ont";
     let word = text[piece.at()].to_lowercase();
-    piece.is(&[Tag::Filler]) && (AFTER.contains(&word.as_str()) || word == "when")
+    piece.is(&[Tag::Filler]) && (AFTER.split('|').any(|one| one == word) || word == "when")
+}
+
+/// Where the files are said again after a folder, as in `a Trabajo todas las fotos`: the name ends before.
+fn files_after(text: &str, pieces: &[Piece], range: &Range<usize>) -> Option<usize> {
+    // Only as typed in small letters, and no `de`: `Copia de documentos` is a folder.
+    const STARTS: &str = "the|my|all|these|el|la|los|las|mis|todos|todas|estos|estas|le|les|mes|tous|toutes|ces|die|der|das|meine|alle|diese|os|meus|minhas|bitte|por";
+    let files = |piece: &Piece| {
+        matches!(
+            piece,
+            Piece::Ending(..)
+                | Piece::Phrase(Found { tag: Tag::Kind(_) | Tag::Types(_) | Tag::Screenshots | Tag::Copies, .. })
+        )
+    };
+    (range.start + 1..range.end).find(|j| {
+        let word = text[pieces[*j].at()].split_whitespace().next().unwrap_or_default();
+        // In `Trabajo de mis documentos` they are a folder.
+        let of = ["de", "da", "do", "of", "von"].contains(&&text[pieces[j - 1].at()]);
+        let next = pieces[*j + 1..range.end].iter().find(|piece| !piece.is(&[Tag::Filler]));
+        !of && pieces[*j].is(&[Tag::Filler, Tag::Every])
+            && STARTS.split('|').any(|one| one == word)
+            && next.is_some_and(files)
+    })
 }
 
 /// Words that can be between `and` and what it joins.
@@ -1874,6 +1902,9 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                                 | Tag::Mostly => words_after(&pieces, here),
                                 Tag::To | Tag::CopyTo => {
                                     let mut range = whole_name(text, &pieces, taken_after(&pieces, here), here + 1);
+                                    if let Some(end) = files_after(text, &pieces, &range) {
+                                        range.end = end;
+                                    }
                                     // `to Work please` goes to Work.
                                     // The comma before it isn't part of the name either.
                                     while range.len() > 1

@@ -1184,3 +1184,30 @@ fn numbers_in_other_scripts_are_read_whole() {
         ],
     );
 }
+
+#[test]
+fn a_folder_said_before_the_files_or_before_thanks_is_only_its_name() {
+    // The files that followed were part of the name, so every file of that age went there.
+    check(
+        Lang::Spanish,
+        &[
+            ("mover a Trabajo todas las fotos", "Type=images; to=Trabajo"),
+            ("mover pdfs a Trabajo por favor", "Type=.pdf; to=Trabajo"),
+            ("mover pdfs a Trabajo, gracias", "Type=.pdf; to=Trabajo"),
+            ("mover pdfs a Trabajo si tienen más de un año", "Type=.pdf; OlderThan=1 year; to=Trabajo"),
+            ("mover pdfs a Copia de documentos", "Type=.pdf; to=Copia de documentos"),
+        ],
+    );
+    check(
+        Lang::German,
+        &[
+            ("nach Archiv alle PDFs älter als ein Jahr", "Type=.pdf; OlderThan=1 year; to=Archiv"),
+            ("verschiebe nach Archiv bitte alle PDFs", "Type=.pdf; to=Archiv"),
+            ("in den Ordner Archiv alle Bilder verschieben", "Type=images; to=Archiv"),
+            ("verschiebe PDFs nach Arbeit bitte", "Type=.pdf; to=Arbeit"),
+        ],
+    );
+    check(Lang::French, &[("déplacer les PDF vers Travail s’il vous plaît", "Type=.pdf; to=Travail")]);
+    check(Lang::Portuguese, &[("mover para Trabalho todos os PDFs", "Type=.pdf; to=Trabalho")]);
+    check(Lang::English, &[("move to Archive all the pdfs", "Type=.pdf; to=Archive")]);
+}
