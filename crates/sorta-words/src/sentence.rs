@@ -1866,7 +1866,11 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                         false => left_out(&names_out.join(", "), known),
                     };
                     // `except the newest` is no name, so nothing is made of it.
-                    let Some(names) = names else { continue };
+                    // `except the ones I sent` says something about them, and `sent` is no name.
+                    let clause = text[pieces[here - 1].at().start..pieces[here].at().start]
+                        .split(|c: char| !in_word(c) && c != '\'')
+                        .any(|word| ["i", "we", "you", "i've", "we've"].contains(&word.to_lowercase().as_str()));
+                    let Some(names) = names.filter(|_| !clause) else { continue };
                     for name in names.split(", ").filter(|name| !name.is_empty()) {
                         add(said, Ask::NotName, name.to_owned());
                     }
@@ -2041,6 +2045,15 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     Tag::From | Tag::NotFrom => {
                         let ask = if ruled != (found.tag == Tag::NotFrom) { Ask::NotFrom } else { Ask::From };
                         add(said, ask, found.read.clone().unwrap_or_default());
+                    }
+                    // `about a week old` is an age that no rule can ask, and not text inside.
+                    Tag::Text
+                        if text[found.at.clone()].eq_ignore_ascii_case("about")
+                            && free
+                                .as_deref()
+                                .is_some_and(|words| known.langs.iter().any(|lang| age(words, 0, lang).is_some())) =>
+                    {
+                        understood = false;
                     }
                     Tag::Name | Tag::NotName | Tag::Starts | Tag::Ends | Tag::Text | Tag::NotText => {
                         let ask = match found.tag {
@@ -2360,6 +2373,8 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
             && words.chars().filter(|c| in_word(*c)).count() > 1
             && !known.says_small(words)
             && !is_count(words, known)
+            // What a `not` couldn't rule out is never looked for instead.
+            && !pieces[..i].iter().rev().find(|piece| !piece.is(&[Tag::Filler])).is_some_and(|piece| piece.is(&[Tag::Not]))
             // The `6 months` of `1 year and 6 months` is no name.
             && !known.langs.iter().any(|lang| age(text, at.start, lang).is_some())
             && size(text, at.start).is_none()

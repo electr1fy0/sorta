@@ -8,6 +8,7 @@
 - A Japanese or Chinese name isn't cut at a particle any more, so `はがき` no longer means every name with `き`, and a folder that is there is meant whole.
 - `把PDF留下，其他删掉`, `除了发票外删除` and Hindi `बिल छोड़कर` no longer put the files to keep in the Trash.
 - Chinese, Japanese, Hindi and full-width numbers such as `三十天`, `३०` and `１．５ＧＢ` are read whole.
+- "except what I need" and "except files I made" are not understood, instead of leaving out only files with `need` or `made` in their name. In the bar, "trash non PDFs", "undo trash PDFs" and "should I delete PDFs?" no longer trash PDFs that have `non`, `undo` or `should` in their name.
 - "trash all but 3 files" is not understood, instead of trashing every file without a 3 in its name.
 - `trash PDFs without “invoice” in the name` and `without invoice or receipt in the name` keep those files, instead of looking for the quotes or the `or` in the name and trashing them. `not named work` is about names, and no longer about the Work folder.
 - When a file can't be taken off its disk after it was copied to another one, the reason says where the copy is.

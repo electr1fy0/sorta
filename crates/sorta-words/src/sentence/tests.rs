@@ -1211,3 +1211,26 @@ fn a_folder_said_before_the_files_or_before_thanks_is_only_its_name() {
     check(Lang::Portuguese, &[("mover para Trabalho todos os PDFs", "Type=.pdf; to=Trabalho")]);
     check(Lang::English, &[("move to Archive all the pdfs", "Type=.pdf; to=Archive")]);
 }
+
+#[test]
+fn what_follows_except_is_a_name_only_if_it_can_be_one() {
+    // `need` was left out as a name, so that all that was needed went.
+    check(
+        Lang::English,
+        &[
+            ("trash pdfs except what I need", "Type=.pdf; trash; ?need"),
+            ("trash pdfs except files I made", "Type=.pdf; trash; ?made"),
+            ("trash files about a week old", "OlderThan=1 week; trash; ?about"),
+        ],
+    );
+    check_bar(
+        Lang::English,
+        &[
+            // And never the other way round, as a name to look for.
+            ("trash pdfs except ones I use", "Type=.pdf; trash; ?use"),
+            ("trash non pdfs", "Type=.pdf; trash; ?non"),
+            ("undo trash pdfs", "Type=.pdf; trash; ?undo"),
+            ("should I delete pdfs?", "Type=.pdf; trash; ?should"),
+        ],
+    );
+}
