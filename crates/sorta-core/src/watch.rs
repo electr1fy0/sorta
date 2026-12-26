@@ -563,15 +563,23 @@ impl Watch {
                 ready.clear();
             }
         }
-        // Counted before trying, so that a crash counts too.
-        for file in ready.iter().flat_map(|set| &set.files) {
-            if let Some(arrival) = self.waiting.get_mut(&file.rel) {
-                arrival.tried = Some(now);
-                arrival.failures += 1;
+        let written = written_now(ready.iter().flat_map(|set| &set.files).map(|file| file.path.as_path()));
+        let busy = |set: &Set| set.files.iter().any(|file| is_in_use(&file.path) || written.contains(&file.path));
+        // Counted before trying, so that a crash counts too. A set that is still open isn't tried, so that isn't a
+        // failure, though others that wait to be tried again get their turn first.
+        for set in &ready {
+            let open = busy(set);
+            for file in &set.files {
+                if let Some(arrival) = self.waiting.get_mut(&file.rel) {
+                    // One that never failed stays untried, so that it goes as soon as it is closed.
+                    if !open || arrival.failures > 0 {
+                        arrival.tried = Some(now);
+                    }
+                    arrival.failures += u32::from(!open);
+                }
             }
         }
-        let written = written_now(ready.iter().flat_map(|set| &set.files).map(|file| file.path.as_path()));
-        ready.retain(|set| !set.files.iter().any(|file| is_in_use(&file.path) || written.contains(&file.path)));
+        ready.retain(|set| !busy(set));
         (ready.into_iter().flat_map(|set| set.files).collect(), trying_again)
     }
 

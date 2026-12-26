@@ -189,6 +189,11 @@ impl Sorta {
         }
     }
 
+    fn lock_if_free(&self) -> Option<Lock> {
+        let file = File::options().create(true).truncate(false).write(true).open(self.data_dir.join(".lock")).ok()?;
+        file.try_lock().ok().map(|()| Lock(file))
+    }
+
     fn records_dir(&self) -> PathBuf {
         self.data_dir.join("transactions")
     }
@@ -658,11 +663,20 @@ impl Sorta {
                 && old.created == new.created
                 && !Path::new(&record.root).exists()
         };
+        // This runs while only reading, so a change may be writing these records right now. Then the new name is
+        // only used here, and written down another time.
+        let mut lock = None;
         for record in records.iter_mut().filter(|record| renamed(record)) {
             record.root.clone_from(&root.text);
-            // Legacy history has no file of its own to write.
-            if self.records_dir().join(format!("{}.json", record.id)).is_file() {
-                self.save(record)?;
+            let lock = lock.get_or_insert_with(|| self.lock_if_free());
+            // What is on disk may be newer than what was read. Legacy history has no file of its own to write.
+            let path = self.records_dir().join(format!("{}.json", record.id));
+            if lock.is_some()
+                && let Ok(data) = std::fs::read(path)
+                && let Ok(mut saved) = serde_json::from_slice::<Record>(&data)
+            {
+                saved.root.clone_from(&root.text);
+                self.save(&saved)?;
             }
         }
         Ok(())
