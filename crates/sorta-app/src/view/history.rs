@@ -228,7 +228,7 @@ fn entry(app: &App, entry: &Entry, k: &Kit) -> El {
     let title = label(k, title).color(if undone { k.c.text_muted } else { k.c.text_base });
     let left = left
         .child(mark)
-        .child(title.truncate().shrink().min_w(0.0))
+        .child(title.truncate_middle().shrink().min_w(0.0))
         .child(row().grow(1.0).justify_end().child(small(k, when)));
     base().gap(12.0).radius(k.radius.md).hover_fill(k.c.hover).hover_group().child(left).child(side(button))
 }

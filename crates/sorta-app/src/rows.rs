@@ -2,10 +2,12 @@
 
 use sorta_core::i18n::{Lang, language};
 use sorta_core::{t, tn};
+use std::borrow::Cow;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use sorta_core::{FolderCopy, Kind, Mode, Operation, Past, Place, Plan, Record};
+use unicode_segmentation::UnicodeSegmentation;
 
 /// Such as "Downloads, Desktop and 2 more".
 pub fn folders(paths: &[PathBuf]) -> String {
@@ -154,7 +156,22 @@ pub fn copied_folder_detail(copy: &FolderCopy, going: usize) -> String {
 }
 
 fn hint<'a>(names: impl Iterator<Item = &'a str>) -> String {
-    names.take(6).map(file_name).collect::<Vec<_>>().join(", ")
+    names.take(6).map(|path| shortened(file_name(path))).collect::<Vec<_>>().join(", ")
+}
+
+/// A long name loses its middle, so that one doesn't take the whole line: where it starts and how it ends stay.
+fn shortened(name: &str) -> Cow<'_, str> {
+    const LONGEST: usize = 36;
+    const START: usize = 19;
+    const END: usize = 12;
+    // Characters as people see them: an accent on a Mac can be two, which stay together.
+    let letters: Vec<usize> = name.grapheme_indices(true).map(|(at, _)| at).collect();
+    if letters.len() <= LONGEST {
+        return name.into();
+    }
+    let start = name[..letters[START]].trim_end();
+    let end = name[letters[letters.len() - END]..].trim_start();
+    format!("{start}…{end}").into()
 }
 
 /// The lines to show. `toggled` holds the groups that were opened, or closed if they start open.
@@ -335,5 +352,21 @@ pub fn folder_of(record: &Record, rel: &str) -> String {
         (Some(rel), _) => rel.rsplit_once('/').map_or(file_name(&record.folder()), |(folder, _)| folder).to_owned(),
         (None, Some((folder, _))) => file_name(folder).to_owned(),
         (None, None) => file_name(&record.root).to_owned(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_long_names_lose_their_middle() {
+        let skiff = "1675989430402Skiff20desktop4fbf04ec3c1e4fc8a4e94c2f07c735bbpng.png";
+        assert_eq!(hint([skiff, "in/a.zip"].into_iter()), "1675989430402Skiff2…735bbpng.png, a.zip");
+        let kept = "Network And Information Security.zip";
+        assert_eq!(shortened(kept), kept);
+        // An accent written as its own character stays with its letter.
+        let accents = "e\u{301}".repeat(40);
+        assert_eq!(shortened(&accents), format!("{}…{}", "e\u{301}".repeat(19), "e\u{301}".repeat(12)));
     }
 }
