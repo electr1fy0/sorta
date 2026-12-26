@@ -9,7 +9,7 @@ use rune_kit::{Button, ButtonVariant, Checkbox, Kit, Progress, Spinner, glyphs};
 use super::folder::{BAR, find_bar, folder_in, group_name, symbol};
 use super::{ChildIf, centered_under, drawings, files, label, muted, objects, small};
 use crate::all::{AllRow, Found, Part};
-use crate::rows::{Row, file_name, names};
+use crate::rows::{GroupIcon, Row, file_name, names};
 use crate::shortcuts::Command;
 use crate::show::ROW_HEIGHT;
 use crate::state::{App, Work};
@@ -168,6 +168,10 @@ fn line(app: &App, at: usize, i: usize, k: &Kit) -> El {
                     .focus_group_item(false)
             };
             let toggle = group.clone();
+            // An arrow marks the places that files go to, as one may have the name of a folder above it.
+            let goes = matches!(mark, GroupIcon::Folder | GroupIcon::Trash);
+            let arrow = row().w(16.0).min_w(16.0).justify_center();
+            let arrow = arrow.child_if(goes.then(|| icon(&glyphs::ARROW_RIGHT, 14.0).color(k.c.icon_muted)));
             let open_line = row()
                 .grow(1.0)
                 .min_w(0.0)
@@ -183,6 +187,7 @@ fn line(app: &App, at: usize, i: usize, k: &Kit) -> El {
                 .child(
                     icon(if open { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT }, 16.0).color(k.c.icon_muted),
                 )
+                .child(arrow)
                 .child(symbol(k, *mark, operations.len(), open, false))
                 .child(group_name(title, k))
                 .child(small(k, detail.clone()))
