@@ -311,7 +311,7 @@ impl Sorta {
 
         // A file that Sorta moved before and that is back was put back by the user.
         let mut moved: HashMap<(&str, u64), Vec<(&Record, &Fingerprint)>> = HashMap::new();
-        for (record, op) in history().filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Trash | Kind::Tag)) {
+        for (record, op) in history().filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Rename | Kind::Trash | Kind::Tag)) {
             if let Some(source) = record.inside(&op.source) {
                 // Of a picture that was converted, the first one can come back too, out of the Trash.
                 for before in [Some(&op.fingerprint), op.original.as_ref()].into_iter().flatten() {
@@ -1204,5 +1204,21 @@ mod tests {
         assert!(writer.is_finished(), "it moved too early");
         assert_eq!(fs::read(t.root.join("Videos/film.mp4")).unwrap().len(), 40);
         writer.join().unwrap();
+    }
+
+    #[test]
+    fn a_name_that_was_put_back_is_not_changed_again() {
+        let mut t = setup();
+        fs::create_dir(t.root.join(".sorta")).unwrap();
+        let rules = "rules:\n  - {stay: true, rename: \"x {name}\", keywords: [.pdf]}";
+        fs::write(t.root.join(".sorta/config"), rules).unwrap();
+        fs::write(t.root.join("new.pdf"), "new").unwrap();
+        assert_eq!(t.look() + t.look(), 1);
+        assert!(t.root.join("x new.pdf").exists());
+        let last = t.sorta.last_to_undo(&t.root).unwrap().unwrap();
+        let plan = t.sorta.undo_plan(&last.id).unwrap();
+        t.sorta.apply(&plan, None, &Job::default()).unwrap();
+        assert_eq!(t.look() + t.look() + t.look(), 0, "it was put back");
+        assert!(t.root.join("new.pdf").exists());
     }
 }
