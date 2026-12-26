@@ -15,6 +15,7 @@ const releases = "https://github.com/electr1fy0/sorta/releases/download/";
 const website = "5f7122b0-e217-4c4b-aa9b-a2ddff0d490c";
 const download = /^\/(\d+\.\d+\.\d+)\/(sorta-app-(macos|linux|windows)-(aarch64|x86_64)(?:\.dmg|\.AppImage|-setup\.exe))$/;
 const systems = { macos: "macOS", linux: "Linux", windows: "Windows" };
+const endings = { macos: ".dmg", linux: ".AppImage", windows: "-setup.exe" };
 
 const go = (to) => new Response(null, { status: 302, headers: { location: to, "cache-control": "no-store" } });
 
@@ -50,7 +51,8 @@ export default {
     if (hostname.startsWith("www.")) return Response.redirect(`https://trysorta.app${pathname}${search}`, 301);
     if (pathname === "/") return script(request);
     const [, version, file, system, processor] = pathname.match(download) ?? [];
-    if (!file) return new Response("Not found\n", { status: 404 });
+    // Each system has its own kind of file, and anything else isn't an install.
+    if (!file?.endsWith(endings[system])) return new Response("Not found\n", { status: 404 });
     // The install goes on whether or not the count arrives.
     if (request.method === "GET") context.waitUntil(count(system, processor, version).catch(() => {}));
     return go(`${releases}v${version}/${file}`);
