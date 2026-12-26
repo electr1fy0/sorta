@@ -371,7 +371,7 @@ fn refuse(root: Option<&Path>, rule: &Rule) -> Result<()> {
 fn save(sorta: &Sorta, old: &ConfigDocument, config: &Config, global: &Global, output: &Output) -> Result<()> {
     if global.dry_run {
         let value = json!({"saved": false});
-        list(config, sorta, "Nothing is saved. The rules would be", value, &config.ignore, output);
+        list(config, old.root.as_deref(), sorta, "Nothing is saved. The rules would be", value, output);
         return Ok(());
     }
     let saved = sorta.save_rules(old, config)?;
@@ -387,7 +387,7 @@ fn save(sorta: &Sorta, old: &ConfigDocument, config: &Config, global: &Global, o
             "\nNothing is sorted by itself: Sorta doesn't watch this folder. `sorta watch` turns that on."
         };
     }
-    list(&saved.config, sorta, &heading, value, &saved.config.ignore, output);
+    list(&saved.config, saved.root.as_deref(), sorta, &heading, value, output);
     Ok(())
 }
 
@@ -398,17 +398,18 @@ fn show(document: &ConfigDocument, sorta: &Sorta, output: &Output) {
     };
     let value = json!({"path": document.path, "warnings": document.warnings});
     let heading = document.warnings.iter().fold(heading, |text, warning| format!("{text}\nNote: {warning}"));
-    list(&document.config, sorta, &heading, value, &document.config.ignore, output);
+    list(&document.config, document.root.as_deref(), sorta, &heading, value, output);
 }
 
 fn list(
     config: &Config,
+    root: Option<&Path>,
     sorta: &Sorta,
     heading: &str,
     mut value: serde_json::Value,
-    ignore: &[String],
     output: &Output,
 ) {
+    let ignore = &config.ignore;
     let rules = shown(&config.rules, sorta);
     value["rules"] = json!(rules);
     value["ignore"] = json!(ignore);
@@ -423,7 +424,7 @@ fn list(
         for rule in &rules {
             let off = if rule.off { "  (off)" } else { "" };
             let waits = if rule.run_allowed == Some(false) { "  (command not allowed yet)" } else { "" };
-            let refused = config.rules.get(rule.number - 1).and_then(|rule| sorta_core::refused_rule(None, rule));
+            let refused = config.rules.get(rule.number - 1).and_then(|rule| sorta_core::refused_rule(root, rule));
             let waits = refused.map_or_else(|| waits.to_owned(), |why| format!("  (does nothing: {why})"));
             let (number, title) = (rule.number, visible(&rule.title));
             text += &format!("{number:>3}. {title:<width$}  {}{off}{waits}\n", rule.flags());

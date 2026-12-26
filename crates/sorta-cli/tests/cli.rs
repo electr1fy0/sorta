@@ -641,3 +641,13 @@ fn an_argument_that_is_not_text_is_refused_and_nothing_panics() {
     let out = bench.command(&[]).arg(std::ffi::OsStr::from_bytes(b"\xff")).output().unwrap();
     assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stderr));
 }
+
+#[cfg(unix)]
+#[test]
+fn the_list_of_rules_says_which_ones_do_nothing_in_this_folder() {
+    let bench = Bench::new(&[("a.pub", "a")]);
+    bench.rules("rules:\n  - {folder: .ssh, keywords: [.pub]}\n");
+    let out = bench.command(&["rules", "list"]).env("HOME", &bench.dir).output().unwrap();
+    let text = String::from_utf8(out.stdout).unwrap();
+    assert!(text.contains("(does nothing:"), "{text}");
+}
