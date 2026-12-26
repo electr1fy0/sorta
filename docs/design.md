@@ -533,7 +533,7 @@ has the version, updates and the links that leave the app. Windows and Linux kee
 ## Things to look at
 
 Folders, files and the well-known folders in the sidebar are drawn as objects in the style of the website, in
-`view/drawings.rs` and `view/objects.rs`. Files and the folders of the list have colors of their own, the same in the light and dark looks. The
+`view/drawings.rs` and `view/objects.rs`. Files have colors of their own, and the folders of the list are in the accent color, both the same in the light and dark looks. The
 layout stays as calm as it was: buttons, settings and the rule builder are plain.
 
 - A folder of the sidebar starts with the object that its name suggests, as an outline like the other icons there. A
@@ -541,7 +541,8 @@ layout stays as calm as it was: buttons, settings and the rule builder are plain
   neutral. **Appearance** in Settings chooses light or dark instead of the system's. The picker is
   searched by each icon's name and words (`objects::CHOICES`), in the app's language or in English.
 - The accent color, also in **Appearance**, is Sorta's blue, one of five others or the system's (`view/accent.rs`). It
-  colors what is on, picked or marked. Drawn folders and files keep their own colors. Words in it are darkened or
+  colors what is on, picked or marked, and the drawn folders and the drawings of empty pages, each blue in them as
+  much lighter or darker as before. Drawn files keep their own colors, and so do the folders of the sidebar. Words in it are darkened or
   lightened until they can be read, and a tick on a light color, such as a Mac's yellow, is dark.
 - **App icon** offers the stacked S in five looks (`app_icon.rs`). `assets/icons` has the drawings, and
   `scripts/icons.cjs` makes the pictures from them. The choice shows while Sorta runs. Changing the icon in the

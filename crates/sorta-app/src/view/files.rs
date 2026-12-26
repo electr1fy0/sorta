@@ -4,7 +4,7 @@ use rune::{Color, El, Icon, Key, KeyEvent, Mods, Pixels, PointerPress, SurfaceFi
 use rune_kit::{Button, Dialog, Kit, Menu, MenuItem, Spinner, glyphs};
 use sorta_core::t;
 
-use super::{ChildIf, drawings, muted, objects};
+use super::{ChildIf, accent, drawings, muted, objects};
 use crate::rows::{file_name, size};
 use crate::shortcuts::Command;
 use crate::state::App;
@@ -21,7 +21,7 @@ pub fn kind(app: &App, file: &str) -> &'static Icon {
     let ending = file_name(file).rsplit_once('.').map_or(String::new(), |(_, ending)| ending.to_lowercase());
     match ending.as_str() {
         // Only a folder needs a look at the disk, and most names have an ending.
-        "" if app.place_of(file).is_dir() => &objects::FOLDER,
+        "" if app.place_of(file).is_dir() => accent::tinted(&objects::FOLDER),
         _ => objects::file(&ending),
     }
 }
@@ -179,7 +179,7 @@ fn picked_up(app: &App, k: &Kit, file: &str) -> El {
     }
     let stack = stack.child(front);
     let more = (count > 1).then(|| {
-        let many = text(count.to_string()).font(k.ty.small).color(super::accent::mark(k.c.bg_accent));
+        let many = text(count.to_string()).font(k.ty.small).color(accent::mark(k.c.bg_accent));
         let badge = row().h(20.0).min_w(20.0).px(6.0).radius(10.0).center_y().justify_center();
         badge.fill(k.c.bg_accent).child(many).absolute(0.0, 0.0)
     });

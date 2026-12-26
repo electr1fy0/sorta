@@ -1,8 +1,9 @@
-//! Drawings larger than an icon, in the blue of the website and the app's icon. They are for empty pages and
-//! previews, not for lists.
+//! Drawings larger than an icon, in the blue of the website and the app's icon, or in the accent color. They are
+//! for empty pages and previews, not for lists.
 
 use rune::{Anim, Color, El, Icon, Shadow, col, icon, row};
 
+use super::accent::{shade, tinted};
 use super::objects;
 use crate::toy::{self, AREA, Toy};
 
@@ -38,7 +39,7 @@ macro_rules! drawing {
         };
         $(#[$about])*
         pub fn $name(width: f32) -> El {
-            row().w(width).h(width * 0.75).child(icon(&$icon, width).absolute(0.0, 0.0)).a11y_hidden()
+            row().w(width).h(width * 0.75).child(icon(tinted(&$icon), width).absolute(0.0, 0.0)).a11y_hidden()
         }
     };
 }
@@ -113,7 +114,7 @@ pub fn playground(toy: &Toy) -> El {
     const WIDTH: f32 = 104.0;
     const PAPER: (f32, f32) = (34.0, 42.0);
     let (left, top) = ((AREA.0 - WIDTH) / 2.0, 66.0);
-    let mut area = row().w(AREA.0).h(AREA.1).child(icon(&BACK, WIDTH).absolute(left, top));
+    let mut area = row().w(AREA.0).h(AREA.1).child(icon(tinted(&BACK), WIDTH).absolute(left, top));
     for (i, loose) in toy.papers.iter().enumerate() {
         let [x, y] = toy::home(i);
         let [x, y] = [x + loose.at[0] - PAPER.0 / 2.0, y + loose.at[1] - PAPER.1 / 2.0];
@@ -123,7 +124,7 @@ pub fn playground(toy: &Toy) -> El {
         let sheet = paper(sheet).pt(8.0).pl(6.0).gap(4.0).child(line(18.0)).child(line(22.0)).child(line(14.0));
         area = area.child(sheet.rotate(toy::lie(i) + loose.turn).rotate_motion(Anim::INSTANT));
     }
-    area.child(icon(&FRONT, WIDTH).absolute(left, top))
+    area.child(icon(tinted(&FRONT), WIDTH).absolute(left, top))
 }
 
 /// The same folder for a line of a list, `width` by six sevenths of it. The more `files` it has, the fuller it
@@ -132,7 +133,7 @@ pub fn folder(width: f32, files: usize, open: bool) -> El {
     drawn(width, files, open, None)
 }
 
-/// Blue, or in `tint` for a folder that isn't one where files go.
+/// In the accent color, or in `tint` for a folder that isn't one where files go.
 fn drawn(width: f32, files: usize, open: bool, tint: Option<Color>) -> El {
     // Drawn for 28 points.
     let at = |points: f32| points * width / 28.0;
@@ -150,17 +151,19 @@ fn drawn(width: f32, files: usize, open: bool, tint: Option<Color>) -> El {
             let edge = Shadow { spread: 0.6, color: Color::srgb(0x1b2f55).alpha(0.3), ..Shadow::default() };
             let sheet = col().absolute(at(x), y).w(at(10.0)).h(at(13.0)).radius(at(1.5));
             // Named, so that a paper never turns into the lid when there are fewer.
-            layer = layer.child(sheet.fill(Color::srgb(color)).box_shadow(edge).rotate(turn).key(format!("sheet:{i}")));
+            // One paper has a little of the folder's color.
+            let color = if color == 0xd8e8ff { shade(color) } else { Color::srgb(color) };
+            layer = layer.child(sheet.fill(color).box_shadow(edge).rotate(turn).key(format!("sheet:{i}")));
         }
         let lid = match tint {
             Some(tint) => icon(&TINTED_LID, width).color(tint),
-            None => icon(if open { &LID_OPEN } else { &LID }, width),
+            None => icon(tinted(if open { &LID_OPEN } else { &LID }), width),
         };
         layer.child(lid.absolute(0.0, 0.0).key("lid"))
     };
     let behind = match tint {
         Some(tint) => icon(&TINTED_BACK, width).color(tint),
-        None => icon(&SMALL_BACK, width),
+        None => icon(tinted(&SMALL_BACK), width),
     };
     let back = row().w(width).h(at(24.0)).child(behind.absolute(0.0, 0.0));
     back.child(inside(open)).a11y_hidden()
