@@ -59,7 +59,13 @@ impl Stat {
 
 #[cfg(unix)]
 pub(crate) use imp::copy_notes;
-pub(crate) use imp::{by_inode, downloaded_from, is_in_use, stat, stat_open, unsupported};
+#[cfg(any(windows, target_os = "macos"))]
+pub(crate) fn by_inode(root: &Path, inode: u64) -> io::Result<Option<Stat>> {
+    Ok(imp::by_inode(root, inode))
+}
+#[cfg(all(unix, not(target_os = "macos")))]
+pub(crate) use imp::by_inode;
+pub(crate) use imp::{downloaded_from, is_in_use, stat, stat_open, unsupported};
 
 /// Which of these files a program has open to write. Linux can tell, for the programs of this user. Windows says so
 /// file by file, see [`is_in_use`], and a Mac doesn't say.
@@ -377,26 +383,27 @@ mod imp {
 
     /// Finds a file by its number. Linux can't look one up, so this looks through `root`, but not for long.
     #[cfg(not(target_os = "macos"))]
-    pub fn by_inode(root: &Path, inode: u64) -> Option<Stat> {
+    pub fn by_inode(root: &Path, inode: u64) -> io::Result<Option<Stat>> {
         use std::os::unix::fs::DirEntryExt;
 
         let mut folders = vec![root.to_owned()];
         let mut left = 50_000;
         while let Some(folder) = folders.pop() {
-            for entry in std::fs::read_dir(folder).into_iter().flatten().flatten() {
+            for entry in std::fs::read_dir(folder)? {
+                let entry = entry?;
                 left -= 1;
                 if left == 0 {
-                    return None;
+                    return Err(io::ErrorKind::TimedOut.into());
                 }
                 if entry.ino() == inode {
-                    return stat(&entry.path()).ok();
+                    return stat(&entry.path()).map(Some);
                 }
-                if entry.file_type().is_ok_and(|kind| kind.is_dir()) {
+                if entry.file_type()?.is_dir() {
                     folders.push(entry.path());
                 }
             }
         }
-        None
+        Ok(None)
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]

@@ -1,4 +1,7 @@
 {
+  "Redo": "やり直す",
+  "Redo leaves restored files in place": "やり直しても復元したファイルはそのまま残ります",
+  "Redo does not recreate backup copies": "やり直してもバックアップは再作成されません",
   "the copy needs a different folder": "コピー先には別のフォルダが必要です",
   "kept the copy at {path} because the original could not be verified": "元のファイルを確認できなかったため、{path} にコピーを残しました",
   "couldn't read the text": "テキストを読み取れませんでした",

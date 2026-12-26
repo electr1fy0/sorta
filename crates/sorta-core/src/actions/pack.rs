@@ -105,15 +105,16 @@ fn rewrite(
     zip: &Path,
     temp: &Path,
     added: &[Packing],
-    fill: impl FnOnce(&mut ZipWriter<File>) -> io::Result<()>,
+    before_publish: impl FnOnce(&Path) -> io::Result<()>,
+    fill: impl FnOnce(&mut ZipWriter<zip::write::StreamWriter<File>>) -> io::Result<()>,
     check: impl FnOnce(&mut ZipArchive<File>) -> io::Result<()>,
 ) -> io::Result<()> {
     let before = zip.metadata().ok().map(|found| (found.len(), found.modified().ok()));
     let output = super::create_private(temp)?;
     let written = (|| {
-        let mut writer = ZipWriter::new(output);
+        let mut writer = ZipWriter::new_stream(output);
         fill(&mut writer)?;
-        let output = writer.finish()?;
+        let output = writer.finish()?.into_inner();
         check(&mut ZipArchive::new(File::open(temp)?)?)?;
         // Keep the temporary archive private until it has been checked. Appending
         // private files to a shared archive must not make them shared as well.
@@ -130,6 +131,7 @@ fn rewrite(
         let _ = added;
         output.sync_all()?;
         drop(output);
+        before_publish(temp)?;
         // Someone else may have changed it while this was written.
         if zip.metadata().ok().map(|found| (found.len(), found.modified().ok())) != before {
             return Err(io::Error::other("it changed"));
@@ -145,12 +147,18 @@ fn rewrite(
 }
 
 /// Puts files into a zip, which is made if it isn't there. Their names have to be free in it.
-pub(crate) fn add(zip: &Path, files: &[Packing], temp: &Path, created: bool) -> io::Result<()> {
+pub(crate) fn add(
+    zip: &Path,
+    files: &[Packing],
+    temp: &Path,
+    created: bool,
+    before_publish: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
     let mut old = open(zip)?;
     if old.is_none() != created {
         return Err(io::Error::other("the archive changed after preview"));
     }
-    let fill = |writer: &mut ZipWriter<File>| {
+    let fill = |writer: &mut ZipWriter<zip::write::StreamWriter<File>>| {
         if let Some(old) = &mut old {
             writer.set_raw_comment(old.comment().into())?;
             // As they are: copying them one by one would lose that some are encrypted or links.
@@ -180,7 +188,7 @@ pub(crate) fn add(zip: &Path, files: &[Packing], temp: &Path, created: bool) -> 
         }
         Ok(())
     };
-    rewrite(zip, temp, files, fill, check)
+    rewrite(zip, temp, files, before_publish, fill, check)
 }
 
 /// Whether the zip has this very file under this name. No more than its size is unpacked, so that an entry that
@@ -210,7 +218,7 @@ pub(crate) fn remove(zip: &Path, files: &[(&str, &str, u64)], temp: &Path, creat
             return Ok(());
         }
     }
-    let fill = |writer: &mut ZipWriter<File>| {
+    let fill = |writer: &mut ZipWriter<zip::write::StreamWriter<File>>| {
         writer.set_raw_comment(old.comment().into())?;
         for i in 0..old.len() {
             let file = old.by_index_raw(i)?;
@@ -220,7 +228,7 @@ pub(crate) fn remove(zip: &Path, files: &[(&str, &str, u64)], temp: &Path, creat
         }
         Ok(())
     };
-    rewrite(zip, temp, &[], fill, |_| Ok(()))
+    rewrite(zip, temp, &[], |_| Ok(()), fill, |_| Ok(()))
 }
 
 /// Writes a file of the zip back to `to`, where nothing may be.

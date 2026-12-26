@@ -131,7 +131,9 @@ pub(crate) fn is_still(records: &[Record], record: &Record, op: &Operation, path
     }
     let root = Path::new(&record.root);
     let elsewhere = || {
-        by_inode(root, before.inode).is_some_and(|other| {
+        // An incomplete search cannot rule out a replacement.
+        let Ok(found) = by_inode(root, before.inode) else { return true };
+        found.is_some_and(|other| {
             let other = Fingerprint::from(&other);
             let known = before.created == 0 || before.created == other.created || same_stamp(before, &other);
             known && same_number(before, moved, &other)

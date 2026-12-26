@@ -1700,6 +1700,12 @@ impl Draft {
                 op.reason = t!("{reason}, then your command runs", reason = op.reason);
             }
         }
+        for op in operations.iter_mut().filter(|op| {
+            !op.folder && (op.kind == Kind::Trash || !op.convert.is_empty()) && op.fingerprint.sha256.is_empty()
+        }) {
+            let path = paths::on_disk(&self.root.path, &op.source);
+            op.fingerprint.sha256 = crate::hash::hash_unchanged(&path, &op.source, &op.fingerprint, u64::MAX, job)?;
+        }
         self.operations = operations;
         Ok(())
     }
@@ -1721,6 +1727,16 @@ impl Draft {
     }
 
     pub fn finish(mut self, sorta: &Sorta) -> Result<Plan> {
+        let destination_folders = elsewhere::destination_folders(&self.operations)?;
+        for group in &self.groups {
+            let mut seen = HashSet::new();
+            if group.fingerprints.values().any(|fp| !seen.insert((fp.device, fp.inode))) {
+                self.warnings.push(format!(
+                    "Duplicate group {} contains hard-linked files. Moving one link may not free disk space",
+                    group.id
+                ));
+            }
+        }
         self.warnings.sort();
         self.warnings.dedup();
         let going: HashSet<&str> = self.operations.iter().map(|op| op.source.as_str()).collect();
@@ -1737,6 +1753,7 @@ impl Draft {
                 root: self.root.text,
                 mode: self.mode,
                 root_fingerprint: self.root.fingerprint,
+                destination_folders,
                 created_at: Timestamp::now(),
                 operations: self.operations,
                 rules,

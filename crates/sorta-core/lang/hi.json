@@ -1,4 +1,7 @@
 {
+  "Redo": "फिर से करें",
+  "Redo leaves restored files in place": "फिर से करने पर बहाल की गई फ़ाइलें अपनी जगह पर रहती हैं",
+  "Redo does not recreate backup copies": "फिर से करने पर बैकअप प्रतियाँ दोबारा नहीं बनती हैं",
   "the copy needs a different folder": "कॉपी के लिए दूसरा फ़ोल्डर चाहिए",
   "kept the copy at {path} because the original could not be verified": "मूल फ़ाइल की पुष्टि नहीं हो सकी, इसलिए कॉपी {path} में रखी गई",
   "couldn't read the text": "टेक्स्ट पढ़ा नहीं जा सका",

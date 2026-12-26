@@ -1,4 +1,7 @@
 {
+  "Redo": "重做",
+  "Redo leaves restored files in place": "重做时会将已恢复的文件保留在原处",
+  "Redo does not recreate backup copies": "重做不会重新创建备份副本",
   "the copy needs a different folder": "副本需要放在其他文件夹中",
   "kept the copy at {path} because the original could not be verified": "无法验证原文件，已保留 {path} 中的副本",
   "couldn't read the text": "无法读取文本",

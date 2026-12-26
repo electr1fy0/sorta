@@ -1482,9 +1482,31 @@ impl App {
             let progress = folder_reporter(link.clone(), u64::MAX);
             let (result, undos) = work(sorta, &Job { cancelled: Some(&cancel), progress: Some(&progress) });
             link.send(move |app| {
+                let redo = result.as_ref().ok().filter(|_| !undos.is_empty()).map(|record| {
+                    let restored = record.operations.iter().any(|op| op.kind == sorta_core::Kind::Trash);
+                    let copies = record.operations.iter().any(|op| op.copied.is_some());
+                    let available = record.operations.iter().any(|op| op.kind != sorta_core::Kind::Trash);
+                    (available, restored, copies)
+                });
                 app.changed(result);
-                if let Some(finished) = &mut app.folder.finished {
+                if let Some((true, restored, copies)) = redo
+                    && let Some(finished) = &mut app.folder.finished
+                {
                     finished.redo = undos;
+                    for line in [
+                        restored.then(|| t!("Redo leaves restored files in place")),
+                        copies.then(|| t!("Redo does not recreate backup copies")),
+                    ]
+                    .into_iter()
+                    .flatten()
+                    {
+                        let detail = finished.detail.get_or_insert_with(String::new);
+                        if !detail.is_empty() {
+                            detail.push(' ');
+                        }
+                        detail.push_str(line);
+                        detail.push('.');
+                    }
                 }
             });
         });

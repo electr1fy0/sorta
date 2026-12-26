@@ -18,7 +18,7 @@ use uuid::Uuid;
 
 use crate::actions::{Made, convert, pack, run_command};
 use crate::compile::{blocked_parent, operation_id};
-use crate::hash::{hash_open, hash_unchanged, sync_folder, write_atomic};
+use crate::hash::{hash_unchanged, sync_folder, write_atomic};
 use crate::names;
 use crate::platform::change_tags;
 use crate::platform::{rename_new, stat};
@@ -327,6 +327,11 @@ impl Sorta {
             validate(&op.destination)?;
         }
 
+        let targets = operations.iter().flat_map(|op| [&op.destination, &op.copy, &op.zip]);
+        let mut checked = HashSet::new();
+        for target in targets.filter(|target| is_elsewhere(target) && checked.insert(target.as_str())) {
+            elsewhere::check_destination(&plan.destination_folders, target)?;
+        }
         let mut skipped = Vec::new();
         let operations = keep_verified_duplicates(plan, &root.path, operations, &mut skipped, job)?;
         let mut record = Record {
@@ -357,7 +362,7 @@ impl Sorta {
         self.save(&record)?;
         step("saved intent")?;
 
-        let mut mover = Mover::new(&record, step, self.receipts(&record));
+        let mut mover = Mover::new(&record, step, self.receipts(&record), &plan.destination_folders);
         mover.check_sets();
         let mut moved_all = Ok(());
         for turn in turns(&record.operations, record.undo_of.is_some()) {
@@ -477,7 +482,8 @@ impl Sorta {
                         record.warnings.push(e.to_string());
                         continue;
                     }
-                    match locate(&root, op, &stage) {
+                    let transferred = recorded::<Made>(&receipts, &crate::hash::sha256(op.destination.as_bytes()));
+                    match locate(&root, op, &stage, transferred.as_ref()) {
                         Place::Source => {}
                         // Straight back, without a stop in between that would copy it twice.
                         place @ (Place::Destination | Place::Stage) => {
@@ -496,7 +502,7 @@ impl Sorta {
                     continue;
                 }
                 let only_case = paths::collision_key(&op.source) == paths::collision_key(&op.destination);
-                match locate(&root, op, &stage) {
+                match locate(&root, op, &stage, None) {
                     // Both names may find the file, so give it the old one whichever it has.
                     Place::Source if only_case => match move_file(&root, &op.source, &stage) {
                         Ok(()) => staged.push((op, stage)),
@@ -562,8 +568,7 @@ impl Sorta {
                 let dest = paths::on_disk(&root, &op.destination);
                 let temp = convert_temp(&record.id, n);
                 let _ = std::fs::remove_file(dest.with_file_name(format!("{temp}.{}", op.convert)));
-                let original = stat(&paths::on_disk(&root, &op.source));
-                if original.is_ok_and(|found| op.fingerprint.same_metadata(&(&found).into()))
+                if content_matches(&paths::on_disk(&root, &op.source), op)
                     && let Some(made) = recorded::<Made>(&receipts, &format!("{n}.converted"))
                 {
                     take_back_output(&root, &made, &mut record.warnings);
@@ -572,7 +577,7 @@ impl Sorta {
         }
         if record.undo_of.is_none() {
             remove_empty(&root, &copy_folders.into_iter().collect::<Vec<_>>());
-            take_back_packed(&root, record);
+            take_back_packed(&root, record, &receipts);
         }
         remove_staging(&root, &record.id);
         remove_empty(&root, &record.created_folders);
@@ -755,6 +760,21 @@ impl Sorta {
             ));
         }
         // What an undo took out of the Trash stays out, and copies it removed aren't made again.
+        let mut omitted = Vec::new();
+        for op in &record.operations {
+            if op.kind == Kind::Trash {
+                omitted.push(Skipped {
+                    path: op.destination.clone(),
+                    reason: t!("Redo leaves restored files in place").into(),
+                });
+            }
+            if let Some(copy) = &op.copied {
+                omitted.push(Skipped {
+                    path: copy.path.clone(),
+                    reason: t!("Redo does not recreate backup copies").into(),
+                });
+            }
+        }
         let mut record = record.clone();
         record.operations.retain(|op| op.kind != Kind::Trash);
         for op in &mut record.operations {
@@ -763,6 +783,7 @@ impl Sorta {
         }
         record.undo_of = None;
         let mut plan = self.plan_back(records, &record, &Disk::default())?;
+        plan.skipped.extend(omitted);
         plan.undo_of = Some(record.id);
         Ok(plan)
     }
@@ -912,6 +933,7 @@ impl Sorta {
             root: root.text,
             mode: Mode::Undo,
             root_fingerprint: root.fingerprint,
+            destination_folders: elsewhere::destination_folders(&operations)?,
             created_at: Timestamp::now(),
             summary: summary(Mode::Undo, &operations),
             operations,
@@ -1050,7 +1072,7 @@ fn moves_elsewhere(op: &Operation) -> bool {
 }
 
 /// Finds a file that was being moved.
-fn locate(root: &Path, op: &Operation, stage: &str) -> Place {
+fn locate(root: &Path, op: &Operation, stage: &str, transferred: Option<&Made>) -> Place {
     let is_it = |s: &crate::platform::Stat| if op.folder { s.is_dir() } else { s.is_file() };
     let look = |rel: &str| stat(&paths::on_disk(root, rel)).ok().filter(is_it).map(|s| Fingerprint::from(&s));
     let places =
@@ -1058,15 +1080,10 @@ fn locate(root: &Path, op: &Operation, stage: &str) -> Place {
     let find = |same: &dyn Fn(&Fingerprint) -> bool| {
         places.iter().find(|(_, found)| found.as_ref().is_some_and(same)).map(|(place, _)| *place)
     };
-    find(&|found| op.fingerprint.same_object(found))
-        // A sole directory at a candidate path could belong to someone else.
-        .or(op.folder.then_some(Place::Lost))
-        // Some disks give a file a new identity when it moves.
-        .or_else(|| find(&|found| op.fingerprint.size == found.size && op.fingerprint.mod_time == found.mod_time))
-        // A copy on another disk can have its time rounded, down to two seconds.
+    find(&|found| op.fingerprint.same_identity(found))
         .or_else(|| {
-            let near = |found: &Fingerprint| op.fingerprint.mod_time.abs_diff(found.mod_time) <= 2_000_000_000;
-            find(&|found| moves_elsewhere(op) && op.fingerprint.size == found.size && near(found))
+            let made = transferred?;
+            made.untouched(&paths::on_disk(root, &op.destination)).ok()?.then_some(Place::Destination)
         })
         .unwrap_or(Place::Lost)
 }
@@ -1138,6 +1155,7 @@ fn copy_file(
     from: &str,
     to: &str,
     leaving: &HashSet<String>,
+    remember: impl Fn(&Made) -> io::Result<()>,
 ) -> std::result::Result<Option<Made>, String> {
     let failed = |e: io::Error| t!("couldn't copy it: {error}", error = describe(&e));
     let source = paths::on_disk(root, from);
@@ -1156,12 +1174,13 @@ fn copy_file(
     for n in 1..MOST_COPIES {
         let rel = copy_name(to, n);
         let path = paths::on_disk(root, &rel);
-        match elsewhere::copy_new(&source, &path) {
-            Ok(()) => {
-                let mut made = Made::of(&path, rel).map_err(failed)?;
-                made.folders = folders;
-                return Ok(Some(made));
-            }
+        match elsewhere::copy_new(&source, &path, |part| {
+            let mut made = Made::of(part, rel.clone())?;
+            made.folders.clone_from(&folders);
+            remember(&made)?;
+            Ok(made)
+        }) {
+            Ok(made) => return Ok(Some(made)),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 // A backup must survive this batch. Do not count a link, the source
                 // itself, or another file about to be trashed as a successful copy.
@@ -1182,13 +1201,22 @@ fn copy_file(
 }
 
 fn move_file(root: &Path, from: &str, to: &str) -> io::Result<()> {
+    move_with_receipt(root, from, to, |_| Ok(()))
+}
+
+fn move_with_receipt(
+    root: &Path,
+    from: &str,
+    to: &str,
+    remember: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
     if let Some(parent) = paths::parent(to) {
         std::fs::create_dir_all(paths::on_disk(root, parent))?;
     }
     let (old, new) = (paths::on_disk(root, from), paths::on_disk(root, to));
     match rename_new(&old, &new) {
         Err(e) if e.kind() == io::ErrorKind::CrossesDevices && (is_elsewhere(from) || is_elsewhere(to)) => {
-            elsewhere::move_across(&old, &new)
+            elsewhere::move_across(&old, &new, remember)
         }
         result => result,
     }
@@ -1236,9 +1264,6 @@ fn name_entries(root: &Path, operations: &mut [Operation], job: &Job) -> Result<
         op.created_zip = matches!(stat(&paths::on_disk(root, &op.zip)), Err(e) if e.kind() == io::ErrorKind::NotFound);
         let names = taken.entry(op.zip.clone()).or_insert_with(|| pack::names(&paths::on_disk(root, &op.zip)).ok());
         let Some(names) = names else { continue };
-        let file = std::fs::File::open(paths::on_disk(root, &op.source));
-        let Some(sha256) = file.ok().and_then(|mut file| hash_open(&mut file, u64::MAX, job).ok()) else { continue };
-        op.fingerprint.sha256 = sha256;
         op.entry = pack::free_name(names, paths::name(&op.source));
     }
     Ok(())
@@ -1263,21 +1288,53 @@ fn out_of_zip(plan_id: &str, op: &Operation) -> Operation {
     }
 }
 
+fn zip_receipt(zip: &str) -> String {
+    format!("{}.zip", crate::hash::sha256(zip.as_bytes()))
+}
+
+fn content_matches(path: &Path, op: &Operation) -> bool {
+    !op.fingerprint.sha256.is_empty()
+        && hash_unchanged(path, &op.source, &op.fingerprint, u64::MAX, &Job::default())
+            .is_ok_and(|hash| hash == op.fingerprint.sha256)
+}
+
 /// Takes out of zips what an interrupted change put into them, as far as the files are still where they were.
-fn take_back_packed(root: &Path, record: &Record) {
-    let mut zips: BTreeMap<&str, Vec<(&str, &str, u64)>> = BTreeMap::new();
+fn take_back_packed(root: &Path, record: &mut Record, receipts: &Path) {
+    let mut zips: BTreeMap<&str, Vec<&Operation>> = BTreeMap::new();
     for op in record.operations.iter().filter(|op| !op.zip.is_empty() && pack::is_fine(&op.zip)) {
-        let _ = std::fs::remove_file(pack_temp(&paths::on_disk(root, &op.zip), &record.id));
-        // Only if the file itself is still there: something else under its name doesn't make the zip's copy spare.
-        let original = stat(&paths::on_disk(root, &op.source));
-        if original.is_ok_and(|found| op.fingerprint.same_metadata(&(&found).into())) {
-            zips.entry(&op.zip).or_default().push((&op.entry, &op.fingerprint.sha256, op.fingerprint.size));
-        }
+        zips.entry(&op.zip).or_default().push(op);
     }
-    for (zip, files) in zips {
-        let created = record.operations.iter().any(|op| op.zip == zip && op.created_zip);
-        let zip = paths::on_disk(root, zip);
-        let _ = pack::remove(&zip, &files, &pack_temp(&zip, &record.id), created);
+    for (name, ops) in zips {
+        let zip = paths::on_disk(root, name);
+        let temp = pack_temp(&zip, &record.id);
+        let _ = std::fs::remove_file(&temp);
+        if stat(&zip).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+            continue;
+        }
+        let owned =
+            recorded::<Made>(receipts, &zip_receipt(name)).is_some_and(|made| made.untouched(&zip).unwrap_or(false));
+        if !owned {
+            if ops.iter().any(|op| zip_has(root, op)) {
+                record.warnings.push(format!("{name}: {}", t!("it changed, so it stays")));
+            }
+            continue;
+        }
+        let mut files = Vec::new();
+        for op in &ops {
+            let source = paths::on_disk(root, &op.source);
+            if content_matches(&source, op) {
+                files.push((op.entry.as_str(), op.fingerprint.sha256.as_str(), op.fingerprint.size));
+            } else if !stat(&source).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+                record
+                    .warnings
+                    .push(t!("kept the copy at {path} because the original could not be verified", path = name));
+            }
+        }
+        if !files.is_empty()
+            && let Err(e) = pack::remove(&zip, &files, &temp, ops[0].created_zip)
+        {
+            record.warnings.push(format!("{name}: {e}"));
+        }
     }
 }
 
@@ -1342,6 +1399,7 @@ fn recorded<T: serde::de::DeserializeOwned>(dir: &Path, name: &str) -> Option<T>
 }
 
 struct Mover<'a> {
+    destinations: &'a BTreeMap<String, Fingerprint>,
     receipts: PathBuf,
     root: PathBuf,
     record: &'a Record,
@@ -1365,8 +1423,14 @@ struct Mover<'a> {
 }
 
 impl<'a> Mover<'a> {
-    fn new(record: &'a Record, step: &'a dyn Fn(&str) -> Result<()>, receipts: PathBuf) -> Self {
+    fn new(
+        record: &'a Record,
+        step: &'a dyn Fn(&str) -> Result<()>,
+        receipts: PathBuf,
+        destinations: &'a BTreeMap<String, Fingerprint>,
+    ) -> Self {
         Mover {
+            destinations,
             receipts,
             root: PathBuf::from(&record.root),
             record,
@@ -1502,6 +1566,7 @@ impl<'a> Mover<'a> {
         let from = paths::on_disk(&self.root, &op.source);
         let to = paths::on_disk(&self.root, &op.destination);
         (self.step)("before convert").map_err(Failure::Stop)?;
+        elsewhere::check_destination(self.destinations, &op.destination).map_err(Failure::Stop)?;
         to.parent().map_or(Ok(()), std::fs::create_dir_all).map_err(|e| failed(describe(&e)))?;
         let output = convert::write(&from, &to, format, &convert_temp(&self.record.id, n), |temp| {
             let made = Made::of(temp, op.destination.clone())?;
@@ -1654,9 +1719,17 @@ impl<'a> Mover<'a> {
                 None => {
                     (self.step)("before pack")?;
                     let path = paths::on_disk(&self.root, zip);
-                    let made = path.parent().map_or(Ok(()), std::fs::create_dir_all);
+                    let made = elsewhere::check_destination(self.destinations, zip)
+                        .map_err(io::Error::other)
+                        .and_then(|()| path.parent().map_or(Ok(()), std::fs::create_dir_all));
                     let written = made.and_then(|()| {
-                        pack::add(&path, &files, &pack_temp(&path, &record.id), record.operations[ready[0]].created_zip)
+                        pack::add(
+                            &path,
+                            &files,
+                            &pack_temp(&path, &record.id),
+                            record.operations[ready[0]].created_zip,
+                            |temp| receipt(&self.receipts, &zip_receipt(zip), &Made::of(temp, zip.to_owned())?),
+                        )
                     });
                     (self.step)("after pack")?;
                     written.map_err(|e| t!("couldn't compress it: {error}", error = describe(&e)))
@@ -1677,7 +1750,11 @@ impl<'a> Mover<'a> {
         for (n, op) in self.record.operations.iter().enumerate().filter(|(_, op)| !op.zip.is_empty()) {
             let goes = match undo {
                 true => self.failures[n].is_none(),
-                false => self.failures[n].is_some() && self.packed.contains(&n),
+                false => {
+                    self.failures[n].is_some()
+                        && self.packed.contains(&n)
+                        && content_matches(&paths::on_disk(&self.root, &op.source), op)
+                }
             };
             if self.turn[n] && goes && pack::is_fine(&op.zip) {
                 zips.entry(&op.zip).or_default().push((&op.entry, &op.fingerprint.sha256, op.fingerprint.size));
@@ -1774,11 +1851,16 @@ impl<'a> Mover<'a> {
             }
             job.report(Progress { stage: "copying", completed: 0, total: 0 });
             let at = if op.kind == Kind::Trash { &op.source } else { &op.destination };
-            match copy_file(&self.root, at, &op.copy, &leaving) {
+            let copy = || {
+                copy_file(&self.root, at, &op.copy, &leaving, |made| {
+                    receipt(&self.receipts, &format!("{n}.copy"), made)
+                })
+            };
+            match elsewhere::check_destination(self.destinations, &op.copy)
+                .map_err(|e| e.to_string())
+                .and_then(|()| copy())
+            {
                 Ok(Some(made)) => {
-                    if let Err(e) = receipt(&self.receipts, &format!("{n}.copy"), &made) {
-                        self.notes.push(Skipped { path: made.path.clone(), reason: describe(&e) });
-                    }
                     self.copied.insert(n, made);
                 }
                 Ok(None) => {}
@@ -1849,7 +1931,13 @@ impl<'a> Mover<'a> {
                     }
                 }
             }
-            Ok(found) if !op.folder && found.is_file() && op.fingerprint.same_metadata(&(&found).into()) => {}
+            Ok(found)
+                if !op.folder
+                    && found.is_file()
+                    && op.fingerprint.same_metadata(&(&found).into())
+                    && (self.record.undo_of.is_some()
+                        || (op.kind != Kind::Trash && op.convert.is_empty())
+                        || content_matches(&path, op)) => {}
             Ok(_) => return Err(Failure::File(t!("it changed after the preview").into())),
             Err(e) => return Err(Failure::File(describe(&e))),
         }
@@ -1869,7 +1957,10 @@ impl<'a> Mover<'a> {
 
     fn relocate(&self, from: &str, to: &str) -> std::result::Result<(), Failure> {
         (self.step)("before move").map_err(Failure::Stop)?;
-        match move_file(&self.root, from, to) {
+        elsewhere::check_destination(self.destinations, to).map_err(Failure::Stop)?;
+        match move_with_receipt(&self.root, from, to, |part| {
+            receipt(&self.receipts, &crate::hash::sha256(to.as_bytes()), &Made::of(part, to.to_owned())?)
+        }) {
             Ok(()) => (self.step)("after move").map_err(Failure::Stop),
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
                 Err(Failure::File(t!("{path} already exists", path = to)))
@@ -2244,6 +2335,113 @@ mod tests {
         undo(&bench, &record.id);
         assert_eq!(there(&bench), ["Old.zip", "a.txt"]);
         read();
+    }
+
+    fn interrupt(bench: &Bench, plan: &Plan, stop: &str) -> String {
+        let crash = |name: &str| if name == stop { Err(Error::new("crash", "")) } else { Ok(()) };
+        let error = bench.sorta.apply_with(plan, None, false, None, &Job::default(), &crash, None).unwrap_err();
+        assert_eq!(error.code, "crash");
+        bench.sorta.interrupted().unwrap()[0].id.clone()
+    }
+
+    fn replace_bytes(path: &Path) {
+        let modified = path.metadata().unwrap().modified().unwrap();
+        std::fs::write(path, "new").unwrap();
+        File::options().write(true).open(path).unwrap().set_modified(modified).unwrap();
+    }
+
+    #[test]
+    fn trash_checks_the_preview_even_when_the_size_and_time_match() {
+        let bench = Bench::new(&[("a.txt", "old")]);
+        let plan = replan(&bench, "{trash: true, keywords: [.txt]}");
+        let path = bench.root.join("a.txt");
+        replace_bytes(&path);
+        let record = bench.apply(&plan).unwrap();
+        assert_eq!(record.skipped.len(), 1);
+        assert_eq!(std::fs::read(path).unwrap(), b"new");
+    }
+
+    #[test]
+    fn recovery_keeps_the_last_archived_version_and_an_unrelated_archive() {
+        for replace_zip in [false, true] {
+            let (bench, plan) = compressing(&[("a.txt", "old")], PACK);
+            let id = interrupt(&bench, &plan, "after pack");
+            if replace_zip {
+                let zip = bench.root.join("Old.zip");
+                let owned = bench.root.join("elsewhere.zip");
+                std::fs::rename(&zip, &owned).unwrap();
+                std::fs::copy(owned, zip).unwrap();
+            } else {
+                replace_bytes(&bench.root.join("a.txt"));
+            }
+            let record = bench.sorta.recover(&id, &Job::default()).unwrap();
+            assert_eq!(record.status, Status::NeedsAttention);
+            assert_eq!(zipped(&bench, "Old.zip"), [pair("a.txt", "old")]);
+        }
+    }
+
+    #[test]
+    fn recovery_leaves_a_replacement_at_the_move_destination() {
+        let bench = Bench::new(&[("a.txt", "old")]);
+        let plan = bench.sort();
+        let id = interrupt(&bench, &plan, "after move");
+        let path = bench.root.join(&plan.operations[0].destination);
+        let saved = bench.root.join("elsewhere.txt");
+        std::fs::rename(&path, &saved).unwrap();
+        std::fs::copy(&saved, &path).unwrap();
+        File::options()
+            .write(true)
+            .open(&path)
+            .unwrap()
+            .set_modified(saved.metadata().unwrap().modified().unwrap())
+            .unwrap();
+        replace_bytes(&path);
+        let record = bench.sorta.recover(&id, &Job::default()).unwrap();
+        assert_eq!(record.status, Status::NeedsAttention);
+        assert_eq!(std::fs::read(path).unwrap(), b"new");
+        assert!(!bench.root.join("a.txt").exists());
+    }
+
+    #[test]
+    fn an_external_folder_must_survive_a_saved_preview() {
+        let bench = Bench::new(&[("a.txt", "old")]);
+        let away = tempfile::tempdir().unwrap();
+        let folder = dunce::canonicalize(away.path()).unwrap().join("disk");
+        std::fs::create_dir(&folder).unwrap();
+        let request = elsewhere_request(&bench, &slashed(&folder));
+        let preview = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let token = bench.sorta.save_preview(&preview).unwrap();
+        let plan = bench.sorta.load_preview(&token).unwrap();
+        std::fs::rename(&folder, folder.with_file_name("gone")).unwrap();
+        assert_eq!(bench.apply(&plan).unwrap_err().code, "stale_plan");
+        std::fs::create_dir(&folder).unwrap();
+        assert_eq!(bench.apply(&plan).unwrap_err().code, "stale_plan");
+        assert!(bench.root.join("a.txt").exists());
+    }
+
+    #[test]
+    fn redo_lists_the_restored_files_and_backups_it_leaves_alone() {
+        let bench = Bench::new(&[("a.txt", "old"), ("b.log", "log")]);
+        let plan = replan(
+            &bench,
+            "{folder: Docs, keywords: [.txt], copy_to: Backup}\n  - {folder: Old, compress: true, keywords: [.log]}",
+        );
+        let done = bench.apply(&plan).unwrap();
+        let job = Job::default();
+        let (_, ids) = bench.sorta.go_back(&[done.id], &job).unwrap();
+        let redo = bench.sorta.go_forward(&ids, &job).unwrap();
+        assert_eq!(redo.operations.len(), 1);
+        let paths: BTreeSet<_> = redo.skipped.iter().map(|skip| skip.path.as_str()).collect();
+        assert_eq!(paths, BTreeSet::from(["Backup/a.txt", "b.log"]));
+        assert_eq!(bench.files(), ["Docs/a.txt", "b.log"]);
+    }
+
+    #[test]
+    fn extra_copy_rules_warn_about_hard_links() {
+        let bench = Bench::new(&[("a.txt", "same")]);
+        std::fs::hard_link(bench.root.join("a.txt"), bench.root.join("a (1).txt")).unwrap();
+        let plan = replan(&bench, "{trash: true, extra_copy: true}");
+        assert!(plan.warnings.iter().any(|warning| warning.contains("hard-linked")));
     }
 
     #[test]

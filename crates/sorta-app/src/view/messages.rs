@@ -210,7 +210,7 @@ fn result(app: &App, k: &Kit, done: &Finished) -> Option<El> {
     let mut buttons = row().gap(4.0).center_y();
     if !done.redo.is_empty() {
         let undos = done.redo.clone();
-        let undo = Button::new(t!("Undo")).variant(ButtonVariant::Ghost).shortcut(Command::Undo.keys());
+        let undo = Button::new(t!("Redo")).variant(ButtonVariant::Ghost).shortcut(Command::Undo.keys());
         let undo = undo.disabled(app.is_applying()).on_press(move |app: &mut App| app.redo(undos.clone()));
         buttons = buttons.child(undo.build(k).key("undo"));
     }

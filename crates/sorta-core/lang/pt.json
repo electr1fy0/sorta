@@ -1,4 +1,7 @@
 {
+  "Redo": "Refazer",
+  "Redo leaves restored files in place": "Refazer mantém os arquivos restaurados no lugar",
+  "Redo does not recreate backup copies": "Refazer não recria as cópias de segurança",
   "the copy needs a different folder": "a cópia precisa de outra pasta",
   "kept the copy at {path} because the original could not be verified": "a cópia em {path} foi mantida porque não foi possível verificar o original",
   "couldn't read the text": "não foi possível ler o texto",

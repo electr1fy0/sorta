@@ -41,7 +41,11 @@ impl Made {
     /// Whether what is at `at` now is as it was made.
     pub(crate) fn untouched(&self, at: &Path) -> io::Result<bool> {
         let found = crate::platform::stat(at)?;
-        if !found.is_file() || self.identity.sha256.is_empty() || !self.identity.same_metadata(&(&found).into()) {
+        if !found.is_file()
+            || self.identity.sha256.is_empty()
+            || !self.identity.same_metadata(&(&found).into())
+            || !self.identity.same_identity(&(&found).into())
+        {
             return Ok(false);
         }
         let now = Made::of(at, self.path.clone())?;

@@ -1,7 +1,8 @@
 //! The folders that rules send files to. Most are inside the folder being sorted. One elsewhere is written in
 //! full, such as `~/Pictures` or `/Volumes/Backup`, and the operations that go there have full paths too.
 
-use crate::t;
+use crate::{Error, Fingerprint, Operation, t};
+use std::collections::BTreeMap;
 use std::fs::File;
 use std::io::{self, BufRead, BufReader};
 use std::path::{Component, Path, PathBuf};
@@ -158,6 +159,48 @@ pub(crate) fn find(sorted: &Path, data_dir: &Path, template: &str, folder: &str)
     }
 }
 
+/// Bind the nearest existing parent, even if a rule will add dated subfolders.
+pub(crate) fn destination_folders(operations: &[Operation]) -> crate::Result<BTreeMap<String, Fingerprint>> {
+    let mut destination_folders = BTreeMap::new();
+    for op in operations {
+        for target in [&op.destination, &op.copy, &op.zip].into_iter().filter(|path| crate::is_elsewhere(path)) {
+            for parent in Path::new(target).ancestors().skip(1) {
+                let key = parent.to_string_lossy();
+                if destination_folders.contains_key(key.as_ref()) {
+                    break;
+                }
+                match stat(parent) {
+                    Ok(found) if found.is_dir() => {
+                        destination_folders.insert(key.into_owned(), (&found).into());
+                        break;
+                    }
+                    Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
+                    _ => {
+                        return Err(Error::new("stale_plan", t!("the folder was replaced after the preview"))
+                            .recovery("preview_again"));
+                    }
+                }
+            }
+        }
+    }
+    Ok(destination_folders)
+}
+
+pub(crate) fn check_destination(folders: &BTreeMap<String, Fingerprint>, target: &str) -> crate::Result<()> {
+    if !folders.is_empty() && is_elsewhere(target) {
+        for parent in Path::new(target).ancestors().skip(1) {
+            let Some(expected) = folders.get(parent.to_string_lossy().as_ref()) else { continue };
+            if !stat(parent).is_ok_and(|found| found.is_dir() && expected.same_identity(&(&found).into())) {
+                return Err(
+                    Error::new("stale_plan", t!("the folder was replaced after the preview")).recovery("preview_again")
+                );
+            }
+            break;
+        }
+    }
+    Ok(())
+}
+
 /// The first parent of a full path that exists but isn't a folder.
 pub(crate) fn blocked_parent(path: &str) -> Option<String> {
     let mut parents: Vec<&Path> = Path::new(path).ancestors().skip(1).collect();
@@ -176,9 +219,13 @@ fn part(to: &Path) -> PathBuf {
 }
 
 /// Moves a file to another disk. The original goes only when the copy is complete.
-pub(crate) fn move_across(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn move_across(
+    from: &Path,
+    to: &Path,
+    before_publish: impl FnOnce(&Path) -> io::Result<()>,
+) -> io::Result<()> {
     let original = crate::Fingerprint::from(&stat(from)?);
-    copy_new(from, to)?;
+    copy_new(from, to, before_publish)?;
     let published = crate::Fingerprint::from(&stat(to)?);
     // The new name has to be on disk before the original goes, and so do the folders that were made for it.
     let disk = stat(to)?.device;
@@ -233,7 +280,11 @@ fn finish_move(
 }
 
 /// Copies a file to a name that nothing has. It has that name only once it is complete.
-pub(crate) fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
+pub(crate) fn copy_new<T>(
+    from: &Path,
+    to: &Path,
+    before_publish: impl FnOnce(&Path) -> io::Result<T>,
+) -> io::Result<T> {
     let before = stat(from)?;
     if !before.is_file() {
         return Err(io::Error::other(t!("it is not a file")));
@@ -250,7 +301,9 @@ pub(crate) fn copy_new(from: &Path, to: &Path) -> io::Result<()> {
         if (now.size, now.mod_time) != (before.size, before.mod_time) || stat(&part)?.size != before.size {
             return Err(io::Error::other(t!("it changed while it was being copied")));
         }
-        rename_new(&part, to)
+        let result = before_publish(&part)?;
+        rename_new(&part, to)?;
+        Ok(result)
     };
     copy().inspect_err(|_| {
         let _ = std::fs::remove_file(&part);
@@ -334,7 +387,7 @@ mod tests {
         if rustix::fs::setxattr(&from, "user.xdg.tags", b"Work", rustix::fs::XattrFlags::empty()).is_err() {
             return;
         }
-        super::copy_new(&from, &to).unwrap();
+        super::copy_new(&from, &to, |_| Ok(())).unwrap();
         let mut value = [0; 8];
         let size = rustix::fs::getxattr(&to, "user.xdg.tags", &mut value).unwrap();
         assert_eq!(&value[..size], b"Work");
@@ -348,7 +401,7 @@ mod tests {
             let to = temp.path().join("b");
             std::fs::write(&from, "one").unwrap();
             let original = crate::Fingerprint::from(&super::stat(&from).unwrap());
-            super::copy_new(&from, &to).unwrap();
+            super::copy_new(&from, &to, |_| Ok(())).unwrap();
             let published = crate::Fingerprint::from(&super::stat(&to).unwrap());
             match change {
                 "replace" => {

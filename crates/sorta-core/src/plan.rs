@@ -33,6 +33,11 @@ impl Fingerprint {
         self.same_object(other) && self.size == other.size && self.mod_time == other.mod_time
     }
 
+    /// A newly created file can reuse the number of a deleted one.
+    pub(crate) fn same_identity(&self, other: &Fingerprint) -> bool {
+        self.same_object(other) && (self.created == 0 || self.created == other.created)
+    }
+
     pub(crate) fn same_object(&self, other: &Fingerprint) -> bool {
         self.device == other.device && self.inode == other.inode
     }
@@ -236,6 +241,9 @@ pub struct Plan {
     pub root: String,
     pub mode: Mode,
     pub root_fingerprint: Fingerprint,
+    /// Existing ancestors of external destinations at preview time.
+    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
+    pub destination_folders: BTreeMap<String, Fingerprint>,
     pub created_at: Timestamp,
     pub operations: Vec<Operation>,
     /// The rules that the operations are by, each written as a rules file of its own.

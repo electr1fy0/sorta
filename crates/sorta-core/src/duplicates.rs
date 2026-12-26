@@ -55,12 +55,6 @@ pub(crate) fn find(
             Some(keeper) => keeper.clone(),
             None => original(&members).map(|file| file.rel.clone()).unwrap_or_default(),
         };
-        let mut inodes = HashSet::new();
-        if members.iter().any(|file| !inodes.insert(file.fingerprint.inode)) {
-            found.warnings.push(format!(
-                "Duplicate group {id} contains hard-linked files; moving one link may not free disk space"
-            ));
-        }
         found.groups.push(group_of(id.clone(), keeper.clone(), &members));
         let extras = extras(&members, &keeper, &originals);
         for file in members.into_iter().filter(|file| file.rel != keeper) {

@@ -1,4 +1,7 @@
 {
+  "Redo": "Rétablir",
+  "Redo leaves restored files in place": "Rétablir laisse les fichiers restaurés en place",
+  "Redo does not recreate backup copies": "Rétablir ne recrée pas les copies de sauvegarde",
   "the copy needs a different folder": "la copie doit être dans un autre dossier",
   "kept the copy at {path} because the original could not be verified": "copie conservée dans {path} car l’original n’a pas pu être vérifié",
   "couldn't read the text": "impossible de lire le texte",
