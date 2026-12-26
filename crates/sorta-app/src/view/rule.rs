@@ -514,9 +514,16 @@ fn same_files(app: &App, k: &Kit, preview: &Preview, head: El) -> El {
     let (sure, sure_count) = copies(app, k, preview, false);
     let (also, also_count) = copies(app, k, preview, true);
     let shown = app.rule.shown;
-    let more = sure_count.max(also_count).saturating_sub(shown);
+    let open = preview.plan.folder_copies.iter().filter(|copy| app.rule.open_copies.contains(&copy.folder));
+    let inside = open.map(|copy| {
+        let gone = preview.hits.iter().filter(|one| copy.files.contains(&one.file)).count();
+        gone + copy.differ.len()
+    });
+    let longest = inside.fold(sure_count.max(also_count), usize::max);
+    let more = longest.saturating_sub(shown);
     let more = (more > 0).then(|| {
-        let more = Button::new(t!("Show {files} more", files = more.min(PAGE))).variant(ButtonVariant::GhostMuted);
+        let more = Button::new(t!("Show {files} more", files = rows::files(more.min(PAGE))))
+            .variant(ButtonVariant::GhostMuted);
         row().child(more.on_press(|app: &mut App| app.rule.shown += PAGE).build(k).key("rule-more"))
     });
     let also = (also_count > 0).then(|| {
@@ -582,8 +589,9 @@ fn found(app: &App, k: &Kit, preview: &Preview) -> El {
         let chosen = preview.plan.operations.iter().filter(|op| !op.optional && rule.is_ticked(&op.source)).count();
         let all = (preview.hits.iter().any(|hit| hit.changes && !hit.optional) && !rule.template && rule.is_said())
             .then(|| {
-                Checkbox::new(rule.unticked.is_empty())
-                    .indeterminate(!rule.unticked.is_empty() && chosen > 0 && chosen < changing)
+                // Not by what was unticked, which can name files that the rule has since stopped taking.
+                Checkbox::new(chosen == changing)
+                    .indeterminate(chosen > 0 && chosen < changing)
                     .label(t!("All of them"))
                     .hide_label()
                     .on_toggle(App::tick_files)
@@ -1029,7 +1037,7 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
                 .build(k)
                 .key("choose-place");
             // Next to the folder there would be no room for a longer path.
-            let refused = app.rule.refused().map(|why| warning(k, why));
+            let refused = app.rule.refused_in(&rule.folder.text).map(|why| warning(k, why));
             let zipped = (act == Act::Compress)
                 .then(|| note(t!("A zip with this name. The files go to the Trash, so Undo can bring them back.")));
             let split = row().child(split_select(app).build_trigger(k));
@@ -1098,9 +1106,8 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
                 .label(t!("Copy to"))
                 .placeholder(t!("~/Backup"));
             let folder = folder.on_edit(|app: &mut App| app.rule.copy_to.get_or_insert_default());
-            let root = (!app.rule.template).then_some(app.rule.root.as_path());
             let typed = app.rule.copy_to.as_ref().map(|folder| folder.text.as_str());
-            below = typed.and_then(|typed| sorta_core::refused_folder(root, typed)).map(|why| warning(k, why));
+            below = typed.and_then(|typed| app.rule.refused_in(typed)).map(|why| warning(k, why));
             content.child(verb(t!("Keep a copy in"))).child(part(k, folder, "rule-copy"))
         }
         Act::Run => {

@@ -69,10 +69,13 @@ impl App {
     }
 
     pub fn set_right_click(&mut self, on: bool) {
-        self.settings.no_right_click = !on;
-        self.save_settings();
-        if let Err(e) = if on { add() } else { remove() } {
-            self.settings_note = Some(t!("Couldn't change the right-click menu: {error}", error = e));
+        // The switch only moves if the menu did, so that the next start agrees with it.
+        match if on { add() } else { remove() } {
+            Ok(()) => {
+                self.settings.no_right_click = !on;
+                self.save_settings();
+            }
+            Err(e) => self.settings_note = Some(t!("Couldn't change the right-click menu: {error}", error = e)),
         }
     }
 }

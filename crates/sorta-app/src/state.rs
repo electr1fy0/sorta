@@ -1433,7 +1433,28 @@ impl App {
     /// Hands files back to the rules that were put back or that the user moved.
     pub fn sort_changes_again(&mut self, ids: Vec<String>) {
         if !self.is_applying() {
-            self.change(t!("Sorting again…"), move |sorta, job| each(&ids, |id| sorta.sort_again(id, None, job)));
+            let cancel = self.begin(t!("Sorting again…").to_owned());
+            self.run(move |sorta, link| {
+                let progress = folder_reporter(link.clone(), u64::MAX);
+                let job = Job { cancelled: Some(&cancel), progress: Some(&progress) };
+                // The newest first, which is how they are taken back.
+                let made = std::cell::RefCell::new(Vec::new());
+                let result = each(&ids, |id| {
+                    let record = sorta.sort_again(id, None, &job)?;
+                    if record.can_undo() {
+                        made.borrow_mut().insert(0, record.id.clone());
+                    }
+                    Ok(record)
+                });
+                let made = made.into_inner();
+                link.send(move |app| {
+                    app.changed(result);
+                    // One Undo takes back all of them, not only the first.
+                    if let Some(finished) = app.folder.finished.as_mut().filter(|_| made.len() > 1) {
+                        finished.undo = made;
+                    }
+                });
+            });
         }
     }
 
@@ -2447,6 +2468,8 @@ fn each(ids: &[String], work: impl Fn(&str) -> Result<Record>) -> Result<Record>
             (Ok(record), Some(all)) => {
                 all.operations.extend(record.operations);
                 all.skipped.extend(record.skipped);
+                all.notes.extend(record.notes);
+                all.warnings.extend(record.warnings);
             }
             // The ones before stay done.
             (Err(e), Some(_)) if e.code == "cancelled" => break,

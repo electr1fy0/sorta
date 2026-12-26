@@ -97,7 +97,13 @@ fn line(app: &App, k: &Kit, at: usize, plan: &Plan, op: &Operation) -> El {
         .role("listitem")
         .key(format!("jump-hit:{which}"))
         .child_if(check)
-        .child(files::thumbnail(app, k, &path))
+        // The window of the bar has no room for a preview. Elsewhere than on a Mac, where the system shows it, a
+        // press would open one in Sorta's other window, which may be closed.
+        .child(if app.jump.window && !cfg!(target_os = "macos") {
+            files::small_picture(app, k, &path)
+        } else {
+            files::thumbnail(app, k, &path)
+        })
         .child(words)
 }
 

@@ -21,7 +21,8 @@ pub fn kind(app: &App, file: &str) -> &'static Icon {
     let ending = file_name(file).rsplit_once('.').map_or(String::new(), |(_, ending)| ending.to_lowercase());
     match ending.as_str() {
         // Only a folder needs a look at the disk, and most names have an ending.
-        "" if app.place_of(file).is_dir() => accent::tinted(&objects::FOLDER),
+        // No name at all would look at the folder on screen.
+        "" if !file.is_empty() && app.place_of(file).is_dir() => accent::tinted(&objects::FOLDER),
         _ => objects::file(&ending),
     }
 }

@@ -3595,3 +3595,126 @@ fn the_way_back_from_rules_leads_to_where_they_were_opened_from() {
     ui.click("folder-rules");
     assert_eq!(ui.app().rules.document.as_ref().unwrap().config.ignore, ["*.psd"]);
 }
+
+#[test]
+fn all_of_them_is_ticked_whatever_was_unticked_before() {
+    let mut ui = Ui::open();
+    ui.open_rules();
+    ui.click("add-rule");
+    ui.ask("Name", "beach");
+    ui.rt.update(|app, _| app.rule.folder = TextEdit::new("Trips"));
+    ui.rt.update(|app, _| app.try_rule());
+    ui.look();
+    let said = |ui: &mut Ui| ui.app().rule.ready();
+    let all = said(&mut ui);
+    assert!(all > 0);
+    // A file that was unticked and that the rule no longer takes.
+    ui.app_mut().rule.unticked.insert("gone.txt".into());
+    ui.wait();
+    let tree = ui.rt.accessibility_tree();
+    let tick = tree.nodes.iter().find(|(_, node)| node.label() == Some("All of them")).expect("the box");
+    assert_eq!(tick.1.toggled(), Some(rune::a11y::Toggled::True));
+    ui.click("tick-all");
+    assert_eq!(said(&mut ui), 0, "they were all ticked, so this unticks them");
+}
+
+#[test]
+fn a_folder_without_rules_has_none_to_keep_as_a_template() {
+    let mut ui = Ui::open();
+    ui.open_rules();
+    ui.click("rules-more-trigger");
+    assert!(ui.sees("save-folder-template"));
+    ui.press(Key::Escape);
+    ui.rt.update(|app, _| app.start_over());
+    ui.app().sorta.save_templates(&[]).unwrap();
+    ui.rt.update(|app, _| app.save_rules(|config| config.rules.clear()).unwrap());
+    ui.wait();
+    ui.click("rules-more-trigger");
+    assert!(ui.sees("start-over") && !ui.sees("save-folder-template"));
+}
+
+#[test]
+fn one_undo_takes_back_all_that_was_sorted_again() {
+    let mut ui = Ui::open();
+    let sorta = ui.app().sorta.clone();
+    // Two changes with a file each, both put back.
+    let undone: Vec<String> = ["beach.jpg", "Rain sounds.mp3"]
+        .into_iter()
+        .map(|name| {
+            let job = sorta_core::Job::default();
+            let request = sorta_core::Request { root: ui.downloads.clone(), ..Default::default() };
+            let plan = sorta.plan_sort(&request, &job).unwrap();
+            let ids = plan.operations.iter().filter(|op| op.source == name).map(|op| op.id.clone()).collect();
+            let record = sorta.apply(&plan, Some(&ids), &job).unwrap();
+            sorta.apply(&sorta.undo_plan(&record.id).unwrap(), None, &job).unwrap();
+            record.id
+        })
+        .collect();
+    ui.rt.update(move |app, _| app.sort_changes_again(undone));
+    ui.wait();
+    let done = ui.app().folder.finished.as_ref().unwrap();
+    assert_eq!(done.undo.len(), 2, "{}", done.sentence());
+}
+
+#[test]
+fn undo_outside_the_folder_leaves_its_choices_alone() {
+    let mut ui = Ui::open();
+    ui.rt.update(|app, _| app.choose_folder("beach.jpg", "Trips"));
+    ui.wait();
+    assert!(ui.app().can_unchoose());
+    let plan = ui.downloads.with_file_name("plan.pdf");
+    std::fs::write(&plan, "plan").unwrap();
+    ui.history();
+    ui.rt.drop_files(vec![plan.clone()], Some((500.0, 300.0)));
+    ui.wait();
+    assert!(!plan.exists() && ui.app().page == Page::History);
+    ui.shortcut(Key::Text("z".into()));
+    assert!(plan.exists(), "the drop is what was done last");
+    assert!(ui.app().can_unchoose(), "nothing that isn't on screen changes");
+}
+
+#[cfg(not(target_os = "macos"))]
+#[test]
+fn a_picture_in_the_window_of_the_bar_is_no_button() {
+    let mut ui = Ui::showing(scenes::demo(), crate::view::jump::window);
+    ui.rt.update(|app, _| {
+        assert!(app.open_jump_window());
+        app.jump.query = TextEdit::new("jpg to Trips");
+        app.jump_typed();
+    });
+    ui.wait();
+    assert!(!ui.app().jump.plans.is_empty() && !ui.sees("look:beach.jpg"));
+    let full = ui.downloads.join("beach.jpg");
+    assert!(!ui.sees(&format!("look:{}", full.display())));
+}
+
+#[test]
+fn all_of_a_long_copied_folder_can_be_shown() {
+    let mut ui = Ui::open();
+    for folder in ["shoot", "shoot - Copy"] {
+        std::fs::create_dir(ui.downloads.join(folder)).unwrap();
+        for i in 0..crate::builder::PAGE + 5 {
+            std::fs::write(ui.downloads.join(format!("{folder}/{i:03}.txt")), format!("number {i}")).unwrap();
+        }
+    }
+    ui.start(scenes::find_copies);
+    let folder = ui.app().rule.preview.as_ref().unwrap().plan.folder_copies[0].folder.clone();
+    ui.app_mut().rule.open_copies.insert(folder);
+    ui.wait();
+    assert!(ui.sees("rule-more"), "the last files of the folder are cut off");
+}
+
+#[test]
+fn a_folder_to_copy_into_is_checked_in_every_searched_folder() {
+    let mut ui = Ui::open();
+    ui.open_rules();
+    ui.click("add-rule");
+    let home = ui.app().home.clone();
+    let downloads = ui.downloads.clone();
+    let rule = &mut ui.app_mut().rule;
+    rule.root = home;
+    rule.all = true;
+    rule.folders_searched = vec![(downloads, "Downloads".into())];
+    assert_eq!(rule.refused_in("Backup"), None);
+    assert!(rule.refused_in("~/.ssh").is_some());
+}

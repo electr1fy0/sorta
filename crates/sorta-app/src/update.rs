@@ -106,7 +106,7 @@ impl App {
     /// Restarts into the new version, unless files are being moved.
     pub fn restart_to_update(&mut self) {
         let Some(handle) = HANDLE.get().filter(|_| self.updates.is_ready()) else { return };
-        if self.is_applying() {
+        if self.is_applying() || self.drops.is_busy() {
             self.notice = Some(t!("Sorta is still moving files. Restart it when that is done.").into());
         } else if updater().is_some_and(Updater::restarts_after_exit) {
             handle.quit();

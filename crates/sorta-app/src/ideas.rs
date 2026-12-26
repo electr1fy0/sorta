@@ -74,8 +74,9 @@ pub fn ideas(query: &str) -> Vec<Idea> {
         if is_type(rest) {
             push(Ask::NotType, &ending(rest));
         }
-        if is_site(rest) {
-            push(Ask::NotFrom, rest);
+        let site = rest.to_lowercase();
+        if is_site(&site) {
+            push(Ask::NotFrom, &site);
         }
         push(Ask::NotName, rest);
         push(Ask::NotText, rest);

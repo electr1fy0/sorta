@@ -8,10 +8,10 @@ use rune::{El, GrowthSpec, Key, KeyEvent, Mods, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, TextInput, glyphs};
 use sorta_core::{Operation, Record};
 
-use super::files::{kind, small_picture};
+use super::files::small_picture;
 use super::folder::{group_name, symbol};
 use super::pages::{scrolling, sheet};
-use super::{ChildIf, Quiet, SEARCH, centered_under, drawings, label, small};
+use super::{ChildIf, Quiet, SEARCH, accent, centered_under, drawings, label, objects, small};
 use crate::history::{At, Entry, Group, Line, day, day_name, note, now};
 use crate::rows::{GroupIcon, file_name, files};
 use crate::rule::{files_in_list, title_of};
@@ -312,7 +312,10 @@ fn line(app: &App, at: At, words: &str, note: String, undone: bool, indent: f32,
     let picture = match &now.path {
         Some(path) => small_picture(app, k, &path.to_string_lossy()),
         None => {
-            let symbol = icon(kind(app, &op.destination), 24.0);
+            // The file isn't there to ask, and its path is not in the folder on screen.
+            let ending = op.destination.rsplit_once('.').map_or("", |(_, ending)| ending).to_lowercase();
+            let symbol = if op.folder { accent::tinted(&objects::FOLDER) } else { objects::file(&ending) };
+            let symbol = icon(symbol, 24.0);
             row().w(MARK).min_w(MARK).h(MARK).center_y().justify_center().child(symbol)
         }
     };

@@ -433,11 +433,14 @@ fn more_button(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
             .label(t!("More"))
             .placement(Placement::BottomEnd)
             .open(true)
-            .on_close(|app: &mut App| app.rules.more = false)
-            .item(item(t!("Save these rules as a template\u{2026}"), "save-folder-template", |app, tx| {
+            .on_close(|app: &mut App| app.rules.more = false);
+        // Without rules there is nothing to make one of.
+        if app.rules.document.as_ref().is_some_and(|document| !document.config.rules.is_empty()) {
+            menu = menu.item(item(t!("Save these rules as a template\u{2026}"), "save-folder-template", |app, tx| {
                 app.name_folder_template();
                 tx.focus("template-new-name", true);
             }));
+        }
         if app.rules.document.as_ref().is_some_and(|document| !document.config.ignore.is_empty()) {
             menu = menu.item(item(t!("Copy Never touch list"), "copy-ignore", |app, tx| {
                 if let Some(document) = &app.rules.document {

@@ -192,9 +192,11 @@ impl Command {
             Command::Apply if app.looking_back().is_some() => app.put_back_to_then(),
             Command::Apply => app.apply(),
             // A folder that was chosen after a move is what was done last.
-            Command::Undo if app.can_unchoose() => app.unchoose(),
+            // Only on the folder's page, or it would change a list that nobody sees.
+            Command::Undo if app.page == Page::Folder && app.can_unchoose() => app.unchoose(),
             Command::Undo => {
-                let redo = app.folder.finished.as_ref().map(|done| done.redo.clone()).unwrap_or_default();
+                let done = app.folder.finished.as_ref().filter(|_| app.page == Page::Folder);
+                let redo = done.map(|done| done.redo.clone()).unwrap_or_default();
                 if !redo.is_empty() {
                     app.redo(redo);
                 } else {

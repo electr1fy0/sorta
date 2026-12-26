@@ -7,7 +7,7 @@ use sorta_core::i18n::tr;
 use sorta_core::{n, t};
 
 use super::pages::ARROW;
-use super::{drawings, label, small};
+use super::{accent, drawings, label, small};
 
 /// A time at which the first picture says the most, for when nothing moves.
 pub const RESTING: f64 = 1.5;
@@ -123,7 +123,7 @@ pub fn chat(k: &Kit) -> El {
         .py(9.0)
         .radius(16.0)
         .fill(k.c.bg_accent)
-        .child(text(t!("Sort my Downloads")).font(k.ty.ui_medium).color(rune::Color::WHITE));
+        .child(text(t!("Sort my Downloads")).font(k.ty.ui_medium).color(accent::mark(k.c.bg_accent)));
     let answer = row()
         .px(14.0)
         .py(8.0)

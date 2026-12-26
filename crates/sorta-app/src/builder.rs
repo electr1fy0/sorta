@@ -807,17 +807,19 @@ impl RuleEditor {
 
     /// Why nothing may go to a folder that the rule names, as soon as it is typed.
     pub fn refused(&self) -> Option<String> {
-        let root = (!self.template).then_some(self.root.as_path());
         let moves = (self.moves || self.compress).then_some(&self.folder);
-        let mut typed = moves.into_iter().chain(&self.copy_to);
-        typed.find_map(|folder| {
-            if !self.all {
-                return sorta_core::refused_folder(root, &folder.text);
-            }
-            // A folder inside each one has to be fine in all of them.
-            let mut roots = self.folders_searched.iter();
-            roots.find_map(|(path, _)| sorta_core::refused_folder(Some(path), &folder.text))
-        })
+        moves.into_iter().chain(&self.copy_to).find_map(|folder| self.refused_in(&folder.text))
+    }
+
+    /// The same for one of them.
+    pub fn refused_in(&self, folder: &str) -> Option<String> {
+        if !self.all {
+            let root = (!self.template).then_some(self.root.as_path());
+            return sorta_core::refused_folder(root, folder);
+        }
+        // A folder inside each one has to be fine in all of them.
+        let mut roots = self.folders_searched.iter();
+        roots.find_map(|(path, _)| sorta_core::refused_folder(Some(path), folder))
     }
 
     /// Whether nothing says yet which files it is for.

@@ -349,6 +349,7 @@ impl App {
     /// Changes the rule in the folders that are ticked too, or in none.
     pub fn update_folders(&mut self, update: bool) {
         let Some(changed) = self.templates.changed.take() else { return };
+        self.templates.error = None;
         for (folder, _) in changed.folders.iter().filter(|(_, ticked)| update && *ticked) {
             let updated = self.sorta.config(Some(folder), &Rules::Automatic).and_then(|document| {
                 let mut config = document.config.clone();
@@ -364,7 +365,10 @@ impl App {
             });
             if let Err(e) = updated {
                 let name = file_name(&folder.to_string_lossy()).to_owned();
-                self.templates.error = Some(format!("{} {}", t!("{name} keeps its rule.", name = name), sentence(&e)));
+                let why = format!("{} {}", t!("{name} keeps its rule.", name = name), sentence(&e));
+                // Each folder that keeps its rule is said.
+                let said = self.templates.error.take().map_or(why.clone(), |said| format!("{said} {why}"));
+                self.templates.error = Some(said);
             }
         }
         self.load_rules(self.rules.root.clone());
