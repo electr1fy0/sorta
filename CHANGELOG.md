@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+### Added
+
+- A way back from a folder's rules: an arrow at the top (⌘[ on a Mac, Alt+Left elsewhere) returns to the folder, or to where you came from, and the folder's name in the title opens it.
+
 ## 0.20.0
 
 A calmer sidebar, going back in time that stays readable with many files, long names you can still tell apart, and Sorta follows more of what Windows, Linux and Mac apps do. Many fixes make moving, undoing and recovering files safer.
