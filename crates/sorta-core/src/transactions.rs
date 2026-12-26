@@ -1238,7 +1238,8 @@ fn name_entries(root: &Path, operations: &mut [Operation], job: &Job) -> Result<
 }
 
 fn zip_has(root: &Path, op: &Operation) -> bool {
-    pack::is_fine(&op.zip) && pack::holds(&paths::on_disk(root, &op.zip), &op.entry, &op.fingerprint.sha256)
+    pack::is_fine(&op.zip)
+        && pack::holds(&paths::on_disk(root, &op.zip), &op.entry, &op.fingerprint.sha256, op.fingerprint.size)
 }
 
 /// Brings back a file that is only in its zip now.
@@ -1257,13 +1258,13 @@ fn out_of_zip(plan_id: &str, op: &Operation) -> Operation {
 
 /// Takes out of zips what an interrupted change put into them, as far as the files are still where they were.
 fn take_back_packed(root: &Path, record: &Record) {
-    let mut zips: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+    let mut zips: BTreeMap<&str, Vec<(&str, &str, u64)>> = BTreeMap::new();
     for op in record.operations.iter().filter(|op| !op.zip.is_empty() && pack::is_fine(&op.zip)) {
         let _ = std::fs::remove_file(pack_temp(&paths::on_disk(root, &op.zip), &record.id));
         // Only if the file itself is still there: something else under its name doesn't make the zip's copy spare.
         let original = stat(&paths::on_disk(root, &op.source));
         if original.is_ok_and(|found| op.fingerprint.same_metadata(&(&found).into())) {
-            zips.entry(&op.zip).or_default().push((&op.entry, &op.fingerprint.sha256));
+            zips.entry(&op.zip).or_default().push((&op.entry, &op.fingerprint.sha256, op.fingerprint.size));
         }
     }
     for (zip, files) in zips {
@@ -1665,14 +1666,14 @@ impl<'a> Mover<'a> {
     /// Takes out of zips what didn't go to the Trash after all, and what an undo brought back.
     fn unpack(&mut self) {
         let undo = self.record.undo_of.is_some();
-        let mut zips: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+        let mut zips: BTreeMap<&str, Vec<(&str, &str, u64)>> = BTreeMap::new();
         for (n, op) in self.record.operations.iter().enumerate().filter(|(_, op)| !op.zip.is_empty()) {
             let goes = match undo {
                 true => self.failures[n].is_none(),
                 false => self.failures[n].is_some() && self.packed.contains(&n),
             };
             if self.turn[n] && goes && pack::is_fine(&op.zip) {
-                zips.entry(&op.zip).or_default().push((&op.entry, &op.fingerprint.sha256));
+                zips.entry(&op.zip).or_default().push((&op.entry, &op.fingerprint.sha256, op.fingerprint.size));
             }
         }
         for (zip, files) in zips {
@@ -1732,7 +1733,7 @@ impl<'a> Mover<'a> {
                 match there.then(|| trash::take_back(from, &to)) {
                     Some(Ok(())) => Ok(()),
                     Some(Err(e)) if !zipped || e.kind() == io::ErrorKind::AlreadyExists => Err(e),
-                    _ => pack::extract(&zip(), &op.entry, &to, sha256, time),
+                    _ => pack::extract(&zip(), &op.entry, &to, (sha256, op.fingerprint.size), time),
                 }
             });
             back.map_err(|e| {

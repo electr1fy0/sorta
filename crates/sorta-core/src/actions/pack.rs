@@ -184,17 +184,21 @@ pub(crate) fn add(zip: &Path, files: &[Packing], temp: &Path, created: bool) -> 
     rewrite(zip, temp, files, fill, check)
 }
 
-/// Whether the zip has this very file under this name.
-pub(crate) fn holds(zip: &Path, entry: &str, sha256: &str) -> bool {
+/// Whether the zip has this very file under this name. No more than its size is unpacked, so that an entry that
+/// someone swapped for an endless one can't keep this busy.
+pub(crate) fn holds(zip: &Path, entry: &str, sha256: &str, size: u64) -> bool {
     let Ok(Some(mut archive)) = open(zip) else { return false };
     let Ok(file) = archive.by_name(entry) else { return false };
-    digest(file, io::sink()).is_ok_and(|found| found == sha256)
+    digest(file.take(size.saturating_add(1)), io::sink()).is_ok_and(|found| found == sha256)
 }
 
 /// Takes files out of a zip again, if it still has them as they were. A zip that has nothing left goes.
-pub(crate) fn remove(zip: &Path, files: &[(&str, &str)], temp: &Path, created: bool) -> io::Result<()> {
-    let gone: HashSet<&str> =
-        files.iter().filter(|(entry, sha256)| holds(zip, entry, sha256)).map(|(entry, _)| *entry).collect();
+pub(crate) fn remove(zip: &Path, files: &[(&str, &str, u64)], temp: &Path, created: bool) -> io::Result<()> {
+    let gone: HashSet<&str> = files
+        .iter()
+        .filter(|(entry, sha256, size)| holds(zip, entry, sha256, *size))
+        .map(|(entry, ..)| *entry)
+        .collect();
     let Some(mut old) = open(zip)?.filter(|_| !gone.is_empty()) else { return Ok(()) };
     if created && gone.len() == old.len() && old.comment().is_empty() {
         return fs::remove_file(zip);
@@ -213,7 +217,13 @@ pub(crate) fn remove(zip: &Path, files: &[(&str, &str)], temp: &Path, created: b
 }
 
 /// Writes a file of the zip back to `to`, where nothing may be.
-pub(crate) fn extract(zip: &Path, entry: &str, to: &Path, sha256: &str, mod_time: i64) -> io::Result<()> {
+pub(crate) fn extract(
+    zip: &Path,
+    entry: &str,
+    to: &Path,
+    (sha256, size): (&str, u64),
+    mod_time: i64,
+) -> io::Result<()> {
     let mut archive = open(zip)?.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
     let file = archive.by_name(entry)?;
     // Older archives contain default permissions. Never grant wider access
@@ -221,7 +231,8 @@ pub(crate) fn extract(zip: &Path, entry: &str, to: &Path, sha256: &str, mod_time
     #[cfg(unix)]
     let mode = file.unix_mode();
     let mut new = super::create_private(to)?;
-    let written = digest(file, &mut new).and_then(|found| {
+    // It can't fill the disk with more than the file was.
+    let written = digest(file.take(size.saturating_add(1)), &mut new).and_then(|found| {
         if found != sha256 {
             return Err(io::Error::other("the zip doesn't read back"));
         }
@@ -243,4 +254,23 @@ pub(crate) fn extract(zip: &Path, entry: &str, to: &Path, sha256: &str, mod_time
 /// Whether this can be where a record put something.
 pub(crate) fn is_fine(zip: &str) -> bool {
     is_elsewhere(zip) || paths::validate(zip).is_ok()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_entry_that_grew_is_not_unpacked_past_the_size_of_the_file() {
+        let dir = tempfile::tempdir().unwrap();
+        let (zip, out) = (dir.path().join("a.zip"), dir.path().join("out"));
+        let mut writer = ZipWriter::new(File::create(&zip).unwrap());
+        writer.start_file("a", SimpleFileOptions::default()).unwrap();
+        writer.write_all(&vec![0; 1 << 20]).unwrap();
+        writer.finish().unwrap();
+        let whole = digest(&vec![0; 1 << 20][..], io::sink()).unwrap();
+        assert!(holds(&zip, "a", &whole, 1 << 20));
+        assert!(!holds(&zip, "a", &whole, 10));
+        assert!(extract(&zip, "a", &out, (&whole, 10), 0).is_err() && !out.exists());
+    }
 }
