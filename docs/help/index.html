@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Describes Sorta 0.18.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<!-- Describes Sorta 0.19.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -665,17 +665,23 @@ article.fold + article:not(.fold) { margin-top: 34px; }
       <div><dt><code>to Bills</code></dt><dd>Where they go. <code>-&gt; Bills</code> does the same, and you can start with <code>move</code>, <code>put</code> or <code>send</code>.</dd></div>
       <div><dt><code>copy to ~/Dropbox/Scans</code></dt><dd>Leaves a copy there.</dd></div>
       <div><dt><code>tag them Red</code></dt><dd>Adds a Finder tag, on a Mac.</dd></div>
-      <div><dt><code>replace IMG_ with Scan_</code></dt><dd>Changes part of the name. Also <code>clean up the names</code> and <code>lowercase</code>.</dd></div>
+      <div><dt><code>replace IMG_ with Scan_</code></dt><dd>Changes part of the name. Also <code>clean up the names</code>, <code>lowercase</code> and <code>rename to title case</code>.</dd></div>
       <div><dt><code>excel files</code></dt><dd>Everyday names for types work, such as <code>word documents</code>.</dd></div>
       <div><dt><code>except invoices</code></dt><dd>Leaves those out. Also <code>not</code> and <code>without</code>.</dd></div>
+      <div><dt><code>leave pdfs newer than 3 days alone</code></dt><dd>Those files stay, and the rules below don’t get them.</dd></div>
+      <div><dt><code>compress files older than a year into Archive/{year}</code></dt><dd>One zip for each year.</dd></div>
+      <div><dt><code>convert heic to jpg</code></dt><dd>New pictures from old ones.</dd></div>
+      <div><dt><code>remove the tag Urgent from pdfs</code></dt><dd>Finder tags, on a Mac.</dd></div>
+      <div><dt><code>keep PDFs, trash the rest</code></dt><dd>Next to a trash, <code>keep</code>, <code>leave</code> and <code>spare</code> leave files out. <code>the rest</code> and <code>everything else</code> mean every other file.</dd></div>
       <div><dt><code>pdfs or older than a year</code></dt><dd>With <code>or</code>, one of the two is enough.</dd></div>
       <div><dt><code>mostly images</code></dt><dd>For whole folders, as in <code>folders that are mostly images to Albums</code>.</dd></div>
       <div><dt><code>throw away zips</code></dt><dd>The same as <code>zips to Trash</code>.</dd></div>
       <div><dt><code>by year</code></dt><dd>Or <code>by month</code>, <code>by day</code>.</dd></div>
       <div><dt><code>including subfolders</code></dt><dd>Looks in the folders inside too.</dd></div>
-      <div><dt><code>named &quot;to do&quot;</code></dt><dd>Quotes keep words together that would otherwise mean something.</dd></div>
+      <div><dt><code>named &quot;to do&quot;</code></dt><dd>Quotes, double or single, keep words together that would otherwise mean something.</dd></div>
     </dl>
     <p>Sorta doesn’t know how big or old you mean by <code>big</code>, <code>large</code>, <code>old</code> or <code>recent</code>. Say <code>larger than 100 MB</code>, <code>older than a year</code> or <code>newer than a week</code> instead.</p>
+    <p>Some things can’t be said in a sentence yet, and then nothing moves: <code>do not</code>, <code>never</code>, <code>except the newest</code>, <code>except old ones</code>, <code>1 year and 6 months</code> and words such as <code>modified</code>. Nothing goes to the Trash by <code>from yesterday</code> or <code>from last year</code> either.</p>
     <p>Under the search, each part of your sentence shows what Sorta took it to mean, such as <b class="ui">Type is</b> .pdf or <b class="ui">Move to</b> Work. Press a part to change it, to <b class="ui">Remove</b> it, or to <b class="ui">Use as a name</b>, and the sentence changes with it. With the keyboard, <kbd>Tab</kbd> to a part and press Return. On a Mac, <kbd>Tab</kbd> only gets there with <b>Keyboard navigation</b> on, in System Settings under Keyboard. <kbd>⌘ K</kbd> (<kbd>Ctrl K</kbd>) reads the same sentences and shows the same parts.</p>
     <p>Sorta doesn’t guess. Other words that say which files, as in <code>invoices to Bills</code>, are looked for in file names, and their part says so. Words that it can’t place are listed as <b class="ui">Not used</b>, and the rule isn’t saved or run until you change or clear them. Parts that can’t go together, such as <code>pdfs to Trash and lowercase</code>, are not used at all. A rule looks in its own folder only, so to name other folders use <kbd>⌘ K</kbd>.</p>
     <p>A sentence has at least two parts, or says what to do. A single word such as <code>invoice</code> is still a search. When you type the start of a folder or website that Sorta knows, it offers the rest, and <kbd>Tab</kbd> takes it.</p>
@@ -834,14 +840,18 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
     <h3>Rename files as they move</h3>
     <p>Add a <a href="#rename">rename action</a> to the rule. A rule can also only rename files and leave them where they are.</p>
   </article>
-  <article class="fold" id="actions">
-    <h3>Copy and run</h3>
+  <article class="fold" id="actions" data-words="action actions zip compress archive convert heic jpg png picture leave alone copy run remove tag">
+    <h3>Compress, convert, copy and more</h3>
     <p>A rule can do more with its files. Add these with <b class="ui">Action</b>.</p>
     <dl class="tiles">
+      <div><dt><b class="ui">Leave alone</b></dt><dd>What fits stays as it is, and the rules below don’t get it. Put it above the rule it is an exception to.</dd></div>
+      <div><dt><b class="ui">Compress into a zip</b></dt><dd>Puts the files into a zip, such as <code>Archive/{year}</code> for one a year. A zip that is already there gets the new files. The files go to the Trash, so you get the space back once you empty it.</dd></div>
+      <div><dt><b class="ui">Convert pictures</b></dt><dd>HEIC, PNG, JPG, TIFF, BMP and WebP become JPG or PNG. The first picture goes to the Trash. GIFs, animations and TIFFs with several pages only move. For HEIC, Windows needs the HEIF and HEVC extensions from the Microsoft Store, and Linux needs libheif or ImageMagick.</dd></div>
+      <div><dt><b class="ui">Remove a Finder tag</b></dt><dd>Takes a tag off, on a Mac.</dd></div>
       <div><dt><b class="ui">Keep a copy in</b></dt><dd>Puts a copy in another folder, such as <code>~/Backup</code>.</dd></div>
       <div><dt><b class="ui">Run</b></dt><dd>Runs a command on each file after the move. In it, <code>$1</code> is the file, or <code>$env:SORTA_FILE</code> on Windows.</dd></div>
     </dl>
-    <p>Undo takes back copies that you haven’t changed. It can’t take back what a command did.</p>
+    <p><b class="ui">Undo</b> takes back copies that you haven’t changed. It brings compressed files and converted pictures back from the Trash, so do it before you empty the Trash. It can’t take back what a command did.</p>
   </article>
   <article class="fold" id="commands-allow">
     <h3>Commands from someone else</h3>
@@ -863,7 +873,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
   </article>
   <article class="fold">
     <h3>Files to never touch</h3>
-    <p>List them under <b class="ui">Never touch</b>, at the bottom of <b class="ui">Rules</b>. It is for your own files, and starts empty. <code>*</code> stands for anything, so <code>*.tmp</code> covers every file that ends in <code>.tmp</code>.</p>
+    <p>List them under <b class="ui">Never touch</b>, above the rules on <b class="ui">Rules</b>. Type or paste names with commas between them, or pick with <b class="ui">Choose files…</b> and <b class="ui">Choose folder…</b>. Click a tag to change it, or its cross to remove it. <b class="ui">Copy Never touch list</b> in the <b>⋯</b> menu copies them all. It is for your own files, and starts empty. <code>*</code> stands for anything, so <code>*.tmp</code> covers every file that ends in <code>.tmp</code>.</p>
   </article>
   <article class="fold" id="patterns" data-words="ignore exclude skip wildcard glob sortaignore gitignore node_modules">
     <h3>Patterns for Never touch</h3>
@@ -930,13 +940,13 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
   </article>
   <article class="fold" id="back-in-time">
     <h3>Go back in time</h3>
-    <p>On a folder’s page, press the clock button or <kbd>⌘ Y</kbd> (<kbd>Ctrl Y</kbd>). Drag the slider to see how the folder looked before earlier sorts. Nothing moves while you look.</p>
+    <p>On a folder’s page, press the button with the backward clock or <kbd>⌘ Y</kbd> (<kbd>Ctrl Y</kbd>). Drag the slider to see how the folder looked before earlier sorts. Nothing moves while you look.</p>
     <p><b class="ui">Put files back</b> makes the folder look that way again. <b class="ui">Undo</b> right after sorts the files again.</p>
     <p>Only what Sorta moved goes back. Files that arrived later stay where they are, and a file that can’t return is drawn with a dashed line and says why.</p>
   </article>
   <article class="fold" id="one-file">
     <h3>Put back just one file</h3>
-    <p>Click a change in <b class="ui">History</b> to see its files, below the folders they went to. Point at a file to see its <b class="ui">Undo</b>. Click a file to show it in its folder.</p>
+    <p>Click a change in <b class="ui">History</b> to see the folders its files went to, and click a folder to see them. <b class="ui">History</b> names the rule that moved them, and a click on the name opens the rule. Point at a file to see its <b class="ui">Undo</b>. Click a file to show it in its folder.</p>
   </article>
   <article class="fold" id="find">
     <h3>Find a file</h3>
@@ -1113,6 +1123,10 @@ sorta say "PDFs to Work" --in ~/Downloads</pre>
     <dl class="tiles">
       <div><dt><code>--move Bills/{year}</code></dt><dd>To a folder. A full path works too.</dd></div>
       <div><dt><code>--trash</code></dt><dd>To the system’s Trash.</dd></div>
+      <div><dt><code>--leave</code></dt><dd>Stays as it is.</dd></div>
+      <div><dt><code>--compress Archive/{year}</code></dt><dd>Into a zip.</dd></div>
+      <div><dt><code>--convert jpg</code></dt><dd>Pictures to JPG, or <code>png</code>.</dd></div>
+      <div><dt><code>--remove-tag Red</code></dt><dd>Take a Finder tag off, on a Mac.</dd></div>
       <div><dt><code>--clean</code></dt><dd>Clean up the names.</dd></div>
       <div><dt><code>--find old --replace new</code></dt><dd>Replace text. Add <code>--regex</code> for a regular expression.</dd></div>
       <div><dt><code>--rename "{date} {name}"</code></dt><dd>Build names from <a href="#blocks">parts</a>.</dd></div>
