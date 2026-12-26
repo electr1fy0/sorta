@@ -38,10 +38,13 @@ const PICTURES: [&str; 10] = ["jpg", "jpeg", "png", "heic", "heif", "tif", "tiff
 const PLAIN: [&str; 4] = ["txt", "md", "csv", "tsv"];
 
 /// The text near the start of a file, with its lines. `ending` is in lower case.
-pub(crate) fn text_of(path: &Path, ending: &str, size: u64) -> String {
+pub(crate) fn text_of(path: &Path, ending: &str, size: u64) -> Option<String> {
     let text = match ending {
-        "pdf" if size <= MAX_PDF_BYTES => Some(pdf(path)),
-        ending if PICTURES.contains(&ending) && size <= MAX_PICTURE_BYTES => sorta_read::picture(path),
+        "pdf" if size <= MAX_PDF_BYTES => Some(pdf(path)?),
+        // Even the shortest supported picture needs at least an eight-byte header.
+        ending if PICTURES.contains(&ending) && (8..=MAX_PICTURE_BYTES).contains(&size) => {
+            Some(sorta_read::picture(path)?)
+        }
         ending if PLAIN.contains(&ending) => plain(path),
         "html" | "htm" => plain(path).map(|page| without_tags(&page)),
         "docx" => packed(path, |name| name == "word/document.xml"),
@@ -55,22 +58,19 @@ pub(crate) fn text_of(path: &Path, ending: &str, size: u64) -> String {
     };
     let mut text = text.unwrap_or_default();
     text.truncate(text.floor_char_boundary(MAX_TEXT_BYTES));
-    text
+    Some(text)
 }
 
-fn pdf(path: &Path) -> String {
+fn pdf(path: &Path) -> Option<String> {
     let file = lopdf::Document::load(path).ok();
     let written = file.as_ref().map(written_in_pdf).unwrap_or_default();
     let letters = written.chars().filter(|c| c.is_alphanumeric()).take(FEW_LETTERS).count();
     // A page with a little writing and no picture is only nearly empty. Reading it from how it looks finds
     // nothing more, and the first time a Mac does that it takes a minute.
     if letters == FEW_LETTERS || letters > 0 && file.is_some_and(|file| !has_pictures(&file)) {
-        return written;
+        return Some(written);
     }
-    match sorta_read::pages(path, SCAN_PAGES) {
-        Some(seen) => written + &seen,
-        None => written,
-    }
+    Some(written + &sorta_read::pages(path, SCAN_PAGES)?)
 }
 
 fn written_in_pdf(file: &lopdf::Document) -> String {
@@ -250,7 +250,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join(name);
         std::fs::write(&path, data).unwrap();
-        text_of(&path, name.rsplit_once('.').unwrap().1, data.len() as u64)
+        text_of(&path, name.rsplit_once('.').unwrap().1, data.len() as u64).unwrap_or_default()
     }
 
     #[test]

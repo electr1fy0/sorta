@@ -7,6 +7,9 @@
 
 use std::path::Path;
 
+#[cfg(target_os = "macos")]
+mod other;
+
 #[cfg_attr(target_os = "macos", path = "mac.rs")]
 #[cfg_attr(windows, path = "windows.rs")]
 #[cfg_attr(not(any(windows, target_os = "macos")), path = "other.rs")]
@@ -39,11 +42,17 @@ mod tests {
             return;
         }
         let data = Path::new(env!("CARGO_MANIFEST_DIR")).join("testdata");
-        let read = [Some(picture(&data.join("scan.png"))), pdftoppm().then(|| pages(&data.join("scan.pdf"), 3))];
-        for text in read.into_iter().flatten() {
-            let text = text.unwrap_or_default().to_lowercase();
+        for name in ["scan.png", "scan.pdf"] {
+            if name.ends_with(".pdf") && !pdftoppm() {
+                continue;
+            }
+            let start = std::time::Instant::now();
+            let path = data.join(name);
+            let read = if name.ends_with(".pdf") { pages(&path, 3) } else { picture(&path) };
+            eprintln!("{name} took {:?}", start.elapsed());
+            let text = read.unwrap_or_else(|| panic!("failed to read {name}")).to_lowercase();
             for word in ["acme", "invoice", "204157", "march"] {
-                assert!(text.contains(word), "{word} isn't in {text:?}");
+                assert!(text.contains(word), "{name}: {word} isn't in {text:?}");
             }
         }
     }

@@ -553,7 +553,14 @@ impl Sorta {
         })?;
         let found: Vec<FoundFile> = found.into_iter().flatten().collect();
         let copies = self.copies(&root.path, "", &config, &found, (&BTreeMap::new(), false), job)?;
-        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
+        let look = Look {
+            cache: &self.details,
+            now: &now,
+            copies: &copies,
+            opened: Default::default(),
+            failed: Default::default(),
+            unread: None,
+        };
         let fits = job.each("rules", &found, |file| {
             config.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look)).map(|_| file.rel.clone())
         })?;
@@ -708,7 +715,14 @@ impl Sorta {
         });
         let first: Vec<FoundFile> = first.collect();
         let copies = self.copies(&root.path, "", &before, &first, (&BTreeMap::new(), false), job)?;
-        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
+        let look = Look {
+            cache: &self.details,
+            now: &now,
+            copies: &copies,
+            opened: Default::default(),
+            failed: Default::default(),
+            unread: None,
+        };
         let taken = job.each("rules", &first, |file| {
             let deep = file.rel.contains('/') && request.max_depth == 0;
             let by = before.rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look))?;
@@ -784,7 +798,14 @@ impl Sorta {
             (&BTreeMap::new(), false),
             &Job::default(),
         )?;
-        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
+        let look = Look {
+            cache: &self.details,
+            now: &now,
+            copies: &copies,
+            opened: Default::default(),
+            failed: Default::default(),
+            unread: None,
+        };
         let mut takes = None;
         let mut verdicts = Vec::new();
         for (i, rule) in config.rules.iter().enumerate() {
@@ -1072,7 +1093,14 @@ impl Draft {
     pub(crate) fn due(&self, files: &[FoundFile], sorta: &Sorta) -> Vec<(String, Duration)> {
         let now = (sorta.clock)();
         let copies = Copies::default();
-        let look = Look { cache: &sorta.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
+        let look = Look {
+            cache: &sorta.details,
+            now: &now,
+            copies: &copies,
+            opened: Default::default(),
+            failed: Default::default(),
+            unread: None,
+        };
         let due = |file: &FoundFile| {
             let rules = self.config.rules.iter().filter(|rule| !rule.off && !rule.folders);
             let due = rules
@@ -1195,26 +1223,27 @@ impl Draft {
                 copies: &copies,
                 opened: Default::default(),
                 unread: request.quick.then_some(&unread),
+                failed: Default::default(),
             };
             // A rule that needs the text ends the search, as it may turn out to be the one.
-            let rule = self
-                .config
-                .rule_for(paths::name(&file.rel), |rule| rule.holds(file, &look) || unread.load(Ordering::Relaxed));
+            let rule = self.config.rule_for(paths::name(&file.rel), |rule| {
+                rule.holds(file, &look) || unread.load(Ordering::Relaxed) || look.failed.load(Ordering::Relaxed)
+            });
             // A new name can also come from the text.
             let named = rule.is_some_and(|rule| rules[rule].names.needs_text());
-            let open = unread.into_inner() || request.quick && named && sorta.details.known_text(file).is_none();
-            (rule, open)
+            let open =
+                unread.load(Ordering::Relaxed) || request.quick && named && sorta.details.known_text(file).is_none();
+            (rule, open, look.failed.into_inner())
         };
-        let chosen: Vec<(Option<usize>, bool)> =
-            if rules.iter().any(|rule| !rule.folders && rule.only_if.read_the_file()) {
-                job.each("rules", &files, choose)?
-            } else {
-                files.iter().map(choose).collect()
-            };
+        let chosen: Vec<_> = if rules.iter().any(|rule| !rule.folders && rule.only_if.read_the_file()) {
+            job.each("rules", &files, choose)?
+        } else {
+            files.iter().map(choose).collect()
+        };
 
         // What goes to the Trash. A file that belongs with an extra copy only goes along if it is one too.
-        let thrown = files.iter().zip(&chosen).filter_map(|(file, (rule, open))| {
-            let rule = rule.filter(|_| !open);
+        let thrown = files.iter().zip(&chosen).filter_map(|(file, (rule, open, failed))| {
+            let rule = rule.filter(|_| !open && !failed);
             let rule = rule.map(|rule| &rules[rule]).filter(|rule| rule.trash)?;
             Some((file.rel.clone(), rule.only_if.extra_copy))
         });
@@ -1222,7 +1251,11 @@ impl Draft {
         let mut wanted = Vec::new();
         let mut moved_by_hand = Vec::new();
         let mut with_rule = HashSet::new();
-        for (i, (file, (rule, open))) in files.into_iter().zip(chosen).enumerate() {
+        for (i, (file, (rule, open, failed))) in files.into_iter().zip(chosen).enumerate() {
+            if failed && !by_hand.contains_key(file.rel.as_str()) {
+                self.skipped.push(Skipped { path: file.rel, reason: t!("couldn't read the text").into() });
+                continue;
+            }
             if open && !by_hand.contains_key(file.rel.as_str()) {
                 if i < asked && !self.inner.contains(&file.rel) {
                     self.pending.push(file.rel);

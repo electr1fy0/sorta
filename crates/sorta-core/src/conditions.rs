@@ -254,6 +254,7 @@ pub(crate) struct Look<'a> {
     pub opened: platform::Opened,
     /// Don't read inside files. A question that needs text which wasn't read before sets this instead, and
     /// then the answer means nothing.
+    pub failed: AtomicBool,
     pub unread: Option<&'a AtomicBool>,
 }
 
@@ -329,7 +330,7 @@ impl Conditions {
             |endings: &[String]| names().iter().filter(|name| ends_in(name, endings)).count() * 2 > names().len();
         let has_name =
             |words: &[String]| names().iter().any(|name| words.iter().any(|word| squash(name).contains(&squash(word))));
-        let says = |list: &[String]| {
+        let says = |list: &[String], wanted: bool| {
             let text = match look.unread {
                 Some(unread) => look.cache.known_text(file).unwrap_or_else(|| {
                     unread.store(true, Ordering::Relaxed);
@@ -337,7 +338,11 @@ impl Conditions {
                 }),
                 None => look.cache.text(file),
             };
-            list.iter().any(|words| text.squashed.contains(&squash(words)))
+            if text.failed {
+                look.failed.store(true, Ordering::Relaxed);
+                return false;
+            }
+            list.iter().any(|words| text.squashed.contains(&squash(words))) == wanted
         };
         let asks: [&dyn Fn() -> Answer; 18] = [
             &|| self.larger_than.map(|limit| (size > limit.0, t!("too small"))),
@@ -365,8 +370,8 @@ impl Conditions {
             &|| (!self.not_tags.is_empty()).then(|| (!tagged(&self.not_tags), t!("with a tag it leaves out"))),
             &|| (!self.from.is_empty()).then(|| (came_from(&self.from), t!("from somewhere else"))),
             &|| (!self.not_from.is_empty()).then(|| (!came_from(&self.not_from), t!("from a site it leaves out"))),
-            &|| (!self.text.is_empty()).then(|| (says(&self.text), t!("without that text"))),
-            &|| (!self.not_text.is_empty()).then(|| (!says(&self.not_text), t!("with text it leaves out"))),
+            &|| (!self.text.is_empty()).then(|| (says(&self.text, true), t!("without that text"))),
+            &|| (!self.not_text.is_empty()).then(|| (says(&self.not_text, false), t!("with text it leaves out"))),
         ];
         let mut answers = asks.iter().filter_map(|ask| ask());
         if self.any {
