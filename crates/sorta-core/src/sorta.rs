@@ -1314,7 +1314,9 @@ impl Draft {
                 continue;
             }
             if rule.is_some_and(|rule| {
-                rules[rule].stay && rules[rule].also.tags.is_empty() && rules[rule].has_named(&file.rel)
+                let (rule, also) = (&rules[rule], &rules[rule].also);
+                let only_names = also.tags.is_empty() && also.untags.is_empty() && !converting(rule, &file);
+                rule.stay && only_names && rule.has_named(&file.rel)
             }) && !request.names.contains_key(&file.rel)
             {
                 continue;

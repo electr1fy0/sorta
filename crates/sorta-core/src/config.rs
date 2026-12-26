@@ -1051,6 +1051,8 @@ type Ages = (Option<Age>, Option<Age>, Option<Age>);
 
 fn ages(value: Option<Value>) -> std::result::Result<Ages, String> {
     let list = match value {
+        // Someone started a condition and left it empty. Without it the rule would take files of every age.
+        Some(Value::Array(list)) if list.iter().all(Value::is_null) => return Err("older_than has no ages".into()),
         Some(Value::Array(list)) => list,
         one => one.into_iter().collect(),
     };
@@ -1748,4 +1750,9 @@ nonsense
         assert!(config.rules.is_empty(), "{:?}", config.rules);
     }
 
+    #[test]
+    fn an_empty_list_of_ages_does_not_send_every_age_to_the_trash() {
+        let config = Config::parse("rules:\n  - {trash: true, keywords: [.pdf], older_than: []}").unwrap();
+        assert!(config.rules.is_empty(), "{:?}", config.rules);
+    }
 }

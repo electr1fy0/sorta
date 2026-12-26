@@ -2,8 +2,8 @@
 //! the `sorta` command and the threads that look after folders.
 
 use sorta_core::t;
-use std::io::Write as _;
 use std::io::ErrorKind;
+use std::io::Write as _;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};

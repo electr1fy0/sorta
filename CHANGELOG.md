@@ -4,6 +4,13 @@
 
 ### Fixed
 
+- A rule that removes a tag or converts also does so for a file that already has its new name.
+- A rule with an empty list of ages is skipped, so it doesn't take files of every age.
+- Recovering an interrupted compression keeps the zip's copy when another file has the original's name.
+- History keeps "the" in a folder's name, and shows the Trash without an article in every language.
+- Changing a "Never touch" entry that has a comma keeps it as one entry.
+- Previews in "All folders" show their pictures as they arrive, and a preview in a very low window keeps a valid size.
+- The install script copes with a download that is retried. Raycast's Undo no longer closes two screens, and shows the folder that failed.
 - Typed rules for the Trash refuse "last month", "this week" and the like, as they already did "yesterday": a rule only knows "newer than a month", which takes recent files too.
 - Recovering a swap or a change of capitals that also made a copy elsewhere puts the files back.
 - A picture that is saved over while it is converted stays, and isn't moved to the Trash.

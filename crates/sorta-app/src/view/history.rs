@@ -146,7 +146,8 @@ fn draw(app: &App, line: &Line, k: &Kit) -> El {
 
 /// A folder that files went to, which opens to show them.
 fn folder(app: &App, group: &Group, k: &Kit) -> El {
-    let name = group.name.strip_prefix("the ").unwrap_or(&group.name);
+    // The Trash is named for a sentence, such as "moved to the Trash". As a heading it has no article.
+    let name = if group.name == t!("the Trash") { t!("Trash") } else { &group.name };
     let arrow = if group.open { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT };
     let drawing = if group.trash { GroupIcon::Trash } else { GroupIcon::Folder };
     let key = group.key.clone();

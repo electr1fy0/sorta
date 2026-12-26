@@ -2128,8 +2128,14 @@ impl App {
 
     /// Adds what is typed to Never touch, in place of the entry that is being changed.
     pub fn save_ignore(&mut self) {
-        let typed: Vec<String> = split_words(&self.rules.ignore.text).map(str::to_owned).collect();
         let editing = self.rules.editing_ignore.take();
+        // An entry that was written with a comma in it, such as a file's name, stays one entry.
+        let whole = editing.as_deref().is_some_and(|old| old.contains(','));
+        let text = self.rules.ignore.text.trim();
+        let typed: Vec<String> = match whole && !text.is_empty() {
+            true => vec![text.to_owned()],
+            false => split_words(text).map(str::to_owned).collect(),
+        };
         if typed.is_empty() && editing.is_none() {
             return;
         }

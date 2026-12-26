@@ -149,6 +149,7 @@ fn work(queue: &Mutex<Queue>, link: &Link) {
         link.send(move |app| {
             app.pictures.arrived(&wish.path, stamp, picture);
             app.folder.version += 1;
+            app.all.version += 1;
         });
     }
 }
