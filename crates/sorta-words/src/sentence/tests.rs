@@ -1244,3 +1244,18 @@ fn what_is_kept_goes_on_after_and() {
         &[("lösche alles außer PDFs und alles von heute", "Every=; NotType=.pdf; OlderThan=1 day; trash")],
     );
 }
+
+#[test]
+fn of_two_ages_or_sizes_the_narrower_counts() {
+    // The last one once counted, which took files that were a month old and not a year.
+    check(
+        Lang::English,
+        &[
+            ("trash pdfs older than a year but not from last month", "Type=.pdf; OlderThan=1 year; trash"),
+            ("trash pdfs older than a month, older than a year", "Type=.pdf; OlderThan=1 year; trash"),
+            ("trash pdfs newer than a week and newer than a year", "Type=.pdf; NewerThan=1 week; trash"),
+            ("trash pdfs over 1 GB and over 500 KB", "Type=.pdf; LargerThan=1 GB; trash"),
+            ("trash pdfs under 1 MB and under 2 GB", "Type=.pdf; SmallerThan=1 MB; trash"),
+        ],
+    );
+}

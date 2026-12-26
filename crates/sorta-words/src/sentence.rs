@@ -1563,6 +1563,24 @@ fn list(text: &str, pieces: &[Piece], range: &Range<usize>) -> String {
     out.join(", ")
 }
 
+/// How much an age or a size is, such as `2 weeks` or `1500 MB`, to tell which of two is more.
+fn amount(text: &str) -> f64 {
+    let (number, unit) = text.split_once(' ').unwrap_or((text, ""));
+    let unit = match unit {
+        "KB" => 1e3,
+        "MB" => 1e6,
+        "GB" => 1e9,
+        "TB" => 1e12,
+        "hour" | "hours" => 60.0,
+        "day" | "days" => 1440.0,
+        "week" | "weeks" => 10_080.0,
+        "month" | "months" => 43_830.0,
+        "year" | "years" => 525_960.0,
+        _ => 1.0,
+    };
+    number.parse::<f64>().unwrap_or_default() * unit
+}
+
 fn add_line(lines: &mut Vec<(Ask, String)>, ask: Ask, text: String) {
     // No file has two types or comes from two sites, so another one joins the line that is there.
     let joins = matches!(ask, Ask::Type | Ask::NotType | Ask::From | Ask::NotFrom | Ask::Mostly);
@@ -1572,11 +1590,17 @@ fn add_line(lines: &mut Vec<(Ask, String)>, ask: Ask, text: String) {
                 *old = format!("{old}, {text}");
             }
         }
-        // An age or a size is asked once. The last one said counts.
-        Some((_, old))
-            if matches!(ask, Ask::OlderThan | Ask::NewerThan | Ask::Unused | Ask::LargerThan | Ask::SmallerThan) =>
-        {
-            *old = text;
+        // An age or a size is asked once. Of two, both have to fit, so the narrower one counts: `older than a year
+        // but not from last month` is older than a year.
+        Some((_, old)) if matches!(ask, Ask::OlderThan | Ask::Unused | Ask::LargerThan) => {
+            if amount(&text) > amount(old) {
+                *old = text;
+            }
+        }
+        Some((_, old)) if matches!(ask, Ask::NewerThan | Ask::SmallerThan) => {
+            if amount(&text) < amount(old) {
+                *old = text;
+            }
         }
         Some((_, old)) if old.is_empty() => *old = text,
         _ => lines.push((ask, text)),
