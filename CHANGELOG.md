@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- Recovering a swap or a change of capitals that also made a copy elsewhere puts the files back.
+- A picture that is saved over while it is converted stays, and isn't moved to the Trash.
+- When a file is copied to another disk and the original can't be removed, the reason says where the copy is.
 - A file that stays open for a while no longer makes watching wait longer and longer for it.
 - Reading a renamed folder's history can't overwrite a change that is being made at that moment.
 - Turning off or deleting a rule that is already gone no longer crashes the app, and new names can be unticked one by one.

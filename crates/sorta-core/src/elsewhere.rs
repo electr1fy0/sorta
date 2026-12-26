@@ -182,7 +182,9 @@ pub(crate) fn move_across(from: &Path, to: &Path) -> io::Result<()> {
         .skip(1)
         .take_while(|folder| stat(folder).is_ok_and(|found| found.device == disk))
         .for_each(sync_folder);
+    // The copy is complete and stays if the original can't go, so the reason has to say where it is.
     finish_move(from, to, &original, &published)
+        .map_err(|e| io::Error::new(e.kind(), format!("{e} ({})", to.display())))
 }
 
 // Claim the old name before checking its contents. A replacement at the original
