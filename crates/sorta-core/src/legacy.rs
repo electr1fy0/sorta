@@ -46,6 +46,16 @@ pub(crate) fn history(data_dir: &Path) -> Vec<Record> {
     records.filter_map(|(n, line)| record(n, line, undone.contains(&line.id.as_str()))).collect()
 }
 
+/// v0.7.0 wrote `2026-01-02T15:04:05Z`, and earlier versions `2026-01-02 15:04:05.6 +0100 CET m=+1.2`.
+fn time(id: &str) -> Option<Timestamp> {
+    let spaced = || {
+        let mut parts = id.split(' ');
+        let text = format!("{} {} {}", parts.next()?, parts.next()?, parts.next()?);
+        Timestamp::strptime("%Y-%m-%d %H:%M:%S%.f %z", text).ok()
+    };
+    id.parse().ok().or_else(spaced)
+}
+
 fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
     let list = line.operations.as_deref()?;
     let root = Path::new(&list.first()?.file.root_dir);
@@ -106,8 +116,8 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
         mode,
         status: Status::Done,
         rules: Vec::new(),
-        // v0.7.0 used the time as the id. Otherwise keep the order.
-        created_at: line.id.parse().or_else(|_| Timestamp::from_second(i64::try_from(n).unwrap_or_default())).ok()?,
+        // v0.7.0 and before used the time as the id. Otherwise keep the order.
+        created_at: time(&line.id).or_else(|| Timestamp::from_second(i64::try_from(n).unwrap_or_default()).ok())?,
         operations,
         created_folders: Vec::new(),
         skipped: Vec::new(),
@@ -121,4 +131,22 @@ fn record(n: usize, line: &Transaction, undone: bool) -> Option<Record> {
         put_back: Vec::new(),
         batch: None,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_change_keeps_its_time_in_both_ways_of_writing_it() {
+        let expected: Timestamp = "2025-03-04T09:30:00.5Z".parse().unwrap();
+        for id in [
+            "2025-03-04T09:30:00.5Z",
+            "2025-03-04 15:00:00.5 +0530 IST m=+1.224496353",
+            "2025-03-04 09:30:00.5 +0000 UTC",
+        ] {
+            assert_eq!(time(id), Some(expected), "{id}");
+        }
+        assert_eq!(time("a0e89284-6cd2"), None);
+    }
 }
