@@ -533,7 +533,14 @@ impl Sorta {
         let mut copy_folders = BTreeSet::new();
         for (n, op) in record.operations.iter().enumerate() {
             if !op.copy.is_empty() {
-                elsewhere::clear_part(&paths::on_disk(&root, &op.copy));
+                // It was being written under the first name that was free, which may have a number.
+                for n in 1..MOST_COPIES {
+                    let path = paths::on_disk(&root, &copy_name(&op.copy, n));
+                    elsewhere::clear_part(&path);
+                    if stat(&path).is_err() {
+                        break;
+                    }
+                }
                 if let Some(made) = recorded::<Made>(&receipts, &format!("{n}.copy")) {
                     // Trash may already have taken the source. Never roll back the last accessible copy.
                     let source = paths::on_disk(&root, &op.source);
@@ -2543,12 +2550,18 @@ mod tests {
         let crash = |name: &str| if name == "before commit" { Err(Error::new("crash", "")) } else { Ok(()) };
         bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &crash, None).unwrap_err();
         assert!(bench.root.join("Backup/a.pdf").exists());
-        // As if it stopped in the middle of the second copy.
+        // As if it stopped in the middle of the second copy, which had to take a number.
         std::fs::remove_file(bench.root.join("Backup/b.pdf")).unwrap();
-        elsewhere::leave_half_copy(&bench.root.join("Backup/b.pdf"));
-        let id = bench.sorta.interrupted().unwrap()[0].id.clone();
+        std::fs::write(bench.root.join("Backup/b.pdf"), "another").unwrap();
+        elsewhere::leave_half_copy(&bench.root.join("Backup/b 2.pdf"));
+        let pending = bench.sorta.interrupted().unwrap().remove(0);
+        std::fs::remove_file(bench.sorta.receipts(&pending).join("1.copy")).unwrap();
+        let id = pending.id;
         let record = bench.sorta.recover(&id, &Job::default()).unwrap();
         assert_eq!(record.status, Status::RolledBack, "{:?}", record.warnings);
+        std::fs::remove_file(bench.root.join("Backup/b.pdf")).unwrap();
+        // Only the note about a finished copy says that its folder was made for it.
+        let _ = std::fs::remove_dir(bench.root.join("Backup"));
         assert_eq!(bench.tree(), before);
     }
 
