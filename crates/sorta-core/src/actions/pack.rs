@@ -1,0 +1,209 @@
+//! A rule that puts files into a zip. The file as it was goes to the system's Trash, so that undo can bring it
+//! back exactly. If someone emptied the Trash, undo takes it out of the zip again.
+//!
+//! A zip is never changed in place: a new one is written next to it, read back, and then takes its name.
+
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::{self, Read, Write};
+use std::path::{Path, PathBuf};
+
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
+use zip::write::SimpleFileOptions;
+use zip::{CompressionMethod, ZipArchive, ZipWriter};
+
+use crate::hash::{hex, sync_folder};
+use crate::{is_elsewhere, paths};
+
+/// The ending of what a rule packs files into.
+pub(crate) const ENDING: &str = ".zip";
+
+/// A file to put into a zip, under the name `entry`.
+pub(crate) struct Packing {
+    pub from: PathBuf,
+    pub entry: String,
+    pub sha256: String,
+    /// Nanoseconds since the Unix epoch.
+    pub mod_time: i64,
+}
+
+/// Where the zip of a rule's folder is.
+pub(crate) fn zip_of(folder: &str) -> String {
+    let folder = folder.trim_end_matches('/');
+    let has_ending = folder.to_lowercase().ends_with(ENDING);
+    if has_ending { folder.to_owned() } else { format!("{folder}{ENDING}") }
+}
+
+fn open(zip: &Path) -> io::Result<Option<ZipArchive<File>>> {
+    match zip.symlink_metadata() {
+        Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+        Err(e) => Err(e),
+        Ok(found) if !found.is_file() => Err(io::Error::other("not a file")),
+        Ok(_) => ZipArchive::new(File::open(zip)?).map(Some).map_err(io::Error::from),
+    }
+}
+
+/// The names in a zip, in lower case. There are none if there is no zip yet.
+pub(crate) fn names(zip: &Path) -> io::Result<HashSet<String>> {
+    let archive = open(zip)?;
+    Ok(archive.iter().flat_map(ZipArchive::file_names).map(str::to_lowercase).collect())
+}
+
+/// `name`, or `name 2` and so on, that isn't taken yet. It is taken from now on.
+pub(crate) fn free_name(taken: &mut HashSet<String>, name: &str) -> String {
+    let (stem, ending) = paths::split_extension(name);
+    let mut free = name.to_owned();
+    let mut n = 1;
+    while !taken.insert(free.to_lowercase()) {
+        n += 1;
+        free = format!("{stem} {n}{ending}");
+    }
+    free
+}
+
+fn digest(mut from: impl Read, mut to: impl Write) -> io::Result<String> {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    let mut buffer = vec![0; 1 << 16];
+    loop {
+        match from.read(&mut buffer)? {
+            0 => return Ok(hex(hash.finalize())),
+            read => {
+                hash.update(&buffer[..read]);
+                to.write_all(&buffer[..read])?;
+            }
+        }
+    }
+}
+
+/// How to store a file. What is compressed already only takes longer to compress again.
+fn options(name: &str, size: u64, mod_time: i64) -> SimpleFileOptions {
+    const PACKED: [&str; 18] = [
+        ".zip", ".gz", ".xz", ".zst", ".7z", ".rar", ".bz2", ".jpg", ".jpeg", ".heic", ".webp", ".mp4", ".mov",
+        ".mkv", ".mp3", ".m4a", ".dmg", ".docx",
+    ];
+    let lower = name.to_lowercase();
+    let method = match PACKED.iter().any(|ending| lower.ends_with(ending)) {
+        true => CompressionMethod::Stored,
+        false => CompressionMethod::Deflated,
+    };
+    let options = SimpleFileOptions::default().compression_method(method).large_file(size >= u64::from(u32::MAX));
+    let time = Timestamp::from_nanosecond(i128::from(mod_time)).ok().map(|time| time.to_zoned(TimeZone::system()));
+    let time = time.and_then(|time| {
+        let part = |number: i8| number.unsigned_abs();
+        let year = u16::try_from(time.year()).ok()?;
+        let (month, day) = (part(time.month()), part(time.day()));
+        zip::DateTime::from_date_and_time(year, month, day, part(time.hour()), part(time.minute()), part(time.second()))
+            .ok()
+    });
+    time.map_or(options, |time| options.last_modified_time(time))
+}
+
+/// Writes a new zip at `temp` with what `fill` puts into it, checks it, and gives it the name `zip`.
+fn rewrite(
+    zip: &Path,
+    temp: &Path,
+    fill: impl FnOnce(&mut ZipWriter<File>) -> io::Result<()>,
+    check: impl FnOnce(&mut ZipArchive<File>) -> io::Result<()>,
+) -> io::Result<()> {
+    let before = zip.metadata().ok().map(|found| (found.len(), found.modified().ok()));
+    let written = (|| {
+        let mut writer = ZipWriter::new(File::options().write(true).create_new(true).open(temp)?);
+        fill(&mut writer)?;
+        writer.finish()?.sync_all()?;
+        check(&mut ZipArchive::new(File::open(temp)?)?)?;
+        // Someone else may have changed it while this was written.
+        if zip.metadata().ok().map(|found| (found.len(), found.modified().ok())) != before {
+            return Err(io::Error::other("it changed"));
+        }
+        fs::rename(temp, zip)
+    })();
+    if written.is_err() {
+        let _ = fs::remove_file(temp);
+    } else if let Some(folder) = zip.parent() {
+        sync_folder(folder);
+    }
+    written
+}
+
+/// Puts files into a zip, which is made if it isn't there. Their names have to be free in it.
+pub(crate) fn add(zip: &Path, files: &[Packing], temp: &Path) -> io::Result<()> {
+    let mut old = open(zip)?;
+    let fill = |writer: &mut ZipWriter<File>| {
+        if let Some(old) = &mut old {
+            for i in 0..old.len() {
+                writer.raw_copy_file(old.by_index_raw(i)?)?;
+            }
+        }
+        for file in files {
+            let from = File::open(&file.from)?;
+            let size = from.metadata()?.len();
+            writer.start_file(file.entry.as_str(), options(&file.entry, size, file.mod_time))?;
+            if digest(from, &mut *writer)? != file.sha256 {
+                return Err(io::Error::other("a file changed"));
+            }
+        }
+        Ok(())
+    };
+    let check = |new: &mut ZipArchive<File>| {
+        for file in files {
+            if digest(new.by_name(&file.entry)?, io::sink())? != file.sha256 {
+                return Err(io::Error::other("the zip doesn't read back"));
+            }
+        }
+        Ok(())
+    };
+    rewrite(zip, temp, fill, check)
+}
+
+/// Whether the zip has this very file under this name.
+pub(crate) fn holds(zip: &Path, entry: &str, sha256: &str) -> bool {
+    let Ok(Some(mut archive)) = open(zip) else { return false };
+    let Ok(file) = archive.by_name(entry) else { return false };
+    digest(file, io::sink()).is_ok_and(|found| found == sha256)
+}
+
+/// Takes files out of a zip again, if it still has them as they were. A zip that has nothing left goes.
+pub(crate) fn remove(zip: &Path, files: &[(&str, &str)], temp: &Path) -> io::Result<()> {
+    let gone: HashSet<&str> =
+        files.iter().filter(|(entry, sha256)| holds(zip, entry, sha256)).map(|(entry, _)| *entry).collect();
+    let Some(mut old) = open(zip)?.filter(|_| !gone.is_empty()) else { return Ok(()) };
+    if gone.len() == old.len() {
+        return fs::remove_file(zip);
+    }
+    let fill = |writer: &mut ZipWriter<File>| {
+        for i in 0..old.len() {
+            let file = old.by_index_raw(i)?;
+            if !gone.contains(file.name()) {
+                writer.raw_copy_file(file)?;
+            }
+        }
+        Ok(())
+    };
+    rewrite(zip, temp, fill, |_| Ok(()))
+}
+
+/// Writes a file of the zip back to `to`, where nothing may be.
+pub(crate) fn extract(zip: &Path, entry: &str, to: &Path, sha256: &str, mod_time: i64) -> io::Result<()> {
+    let mut archive = open(zip)?.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+    let file = archive.by_name(entry)?;
+    let mut new = File::options().write(true).create_new(true).open(to)?;
+    let written = digest(file, &mut new).and_then(|found| {
+        if found != sha256 {
+            return Err(io::Error::other("the zip doesn't read back"));
+        }
+        let nanos = u64::try_from(mod_time).unwrap_or_default();
+        new.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(nanos))?;
+        new.sync_all()
+    });
+    if written.is_err() {
+        let _ = fs::remove_file(to);
+    }
+    written
+}
+
+/// Whether this can be where a record put something.
+pub(crate) fn is_fine(zip: &str) -> bool {
+    is_elsewhere(zip) || paths::validate(zip).is_ok()
+}

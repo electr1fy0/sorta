@@ -195,6 +195,8 @@ pub(crate) fn compile(
         convert: item.convert.map_or_else(String::new, |format| format.ending().to_owned()),
         converted: None,
         original: None,
+        zip: String::new(),
+        entry: String::new(),
         folder: item.file.folder.is_some(),
         tags: Vec::new(),
         untag: Vec::new(),

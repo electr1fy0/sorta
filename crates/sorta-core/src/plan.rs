@@ -138,6 +138,12 @@ pub struct Operation {
     /// The first picture, which is in the Trash. `fingerprint` is the new one's.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub original: Option<Fingerprint>,
+    /// The zip that the file goes into before it goes to the Trash. Undo takes it out again.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub zip: String,
+    /// What the file is called in that zip.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub entry: String,
     /// The command to run on the file once it moved.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub run: String,

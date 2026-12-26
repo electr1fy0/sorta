@@ -3,11 +3,13 @@
 mod command;
 pub(crate) mod convert;
 mod made;
+pub(crate) mod pack;
 
 use std::collections::BTreeSet;
 
 pub use command::run_command;
 pub(crate) use made::Made;
+pub(crate) use pack::zip_of;
 
 use crate::{Error, Result, Sorta, write_atomic};
 
@@ -22,6 +24,8 @@ pub struct Extras {
     pub run: Option<String>,
     /// Put these Finder tags on it. Only a Mac has them.
     pub tags: Vec<String>,
+    /// Take these Finder tags off.
+    pub untags: Vec<String>,
 }
 
 impl Sorta {

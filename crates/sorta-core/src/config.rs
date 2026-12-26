@@ -71,6 +71,8 @@ pub struct Rule {
     pub folder: String,
     /// Its files go to the system's Trash.
     pub trash: bool,
+    /// Its files go into a zip with the folder's name, and the files themselves to the system's Trash.
+    pub compress: bool,
     /// Its files stay in the folder they are in, and only get new names.
     pub stay: bool,
     /// It also takes files from the folders inside.
@@ -329,10 +331,24 @@ impl Rule {
             let clean = |tag: &String| tag.split_whitespace().collect::<Vec<_>>().join(" ");
             *tags = tags.iter().map(clean).filter(|tag| !tag.is_empty()).collect();
         };
-        [&mut self.only_if.tags, &mut self.only_if.not_tags, &mut self.also.tags].into_iter().for_each(tidy);
+        [&mut self.only_if.tags, &mut self.only_if.not_tags, &mut self.also.tags, &mut self.also.untags].into_iter().for_each(tidy);
         if self.trash {
             self.also.tags.clear();
             self.also.convert = None;
+        }
+        if self.trash {
+            self.also.untags.clear();
+        }
+        if self.compress {
+            if self.trash || self.stay {
+                return Err(Error::new("invalid_config", t!("a rule that compresses needs a folder for the zip")));
+            }
+            if self.also.run.as_ref().is_some_and(|command| !command.trim().is_empty()) {
+                return Err(Error::new("invalid_config", t!("a rule that compresses can't run a command")));
+            }
+            (self.also.convert, self.names) = (None, Recipe::default());
+            self.also.tags.clear();
+            self.also.untags.clear();
         }
         if self.folders {
             self.subfolders = false;
@@ -390,6 +406,9 @@ impl Rule {
         if about_files {
             return Some(t!("a rule for folders can ask their name, size, age, tags and what they hold"));
         }
+        if self.compress {
+            return Some(t!("a rule for folders can't compress them"));
+        }
         if self.also.convert.is_some() {
             return Some(t!("a rule for folders can't convert them"));
         }
@@ -405,7 +424,18 @@ impl Rule {
 
     /// Its files stay just as they are, and the rules below don't get them.
     pub fn leaves(&self) -> bool {
-        self.stay && self.names.changes_nothing() && self.also.tags.is_empty() && self.also.convert.is_none()
+        self.stay && self.changes_nothing()
+    }
+
+    /// Whether it says nothing that would change a file where it is.
+    fn changes_nothing(&self) -> bool {
+        let also = &self.also;
+        self.names.changes_nothing() && also.tags.is_empty() && also.untags.is_empty() && also.convert.is_none()
+    }
+
+    /// Whether this path, from the sorted folder, is a zip that the rule fills. No rule takes those.
+    pub(crate) fn is_its_zip(&self, rel: &str) -> bool {
+        self.compress && crate::folders::is_dated_path(&crate::actions::zip_of(&self.folder), rel)
     }
 
     /// What to call it: its name, or else where its files go.
@@ -559,6 +589,9 @@ impl Config {
                 out += "  - stay: true\n";
             } else {
                 out += &format!("  - folder: {}\n", scalar(&rule.folder));
+            }
+            if rule.compress {
+                out += "    compress: true\n";
             }
             if let Some(name) = &rule.name {
                 out += &format!("    name: {}\n", scalar(name));
@@ -873,6 +906,10 @@ struct YamlRule {
     copy_to: Option<String>,
     convert: Option<String>,
     #[serde(default)]
+    compress: Option<bool>,
+    #[serde(default)]
+    remove_tag: Option<Words>,
+    #[serde(default)]
     run: Option<String>,
     #[serde(default)]
     trash: Option<bool>,
@@ -928,7 +965,7 @@ enum Words {
     Many(Vec<Option<String>>),
 }
 
-const RULE_FIELDS: [&str; 35] = [
+const RULE_FIELDS: [&str; 37] = [
     "has_no_type",
     "only_has",
     "has_type",
@@ -956,6 +993,8 @@ const RULE_FIELDS: [&str; 35] = [
     "rename",
     "copy_to",
     "convert",
+    "compress",
+    "remove_tag",
     "run",
     "trash",
     "older_than",
@@ -1182,6 +1221,19 @@ fn parse_yaml(text: &str) -> Result<Config> {
             config.warnings.push(format!("rule {n}: it can only convert to jpg or png, skipping"));
             continue;
         }
+        let untags = match condition_words("remove_tag", rule.remove_tag) {
+            Ok(tags) => tags.into_iter().filter(|_| !trash).collect::<Vec<_>>(),
+            Err(e) => {
+                config.warnings.push(format!("rule {n}: {e}, skipping"));
+                continue;
+            }
+        };
+        let compress = rule.compress.unwrap_or_default();
+        // A rule that was to pack files away must not do something else with them.
+        if compress && (trash || stay || folders) {
+            config.warnings.push(format!("rule {n}: it can only compress files into a folder's zip, skipping"));
+            continue;
+        }
         let folder = if stay { String::new() } else { folder };
         let subfolders = rule.subfolders.unwrap_or_default() && !folders;
         let priority = rule.priority.unwrap_or_default();
@@ -1196,13 +1248,22 @@ fn parse_yaml(text: &str) -> Result<Config> {
             config.warnings.push(format!("rule {n}: {e}, skipping"));
             continue;
         }
-        let mut also = Extras { convert: format, copy_to, run, tags };
+        let mut also = Extras { convert: format, copy_to, run, tags, untags };
+        let mut names = names;
+        if compress {
+            if also.run.take().is_some() {
+                config.warnings.push(format!("rule {n}: a rule that compresses can't run a command"));
+            }
+            (also.convert, names) = (None, Recipe::default());
+            also.tags.clear();
+            also.untags.clear();
+        }
         if stay && (also.copy_to.is_some() || also.run.is_some()) {
             config.warnings.push(format!("rule {n}: its files stay, so it doesn't copy or run anything"));
             (also.copy_to, also.run) = (None, None);
         }
         let off = priority < 0;
-        let read = Rule { name, folder, trash, stay, subfolders, folders, off, words, only_if, names, also };
+        let read = Rule { name, folder, trash, compress, stay, subfolders, folders, off, words, only_if, names, also };
         if let Some(problem) = read.folder_problem() {
             config.warnings.push(format!("rule {n}: {problem}, skipping"));
             continue;
