@@ -184,8 +184,16 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 .to svg { width: 22px; height: 17px; }
 
 /* Cards, so that a list of things reads at a glance. */
-.fold h4 { margin-top: 20px; font-size: 14px; font-weight: 600; }
-.fold h4 + .tiles { margin-top: 0; padding-top: 10px; }
+/* Settings, grouped as the app groups them: a name, and what it does. */
+.fold h4 { margin-top: 24px; font-size: 13px; font-weight: 600; color: var(--soft); }
+.fold h4 + .rows { display: block; margin-top: 8px; background: var(--raised); border-radius: 12px; }
+.rows > div { display: grid; grid-template-columns: 190px minmax(0, 1fr); gap: 2px 16px; padding: 11px 16px; }
+.rows > div + div { border-top: 1px solid #ffffff12; }
+.rows dt, .rows dd { display: block; padding: 0; border: 0; font-size: 15px; line-height: 1.55; }
+.rows dt b.ui { font-weight: 500; }
+.rows dd, .rows dd b.ui { color: var(--soft); }
+.rows dd b.ui { color: var(--ink); font-weight: 500; }
+@media (max-width: 560px) { .rows > div { grid-template-columns: minmax(0, 1fr); } }
 dl.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px; margin-top: 14px; }
 .tiles > div { padding: 13px 15px 14px; background: var(--panel); border-radius: 14px; box-shadow: inset 0 0 0 1px #ffffff14; }
 .tiles dt, .tiles dd { display: block; padding: 0; border: 0; }
@@ -370,7 +378,7 @@ header nav a { white-space: nowrap; }
     <h3>Everything in Settings</h3>
     <p>Open <b class="ui">Settings</b> in the sidebar, or press <kbd>⌘ ,</kbd> or <kbd>Ctrl ,</kbd>. On a Mac they open in a window of their own. They have four parts: <b class="ui">General</b>, <b class="ui">Appearance</b>, <b class="ui">Integrations</b> and <b class="ui">About</b>.</p>
     <h4>General</h4>
-    <dl class="tiles">
+    <dl class="rows">
       <div><dt><b class="ui">Open at login</b></dt><dd>Starts Sorta with your computer.</dd></div>
       <div><dt><b class="ui">Sort renamed files</b></dt><dd>Sorts a file in a watched folder again when you rename it. Off at first.</dd></div>
       <div><dt><b class="ui">Right-click menu</b></dt><dd>On Windows and Linux, <a href="#right-click">Sort with Sorta</a> on folders.</dd></div>
@@ -380,26 +388,22 @@ header nav a { white-space: nowrap; }
       <div><dt><b class="ui">Setup</b></dt><dd><b class="ui">Run again</b> shows the first launch once more.</dd></div>
     </dl>
     <h4>Appearance</h4>
-    <dl class="tiles">
+    <dl class="rows">
       <div><dt><b class="ui">Theme</b></dt><dd><b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</dd></div>
       <div><dt><b class="ui">Accent color</b></dt><dd>The color of ticks, switches and marked words.</dd></div>
       <div><dt><b class="ui">App icon</b></dt><dd>On a Mac and Windows, one of <a href="#looks">five versions</a> of the icon.</dd></div>
       <div><dt><b class="ui">Language</b></dt><dd>The computer’s, or <a href="#language">one you pick</a>.</dd></div>
     </dl>
     <h4>Integrations</h4>
-    <dl class="tiles">
+    <dl class="rows">
       <div><dt><b class="ui">Skill for AI agents</b></dt><dd><a href="#agents">A prompt for your agent.</a></dd></div>
       <div><dt><b class="ui">The sorta command</b></dt><dd><b class="ui">Install</b> puts it in your terminal.</dd></div>
     </dl>
     <h4>About</h4>
-    <dl class="tiles">
+    <dl class="rows">
       <div><dt><b class="ui">Check now</b></dt><dd>Looks for a new version, next to the one you have.</dd></div>
       <div><dt><b class="ui">Update automatically</b></dt><dd>Off, Sorta stays as it is until you check.</dd></div>
-      <div><dt><b class="ui">Help</b></dt><dd>Opens this page. So does <kbd>F1</kbd> on Windows and Linux.</dd></div>
-      <div><dt><b class="ui">What’s new</b></dt><dd>What each version added.</dd></div>
-      <div><dt><b class="ui">Report a problem</b></dt><dd>Tells us on GitHub.</dd></div>
-      <div><dt><b class="ui">Website</b></dt><dd>trysorta.app.</dd></div>
-      <div><dt><b class="ui">Source code</b></dt><dd>Sorta on GitHub.</dd></div>
+      <div><dt>Links</dt><dd><b class="ui">Help</b> opens this page, as <kbd>F1</kbd> does on Windows and Linux. Also <b class="ui">What’s new</b>, <b class="ui">Report a problem</b>, <b class="ui">Website</b> and <b class="ui">Source code</b>.</dd></div>
     </dl>
   </article>
 </section>
