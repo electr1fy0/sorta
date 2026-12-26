@@ -6,6 +6,27 @@
 
 - The practice in the first-time setup opens its made-up files again, instead of saying "This is Sorta's own folder". It has done that since 0.13.0.
 
+## Unreleased
+
+Fixes from a second full audit.
+
+### Fixed
+
+- Adding files to a zip of your own keeps its encrypted files and links as they are.
+- Files with very long names can go to the Trash on Linux, and a new name that is too long for the disk is shortened.
+- A watched folder leaves a file whose name you put back, also when you rename it next.
+- Undo and going back leave a new folder that only has the old folder's name, and keep track of files in a moved folder.
+- Playlist songs with `#` in their name stay held, and `**/x/**` in Never touch reaches any depth.
+- Cleaning and replacing keep words and letters whole, and a year at the end of a name stays when two folders share it.
+- Typed sentences keep Chinese and Japanese folder names whole, and read more sizes, dates and times. A Hindi "last week" can't reach the Trash.
+- A zip entry that was swapped can't be unpacked without limit, and a command's error log is private.
+- "All of them", Undo after "Sort again", long copied folders and empty templates behave in the app.
+- `sorta say --anyway` works, `rules open --dry-run` writes nothing, and `rules list` says which rules do nothing.
+- A picture with two pages or two images under another name is no longer converted as one.
+- History written before 0.7.0 shows its dates.
+- A folder Sorta may not read is said plainly, long messages wrap, and a narrow rule editor no longer points the wrong way.
+- Installing on Linux works when the data folder has `&`, `|` or `\` in its path.
+
 ## 0.21.0
 
 The drawn folders take your accent color, and a folder's rules have a way back.
