@@ -343,6 +343,19 @@ impl RuleEditor {
     }
 }
 
+/// The words with the offered one at their end.
+fn completed(start: &str, completion: &Completion) -> String {
+    let text = format!("{start}{} ", completion.word);
+    // A folder called `Trash` or `Pictures by month` is that folder, not the Trash or one for each month.
+    if completion.slot == Slot::Folder
+        && !crate::parts::goes_to(&text, &completion.word)
+        && let Some(quoted) = crate::parts::in_quotes(&completion.word)
+    {
+        return format!("{start}{quoted} ");
+    }
+    text
+}
+
 /// A number for each way to ask, to keep the keys of lines apart.
 fn ask_number(ask: Ask) -> usize {
     Ask::ALL.iter().position(|other| *other == ask).unwrap_or_default()
@@ -352,10 +365,8 @@ impl App {
     /// Takes one of the offered words.
     pub fn take_completion(&mut self, index: usize) {
         let Some(completion) = self.rule.completions.get(index).cloned() else { return };
-        let mut text = self.rule.query.text.clone();
-        text.truncate(completion.from);
-        text.push_str(&completion.word);
-        text.push(' ');
+        let start = self.rule.query.text.get(..completion.from).unwrap_or_default();
+        let text = completed(start, &completion);
         self.rule.query = TextEdit::new(text);
         self.search_changed();
     }
@@ -402,6 +413,14 @@ impl App {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_folder_that_tab_finishes_is_that_folder() {
+        let tab = |word: &str| completed("pdfs to ", &Completion { slot: Slot::Folder, word: word.into(), from: 8 });
+        assert_eq!(tab("Work"), "pdfs to Work ");
+        assert_eq!(tab("Trash"), "pdfs to \"Trash\" ");
+        assert_eq!(tab("Pictures by month"), "pdfs to \"Pictures by month\" ");
+    }
 
     #[test]
     fn a_sentence_is_the_same_rule_in_the_builder_and_in_the_bar() {

@@ -72,16 +72,22 @@ pub fn swappable(part: &Part) -> bool {
 /// if the words would otherwise say something else, as with one called `Trash` or `Pictures by month`.
 pub fn changed_to_folder(text: &str, part: &Part, new: &str) -> Option<String> {
     let plain = changed(text, part, new)?;
-    let says = |text: &str| {
-        let reading = sentence::read_with(text, &[]);
-        reading.parts.iter().any(|part| matches!(&part.what, What::MoveTo(f) | What::CopyTo(f) if f == new.trim()))
-    };
-    if says(&plain) {
+    if goes_to(&plain, new.trim()) {
         return Some(plain);
     }
+    changed(text, part, &in_quotes(new.trim())?)
+}
+
+/// Whether the words send files or copies to this folder.
+pub fn goes_to(text: &str, folder: &str) -> bool {
+    said(text).iter().any(|what| matches!(what, What::MoveTo(f) | What::CopyTo(f) if f == folder))
+}
+
+/// In quotes that the name doesn't have itself.
+pub fn in_quotes(name: &str) -> Option<String> {
     let quotes = [('"', '"'), ('\u{201c}', '\u{201d}'), ('\'', '\'')];
-    let (open, close) = quotes.into_iter().find(|(open, close)| !new.contains([*open, *close]))?;
-    changed(text, part, &format!("{open}{}{close}", new.trim()))
+    let (open, close) = quotes.into_iter().find(|(open, close)| !name.contains([*open, *close]))?;
+    Some(format!("{open}{name}{close}"))
 }
 
 /// The text with this part saying `new` instead.
