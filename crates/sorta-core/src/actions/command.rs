@@ -15,7 +15,11 @@ pub fn run_command(command: &str, file: &Path, limit: Duration) -> Result<(), St
     let failed = |e: io::Error| t!("the command didn't run: {error}", error = e);
     // A file and not a pipe, which a program that stays behind would keep open.
     let log = std::env::temp_dir().join(format!("sorta-{}.log", uuid::Uuid::new_v4()));
-    let errors = File::options().read(true).write(true).create_new(true).open(&log).map_err(failed)?;
+    let mut options = File::options();
+    // It can say things about the files that others on this computer shouldn't see.
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    let errors = options.read(true).write(true).create_new(true).open(&log).map_err(failed)?;
     let result = (|| {
         let mut shell = shell(command, file);
         shell.env("SORTA_FILE", file).stdin(Stdio::null()).stdout(Stdio::null());
@@ -128,6 +132,16 @@ mod tests {
         run_command(r#"cp "$1" one && cp "$SORTA_FILE" two"#, &file, LONG).unwrap();
         assert!(folder.path().join("one").exists() && folder.path().join("two").exists());
         assert!(!folder.path().join("hacked").exists() && !folder.path().join("hacked2").exists());
+    }
+
+    #[test]
+    fn what_a_command_says_is_only_for_its_owner() {
+        let folder = tempfile::tempdir().unwrap();
+        let file = folder.path().join("a");
+        let command = r#"ls -l "${TMPDIR:-/tmp}"/sorta-*.log | cut -c1-10 > mode"#;
+        run_command(command, &file, LONG).unwrap();
+        let modes = std::fs::read_to_string(folder.path().join("mode")).unwrap();
+        assert!(modes.lines().any(|mode| mode == "-rw-------"), "{modes}");
     }
 
     #[test]
