@@ -1071,10 +1071,6 @@
   "Devolver {n} arquivo",
   "Devolver {n} arquivos"
  ],
- "{n} files can't, and are dashed.": [
-  "{n} arquivo não pode e aparece tracejado.",
-  "{n} arquivos não podem e aparecem tracejados."
- ],
  "{n} files go back.": [
   "{n} arquivo volta.",
   "{n} arquivos voltam."
@@ -1258,5 +1254,44 @@
   "Guide": "Guia",
   "Enter Full Screen": "Entrar em tela cheia",
   "Exit Full Screen": "Sair da tela cheia",
-  "Sorta Help": "Ajuda do Sorta"
+  "Sorta Help": "Ajuda do Sorta",
+ "{n} files stay as they are.": [
+   "1 arquivo fica como está.",
+   "{n} arquivos ficam como estão."
+ ],
+ "{n} files can't go back.": [
+   "1 arquivo não pode voltar.",
+   "{n} arquivos não podem voltar."
+ ],
+ "{n} files can't go back: other files have their names.": [
+   "1 arquivo não pode voltar: outro arquivo tem o nome dele.",
+   "{n} arquivos não podem voltar: outros arquivos têm os nomes deles."
+ ],
+ "{n} files can't go back: other files took their place.": [
+   "1 arquivo não pode voltar: outro arquivo está no lugar dele.",
+   "{n} arquivos não podem voltar: outros arquivos estão no lugar deles."
+ ],
+ "{n} files can't go back: they were moved or deleted.": [
+   "1 arquivo não pode voltar: foi movido ou excluído.",
+   "{n} arquivos não podem voltar: foram movidos ou excluídos."
+ ],
+ "{n} files can't go back: they are no longer in the Trash.": [
+   "1 arquivo não pode voltar: não está mais na Lixeira.",
+   "{n} arquivos não podem voltar: não estão mais na Lixeira."
+ ],
+ "{n} files can't go back: only you can take them out of the Trash.": [
+   "1 arquivo não pode voltar: só você pode tirá-lo da Lixeira.",
+   "{n} arquivos não podem voltar: só você pode tirá-los da Lixeira."
+ ],
+ "{n} files can't go back: their folder isn't there. Is the disk connected?": [
+   "1 arquivo não pode voltar: a pasta dele não está aí. O disco está conectado?",
+   "{n} arquivos não podem voltar: a pasta deles não está aí. O disco está conectado?"
+ ],
+ "{n} files can't go back: {reason}": [
+   "1 arquivo não pode voltar: {reason}",
+   "{n} arquivos não podem voltar: {reason}"
+ ],
+ "Show why": "Ver o motivo",
+ "Show less": "Ver menos",
+ "to {folder}": "para {folder}"
 }

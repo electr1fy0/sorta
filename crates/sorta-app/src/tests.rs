@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 use rune::TextEdit;
 use rune::{Env, Key, KeyEvent, Mods, PhysicalInput, Runtime};
 
+use crate::back;
 use crate::history::{self, Line};
 use crate::lesson::Task;
 use crate::rename::{Kind, NameField};
@@ -2856,8 +2857,52 @@ fn only_the_files_that_fit_are_drawn_when_looking_back_over_thousands() {
     ui.look_back();
     ui.press(Key::Left);
     let back = ui.app().looking_back().unwrap();
-    assert_eq!((back.total, back.goes), (3000, (3000, 0)));
-    assert!(back.tiles.len() < 80 && back.more == 3000 - back.tiles.len(), "{} {}", back.tiles.len(), back.more);
+    assert_eq!(back.goes, (3000, 0));
+    let hidden = back.grid.more.map(|(count, _)| count);
+    assert!(back.tiles.len() < 80 && hidden == Some(3000 - back.tiles.len()), "{} {hidden:?}", back.tiles.len());
+    ui.click("more-files");
+    let list = ui.app().looking_back().unwrap().list.as_ref().expect("the full list");
+    assert_eq!(list.lines.len(), 3001, "one folder, which is open");
+    assert!(ui.sees("show-less"));
+    ui.click("show-less");
+    assert!(ui.app().looking_back().unwrap().list.is_none());
+}
+
+#[test]
+fn a_file_that_cannot_go_back_is_apart_and_the_full_list_has_every_file() {
+    let mut ui = Ui::open();
+    ui.click("apply");
+    std::fs::write(ui.downloads.join("beach.jpg"), "another").unwrap();
+    ui.look_back();
+    ui.press(Key::Left);
+    let back = ui.app().looking_back().unwrap();
+    let cant = back.grid.cant.as_ref().expect("one can't go back");
+    assert_eq!((cant.count, cant.why.as_deref()), (1, Some("another file now has its old name")));
+    assert!(back.grid.rest.is_some() && ui.sees("cant-why") && ui.sees("rest"));
+    let goes = back.goes.0;
+
+    ui.rt.update(|app, _| app.see_all_of_the_past(true));
+    ui.wait();
+    let folders: Vec<_> = {
+        let back = ui.app().looking_back().unwrap();
+        let lines = &back.list.as_ref().unwrap().lines;
+        assert!(matches!(lines.last(), Some(back::Line::File(_))), "those that can't come last, listed");
+        lines.iter().filter_map(|line| matches!(line, back::Line::Folder(..)).then_some(line.clone())).collect()
+    };
+    let listed: usize = folders.iter().map(|line| if let back::Line::Folder(_, n) = line { *n } else { 0 }).sum();
+    assert_eq!(listed, goes);
+    for line in folders {
+        let back::Line::Folder(name, _) = line else { continue };
+        ui.click(&format!("past-from:{name}"));
+    }
+    let lines = &ui.app().looking_back().unwrap().list.as_ref().unwrap().lines;
+    assert_eq!(lines.iter().filter(|line| matches!(line, back::Line::File(_))).count(), goes + 1);
+
+    // Escape closes the list, and then the page.
+    ui.press(Key::Escape);
+    assert!(ui.app().looking_back().is_some_and(|back| back.list.is_none()));
+    ui.press(Key::Escape);
+    assert!(ui.app().looking_back().is_none());
 }
 
 #[test]

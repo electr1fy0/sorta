@@ -476,9 +476,13 @@ folder as it was, and puts it back that way. The engine is `sorta-core/src/rewin
 `sorta-app/src/back.rs` and `view/back.rs`.
 
 - It only takes back Sorta's own moves, newest first, through the same plan as Undo. Files that arrived since
-  are shown faded and stay where they are.
+  stay where they are.
+- Only the files that the chosen moment is about are drawn: those that go back, then below them, dashed, those
+  that can't, with the reason once above them. The others are one line, such as "18 files stay as they are".
+- What doesn't fit is behind "26 more", which lists every file below the folder it comes from, as History does.
+  The list's lines are only made for what is on screen, so it takes thousands.
 - The preview runs those plans on a copy of the disk's names held in memory, so it follows the same rules as
-  Undo: a file that was deleted or moved since, or whose old name is taken, is drawn dashed with the reason.
+  Undo: a file that was deleted or moved since, or whose old name is taken, can't go back.
   An edited file goes back with its edits.
 - Nothing on disk moves while the slider is dragged. **Put files back** does it, as one job.
 - One stop on the slider is one sort. The files that watching sorted on one day are one stop together.

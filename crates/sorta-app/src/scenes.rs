@@ -1062,7 +1062,7 @@ fn look_back(app: &mut App, steps: usize) {
     app.settle_past();
     // A snapshot has no layout before it is drawn.
     app.timeline_width = 664.0;
-    app.size_the_past((712.0, 396.0));
+    app.size_the_past((712.0, 416.0));
     let back = app.back.as_mut().expect("the page");
     let (before, at) = (back.at, back.moments().saturating_sub(steps));
     back.at = at;
@@ -1084,6 +1084,45 @@ fn back_some(app: &mut App) {
 
 fn back_all(app: &mut App) {
     look_back(app, 4);
+}
+
+/// A thousand files sorted at once, three of whose names were taken since, and a few that came later.
+fn back_many(app: &mut App) {
+    open(app);
+    let folder = app.folder.path.with_file_name("Many");
+    fs::create_dir_all(&folder).expect("a temporary folder");
+    let kinds = ["pdf", "jpg", "docx", "mp3", "zip", "mov", "png", "txt"];
+    let name = |i: usize| format!("Scan {i:04}.{}", kinds[i % kinds.len()]);
+    for i in 0..1000 {
+        fs::write(folder.join(name(i)), "").expect("a file");
+    }
+    give_usual_rules(app, &folder);
+    let request = Request { root: folder.clone(), ..Request::default() };
+    let plan = app.sorta.plan_sort(&request, &Job::default()).expect("a plan");
+    app.sorta.apply(&plan, None, &Job::default()).expect("a sort");
+    for i in [0, 1, 2] {
+        fs::write(folder.join(name(i)), "another").expect("a file");
+    }
+    for i in 0..15 {
+        fs::write(folder.join(format!("New {i}.pdf")), "").expect("a file");
+    }
+    app.open_folder(folder);
+    app.settle();
+    app.back = Some(crate::back::Back::new(app.folder.path.clone(), 0));
+    app.read_past();
+    app.settle_past();
+    app.timeline_width = 664.0;
+    app.size_the_past((712.0, 416.0));
+    let back = app.back.as_mut().expect("the page");
+    let before = back.at;
+    back.at = 0;
+    back.arrange(before, None);
+}
+
+/// The same with the whole list open.
+fn back_many_list(app: &mut App) {
+    back_many(app);
+    app.see_all_of_the_past(true);
 }
 
 fn back_nothing(app: &mut App) {
@@ -1429,6 +1468,8 @@ pub const ALL: &[Scene] = &[
     ("back-now", back_now),
     ("back", back_some),
     ("back-all", back_all),
+    ("back-many", back_many),
+    ("back-many-list", back_many_list),
     ("back-nothing", back_nothing),
     ("history", history),
     ("history-empty", history_empty),

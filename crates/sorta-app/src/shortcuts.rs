@@ -268,10 +268,14 @@ fn on_timeline_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     let Some(back) = app.looking_back().filter(|_| event.mods == Mods::NONE && app.look.is_none()) else {
         return false;
     };
-    let (at, moments) = (back.at, back.moments());
+    let (at, moments, listed) = (back.at, back.moments(), back.list.is_some());
     let to = match event.key {
         Key::Escape => {
-            app.stop_looking_back();
+            // The list is closed first.
+            match listed {
+                true => app.see_all_of_the_past(false),
+                false => app.stop_looking_back(),
+            }
             return true;
         }
         Key::Left => at.saturating_sub(1),

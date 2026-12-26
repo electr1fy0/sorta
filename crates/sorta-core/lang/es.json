@@ -1071,10 +1071,6 @@
   "Devolver 1 archivo",
   "Devolver {n} archivos"
  ],
- "{n} files can't, and are dashed.": [
-  "1 archivo no puede, y aparece con línea discontinua.",
-  "{n} archivos no pueden, y aparecen con línea discontinua."
- ],
  "{n} files go back.": [
   "1 archivo vuelve.",
   "{n} archivos vuelven."
@@ -1258,5 +1254,44 @@
   "Guide": "Guía",
   "Enter Full Screen": "Activar pantalla completa",
   "Exit Full Screen": "Salir de pantalla completa",
-  "Sorta Help": "Ayuda de Sorta"
+  "Sorta Help": "Ayuda de Sorta",
+ "{n} files stay as they are.": [
+   "1 archivo se queda como está.",
+   "{n} archivos se quedan como están."
+ ],
+ "{n} files can't go back.": [
+   "1 archivo no puede volver.",
+   "{n} archivos no pueden volver."
+ ],
+ "{n} files can't go back: other files have their names.": [
+   "1 archivo no puede volver: otro archivo tiene su nombre.",
+   "{n} archivos no pueden volver: otros archivos tienen sus nombres."
+ ],
+ "{n} files can't go back: other files took their place.": [
+   "1 archivo no puede volver: otro archivo ocupa su lugar.",
+   "{n} archivos no pueden volver: otros archivos ocupan su lugar."
+ ],
+ "{n} files can't go back: they were moved or deleted.": [
+   "1 archivo no puede volver: se movió o se eliminó.",
+   "{n} archivos no pueden volver: se movieron o se eliminaron."
+ ],
+ "{n} files can't go back: they are no longer in the Trash.": [
+   "1 archivo no puede volver: ya no está en la papelera.",
+   "{n} archivos no pueden volver: ya no están en la papelera."
+ ],
+ "{n} files can't go back: only you can take them out of the Trash.": [
+   "1 archivo no puede volver: solo tú puedes sacarlo de la papelera.",
+   "{n} archivos no pueden volver: solo tú puedes sacarlos de la papelera."
+ ],
+ "{n} files can't go back: their folder isn't there. Is the disk connected?": [
+   "1 archivo no puede volver: su carpeta no está. ¿Está conectado el disco?",
+   "{n} archivos no pueden volver: su carpeta no está. ¿Está conectado el disco?"
+ ],
+ "{n} files can't go back: {reason}": [
+   "1 archivo no puede volver: {reason}",
+   "{n} archivos no pueden volver: {reason}"
+ ],
+ "Show why": "Ver por qué",
+ "Show less": "Ver menos",
+ "to {folder}": "a {folder}"
 }

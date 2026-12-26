@@ -1071,10 +1071,6 @@
   "放回 {n} 个文件",
   "放回 {n} 个文件"
  ],
- "{n} files can't, and are dashed.": [
-  "{n} 个文件无法放回，用虚线框标出。",
-  "{n} 个文件无法放回，用虚线框标出。"
- ],
  "{n} files go back.": [
   "{n} 个文件会放回原处。",
   "{n} 个文件会放回原处。"
@@ -1258,5 +1254,44 @@
   "Guide": "指南",
   "Enter Full Screen": "进入全屏幕",
   "Exit Full Screen": "退出全屏幕",
-  "Sorta Help": "Sorta 帮助"
+  "Sorta Help": "Sorta 帮助",
+ "{n} files stay as they are.": [
+   "{n} 个文件保持原样。",
+   "{n} 个文件保持原样。"
+ ],
+ "{n} files can't go back.": [
+   "{n} 个文件无法放回。",
+   "{n} 个文件无法放回。"
+ ],
+ "{n} files can't go back: other files have their names.": [
+   "{n} 个文件无法放回：已有其他文件使用原来的名称。",
+   "{n} 个文件无法放回：已有其他文件使用原来的名称。"
+ ],
+ "{n} files can't go back: other files took their place.": [
+   "{n} 个文件无法放回：原位置现在是其他文件。",
+   "{n} 个文件无法放回：原位置现在是其他文件。"
+ ],
+ "{n} files can't go back: they were moved or deleted.": [
+   "{n} 个文件无法放回：它们已被移动或删除。",
+   "{n} 个文件无法放回：它们已被移动或删除。"
+ ],
+ "{n} files can't go back: they are no longer in the Trash.": [
+   "{n} 个文件无法放回：它们已不在废纸篓中。",
+   "{n} 个文件无法放回：它们已不在废纸篓中。"
+ ],
+ "{n} files can't go back: only you can take them out of the Trash.": [
+   "{n} 个文件无法放回：只有你能把它们从废纸篓中取出。",
+   "{n} 个文件无法放回：只有你能把它们从废纸篓中取出。"
+ ],
+ "{n} files can't go back: their folder isn't there. Is the disk connected?": [
+   "{n} 个文件无法放回：所在文件夹不存在。磁盘连接了吗？",
+   "{n} 个文件无法放回：所在文件夹不存在。磁盘连接了吗？"
+ ],
+ "{n} files can't go back: {reason}": [
+   "{n} 个文件无法放回：{reason}",
+   "{n} 个文件无法放回：{reason}"
+ ],
+ "Show why": "查看原因",
+ "Show less": "收起",
+ "to {folder}": "放回 {folder}"
 }

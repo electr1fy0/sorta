@@ -13,6 +13,7 @@ Sorta follows more of what Windows, Linux and Mac apps do.
 - Sorta follows the system's contrast setting, including Windows contrast themes, and its text size on Windows and Linux.
 - **Settings** links to the guide, and **F1** opens it on Windows and Linux. A Mac has a Help menu, and **Enter Full Screen** in View.
 - Long file names beside a group, and in the title of a History entry, are shortened in the middle, so how they start and end still shows.
+- Going back in time draws only the files that go back and those that can't, with the reason once above them, and counts the rest in one line. "N more" opens every file below the folder it comes from.
 
 ### Fixed
 
