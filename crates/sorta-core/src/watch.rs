@@ -343,6 +343,9 @@ impl Sorta {
             if returned {
                 watch.waiting.remove(&item.file.rel);
                 watch.unsaved |= watch.known.insert(item.file.rel.clone());
+                // So that it also stays when it gets another name before anything else happens here.
+                let stamp = (item.file.rel.clone(), print.size, print.mod_time);
+                watch.seen.insert(print.inode, stamp);
             }
             !returned
         });
@@ -934,6 +937,20 @@ mod tests {
         assert_eq!(t.look() + t.look(), 1);
         assert!(t.root.join("Videos/film.mp4").exists());
         assert!(t.root.join("song.mp3").exists());
+    }
+
+    #[test]
+    fn a_file_that_was_put_back_stays_when_renamed() {
+        let mut t = setup();
+        fs::write(t.root.join("a.pdf"), "a").unwrap();
+        assert_eq!(t.look() + t.look(), 1);
+        fs::rename(t.root.join("Documents/a.pdf"), t.root.join("a.pdf")).unwrap();
+        assert_eq!(t.look() + t.look(), 0);
+        fs::rename(t.root.join("a.pdf"), t.root.join("mine.pdf")).unwrap();
+        for _ in 0..3 {
+            assert_eq!(t.look(), 0);
+        }
+        assert!(t.root.join("mine.pdf").exists());
     }
 
     #[test]
