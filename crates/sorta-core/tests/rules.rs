@@ -531,7 +531,7 @@ fn why_says_what_sorting_would_say_about_a_linked_file() {
     let bench = Bench::new(&["song.mp3"]);
     std::fs::write(bench.files.path().join("mix.m3u"), "song.mp3\n").unwrap();
     let config = sorta_core::config::Config::parse("rules:\n  - {folder: Music, keywords: [.mp3]}\n").unwrap();
-    let trial = bench.sorta().try_rules(&bench.files.path().join("song.mp3"), &config).unwrap();
+    let trial = bench.sorta().try_rules(bench.files.path(), &bench.files.path().join("song.mp3"), &config).unwrap();
     assert!(trial.place.is_none() && trial.blocked.is_some_and(|why| why.contains("mix.m3u")));
 }
 

@@ -844,7 +844,7 @@ impl App {
     pub fn cancel(&mut self) {
         if let Some(work) = &mut self.folder.work {
             work.cancel.store(true, Ordering::Relaxed);
-            work.label = "Stopping…".into();
+            work.label = t!("Stopping…").into();
         }
     }
 

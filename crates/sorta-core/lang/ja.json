@@ -1195,5 +1195,9 @@
   "Only what is inside {folder} can be added here.": "ここに追加できるのは {folder} の中のものだけです。",
   "Copy Never touch list": "「触らない」リストをコピー",
   "Change {name}": "{name} を変更",
-  "Remove {name}": "{name} を削除"
+  "Remove {name}": "{name} を削除",
+  "say where the files go too, as Sorta copies them only as it moves them": "ファイルの移動先も指定してください。Sorta は移動するときにだけコピーします",
+  "A rule can’t leave out a folder that is inside its own. Use the bar for that.": "ルールは自分のフォルダ内のフォルダを除外できません。その場合はバーを使ってください。",
+  "not for files in subfolders": "サブフォルダ内のファイルは対象外",
+  "with “Any of them”, only one word or type can be ruled out": "「いずれか」では、除外できる単語か種類は1つだけです"
 }

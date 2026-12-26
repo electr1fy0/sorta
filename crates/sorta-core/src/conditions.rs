@@ -443,7 +443,11 @@ fn is_from(source: &str, site: &str) -> bool {
     let host = host.split(':').next().unwrap_or(host);
     let under = |domain: &str| host == domain || host.strip_suffix(domain).is_some_and(|rest| rest.ends_with('.'));
     match wanted.split_once('/') {
-        Some((domain, start)) => under(domain) && path.starts_with(start),
+        // `github.com/acme` is not about `github.com/acmecorp`.
+        Some((domain, start)) => {
+            let ends = |rest: &str| rest.is_empty() || start.ends_with(['/', '=']) || rest.starts_with(['/', '?', '#']);
+            under(domain) && path.strip_prefix(start).is_some_and(ends)
+        }
         None if wanted.contains('.') => under(wanted),
         None => host.contains(wanted),
     }
@@ -460,6 +464,13 @@ pub(crate) fn host(source: &str) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_part_of_an_address_ends_where_it_ends() {
+        let from = |source| super::is_from(source, "github.com/acme");
+        assert!(from("https://github.com/acme") && from("https://github.com/acme/app"));
+        assert!(!from("https://github.com/acmecorp/app"));
+    }
+
     use super::*;
 
     #[test]

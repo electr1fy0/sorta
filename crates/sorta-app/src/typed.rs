@@ -270,7 +270,7 @@ impl RuleEditor {
         let own = self.spots.of_path(&self.root).filter(|_| !self.all);
         // Read as the bar reads it. A single word is still a search.
         let meant = sorta_words::meant(&self.query.text, &self.spots, &self.known_folders, own, Reading::is_sentence);
-        let Meant { reading, places } = meant;
+        let Meant { reading, places, left } = meant;
         if !reading.is_sentence() {
             return false;
         }
@@ -281,6 +281,12 @@ impl RuleEditor {
         self.fit_name();
         let after = self.form();
         let elsewhere = self.elsewhere_of(&reading, &places, own);
+        let inner = left.iter().any(|folder| self.all || folder.starts_with(&self.root));
+        let elsewhere = elsewhere.or_else(|| {
+            inner.then(|| {
+                t!("A rule can\u{2019}t leave out a folder that is inside its own. Use the bar for that.").to_owned()
+            })
+        });
         self.typed = Some(Typed { before, after, reading, places, elsewhere });
         true
     }

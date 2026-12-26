@@ -1195,5 +1195,9 @@
   "Only what is inside {folder} can be added here.": "यहाँ सिर्फ़ वही जोड़ा जा सकता है जो {folder} के अंदर है।",
   "Copy Never touch list": "“कभी न छुएँ” सूची कॉपी करें",
   "Change {name}": "{name} बदलें",
-  "Remove {name}": "{name} हटाएँ"
+  "Remove {name}": "{name} हटाएँ",
+  "say where the files go too, as Sorta copies them only as it moves them": "यह भी बताएँ कि फ़ाइलें कहाँ जाएँ, क्योंकि Sorta उन्हें ले जाते समय ही कॉपी करता है",
+  "A rule can’t leave out a folder that is inside its own. Use the bar for that.": "कोई नियम अपने फ़ोल्डर के अंदर के फ़ोल्डर को नहीं छोड़ सकता। इसके लिए बार का इस्तेमाल करें।",
+  "not for files in subfolders": "सबफ़ोल्डर की फ़ाइलों के लिए नहीं",
+  "with “Any of them”, only one word or type can be ruled out": "“कोई भी” के साथ सिर्फ़ एक शब्द या प्रकार को बाहर रखा जा सकता है"
 }

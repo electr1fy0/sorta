@@ -57,8 +57,9 @@ pub fn review(sorta: &Sorta, plan: &Plan, global: &Global, output: &Output) -> R
 
 pub fn apply(sorta: &Sorta, plan: &Plan, selected: Option<&HashSet<String>>, output: &Output) -> Result<Record> {
     let record = sorta.apply(plan, selected, &Job::default())?;
-    output.result(applied(&record), || {
-        let mut text = format!("{}.\n{}", record.summary(), skipped(&record.skipped));
+    let left = left_out(plan, &record);
+    output.result(applied(&record, &left), || {
+        let mut text = format!("{}.\n{}", record.summary(), skipped(&left));
         for note in &record.notes {
             text += &format!("Note: {}: {}\n", visible(&note.path), note.reason);
         }
@@ -72,8 +73,23 @@ pub fn apply(sorta: &Sorta, plan: &Plan, selected: Option<&HashSet<String>>, out
 
 /// Applies plans of several folders, which are one change in the app's history.
 pub fn apply_together(sorta: &Sorta, plans: &[Plan], only: Option<&HashSet<String>>, output: &Output) -> Result<()> {
+    let listed: HashSet<&String> = plans.iter().flat_map(|plan| &plan.operations).map(|op| &op.id).collect();
+    if let Some(id) = only.into_iter().flatten().find(|id| !listed.contains(id)) {
+        return Err(Error::new("invalid_selection", format!("{id} is not in this preview")));
+    }
+    apply_all(sorta, plans, only, Vec::new(), output)
+}
+
+/// The same, after some folders couldn't be looked at, which is said along with the rest.
+pub fn apply_all(
+    sorta: &Sorta,
+    plans: &[Plan],
+    only: Option<&HashSet<String>>,
+    unread: Vec<(String, Error)>,
+    output: &Output,
+) -> Result<()> {
     let batch = format!("{}-{}", jiff::Timestamp::now().as_nanosecond(), std::process::id());
-    let (mut done, mut failed) = (Vec::new(), Vec::new());
+    let (mut done, mut failed) = (Vec::new(), unread);
     for plan in plans {
         let picked = |op: &&Operation| only.map_or(!op.optional, |only| only.contains(&op.id));
         let ids: HashSet<String> = plan.operations.iter().filter(picked).map(|op| op.id.clone()).collect();
@@ -82,7 +98,7 @@ pub fn apply_together(sorta: &Sorta, plans: &[Plan], only: Option<&HashSet<Strin
         }
         // One folder that can't be changed doesn't keep the others from being sorted.
         match sorta.apply_in_batch(plan, &ids, &batch, &Job::default()) {
-            Ok(record) => done.push(record),
+            Ok(record) => done.push((left_out(plan, &record), record)),
             Err(error) => failed.push((plan.root.clone(), error)),
         }
     }
@@ -91,12 +107,12 @@ pub fn apply_together(sorta: &Sorta, plans: &[Plan], only: Option<&HashSet<Strin
     {
         return Err(error);
     }
-    let folders: Vec<Value> = done.iter().map(applied).collect();
+    let folders: Vec<Value> = done.iter().map(|(left, record)| applied(record, left)).collect();
     let errors: Vec<Value> = failed.iter().map(|(root, error)| json!({"root": root, "error": error})).collect();
     output.result(json!({"status": "applied", "folders": folders, "failed": errors}), || {
         let mut text = String::new();
-        for record in &done {
-            text += &format!("{}: {}.\n{}", visible(&record.root), record.summary(), skipped(&record.skipped));
+        for (left, record) in &done {
+            text += &format!("{}: {}.\n{}", visible(&record.root), record.summary(), skipped(left));
             for note in &record.notes {
                 text += &format!("Note: {}: {}\n", visible(&note.path), note.reason);
             }
@@ -112,7 +128,13 @@ pub fn apply_together(sorta: &Sorta, plans: &[Plan], only: Option<&HashSet<Strin
     Ok(())
 }
 
-fn applied(record: &Record) -> Value {
+/// What didn't change: what the plan left out, and what went wrong on the way.
+fn left_out(plan: &Plan, record: &Record) -> Vec<Skipped> {
+    let new = |one: &&Skipped| !record.skipped.iter().any(|other| other.path == one.path);
+    plan.skipped.iter().filter(new).chain(&record.skipped).cloned().collect()
+}
+
+fn applied(record: &Record, left: &[Skipped]) -> Value {
     json!({
         "status": "applied",
         "id": record.id,
@@ -120,7 +142,7 @@ fn applied(record: &Record) -> Value {
         "mode": record.mode,
         "summary": record.summary(),
         "changes": changes(&record.operations),
-        "skipped": record.skipped,
+        "skipped": left,
         "notes": record.notes,
     })
 }

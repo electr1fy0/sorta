@@ -1195,5 +1195,9 @@
   "Only what is inside {folder} can be added here.": "这里只能添加 {folder} 里面的内容。",
   "Copy Never touch list": "复制“永不改动”列表",
   "Change {name}": "更改 {name}",
-  "Remove {name}": "移除 {name}"
+  "Remove {name}": "移除 {name}",
+  "say where the files go too, as Sorta copies them only as it moves them": "请同时说明文件要移到哪里，因为 Sorta 只在移动文件时复制",
+  "A rule can’t leave out a folder that is inside its own. Use the bar for that.": "规则无法排除自身文件夹内的子文件夹。请改用输入栏。",
+  "not for files in subfolders": "不适用于子文件夹中的文件",
+  "with “Any of them”, only one word or type can be ruled out": "选“任一”时，只能排除一个词或类型"
 }

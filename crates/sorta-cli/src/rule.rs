@@ -313,6 +313,12 @@ impl Flags {
             }
             rule.words.extend(not.into_iter().map(|word| vec![Matcher { negate: true, ..word }]));
         }
+        let negated = |words: &&Vec<Matcher>| words.iter().any(|word| word.negate);
+        // A rule that someone wrote that way can still be changed in other ways.
+        let adds = !which.not_name.is_empty() || !which.not_type.is_empty();
+        if any && adds && rule.words.iter().filter(negated).count() > 1 {
+            return Err(usage("with --any, only one word or type can be ruled out"));
+        }
         if which.every {
             rule.words.push(Matcher::list("*")?);
         }
@@ -682,5 +688,12 @@ impl Shown {
 fn quoted(value: &str) -> String {
     let value = visible(value);
     let plain = !value.is_empty() && value.chars().all(|c| c.is_alphanumeric() || "._-/".contains(c));
-    if plain { value } else { format!("\"{value}\"") }
+    if plain {
+        value
+    } else if cfg!(windows) || !value.contains(['"', '$', '`', '\\', '!']) {
+        format!("\"{value}\"")
+    } else {
+        // Double quotes would let the shell change it.
+        format!("'{}'", value.replace('\'', r"'\''"))
+    }
 }

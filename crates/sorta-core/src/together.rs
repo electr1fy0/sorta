@@ -95,6 +95,19 @@ impl Together {
     }
 }
 
+/// The file of these, all in one folder, that the one called `name` goes with.
+pub(crate) fn leader_among(names: &[String], name: &str) -> Option<String> {
+    let lower: HashMap<String, &str> = names.iter().map(|name| (name.to_lowercase(), name.as_str())).collect();
+    let name = name.to_lowercase();
+    let mut leader = None;
+    while let Some(next) = leader_of(leader.unwrap_or(&name), &lower) {
+        leader = Some(next);
+    }
+    let leader = lower.get(leader?)?;
+    let own = lower.get(&name)?;
+    ending_after(leader, own).map(|_| (*leader).to_owned())
+}
+
 /// The name that a file goes with. All names are in lower case.
 fn leader_of<'a>(name: &str, names: &'a HashMap<String, &str>) -> Option<&'a str> {
     let (stem, ending) = paths::split_extension(name);

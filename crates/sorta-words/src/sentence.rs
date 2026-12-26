@@ -26,6 +26,8 @@ pub(crate) enum Tag {
     Or,
     /// What comes next is ruled out.
     Not,
+    /// Says not to, or something else that no rule can say, so that nothing is made of the sentence.
+    Refuse,
     /// A kind of file, by its English name.
     Kind(&'static str),
     /// Kinds that go by their endings, such as spreadsheets.
@@ -200,7 +202,15 @@ impl Known<'_> {
 
     fn is_small(&self, word: &str) -> bool {
         let word = word.to_lowercase();
-        self.langs.iter().any(|lang| lang.small.split('|').any(|small| small == word))
+        let is = |small: &str| {
+            // Chinese and Japanese words have no space around them.
+            small == word || small.chars().count() > 1 && small.starts_with(unspaced) && word.contains(small)
+        };
+        self.langs.iter().any(|lang| lang.small.split('|').any(is))
+    }
+
+    fn says_small(&self, words: &str) -> bool {
+        words.split(|c: char| !in_word(c) && c != '\'').any(|word| self.is_small(word))
     }
 }
 
@@ -262,6 +272,16 @@ impl Said {
                 _ => asks.push((ask, text.clone())),
             }
         }
+        // Of two exclusions one has to fit, so together they would take every file.
+        let ruled_out: usize = asks
+            .iter()
+            .filter(|(ask, _)| matches!(ask, Ask::NotName | Ask::NotType))
+            .map(|(_, text)| split_words(text).count())
+            .sum();
+        if self.any && ruled_out > 1 {
+            let message = t!("with \u{201c}Any of them\u{201d}, only one word or type can be ruled out");
+            return Err(Error::new("invalid_condition", message));
+        }
         let (words, only_if) = question(&asks, self.any, true)?;
         let folder = self.folder.as_deref().map(|folder| {
             let (folder, split) = Split::of(folder);
@@ -281,6 +301,12 @@ impl Said {
         // New names and tags alone leave files where they are.
         let changes = !names.changes_nothing() || !tags.is_empty();
         let stay = !self.trash && folder.is_empty() && copy_to.is_none() && changes;
+        if !self.trash && folder.is_empty() && copy_to.is_some() {
+            return Err(Error::new(
+                "invalid_config",
+                t!("say where the files go too, as Sorta copies them only as it moves them"),
+            ));
+        }
         if !stay && !self.trash && folder.is_empty() {
             return Err(Error::new("invalid_config", t!("choose a folder for these files")));
         }
@@ -681,7 +707,10 @@ fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found
                                     // `放到Work里` has no `Work里` in it.
                                     phrase_at(text, i, known, true).is_some_and(|found| {
                                         let past = found.tag.value() == Value::Place && found.at.end > value.end;
-                                        found.tag.breaks() && !past
+                                        // `the Bin folder` is a folder of that name.
+                                        let bin =
+                                            !after.is_empty() && text[found.at.clone()].eq_ignore_ascii_case("bin");
+                                        found.tag.breaks() && !past && !bin
                                     })
                                 };
                                 if value.len() <= 80 && !held.any(breaks) {
@@ -700,7 +729,11 @@ fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found
                     continue;
                 }
                 if tag.value() == Value::Place {
-                    let Some((stop, places)) = known.places_at(text, start, tag == Tag::InSaved) else { continue };
+                    // `from Work` can be a folder inside one of the sidebar, though `my work` isn't.
+                    let from =
+                        |(other, all): &(Tag, &str)| *other == Tag::From && all.split('|').any(|one| one == pattern);
+                    let saved = tag == Tag::InSaved && !lang.phrases.iter().any(from);
+                    let Some((stop, places)) = known.places_at(text, start, saved) else { continue };
                     let next = skip_spaces(text, stop);
                     let Some(end) = (if after.is_empty() { Some(stop) } else { literal(text, next, after) }) else {
                         continue;
@@ -765,7 +798,15 @@ fn ending_at(text: &str, at: usize) -> Option<(usize, String)> {
 /// What is inside quotes that open at this place.
 fn quoted_at(text: &str, at: usize) -> Option<(Range<usize>, usize)> {
     let open = text[at..].chars().next()?;
+    // An apostrophe is inside a word, as in `haven't` and `the kids' photos`.
+    let single = matches!(open, '\'' | '\u{2018}');
+    let in_a_word = |c: Option<char>| c.is_some_and(char::is_alphanumeric);
+    if single && in_a_word(text[..at].chars().next_back()) {
+        return None;
+    }
     let close = match open {
+        '\'' => '\'',
+        '\u{2018}' => '\u{2019}',
         '"' => '"',
         '\u{201c}' => '\u{201d}',
         '\u{201e}' => '\u{201c}',
@@ -774,7 +815,8 @@ fn quoted_at(text: &str, at: usize) -> Option<(Range<usize>, usize)> {
         _ => return None,
     };
     let start = at + open.len_utf8();
-    let end = start + text[start..].find(close)?;
+    let mut closes = text[start..].match_indices(close).map(|(i, _)| start + i);
+    let end = closes.find(|end| !single || !in_a_word(text[end + close.len_utf8()..].chars().next()))?;
     Some((start..end, end + close.len_utf8()))
 }
 
@@ -977,6 +1019,13 @@ fn goes_on(text: &str, pieces: &[Piece], i: usize, join: Tag, known: &Known) -> 
     }
 }
 
+/// Words that can follow where files go, and aren't part of its name.
+fn is_politeness(text: &str, piece: &Piece) -> bool {
+    const AFTER: [&str; 7] = ["please", "now", "right now", "thanks", "thank you", "for me", "if"];
+    let word = text[piece.at()].to_lowercase();
+    piece.is(&[Tag::Filler]) && (AFTER.contains(&word.as_str()) || word == "when")
+}
+
 /// Words that can be between `and` and what it joins.
 fn is_article(text: &str, piece: &Piece) -> bool {
     const ARTICLES: [&str; 43] = [
@@ -1032,7 +1081,9 @@ fn is_only_but(text: &str, pieces: &[Piece], i: usize) -> bool {
     let but = ["but", "pero", "aber", "mais", "mas"].contains(&text[pieces[i].at()].to_lowercase().as_str());
     let compares = [Tag::Older, Tag::Newer, Tag::Larger, Tag::Smaller, Tag::Unused];
     let every = |i: usize| pieces[i].is(&[Tag::Every]);
-    but && pieces.get(i + 1).is_some_and(|next| next.is(&compares)) && !(i > 0 && every(i - 1))
+    // `keep PDFs but trash the rest`.
+    let acts = pieces.get(i + 1).is_some_and(|next| next.is(&[Tag::Trash]));
+    but && (acts || pieces.get(i + 1).is_some_and(|next| next.is(&compares))) && !(i > 0 && every(i - 1))
 }
 
 fn text_of<'a>(text: &'a str, pieces: &[Piece], range: &Range<usize>) -> Option<&'a str> {
@@ -1087,6 +1138,25 @@ fn add_line(lines: &mut Vec<(Ask, String)>, ask: Ask, text: String) {
         Some((_, old)) if old.is_empty() => *old = text,
         _ => lines.push((ask, text)),
     }
+}
+
+const SPLITS: [Tag; 3] = [Tag::Split(Split::Year), Tag::Split(Split::Month), Tag::Split(Split::Day)];
+
+/// The letter case that these words are the name of.
+fn case_called(words: &str, known: &Known) -> Option<Case> {
+    let phrases = known.langs.iter().flat_map(|lang| lang.phrases);
+    phrases.into_iter().find_map(|(tag, all)| {
+        let Tag::Case(case) = tag else { return None };
+        all.split('|').any(|one| literal(words, 0, one) == Some(words.len())).then_some(*case)
+    })
+}
+
+/// Whether the new name is rather what to do with the name, as in `include the date`.
+fn instructs(name: &str) -> bool {
+    const VERBS: [&str; 12] =
+        ["include", "have", "has", "add", "use", "start", "begin", "end", "be", "by", "with", "contain"];
+    let first = name.split_whitespace().next().unwrap_or_default().to_lowercase();
+    VERBS.contains(&first.as_str()) && name.contains(' ')
 }
 
 /// `date name` and `{date} {name}` both mean the parts.
@@ -1152,8 +1222,38 @@ fn read_in(text: &str, lang: Lang, tags: bool, places: &[Place]) -> Reading {
     reading
 }
 
+/// `keep` says nothing in `keep PDFs in Work`. Next to the Trash, or after what else happens, it rules out.
+fn leave_kept(text: &str, pieces: &mut [Piece], known: &Known) {
+    let trashes = pieces.iter().any(|piece| piece.is(&[Tag::Trash]));
+    let mut acted = false;
+    for i in 0..pieces.len() {
+        let after_comma = i > 0 && pieces[i - 1].is(&[Tag::And]);
+        acted |= pieces[i].is(&[Tag::Trash, Tag::To, Tag::CopyTo]);
+        let Piece::Phrase(found) = &mut pieces[i] else { continue };
+        if found.tag != Tag::Filler || !(trashes || after_comma && acted) {
+            continue;
+        }
+        let word = text[found.at.clone()].to_lowercase();
+        let among = |all: &str| all.split('|').any(|one| one == word);
+        if known.langs.iter().any(|lang| among(lang.keeps)) {
+            found.tag = Tag::Not;
+        } else if known.langs.iter().any(|lang| among(lang.kept_after)) {
+            found.tag = Tag::Refuse;
+        }
+    }
+}
+
+/// What is left out by these words, which must not say something about files, as `the newest` does. The one of many
+/// is left out too: `except invoices` is also about `invoice.pdf`.
+fn left_out(words: &str, known: &Known) -> Option<String> {
+    let words = words.split(", ");
+    let one = words.map(|word| (!known.says_small(word)).then(|| singular(word)));
+    one.collect::<Option<Vec<_>>>().map(|words| words.join(", "))
+}
+
 fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
-    let pieces = pieces(text, known);
+    let mut pieces = pieces(text, known);
+    leave_kept(text, &mut pieces, known);
     let mut used = vec![false; pieces.len()];
     let mut reading = Reading::default();
     let said = &mut reading.said;
@@ -1287,22 +1387,32 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                         range.end = comma.unwrap_or(range.end);
                     }
                     let words = list(text, &pieces, &range);
-                    let mut left_out = Vec::new();
+                    let mut places_out = Vec::new();
+                    let mut names_out = Vec::new();
                     for word in words.split(", ") {
                         match known.place_called(word, true) {
-                            Some(found) => left_out.extend(found),
-                            None => add(said, Ask::NotName, word.to_owned()),
+                            Some(found) => places_out.extend(found),
+                            None => names_out.push(word),
                         }
                     }
+                    let names = match names_out.is_empty() {
+                        true => Some(String::new()),
+                        false => left_out(&names_out.join(", "), known),
+                    };
+                    // `except the newest` is no name, so nothing is made of it.
+                    let Some(names) = names else { continue };
+                    for name in names.split(", ").filter(|name| !name.is_empty()) {
+                        add(said, Ask::NotName, name.to_owned());
+                    }
                     if let Some(value) = span(&range) {
-                        let what = match left_out.is_empty() {
-                            true => What::Files(Ask::NotName, words.clone()),
-                            false => What::Places(left_out.clone(), true),
+                        let what = match places_out.is_empty() {
+                            true => What::Files(Ask::NotName, names),
+                            false => What::Places(places_out.clone(), true),
                         };
                         let at = lead.take().unwrap_or(value.start)..value.end;
                         parts.push(Part { at, value: Some(value), what });
                     }
-                    reading.not_places.extend(left_out);
+                    reading.not_places.extend(places_out);
                     used[range].fill(true);
                     reading.pieces += 1;
                 }
@@ -1323,6 +1433,14 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                                 | Tag::NotTagged
                                 | Tag::Label
                                 | Tag::Mostly => words_after(&pieces, here),
+                                Tag::To | Tag::CopyTo => {
+                                    let mut range = taken_after(&pieces, here);
+                                    // `to Work please` goes to Work.
+                                    while range.len() > 1 && is_politeness(text, &pieces[range.end - 1]) {
+                                        range.end -= 1;
+                                    }
+                                    range
+                                }
                                 _ => taken_after(&pieces, here),
                             },
                         };
@@ -1337,7 +1455,32 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                 };
                 let mut understood = true;
                 let ruled = not.is_some() && !matches!(found.tag, Tag::Filler | Tag::And | Tag::Or | Tag::Not);
+                // `not everything` or `not to Work` can't be said by a rule.
+                let can_be_ruled = matches!(
+                    found.tag,
+                    Tag::Kind(_)
+                        | Tag::Types(_)
+                        | Tag::Screenshots
+                        | Tag::Older
+                        | Tag::Newer
+                        | Tag::Unused
+                        | Tag::Larger
+                        | Tag::Smaller
+                        | Tag::From
+                        | Tag::NotFrom
+                        | Tag::Name
+                        | Tag::NotName
+                        | Tag::Text
+                        | Tag::NotText
+                        | Tag::Tagged
+                        | Tag::NotTagged
+                        | Tag::In
+                        | Tag::InSaved
+                        | Tag::Subfolders
+                );
                 match found.tag {
+                    Tag::Refuse => understood = false,
+                    _ if ruled && !can_be_ruled => understood = false,
                     Tag::Label | Tag::Tagged | Tag::NotTagged if !tags => understood = false,
                     Tag::Filler => {
                         reading.talks = true;
@@ -1392,7 +1535,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     Tag::In | Tag::InSaved if ruled => reading.not_places.extend(&found.places),
                     Tag::In | Tag::InSaved => places.push((found.places.clone(), to_ends == Some(here))),
                     Tag::Everywhere => {}
-                    Tag::Subfolders => said.subfolders = Some(true),
+                    Tag::Subfolders => said.subfolders = Some(!ruled),
                     Tag::NoSubfolders => said.subfolders = Some(false),
                     Tag::Older | Tag::Newer | Tag::Unused | Tag::Larger | Tag::Smaller => {
                         let ask = match (found.tag, ruled) {
@@ -1441,9 +1584,15 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                                     }
                                     [Piece::Quoted(_, inside)] => add(said, ask, text[inside.clone()].to_owned()),
                                     [first, .., last] => {
-                                        add(said, ask, text[first.at().start..last.at().end].trim().to_owned());
+                                        match left_out(text[first.at().start..last.at().end].trim(), known) {
+                                            Some(words) => add(said, ask, words),
+                                            None => understood = false,
+                                        }
                                     }
-                                    [one] => add(said, ask, text[one.at()].trim().to_owned()),
+                                    [one] => match left_out(text[one.at()].trim(), known) {
+                                        Some(words) => add(said, ask, words),
+                                        None => understood = false,
+                                    },
                                     [] => {}
                                 }
                             }
@@ -1453,6 +1602,17 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                                     reading.not_places.extend(found);
                                 }
                                 (Some(kind), _) => add(said, Ask::NotType, kind),
+                                (None, Some(words)) if ask == Ask::NotName && found.takes == Some(Side::Before) => {
+                                    match left_out(&words, known) {
+                                        Some(words) => add(said, ask, words),
+                                        None => understood = false,
+                                    }
+                                }
+                                // `not named invoices`.
+                                (None, Some(words)) if ask == Ask::NotName => {
+                                    let one: Vec<String> = words.split(", ").map(singular).collect();
+                                    add(said, ask, one.join(", "));
+                                }
                                 (None, Some(words)) => add(said, ask, words),
                                 (None, None) => understood = false,
                             }
@@ -1525,6 +1685,23 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                             Tag::RenameTo => &mut said.rename,
                             _ => &mut said.folder,
                         };
+                        // `rename to lowercase` is about the letters, and `rename to have the date` is no name.
+                        let quoted = took.len() == 1 && matches!(pieces[took.start], Piece::Quoted(..));
+                        if let Some(new) = free.as_deref().filter(|_| tag == Tag::RenameTo && !quoted) {
+                            if let Some(case) = case_called(new, known) {
+                                said.case = Some(case);
+                                used[here] = true;
+                                used[took.clone()].fill(true);
+                                reading.pieces += 1;
+                                let start = lead.take().unwrap_or(found.at.start);
+                                let end = span(&took).map_or(found.at.end, |held| held.end);
+                                parts.push(Part { at: start..end, value: span(&took), what: What::Case(case) });
+                                continue;
+                            }
+                            if pieces[took.start].is(&SPLITS) || instructs(new) {
+                                continue;
+                            }
+                        }
                         match free {
                             // Only one of each.
                             Some(free) if target.is_none() && !(tag == Tag::To && trash) => {
@@ -1636,7 +1813,10 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
         } else if ![i.wrapping_sub(1), i + 1].iter().any(|j| pieces.get(*j).is_some_and(|piece| piece.is(&[Tag::Or])))
             // With `or`, they would have to add files.
             && words.chars().filter(|c| in_word(*c)).count() > 1
-            && !words.split(|c: char| !in_word(c) && c != '\'').any(|word| known.is_small(word))
+            && !known.says_small(words)
+            // The `6 months` of `1 year and 6 months` is no name.
+            && !known.langs.iter().any(|lang| age(text, at.start, lang).is_some())
+            && size(text, at.start).is_none()
         {
             reading.names.push(at.clone());
         }
@@ -1681,6 +1861,15 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
         }
     }
     parts.sort_by_key(|part| part.at.start);
+    // A rule only asks how long ago, so `yesterday` takes today's files too. None of those may go to the Trash.
+    let vague = |part: &&Part| {
+        let words = text[part.at.clone()].to_lowercase();
+        matches!(part.what, What::Files(Ask::NewerThan, _))
+            && known.langs.iter().any(|lang| lang.vague.split('|').any(|one| one == words))
+    };
+    if let Some(part) = parts.iter().find(vague).filter(|_| reading.said.trash) {
+        return Reading { unknown: vec![part.at.clone()], ..Reading::default() };
+    }
     reading.parts = parts;
     // Where one part rules out another, leaving either away could take far more files than was said.
     // `PDFs older than a month or bigger than 1 GB` is both too, as a rule asks for all of it or for one of it.

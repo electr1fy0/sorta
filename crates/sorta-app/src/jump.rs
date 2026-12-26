@@ -201,7 +201,8 @@ impl Jump {
 
     /// The folder that a rule with these words would be for. Rules belong to the folders of the sidebar.
     pub fn rule_folder(&self) -> Option<&Path> {
-        let folder = self.one_folder()?;
+        // A rule can't leave out a folder that is inside its own, as the words may ask.
+        let folder = self.one_folder().filter(|_| self.read.left.is_empty())?;
         let real = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_path_buf());
         let own = real(folder);
         let mut saved = self.spots.all.iter().filter(|spot| spot.inside.is_none());
@@ -320,7 +321,7 @@ impl App {
         let Some(rule) = jump.read.rule.clone().filter(|rule| rule.also.run.is_none()) else { return self.fit_bar() };
         jump.working = true;
         let (roots, search) = (jump.roots.clone(), jump.search.clone());
-        let saved = jump.spots.paths(&[]);
+        let saved = [jump.spots.paths(&[]), jump.read.left.clone()].concat();
         self.run(move |sorta, link| {
             let job = Job { cancelled: Some(&search), progress: None };
             let Ok(Planned { plans, failed }) = plan_once(sorta, &rule, &roots, &saved, &job) else { return };

@@ -84,6 +84,8 @@ pub struct Watch {
     waiting: HashMap<String, Arrival>,
     /// Which folder this is, by device and inode.
     folder: Option<(u64, u64)>,
+    /// The folder in which files were last seen.
+    held: Option<(u64, u64)>,
     folder_time: Option<i64>,
     notices: Option<Notices>,
     /// When it last asked the system to say what changes.
@@ -203,6 +205,7 @@ impl Sorta {
             renamed_are_new: false,
             waiting: HashMap::new(),
             folder: None,
+            held: None,
             folder_time: None,
             notices: None,
             asked: None,
@@ -477,8 +480,11 @@ impl Watch {
 
     /// Lets go of known files that were removed, so a new one with that name counts as new.
     fn forget_missing(&mut self, present: BTreeSet<&str>) {
-        if present.is_empty() {
-            // The disk may not be connected, which can look like an empty folder.
+        if !present.is_empty() {
+            self.held = self.folder;
+        } else if self.held != self.folder {
+            // The disk may not be connected, which can look like an empty folder. That is another folder than the
+            // one with the files in it.
             return;
         }
         let now = Instant::now();
@@ -1055,6 +1061,30 @@ mod tests {
         assert!(t.root.join("old.pdf").exists());
 
         // Once it is really gone, a file with its name is a new one.
+        fs::remove_file(t.root.join("old.pdf")).unwrap();
+        t.look();
+        sleep(60);
+        t.look();
+        fs::write(t.root.join("old.pdf"), "new").unwrap();
+        t.look();
+        sleep(60);
+        assert_eq!(t.look(), 1);
+    }
+
+    #[test]
+    fn a_name_is_new_again_once_the_last_file_is_deleted() {
+        let mut t = setup();
+        t.sorta.stop_watching(&t.root);
+        // It was there before watching started, and nothing else is.
+        for entry in fs::read_dir(&t.root).unwrap().flatten() {
+            if entry.file_type().unwrap().is_file() {
+                fs::remove_file(entry.path()).unwrap();
+            }
+        }
+        fs::write(t.root.join("old.pdf"), "old").unwrap();
+        t.watch = t.sorta.watch(&t.root).unwrap();
+        t.watch.pace = HURRY;
+        t.look();
         fs::remove_file(t.root.join("old.pdf")).unwrap();
         t.look();
         sleep(60);

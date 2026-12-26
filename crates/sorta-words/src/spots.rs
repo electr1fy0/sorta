@@ -26,6 +26,8 @@ pub struct Understood {
     pub typing: bool,
     /// The folders to look in, by their number among the spots. Without any, it is all of them.
     pub places: Vec<usize>,
+    /// Folders inside those to leave alone, as in `except in Work`.
+    pub left: Vec<PathBuf>,
     /// What each part of the words became.
     pub parts: Vec<Part>,
 }
@@ -93,6 +95,11 @@ impl Spots {
     pub fn paths(&self, places: &[usize]) -> Vec<PathBuf> {
         let at: Vec<usize> = if places.is_empty() { self.saved().collect() } else { places.to_vec() };
         at.into_iter().map(|at| self.all[at].path.clone()).collect()
+    }
+
+    /// Those of these that are inside a folder of the sidebar.
+    fn inner(&self, places: &[usize]) -> Vec<PathBuf> {
+        places.iter().filter(|at| self.all[**at].inside.is_some()).map(|at| self.all[*at].path.clone()).collect()
     }
 
     pub fn of_path(&self, path: &Path) -> Option<usize> {
@@ -164,6 +171,8 @@ pub struct Meant {
     pub reading: Reading,
     /// The folders to look in, by their number among the spots. Without any, it is all of them.
     pub places: Vec<usize>,
+    /// Folders inside those to leave alone.
+    pub left: Vec<PathBuf>,
 }
 
 /// Reads what was typed. With `names`, words that mean nothing else are looked for in the names of files.
@@ -194,7 +203,8 @@ pub fn meant(
     for target in [&mut reading.said.folder, &mut reading.said.copy_to].into_iter().flatten() {
         *target = spots.destination(target, near, &reading.inside);
     }
-    Meant { reading, places }
+    let left = spots.inner(&reading.not_places);
+    Meant { reading, places, left }
 }
 
 /// What the words would do, once. Nothing is guessed.
@@ -204,7 +214,7 @@ pub fn understand(text: &str, spots: &Spots, folders: &[String]) -> Understood {
 
 /// The same, with the folder to look in if the words name none.
 pub fn understand_in(text: &str, spots: &Spots, folders: &[String], here: Option<usize>) -> Understood {
-    let Meant { reading, mut places } = meant(text, spots, folders, here, |_| true);
+    let Meant { reading, mut places, left } = meant(text, spots, folders, here, |_| true);
     if reading.places.is_empty() && reading.not_places.is_empty() {
         places.extend(here);
     }
@@ -221,7 +231,7 @@ pub fn understand_in(text: &str, spots: &Spots, folders: &[String], here: Option
     };
     let known = reading.lit.clone();
     let parts = reading.parts.clone();
-    let mut read = Understood { known, why_not, typing, places, parts, ..Understood::default() };
+    let mut read = Understood { known, why_not, typing, places, left, parts, ..Understood::default() };
     if !reading.unknown.is_empty() {
         return read;
     }

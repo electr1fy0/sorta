@@ -23,6 +23,12 @@ pub(super) struct Lexicon {
     pub puts: &'static str,
     /// Words that say something about files that Sorta doesn't know, and so aren't looked for in names.
     pub small: &'static str,
+    /// Verbs that leave files where they are when the others go to the Trash, as in `keep invoices`.
+    pub keeps: &'static str,
+    /// The same, said after the files.
+    pub kept_after: &'static str,
+    /// Ways to say a time that a rule can't ask exactly, so that nothing goes to the Trash by them.
+    pub vague: &'static str,
     /// What can be before a folder to look in as well as before one to move to.
     pub loose: &'static str,
     /// Numbers written as words.
@@ -59,9 +65,18 @@ const ENGLISH: Lexicon = Lexicon {
             "everywhere|anywhere|in all folders|in all my folders|in every folder|in any folder|across all folders|across all my folders|from all folders|from all my folders|from every folder|from everywhere|in all of my folders",
         ),
         (Tag::Copy, "copy|back up"),
+        (Tag::Refuse, "do not|don't|dont|never|please don't|not move|not sort|not put|not copy|not rename|doesn't"),
+        (
+            Tag::Every,
+            "the rest|everything else|anything else|all else|all the rest|all others|all the others|the others",
+        ),
+        (Tag::Subfolders, "subfolders|subfolder|from subfolders|from the subfolders"),
+        (Tag::NoSubfolders, "no subfolders|no sub-folders"),
+        (Tag::Empty, "empty subfolders|empty subfolder"),
+        (Tag::Not, "outside|outside of"),
         (
             Tag::Filler,
-            "move|sort|put|file|files|all|all the|all my|any|the|my|these|those|them|they|that are|which are|that is|\
+            "keeping|leave|leaving|spare|sparing|now|right now|if|when|thanks|thank you|for me|move|sort|put|file|files|all|all the|all my|any|the|my|these|those|them|they|that are|which are|that is|\
              that|which|are|is|please|i want to|a|an|also|i have|send|of|added|group|where is|where is my|where's|where's my|find my|organize|organise|gather|collect|transfer|relocate|shift|take|grab|get|get all|show|show me|find|find me|list|search|search for|look for|where are|where are my|what|every|each|can you|could you|let's|we|you|i|i've|just|only|stuff|things|items|ones|there|here|here's|saved|downloaded|i downloaded|that i downloaded|i saved|that i saved|have|some|over|now|again|keep|store|stick|place|drop|toss|dump|file away|also move",
         ),
         (Tag::And, "and|and also|and then|then|plus|&|as well as|and please|and move them|and put them"),
@@ -217,8 +232,11 @@ const ENGLISH: Lexicon = Lexicon {
         ),
     ],
     places: &[],
+    keeps: "keep|keeping|leave|leaving|spare|sparing",
+    kept_after: "",
+    vague: "yesterday|from yesterday|yesterday's|yesterday’s|last year|from last year|last year's|last year’s",
     puts: "put|stick|place|drop|store|keep|save|dump|file|file away|toss",
-    small: "clean|tidy|declutter|fix|clear|empty|from|on|in|at|already|which|who|why|how|to|for|by|with|than|then|when|if|into|until|since|before|after|between|during|except|not|no|never|don't|doesn't|didn't|won't|old|older|oldest|new|newer|newest|recent|recently|latest|big|bigger|biggest|huge|large|larger|largest|heavy|small|smaller|smallest|tiny|unused|useless|unopened|first|second|half|size|age|date|name|rename|copy|convert|compress|zip up|unzip|email|share|print|open|play|edit|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|evening|tonight|summer|winter|spring|autumn|me|him|her|someone",
+    small: "do|does|modified|created|changed|edited|updated|opened|dated|taken|received|make|makes|give|turn|set|change|lower|upper|save|names|include|includes|today|today's|yesterday|yesterday's|last|past|this|week|the|rest|else|outside|clean|tidy|declutter|fix|clear|empty|from|on|in|at|already|which|who|why|how|to|for|by|with|than|then|when|if|into|until|since|before|after|between|during|except|not|no|never|don't|doesn't|didn't|won't|old|older|oldest|new|newer|newest|recent|recently|latest|big|bigger|biggest|huge|large|larger|largest|heavy|small|smaller|smallest|tiny|unused|useless|unopened|first|second|half|size|age|date|name|rename|copy|convert|compress|zip up|unzip|email|share|print|open|play|edit|january|february|march|april|may|june|july|august|september|october|november|december|monday|tuesday|wednesday|thursday|friday|saturday|sunday|morning|evening|tonight|summer|winter|spring|autumn|me|him|her|someone",
     loose: "in|on|inside|under",
     numbers: &[
         ("a couple of", 2),

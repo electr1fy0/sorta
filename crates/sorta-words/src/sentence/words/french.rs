@@ -92,9 +92,11 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Not, "sauf|excepté|mais pas|sans|pas|hormis"),
         (Tag::Or, "ou"),
         (Tag::And, "et|puis|et puis|ensuite"),
+        (Tag::Every, "le reste|tout le reste|tous les autres"),
+        (Tag::Refuse, "ne|n’|n'"),
         (
             Tag::Filler,
-            "déplacer|déplace|ranger|range|mettre|mets|trier|trie|je veux|tous|toutes|les|le|la|mes|mon|ces|un|une|fichiers|fichier|qui sont|aussi|s’il te plaît|cherche|chercher|trouve|trouver|montre|montrer|montre-moi|affiche|afficher|envoie|envoyer|déplacez|rangez|mettez|triez|pose|garde|garder|organise|organiser|seulement|où sont|téléchargés|téléchargées|que j’ai téléchargés|l’|des|de|du",
+            "conserve|conservez|conserver|gardez|déplacer|déplace|ranger|range|mettre|mets|trier|trie|je veux|tous|toutes|les|le|la|mes|mon|ces|un|une|fichiers|fichier|qui sont|aussi|s’il te plaît|cherche|chercher|trouve|trouver|montre|montrer|montre-moi|affiche|afficher|envoie|envoyer|déplacez|rangez|mettez|triez|pose|garde|garder|organise|organiser|seulement|où sont|téléchargés|téléchargées|que j’ai téléchargés|l’|des|de|du",
         ),
     ],
     places: &[
@@ -105,8 +107,11 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         ("Films", "Movies"),
         ("Vidéos", "Movies"),
     ],
+    keeps: "garde|gardez|garder|conserve|conservez|conserver",
+    kept_after: "",
+    vague: "hier|d’hier|d'hier|de l’année dernière|l’année dernière",
     puts: "mets|mettre|mettez|range|ranger|rangez|pose|garde|garder|déplace|déplacer",
-    small: "de|du|des|dans|sur|à|au|aux|avec|pour|par|depuis|jusque|que|qui|si|quand|entre|jamais|aucun|vieux|vieille|vieilles|ancien|anciens|ancienne|anciennes|nouveau|nouveaux|nouvelle|nouvelles|récent|récents|récente|récentes|gros|grosse|grosses|grand|grands|grande|grandes|petit|petits|petite|petites|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|renommer",
+    small: "plus|dernier|derniers|dernière|dernières|hier|aujourd’hui|reste|de|du|des|dans|sur|à|au|aux|avec|pour|par|depuis|jusque|que|qui|si|quand|entre|jamais|aucun|vieux|vieille|vieilles|ancien|anciens|ancienne|anciennes|nouveau|nouveaux|nouvelle|nouvelles|récent|récents|récente|récentes|gros|grosse|grosses|grand|grands|grande|grandes|petit|petits|petite|petites|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|renommer",
     loose: "dans|sur",
     numbers: &[
         ("quelques", 3),

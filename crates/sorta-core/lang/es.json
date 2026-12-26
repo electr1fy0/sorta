@@ -1195,5 +1195,9 @@
   "Only what is inside {folder} can be added here.": "Aquí solo se puede añadir lo que está dentro de {folder}.",
   "Copy Never touch list": "Copiar la lista de «No tocar nunca»",
   "Change {name}": "Cambiar {name}",
-  "Remove {name}": "Quitar {name}"
+  "Remove {name}": "Quitar {name}",
+  "say where the files go too, as Sorta copies them only as it moves them": "di también adónde van los archivos, porque Sorta solo los copia al moverlos",
+  "A rule can’t leave out a folder that is inside its own. Use the bar for that.": "Una regla no puede excluir una carpeta que está dentro de la suya. Usa la barra para eso.",
+  "not for files in subfolders": "no es para archivos en subcarpetas",
+  "with “Any of them”, only one word or type can be ruled out": "con “Cualquiera”, solo se puede excluir una palabra o un tipo"
 }
