@@ -47,11 +47,12 @@ export function outcome(done: Applied[], failed: Failed[] = []): { title: string
   const verb = verbs.size === 1 ? [...verbs][0] : undefined;
   const title =
     done.length === 1 ? done[0].summary : `${verb ?? "Changed"} ${counted(files)} in ${done.length} folders`;
-  const stayed = done.flatMap((one) => one.skipped);
-  if (stayed.length) {
-    return { title, message: `${count(stayed.length)} stayed: ${stayed[0].reason}` };
+  // A folder that failed says more than a file that stayed.
+  if (failed.length) {
+    return { title, message: `${name(failed[0].root)}: ${failed[0].error.message}` };
   }
-  return failed.length ? { title, message: `${name(failed[0].root)}: ${failed[0].error.message}` } : { title };
+  const stayed = done.flatMap((one) => one.skipped);
+  return stayed.length ? { title, message: `${count(stayed.length)} stayed: ${stayed[0].reason}` } : { title };
 }
 
 export function name(path: string): string {

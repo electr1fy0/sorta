@@ -1234,7 +1234,9 @@ fn take_back_packed(root: &Path, record: &Record) {
     let mut zips: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
     for op in record.operations.iter().filter(|op| !op.zip.is_empty() && pack::is_fine(&op.zip)) {
         let _ = std::fs::remove_file(pack_temp(&paths::on_disk(root, &op.zip), &record.id));
-        if stat(&paths::on_disk(root, &op.source)).is_ok() {
+        // Only if the file itself is still there: something else under its name doesn't make the zip's copy spare.
+        let original = stat(&paths::on_disk(root, &op.source));
+        if original.is_ok_and(|found| op.fingerprint.same_metadata(&(&found).into())) {
             zips.entry(&op.zip).or_default().push((&op.entry, &op.fingerprint.sha256));
         }
     }

@@ -25,8 +25,8 @@ async function go(previews: Preview[], toggled: ReadonlySet<string>, done: () =>
       onAction: async () => {
         try {
           const back = outcome(await undo(folders.map((folder) => folder.id)));
+          // No `done` here: it ran after sorting, and can pop the screen a second time.
           await showToast({ style: Toast.Style.Success, ...back });
-          done();
         } catch (error) {
           await showFailureToast(error, { title: "Couldn’t undo that" });
         }

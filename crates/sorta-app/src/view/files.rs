@@ -287,7 +287,7 @@ pub fn menu(app: &App, k: &Kit, layer: &mut Vec<El>) {
 pub fn look(app: &App, k: &Kit, window: f32, layer: &mut Vec<El>) {
     let Some(look) = &app.look else { return };
     // In a low window the picture is smaller, so that the buttons below it stay in view.
-    let height = LOOK.1.min(window - 200.0);
+    let height = LOOK.1.min(window - 200.0).max(0.0);
     let picture = match &look.picture {
         Some(picture) => {
             let (width, tall) = dimensions(picture);

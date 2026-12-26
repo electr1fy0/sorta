@@ -137,7 +137,7 @@ fetch_big() {
   while kill -0 "$loading" 2>/dev/null; do
     # Redirects come first, and have a size of their own.
     total=$(tr -d '\r' 2>/dev/null <"$temp/headers" | awk '
-      /^HTTP/ { ok = $2 == 200 } ok && tolower($1) == "content-length:" { print $2 }') || total=
+      /^HTTP/ { ok = $2 == 200 } ok && tolower($1) == "content-length:" { size = $2 } END { print size }') || total=
     [ "${total:-0}" -eq 0 ] || bar "$(($(wc -c <"$2")))" "$total"
     sleep 0.1
   done

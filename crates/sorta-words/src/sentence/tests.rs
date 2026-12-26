@@ -903,10 +903,7 @@ fn a_word_for_leaving_alone_still_rules_out_next_to_the_trash() {
 
 #[test]
 fn what_a_rule_cannot_turn_around_is_not_guessed() {
-    for text in [
-        "trash PDFs except not opened for 2 weeks",
-        "trash PDFs except not named invoice",
-    ] {
+    for text in ["trash PDFs except not opened for 2 weeks", "trash PDFs except not named invoice"] {
         let reading = read_in(text, Lang::English, true, &[]);
         assert!(!reading.unknown.is_empty(), "{text}: {}", say(&reading, text));
     }
@@ -924,6 +921,9 @@ fn half_is_never_six() {
         let reading = read_in(text, lang, true, &[]);
         let said = say(&reading, text);
         println!("{text}: {said}");
-        assert!(!said.contains("=6 days") && !said.contains("=6 years") && !said.contains("=6 hours"), "{text}: {said}");
+        assert!(
+            !said.contains("=6 days") && !said.contains("=6 years") && !said.contains("=6 hours"),
+            "{text}: {said}"
+        );
     }
 }
