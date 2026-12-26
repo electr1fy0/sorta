@@ -116,14 +116,19 @@ impl Ignore {
 
 fn matches(pattern: &str, rel: &str, is_dir: bool) -> bool {
     // As in git: `**/x` is `x` at any depth, and `x/**` is all that is in `x`.
-    let pattern = pattern.strip_prefix("**/").unwrap_or(pattern);
+    let (deep, pattern) = pattern.strip_prefix("**/").map_or((false, pattern), |rest| (true, rest));
+    // With `**/`, a path can start at any folder on the way.
+    let fits = |pattern: &str, path: &str| {
+        let mut starts = path.match_indices('/').map(|(i, _)| &path[i + 1..]);
+        glob(pattern, path) || deep && starts.any(|rest| glob(pattern, rest))
+    };
     if let Some(folder) = pattern.strip_suffix("/**") {
         let folder = folder.strip_prefix('/').unwrap_or(folder);
-        return crate::paths::ancestors(rel).any(|above| above != rel && glob(folder, above));
+        return crate::paths::ancestors(rel).any(|above| above != rel && fits(folder, above));
     }
     let path = pattern.strip_prefix('/').unwrap_or(pattern);
     if path.contains('/') || pattern.starts_with('/') {
-        return glob(path, rel) || is_dir && crate::paths::ancestors(rel).any(|above| glob(path, above));
+        return fits(path, rel) || is_dir && crate::paths::ancestors(rel).any(|above| fits(path, above));
     }
     glob(path, crate::paths::name(rel))
 }
@@ -135,7 +140,9 @@ fn glob(pattern: &str, text: &str) -> bool {
     if let Some(end) = pattern.strip_prefix('*')
         && !end.contains(['*', '?', '[', '\\'])
     {
-        return text.strip_suffix(end).is_some_and(|start| !start.contains('/'));
+        let mut rest = text.chars();
+        return end.chars().rev().all(|wanted| rest.next_back().is_some_and(|c| same(wanted, c)))
+            && !rest.as_str().contains('/');
     }
     // Places in the pattern and in the text, in bytes.
     let (mut p, mut t) = (0, 0);
@@ -189,7 +196,8 @@ fn step(pattern: &str, p: usize, c: char) -> Option<usize> {
                     Some('-') => class_char(pattern, next + 1)?,
                     _ => (low, next),
                 };
-                hit |= (low..=high).contains(&c);
+                let either = [c, c.to_ascii_lowercase(), c.to_ascii_uppercase()];
+                hit |= either.into_iter().any(|one| same(one, c) && (low..=high).contains(&one));
                 p = next;
             }
             (hit != negate && c != '/').then_some(p + 1)
@@ -304,5 +312,14 @@ mod tests {
         assert!(source("secret", true).unwrap().ends_with(".sortaignore"));
         assert!(source("a.iso", false).unwrap().ends_with("ignore"));
         assert_eq!(source("a.txt", false), None);
+    }
+
+    #[test]
+    fn two_stars_reach_any_depth() {
+        assert!(matches("**/node_modules/**", "node_modules/a.js", false));
+        assert!(matches("**/node_modules/**", "app/node_modules/a.js", false));
+        assert!(matches("**/build/out", "app/build/out", false));
+        assert!(!matches("**/build/out", "app/rebuild/out", false));
+        assert!(!matches("build/out", "app/build/out", false));
     }
 }
