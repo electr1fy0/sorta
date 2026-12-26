@@ -23,7 +23,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Kind("Archives"), "archive|zip-dateien|komprimierte dateien"),
         (Tag::Kind("Installers"), "installationsprogramme|installationsdateien|installer"),
         (Tag::Screenshots, "bildschirmfotos|bildschirmfoto|bildschirmaufnahmen|screenshots|screenshot"),
-        (Tag::Copies, "duplikate|doppelte dateien|überzählige kopien|kopien"),
+        (Tag::Copies, "doppelte|doppelten|doppelt|duplikate|doppelte dateien|überzählige kopien|kopien"),
         (Tag::Every, "alles|alle dateien|jede datei"),
         (Tag::Empty, "leere ordner|leeren ordner|leere ordnern"),
         (Tag::Folders, "ordner|ordnern"),
@@ -42,8 +42,14 @@ pub(super) const LEXICON: Lexicon = Lexicon {
             Tag::Unused,
             "unbenutzt seit {}|nicht benutzt seit {}|nicht geöffnet seit {}|seit {} nicht geöffnet|seit {} nicht benutzt|seit {} unbenutzt|die ich seit {} nicht geöffnet habe|die ich seit {} nicht benutzt habe|{} lang nicht geöffnet",
         ),
-        (Tag::Larger, "größer als {}|mehr als {}|über {}|mindestens {}|{} oder größer"),
-        (Tag::Smaller, "kleiner als {}|weniger als {}|unter {}|{} oder kleiner"),
+        (
+            Tag::Larger,
+            "grösser als {}|mehr als {}|von mehr als {}|mit mehr als {}|mindestens {}|von mindestens {}|größer als {}|mehr als {}|über {}|mindestens {}|{} oder größer",
+        ),
+        (
+            Tag::Smaller,
+            "weniger als {}|von weniger als {}|mit weniger als {}|höchstens {}|maximal {}|kleiner als {}|weniger als {}|unter {}|{} oder kleiner",
+        ),
         (Tag::NotFrom, "nicht von {}|nicht heruntergeladen von {}"),
         (Tag::From, "von {}|heruntergeladen von {}|von der seite {}|von der website {}"),
         (Tag::NotName, "ohne {} im namen|nicht mit {} im namen|die nicht {} heißen|nicht namens {}"),
@@ -89,13 +95,16 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Clean, "namen aufräumen|die namen aufräumen|namen bereinigen"),
         (Tag::Case(Case::Lower), "kleinbuchstaben|in kleinbuchstaben"),
         (Tag::Case(Case::Upper), "großbuchstaben|in großbuchstaben"),
-        (Tag::Not, "außer|aber nicht|nicht|ohne|ausgenommen"),
+        (
+            Tag::Not,
+            "ausser|bis auf|abgesehen von|mit ausnahme von|mit ausnahme der|außer|aber nicht|nicht|ohne|ausgenommen",
+        ),
         (Tag::Or, "oder"),
         (Tag::And, "und|sowie|und dann|dann"),
         (Tag::Every, "den rest|der rest|alles andere|alles übrige|alle anderen"),
         (
             Tag::Filler,
-            "behalte|behalten|behalt|verschiebe|verschieben|bewege|bewegen|lege|legen|sortiere|sortieren|bitte|alle|die|der|das|den|dem|meine|meinen|diese|ein|eine|einen|dateien|datei|die sind|welche|sind|ist|ich will|ich möchte|auch|suche|such|finde|zeige|zeig|zeig mir|zeige mir|räume|packe|pack|tu|nimm|alle meine|mein|ordne|nur|bitte alle|sammle|dir|mir|wo sind|heruntergeladene|heruntergeladenen|speichere",
+            "was|wurde|wurden|heruntergeladen|jene|diejenigen|aber|behalte|behalten|behalt|verschiebe|verschieben|bewege|bewegen|lege|legen|sortiere|sortieren|bitte|alle|die|der|das|den|dem|meine|meinen|diese|ein|eine|einen|dateien|datei|die sind|welche|sind|ist|ich will|ich möchte|auch|suche|such|finde|zeige|zeig|zeig mir|zeige mir|räume|packe|pack|tu|nimm|alle meine|mein|ordne|nur|bitte alle|sammle|dir|mir|wo sind|heruntergeladene|heruntergeladenen|speichere",
         ),
     ],
     places: &[
@@ -110,7 +119,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
     kept_after: "",
     vague: "gestern|von gestern|letztes jahr|vom letzten jahr|aus dem letzten jahr|letzte woche|letzter woche|von letzter woche|letzten monat|vom letzten monat|des letzten monats|diese woche|dieser woche|von dieser woche|aus dieser woche|dieses monats|von diesem monat|aus diesem monat|dieses jahres|aus diesem jahr",
     puts: "lege|leg|packe|pack|tu|speichere|verschiebe|verschieb",
-    small: "neueste|neuesten|neuste|neusten|älteste|ältesten|größte|größten|kleinste|kleinsten|letzte|letzten|letzter|letztes|heute|gestern|meisten|von|vom|zu|zum|in|im|auf|aus|mit|für|bei|seit|bis|vor|nach|als|wenn|kein|keine|nie|alt|alte|alten|älter|ältere|neu|neue|neuen|neuer|neueste|groß|große|großen|größer|klein|kleine|kleinen|kleiner|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|kopieren|umbenennen",
+    small: "öffnen|benutzen|lesen|name|namen|tags|etikett|etiketten|titel|geöffnet|benutzt|gelesen|geändert|erstellt|andere|anderen|weder|noch|niemals|nimmer|keinen|keinem|keiner|keines|mehr|weniger|ab|brauche|brauchen|neueste|neuesten|neuste|neusten|älteste|ältesten|größte|größten|kleinste|kleinsten|letzte|letzten|letzter|letztes|heute|gestern|meisten|von|vom|zu|zum|in|im|auf|aus|mit|für|bei|seit|bis|vor|nach|als|wenn|kein|keine|nie|alt|alte|alten|älter|ältere|neu|neue|neuen|neuer|neueste|groß|große|großen|größer|klein|kleine|kleinen|kleiner|januar|februar|märz|april|mai|juni|juli|august|september|oktober|november|dezember|montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|kopieren|umbenennen",
     loose: "in|auf",
     numbers: &[
         ("ein paar", 3),

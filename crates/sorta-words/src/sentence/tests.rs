@@ -1009,3 +1009,56 @@ fn quotes_and_lists_inside_a_phrase() {
     check_bar(Lang::English, &named);
     check_bar(Lang::English, &[("trash pdfs without work in the name", "Type=.pdf; NotName=work; trash")]);
 }
+
+#[test]
+fn what_is_left_out_between_two_halves_in_other_languages() {
+    check(
+        Lang::Spanish,
+        &[
+            ("borrar pdfs sin factura ni recibo en el nombre", "Type=.pdf; NotName=factura, recibo; trash"),
+            ("borrar pdfs sin la palabra factura en el nombre", "Type=.pdf; NotName=factura; trash"),
+        ],
+    );
+    check(Lang::French, &[("supprimer les PDF sans « facture » dans le nom", "Type=.pdf; NotName=facture; trash")]);
+}
+
+#[test]
+fn a_word_left_out_is_never_one_that_says_what_to_leave() {
+    // Each of these trashed the files that it was about to leave, or every file.
+    check(
+        Lang::Spanish,
+        &[
+            ("borrar pdfs sin abrir", "Type=.pdf; trash; ?abrir"),
+            ("borrar todo menos lo de hoy", "Every=; OlderThan=1 day; trash"),
+        ],
+    );
+    check(
+        Lang::French,
+        &[
+            ("supprimer tout sauf ceux d'aujourd'hui", "Every=; OlderThan=1 day; trash"),
+            ("supprimer les PDF de plus d'un an", "Type=.pdf; OlderThan=1 year; trash"),
+            ("supprimer tout à l'exception des PDF", "Every=; NotType=.pdf; trash"),
+            ("supprime pas les PDF", "Type=.pdf; trash; ?pas"),
+            ("supprimer les vidéos de plus de 1 000 Mo", "Type=videos; LargerThan=1 GB; trash"),
+        ],
+    );
+    check(
+        Lang::German,
+        &[
+            ("lösche nicht die PDFs", "Type=.pdf; trash; ?nicht"),
+            ("lösche alles bis auf PDFs", "Every=; NotType=.pdf; trash"),
+            ("lösche alles außer was heute heruntergeladen wurde", "Every=; OlderThan=1 day; trash"),
+        ],
+    );
+    check(
+        Lang::Portuguese,
+        &[
+            ("apagar vídeos de pelo menos 2 GB", "Type=videos; LargerThan=2 GB; trash"),
+            ("apagar vídeos pelo menos 2 GB", "Type=videos; LargerThan=2 GB; trash"),
+            ("apagar os arquivos que não são imagens", "NotType=images; trash"),
+            ("apagar PDFs sem usar", "Type=.pdf; trash; ?usar"),
+            ("mover PDFs para Contas de Casa", "Type=.pdf; to=Contas de Casa"),
+            ("mover PDFs para Férias de Verão", "Type=.pdf; to=Férias de Verão"),
+        ],
+    );
+}

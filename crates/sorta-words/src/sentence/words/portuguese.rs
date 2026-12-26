@@ -26,7 +26,10 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Kind("Archives"), "arquivos compactados|ficheiros comprimidos|zips"),
         (Tag::Kind("Installers"), "instaladores|instalador"),
         (Tag::Screenshots, "capturas de tela|captura de tela|capturas de ecrã|captura de ecrã|capturas|screenshots"),
-        (Tag::Copies, "duplicados|arquivos duplicados|cópias a mais|cópias"),
+        (
+            Tag::Copies,
+            "duplicadas|duplicada|duplicado|repetidos|repetidas|repetido|repetida|duplicados|arquivos duplicados|cópias a mais|cópias",
+        ),
         (Tag::Every, "tudo|todos os arquivos|todos os ficheiros|qualquer arquivo"),
         (Tag::Empty, "pastas vazias|pasta vazia"),
         (Tag::Folders, "pastas|pasta"),
@@ -39,14 +42,20 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         ),
         (
             Tag::Newer,
-            "mais novos que {}|mais recentes que {}|mais novo que {}|dos últimos {}|das últimas {}|nos últimos {}|com menos de {} de idade|da semana passada{=1 week}|da última semana{=1 week}|do mês passado{=1 month}|de ontem{=1 day}|de hoje{=1 day}|hoje{=1 day}|ontem{=1 day}|desta semana{=1 week}|dessa semana{=1 week}|esta semana{=1 week}|semana passada{=1 week}|deste mês{=1 month}|desse mês{=1 month}|este mês{=1 month}|mês passado{=1 month}|deste ano{=1 year}|este ano{=1 year}",
+            "com menos de {}|de menos de {}|há menos de {}|de há menos de {}|mais novos que {}|mais recentes que {}|mais novo que {}|dos últimos {}|das últimas {}|nos últimos {}|com menos de {} de idade|da semana passada{=1 week}|da última semana{=1 week}|do mês passado{=1 month}|de ontem{=1 day}|de hoje{=1 day}|hoje{=1 day}|ontem{=1 day}|desta semana{=1 week}|dessa semana{=1 week}|esta semana{=1 week}|semana passada{=1 week}|deste mês{=1 month}|desse mês{=1 month}|este mês{=1 month}|mês passado{=1 month}|deste ano{=1 year}|este ano{=1 year}",
         ),
         (
             Tag::Unused,
             "sem uso há {}|não abertos há {}|não usados há {}|que não abro há {}|que não abri em {}|sem abrir há {}",
         ),
-        (Tag::Larger, "maiores que {}|maior que {}|maiores do que {}|acima de {}|com mais de {}|mais de {}|{} ou mais"),
-        (Tag::Smaller, "menores que {}|menor que {}|menores do que {}|abaixo de {}|com menos de {}|menos de {}"),
+        (
+            Tag::Larger,
+            "pelo menos {}|de pelo menos {}|no mínimo {}|de no mínimo {}|maiores que {}|maior que {}|maiores do que {}|acima de {}|com mais de {}|mais de {}|{} ou mais",
+        ),
+        (
+            Tag::Smaller,
+            "de menos de {}|no máximo {}|de no máximo {}|menores que {}|menor que {}|menores do que {}|abaixo de {}|com menos de {}|menos de {}",
+        ),
         (Tag::NotFrom, "que não são de {}|não baixados de {}|não de {}"),
         (Tag::From, "baixados de {}|baixadas de {}|transferidos de {}|vindos de {}|do site {}|de {}"),
         (Tag::NotName, "sem {} no nome|que não contêm {}|que não se chamam {}"),
@@ -86,14 +95,20 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Clean, "limpar os nomes|limpar nomes|limpar o nome"),
         (Tag::Case(Case::Lower), "em minúsculas|minúsculas"),
         (Tag::Case(Case::Upper), "em maiúsculas|maiúsculas"),
-        (Tag::Not, "exceto|menos|salvo|mas não|que não sejam|sem|não"),
+        (
+            Tag::Not,
+            "excepto|tirando|fora|a não ser|com exceção de|com excepção de|à exceção de|que não são|que não é|que não for|que não seja|exceto|menos|salvo|mas não|que não sejam|sem|não",
+        ),
         (Tag::Or, "ou"),
         (Tag::And, "e|e depois|depois"),
         (Tag::Every, "o resto|o restante|todo o resto|tudo o resto|todos os outros"),
-        (Tag::Refuse, "não mover|não mova|não copiar|não copie|não renomear"),
+        (
+            Tag::Refuse,
+            "não apagar|não apague|não excluir|não exclua|não eliminar|não elimine|não deletar|não delete|não remover|não remova|não jogue|não mexa|não mover|não mova|não copiar|não copie|não renomear",
+        ),
         (
             Tag::Filler,
-            "mantenha|manter|deixe|deixar|mover|mova|colocar|coloque|pôr|organizar|organize|quero|por favor|todos|todas|os|as|o|a|meus|minhas|estes|um|uma|arquivos|arquivo|ficheiros|ficheiro|que são|que estão|também|procure|procurar|busque|buscar|encontre|encontrar|mostre|mostrar|mostre-me|leve|levar|envie|enviar|mande|mandar|guarde|guardar|ponha|coloca|move|arrume|arrumar|meu|minha|só|apenas|onde estão|baixados|baixadas|que baixei|quero mover|do|da|dos|das|de",
+            "aqueles|aquelas|aquele|aquela|baixado|baixada|mas|mantenha|manter|deixe|deixar|mover|mova|colocar|coloque|pôr|organizar|organize|quero|por favor|todos|todas|os|as|o|a|meus|minhas|estes|um|uma|arquivos|arquivo|ficheiros|ficheiro|que são|que estão|também|procure|procurar|busque|buscar|encontre|encontrar|mostre|mostrar|mostre-me|leve|levar|envie|enviar|mande|mandar|guarde|guardar|ponha|coloca|move|arrume|arrumar|meu|minha|só|apenas|onde estão|baixados|baixadas|que baixei|quero mover|do|da|dos|das|de",
         ),
     ],
     places: &[
@@ -111,7 +126,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
     kept_after: "",
     vague: "ontem|de ontem|do ano passado|ano passado|semana passada|da semana passada|mês passado|do mês passado|desta semana|dessa semana|esta semana|deste mês|desse mês|este mês|deste ano|este ano",
     puts: "coloque|colocar|coloca|ponha|pôr|guarde|guardar",
-    small: "mais|último|últimos|última|últimas|hoje|ontem|resto|de|do|da|em|no|na|a|ao|com|por|para|desde|até|que|se|quando|entre|nunca|nenhum|velho|velhos|velha|velhas|antigo|antigos|antiga|antigas|novo|novos|nova|novas|recente|recentes|grande|grandes|pequeno|pequenos|pequena|pequenas|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|segunda|terça|quarta|quinta|sexta|sábado|domingo|renomear",
+    small: "abrir|usar|ler|etiqueta|etiquetas|nome|título|aberto|abertos|usados|lidos|modificado|modificados|criado|criados|outro|outros|outra|outras|nem|jamais|antes|anterior|anteriores|são|é|for|não|menos|pelo|mínimo|máximo|mais|último|últimos|última|últimas|hoje|ontem|resto|de|do|da|em|no|na|a|ao|com|por|para|desde|até|que|se|quando|entre|nunca|nenhum|velho|velhos|velha|velhas|antigo|antigos|antiga|antigas|novo|novos|nova|novas|recente|recentes|grande|grandes|pequeno|pequenos|pequena|pequenas|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|segunda|terça|quarta|quinta|sexta|sábado|domingo|renomear",
     loose: "em|na pasta|dentro de",
     numbers: &[
         ("alguns", 3),

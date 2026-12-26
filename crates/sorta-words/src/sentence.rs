@@ -609,7 +609,21 @@ fn plain_number(text: &str) -> String {
 
 fn size(text: &str, at: usize) -> Option<(usize, String)> {
     let rest = &text[at..];
-    let number = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',').len();
+    let digits = |text: &str| text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
+    let marked =
+        |text: &str| text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',').len();
+    let mut number = marked(rest);
+    // French writes a thousand as `1 000`, with a space of any width.
+    if (1..=3).contains(&number) && digits(rest) == number {
+        while let Some(group) = rest[number..].strip_prefix([' ', '\u{a0}', '\u{202f}'])
+            && digits(group) == 3
+        {
+            number = rest.len() - group.len() + 3;
+        }
+        if number > 3 {
+            number += marked(&rest[number..]);
+        }
+    }
     if number == 0 {
         return None;
     }
@@ -620,7 +634,7 @@ fn size(text: &str, at: usize) -> Option<(usize, String)> {
     if !edge(text, end) {
         return None;
     }
-    let number = plain_number(&rest[..number]);
+    let number = plain_number(&rest[..number].replace([' ', '\u{a0}', '\u{202f}'], ""));
     let unit = match &text[start..end] {
         // As French writes them.
         unit @ ("Ko" | "Mo" | "Go" | "To") => format!("{}B", &unit[..1]),
@@ -645,7 +659,9 @@ fn site(text: &str, at: usize, bare: bool) -> Option<(usize, String)> {
         "ai", "edu", "gov", "me", "tv", "info", "pt",
     ];
     let full = ending.is_some_and(|ending| ENDS.contains(&ending.to_ascii_lowercase().as_str()));
+    // Not the `Ver` of `Verão`.
     let word = bare && name.len() > 2 && name.chars().all(|c| c.is_ascii_alphabetic() || c == '-');
+    let word = word && edge(text, at + found.len());
     (full || word).then(|| (at + found.len(), host.to_lowercase()))
 }
 
@@ -758,6 +774,10 @@ fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found
                             if let Some((close, end)) = found {
                                 let value = start..start + text[start..close].trim_end().len();
                                 let held = text[value.clone()].char_indices().map(|(i, _)| value.start + i);
+                                // What is in quotes breaks nothing.
+                                let quotes: Vec<Range<usize>> =
+                                    held.clone().filter_map(|i| Some(i..quoted_at(text, i)?.1)).collect();
+                                let held = held.filter(|i| !quotes.iter().any(|quote| quote.contains(i)));
                                 let mut held = held.filter(|i| edge(text, *i));
                                 let breaks = |i| {
                                     // `放到Work里` has no `Work里` in it.
@@ -806,7 +826,8 @@ fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found
                 let value = match tag.value() {
                     Value::Age => age(text, start, lang),
                     Value::Size => size(text, start),
-                    Value::Site => site(text, start, !before.is_empty() || !after.is_empty())
+                    // A bare `de {}` is also in names, as in `Contas de Casa`, so it takes a whole address.
+                    Value::Site => site(text, start, !matches!(before, "" | "de") || !after.is_empty())
                         // `from March` isn't about a website.
                         .filter(|(_, name)| !known.is_small(name)),
                     Value::Place | Value::Free => None,
@@ -867,13 +888,22 @@ fn quoted_at(text: &str, at: usize) -> Option<(Range<usize>, usize)> {
         '\u{201c}' => '\u{201d}',
         '\u{201e}' => '\u{201c}',
         '\u{ab}' => '\u{bb}',
+        // German turns them around.
+        '\u{bb}' => '\u{ab}',
         '\u{300c}' => '\u{300d}',
         _ => return None,
     };
     let start = at + open.len_utf8();
     let mut closes = text[start..].match_indices(close).map(|(i, _)| start + i);
     let end = closes.find(|end| !single || !in_a_word(text[end + close.len_utf8()..].chars().next()))?;
-    Some((start..end, end + close.len_utf8()))
+    let mut inside = start..end;
+    // French puts spaces inside its quotes, as in `« Factures »`.
+    if open == '\u{ab}' && !text[inside.clone()].trim().is_empty() {
+        let held = &text[inside.clone()];
+        inside.start += held.len() - held.trim_start().len();
+        inside.end = inside.start + text[inside.start..end].trim_end().len();
+    }
+    Some((inside, end + close.len_utf8()))
 }
 
 #[derive(Debug, Clone)]
@@ -1118,7 +1148,16 @@ fn is_politeness(text: &str, piece: &Piece) -> bool {
 
 /// Words that can be between `and` and what it joins.
 fn is_article(text: &str, piece: &Piece) -> bool {
-    const ARTICLES: [&str; 43] = [
+    const ARTICLES: [&str; 52] = [
+        "lo",
+        "aquellos",
+        "aquellas",
+        "aqueles",
+        "aquelas",
+        "ceux",
+        "celles",
+        "celui",
+        "celle",
         "the",
         "my",
         "any",
@@ -1191,6 +1230,22 @@ fn text_of<'a>(text: &'a str, pieces: &[Piece], range: &Range<usize>) -> Option<
 
 /// What a `{}` in the middle of a phrase holds, as it stands and as words with commas between them.
 fn held_words(value: &str, tag: Tag, known: &Known) -> (Option<String>, Option<String>) {
+    let mut value = value.to_owned();
+    // `without a ni b` leaves out both, though `ni` alone is no `or`.
+    if matches!(tag, Tag::NotName | Tag::NotText) {
+        for nor in [" nor ", " ni ", " nem ", " noch "] {
+            value = value.replace(nor, ", ");
+        }
+    }
+    // `the word draft` is about `draft`.
+    let said = ["the word ", "la palabra ", "das wort ", "le mot ", "a palavra "];
+    let lower = value.to_lowercase();
+    if let Some(said) = said.iter().find(|said| lower.starts_with(*said))
+        && matches!(tag, Tag::Name | Tag::NotName)
+    {
+        value.drain(..said.len());
+    }
+    let value = value.as_str();
     let inner = pieces(value, known);
     let all = 0..inner.len();
     let free = text_of(value, &inner, &all).map(str::to_owned);
@@ -1350,17 +1405,34 @@ fn leave_kept(text: &str, pieces: &mut [Piece], known: &Known) {
     }
 }
 
+/// In `supprime pas les PDF` and `lösche nicht die PDFs` the verb is what is ruled out, as in `don't delete`.
+fn refuse_negated_verb(text: &str, pieces: &mut [Piece]) {
+    let Some(not) = pieces.iter().position(|piece| piece.is(&[Tag::Not])) else { return };
+    let plain = ["pas", "nicht", "no", "n\u{e3}o"].contains(&text[pieces[not].at()].to_lowercase().as_str());
+    let verb = |piece: &Piece| piece.is(&[Tag::Trash, Tag::Filler]) && !is_article(text, piece);
+    if plain
+        && not > 0
+        && pieces[..not].iter().all(verb)
+        && let Piece::Phrase(found) = &mut pieces[not]
+    {
+        found.tag = Tag::Refuse;
+    }
+}
+
 /// What is left out by these words, which must not say something about files, as `the newest` does. The one of many
 /// is left out too: `except invoices` is also about `invoice.pdf`.
 fn left_out(words: &str, known: &Known) -> Option<String> {
     let words = words.split(", ");
-    let one = words.map(|word| (!known.says_small(word)).then(|| singular(word)));
+    // Nor is a size a name, as in `menos 5 MB`.
+    let sized = |word: &str| size(word, 0).is_some_and(|(end, _)| end == word.len());
+    let one = words.map(|word| (!known.says_small(word) && !sized(word)).then(|| singular(word)));
     one.collect::<Option<Vec<_>>>().map(|words| words.join(", "))
 }
 
 fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
     let mut pieces = pieces(text, known);
     leave_kept(text, &mut pieces, known);
+    refuse_negated_verb(text, &mut pieces);
     let mut used = vec![false; pieces.len()];
     let mut reading = Reading::default();
     let said = &mut reading.said;

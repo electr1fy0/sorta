@@ -26,7 +26,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Kind("Archives"), "archives|fichiers zip|fichiers compressés"),
         (Tag::Kind("Installers"), "programmes d’installation|installateurs|installeurs"),
         (Tag::Screenshots, "captures d’écran|capture d’écran|captures|screenshots"),
-        (Tag::Copies, "doublons|copies en trop|fichiers en double|copies"),
+        (Tag::Copies, "en double|en doublon|dupliqués|dupliquées|doublons|copies en trop|fichiers en double|copies"),
         (Tag::Every, "tout|tous les fichiers|n’importe quel fichier"),
         (Tag::Empty, "dossiers vides|dossier vide"),
         (Tag::Folders, "dossiers|dossier"),
@@ -38,11 +38,11 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         ),
         (
             Tag::Older,
-            "de plus de {}|plus de {}|plus anciens que {}|plus anciennes que {}|plus ancien que {}|plus vieux que {}|de plus de {} d’ancienneté|vieux de plus de {}|datant de plus de {}|il y a plus de {}",
+            "plus d’{}|de plus d’{}|il y a plus d’{}|plus vieux qu’{}|plus anciens qu’{}|plus anciennes qu’{}|plus ancien qu’{}|vieux de plus d’{}|datant de plus d’{}|datant d’il y a plus de {}|datant d’il y a plus d’{}|de plus de {}|plus de {}|plus anciens que {}|plus anciennes que {}|plus ancien que {}|plus vieux que {}|de plus de {} d’ancienneté|vieux de plus de {}|datant de plus de {}|il y a plus de {}",
         ),
         (
             Tag::Newer,
-            "plus récents que {}|plus récentes que {}|plus récent que {}|des {} derniers|des {} dernières|de moins de {} d’ancienneté|datant de moins de {}|de la semaine dernière{=1 week}|de la semaine passée{=1 week}|du mois dernier{=1 month}|d’hier{=1 day}|d’aujourd’hui{=1 day}|aujourd’hui{=1 day}|hier{=1 day}|de cette semaine{=1 week}|cette semaine{=1 week}|la semaine dernière{=1 week}|de ce mois{=1 month}|de ce mois-ci{=1 month}|ce mois-ci{=1 month}|le mois dernier{=1 month}|de cette année{=1 year}|cette année{=1 year}",
+            "de moins de {}|de moins d’{}|moins d’{}|datant de moins d’{}|plus récents que {}|plus récentes que {}|plus récent que {}|des {} derniers|des {} dernières|de moins de {} d’ancienneté|datant de moins de {}|de la semaine dernière{=1 week}|de la semaine passée{=1 week}|du mois dernier{=1 month}|d’hier{=1 day}|d’aujourd’hui{=1 day}|aujourd’hui{=1 day}|hier{=1 day}|de cette semaine{=1 week}|cette semaine{=1 week}|la semaine dernière{=1 week}|de ce mois{=1 month}|de ce mois-ci{=1 month}|ce mois-ci{=1 month}|le mois dernier{=1 month}|de cette année{=1 year}|cette année{=1 year}",
         ),
         (
             Tag::Unused,
@@ -50,9 +50,12 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         ),
         (
             Tag::Larger,
-            "plus grands que {}|plus gros que {}|plus grand que {}|plus lourds que {}|de plus de {}|plus de {}|au-delà de {}",
+            "au moins {}|d’au moins {}|au minimum {}|plus grands que {}|plus gros que {}|plus grand que {}|plus lourds que {}|de plus de {}|plus de {}|au-delà de {}",
         ),
-        (Tag::Smaller, "plus petits que {}|plus petit que {}|plus légers que {}|de moins de {}|moins de {}|sous {}"),
+        (
+            Tag::Smaller,
+            "au plus {}|d’au plus {}|au maximum {}|plus petits que {}|plus petit que {}|plus légers que {}|de moins de {}|moins de {}|sous {}",
+        ),
         (Tag::NotFrom, "qui ne viennent pas de {}|pas téléchargés depuis {}|pas depuis {}"),
         (Tag::From, "téléchargés depuis {}|téléchargés de {}|venant de {}|depuis {}|du site {}"),
         (Tag::NotName, "sans {} dans le nom|dont le nom ne contient pas {}"),
@@ -101,14 +104,17 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Clean, "nettoyer les noms|nettoyer le nom"),
         (Tag::Case(Case::Lower), "en minuscules|minuscules"),
         (Tag::Case(Case::Upper), "en majuscules|majuscules"),
-        (Tag::Not, "sauf|excepté|mais pas|sans|pas|hormis"),
+        (
+            Tag::Not,
+            "à l’exception de|à l’exception des|à l’exception du|à l’exclusion de|à l’exclusion des|à part|en dehors de|en dehors des|autres que|qui ne sont pas|qui n’est pas|qui ne soit pas|qui ne soient pas|ce qui n’est pas|sauf|excepté|mais pas|sans|pas|hormis",
+        ),
         (Tag::Or, "ou"),
         (Tag::And, "et|puis|et puis|ensuite"),
         (Tag::Every, "le reste|tout le reste|tous les autres"),
         (Tag::Refuse, "ne|n’|n'"),
         (
             Tag::Filler,
-            "conserve|conservez|conserver|gardez|déplacer|déplace|ranger|range|mettre|mets|trier|trie|je veux|tous|toutes|les|le|la|mes|mon|ces|un|une|fichiers|fichier|qui sont|aussi|s’il te plaît|cherche|chercher|trouve|trouver|montre|montrer|montre-moi|affiche|afficher|envoie|envoyer|déplacez|rangez|mettez|triez|pose|garde|garder|organise|organiser|seulement|où sont|téléchargés|téléchargées|que j’ai téléchargés|l’|des|de|du",
+            "ce qui|qui a été|a été|ont été|ceux|celles|celui|celle|téléchargé|téléchargée|mais|conserve|conservez|conserver|gardez|déplacer|déplace|ranger|range|mettre|mets|trier|trie|je veux|tous|toutes|les|le|la|mes|mon|ces|un|une|fichiers|fichier|qui sont|aussi|s’il te plaît|cherche|chercher|trouve|trouver|montre|montrer|montre-moi|affiche|afficher|envoie|envoyer|déplacez|rangez|mettez|triez|pose|garde|garder|organise|organiser|seulement|où sont|téléchargés|téléchargées|que j’ai téléchargés|l’|des|de|du",
         ),
     ],
     places: &[
@@ -123,7 +129,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
     kept_after: "",
     vague: "hier|d’hier|d'hier|de l’année dernière|l’année dernière|la semaine dernière|de la semaine dernière|de la semaine passée|le mois dernier|du mois dernier|de cette semaine|cette semaine|de ce mois|de ce mois-ci|ce mois-ci|de cette année|cette année",
     puts: "mets|mettre|mettez|range|ranger|rangez|pose|garde|garder|déplace|déplacer",
-    small: "plus|dernier|derniers|dernière|dernières|hier|aujourd’hui|reste|de|du|des|dans|sur|à|au|aux|avec|pour|par|depuis|jusque|que|qui|si|quand|entre|jamais|aucun|vieux|vieille|vieilles|ancien|anciens|ancienne|anciennes|nouveau|nouveaux|nouvelle|nouvelles|récent|récents|récente|récentes|gros|grosse|grosses|grand|grands|grande|grandes|petit|petits|petite|petites|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|renommer",
+    small: "ouvrir|utiliser|lire|nom|étiquette|étiquettes|tag|tags|titre|ouvert|ouverts|utilisés|lus|modifié|modifiés|créé|créés|autre|autres|non|ni|est|sont|été|ne|avant|après|moins|plus|dernier|derniers|dernière|dernières|hier|aujourd’hui|reste|de|du|des|dans|sur|à|au|aux|avec|pour|par|depuis|jusque|que|qui|si|quand|entre|jamais|aucun|vieux|vieille|vieilles|ancien|anciens|ancienne|anciennes|nouveau|nouveaux|nouvelle|nouvelles|récent|récents|récente|récentes|gros|grosse|grosses|grand|grands|grande|grandes|petit|petits|petite|petites|janvier|février|mars|avril|mai|juin|juillet|août|septembre|octobre|novembre|décembre|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche|renommer",
     loose: "dans|sur",
     numbers: &[
         ("quelques", 3),
