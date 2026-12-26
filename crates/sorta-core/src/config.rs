@@ -2,6 +2,7 @@
 
 use crate::i18n::tr;
 use crate::{n, t};
+use std::borrow::Cow;
 use std::str::FromStr;
 use std::sync::LazyLock;
 
@@ -210,14 +211,21 @@ impl Matcher {
             let filename: String = filename.nfc().collect();
             return self.matches(&filename, &filename.to_lowercase());
         }
-        let small = |text: &str| text.to_lowercase().nfc().collect::<String>();
         let hit = match &self.pattern {
             Pattern::CatchAll => true,
-            Pattern::Keyword(word) => lower.contains(&small(word)),
-            Pattern::Extension(extension) => lower.ends_with(&small(extension)),
+            Pattern::Keyword(word) => lower.contains(&*small(word)),
+            Pattern::Extension(extension) => lower.ends_with(&*small(extension)),
             Pattern::Regex(regex) => regex.is_match(filename),
         };
         hit != self.negate
+    }
+}
+
+/// A word as names are compared with it. Most are small already, and this runs for every file and word.
+fn small(text: &str) -> Cow<'_, str> {
+    match text.bytes().all(|b| b.is_ascii() && !b.is_ascii_uppercase()) {
+        true => Cow::Borrowed(text),
+        false => Cow::Owned(text.to_lowercase().nfc().collect()),
     }
 }
 
