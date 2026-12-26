@@ -97,6 +97,38 @@ impl Spots {
         at.into_iter().map(|at| self.all[at].path.clone()).collect()
     }
 
+    /// The folders to leave out when only `named` are looked in. A folder of the sidebar that is nowhere among them
+    /// would leave out nothing, so it means the folders of that name inside them: `in Downloads except Work`.
+    fn left_out_of(&self, named: &[usize], left: &[usize]) -> Vec<usize> {
+        let meant = |at: &usize| {
+            let spot = &self.all[*at];
+            let apart = named.iter().map(|named| &self.all[*named].path);
+            let mut apart = apart.filter(|path| spot.path.starts_with(path) || path.starts_with(&spot.path));
+            if spot.inside.is_some() || apart.next().is_some() {
+                return vec![*at];
+            }
+            let name = name_of(&spot.path).to_lowercase();
+            let inner: Vec<usize> = named
+                .iter()
+                .filter_map(|named| self.inside(&self.all[*named].path, &name))
+                .filter_map(|path| self.of_path(&path))
+                .collect();
+            if inner.is_empty() { vec![*at] } else { inner }
+        };
+        left.iter().flat_map(meant).collect()
+    }
+
+    /// The folder right inside `folder` with this name, however it is written.
+    fn inside(&self, folder: &Path, name: &str) -> Option<PathBuf> {
+        let exact = folder.join(name);
+        if exact.is_dir() && self.of_path(&exact).is_some() {
+            return Some(exact);
+        }
+        let name = name.to_lowercase();
+        let same = |spot: &&Spot| spot.path.parent() == Some(folder) && name_of(&spot.path).to_lowercase() == name;
+        self.all.iter().find(same).map(|spot| spot.path.clone())
+    }
+
     /// Those of these that are inside a folder of the sidebar.
     fn inner(&self, places: &[usize]) -> Vec<PathBuf> {
         places.iter().filter(|at| self.all[**at].inside.is_some()).map(|at| self.all[*at].path.clone()).collect()
@@ -137,7 +169,15 @@ impl Spots {
             if spot.path.join(folder).is_dir() {
                 return folder.to_owned();
             }
-            if let Some(beside) = spot.inside.as_ref().map(|root| root.join(folder)).filter(|path| path.is_dir()) {
+            // So `work/2025` goes into the `Work` that is there, written as it is.
+            if let Some((first, rest)) = folder.split_once('/')
+                && let Some(there) = self.inside(&spot.path, first)
+            {
+                return format!("{}/{rest}", name_of(&there));
+            }
+            // The folder itself is no place to move its files to, if the sidebar has another of that name.
+            let beside = spot.inside.as_ref().map(|root| root.join(folder)).filter(|path| path.is_dir());
+            if let Some(beside) = beside.filter(|path| *path != spot.path || self.saved_called(folder).is_none()) {
                 return full(&beside, "");
             }
         }
@@ -191,8 +231,12 @@ pub fn meant(
     reading.spell(folders);
     let mut places = reading.places.clone();
     if !reading.not_places.is_empty() {
+        let named: Vec<usize> = if places.is_empty() { here.into_iter().collect() } else { places.clone() };
+        if !named.is_empty() {
+            reading.not_places = spots.left_out_of(&named, &reading.not_places);
+        }
         if places.is_empty() {
-            places = here.map_or_else(|| spots.saved().collect(), |at| vec![at]);
+            places = if named.is_empty() { spots.saved().collect() } else { named };
         }
         places.retain(|at| !reading.not_places.contains(at));
     }

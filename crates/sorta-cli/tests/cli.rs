@@ -597,6 +597,29 @@ fn what_words_leave_out_keeps_the_folder_of_in() {
 }
 
 #[test]
+fn a_folder_that_words_leave_out_is_the_one_inside_where_they_look() {
+    let bench = Bench::new(&[("Inbox/a.pdf", "a"), ("Inbox/Work/w.pdf", "w"), ("Work/top.pdf", "t")]);
+    in_the_app(&bench, &["Inbox", "Work"]);
+    bench.ok(&["say", "pdfs in Inbox except Work to Docs", "--yes"]);
+    assert!(bench.has("Inbox/Docs/a.pdf") && bench.has("Inbox/Work/w.pdf") && bench.has("Work/top.pdf"));
+}
+
+#[test]
+fn where_words_send_files_is_the_folder_that_is_there() {
+    let files = [("Inbox/a.pdf", "a"), ("Inbox/Work/x.txt", "x"), ("Docs/Work/d.pdf", "d"), ("Work/top.txt", "t")];
+    let bench = Bench::new(&files);
+    in_the_app(&bench, &["Inbox", "Docs", "Work"]);
+    // Not `Work,` with the comma.
+    bench.ok(&["say", "pdfs in Inbox to Work, please", "--yes"]);
+    assert!(bench.has("Inbox/Work/a.pdf"));
+    bench.ok(&["say", "txt files in Inbox including subfolders to work/sub", "--yes"]);
+    assert!(bench.has("Inbox/Work/sub/x.txt"));
+    // Out of the `Work` in Docs, into the one of the sidebar.
+    bench.ok(&["say", "pdfs in Docs/Work to Work", "--yes"]);
+    assert!(bench.has("Work/d.pdf"));
+}
+
+#[test]
 fn yes_with_a_dry_run_is_refused_wherever_they_are_written() {
     let bench = Bench::new(&[("a.pdf", "a")]);
     in_the_app(&bench, &["."]);

@@ -1532,7 +1532,11 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                                 Tag::To | Tag::CopyTo => {
                                     let mut range = whole_name(text, &pieces, taken_after(&pieces, here), here + 1);
                                     // `to Work please` goes to Work.
-                                    while range.len() > 1 && is_politeness(text, &pieces[range.end - 1]) {
+                                    // The comma before it isn't part of the name either.
+                                    while range.len() > 1
+                                        && (is_politeness(text, &pieces[range.end - 1])
+                                            || pieces[range.end - 1].is(&[Tag::And]))
+                                    {
                                         range.end -= 1;
                                     }
                                     range

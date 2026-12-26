@@ -7,6 +7,9 @@
 - The practice in the first-time setup opens its made-up files again, instead of saying "This is Sorta's own folder". It has done that since 0.13.0.
 - `sorta --yes … --dry-run` changes nothing and says the two don't go together, also with one before the command and one after.
 - `sorta say … --in DIR` with "except in" keeps to that folder instead of looking in every folder.
+- Typed words such as `in Downloads except Work` leave out the `Work` inside Downloads, not only a sidebar folder of that name that isn't looked in.
+- Typed words such as `to Work, please` no longer make a folder called `Work,` with the comma.
+- `to work/2025` goes into the `Work` inside the folder that is named, and `in Documents/Work to Work` to the `Work` of the sidebar.
 
 ## Unreleased
 
