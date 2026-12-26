@@ -161,7 +161,9 @@ mod imp {
             jiff::Zoned::now().strftime("%Y-%m-%dT%H:%M:%S")
         );
         for n in 1.. {
-            let name = if n == 1 { name.to_string() } else { format!("{stem} {n}{ending}") };
+            // The note has the longer name of the two, so a long one gives up some of its end.
+            let end = if n == 1 { ending.to_owned() } else { format!(" {n}{ending}") };
+            let name = format!("{}{end}", crate::names::shortened(stem, &format!("{end}.trashinfo")));
             let info = trash.join("info").join(format!("{name}.trashinfo"));
             let mut file = match File::create_new(&info) {
                 Err(e) if e.kind() == io::ErrorKind::AlreadyExists => continue,
@@ -226,5 +228,16 @@ mod tests {
             std::fs::remove_file(&path).unwrap();
         }
         assert!(imp::put(&dir_path.join("missing")).is_err());
+    }
+
+    #[cfg(not(any(windows, target_os = "macos")))]
+    #[test]
+    fn a_file_with_a_very_long_name_goes_to_the_trash() {
+        let dir = tempfile::tempdir_in(env!("CARGO_MANIFEST_DIR")).unwrap();
+        let path = dunce::canonicalize(dir.path()).unwrap().join(format!("{}.txt", "n".repeat(250)));
+        std::fs::write(&path, "x").unwrap();
+        let place = imp::put(&path).unwrap().expect("the system says where it went");
+        take_back(&place, &path).unwrap();
+        assert!(path.exists());
     }
 }
