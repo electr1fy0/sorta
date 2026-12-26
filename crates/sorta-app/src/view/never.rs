@@ -6,7 +6,7 @@ use rune::{Cursor, El, FileDialogOptions, Tx, col, icon, row, text};
 use rune_kit::{Button, ButtonVariant, Kit, TextInput, glyphs};
 use sorta_core::t;
 
-use super::{ChildIf, Quiet, objects, small};
+use super::{ChildIf, Quiet, drawings, objects, small};
 use crate::state::App;
 
 pub fn section(app: &App, k: &Kit) -> El {
@@ -14,7 +14,7 @@ pub fn section(app: &App, k: &Kit) -> El {
     let patterns = page.document.as_ref().map(|document| document.config.ignore.as_slice()).unwrap_or_default();
     let pick = |words: &str, key: &str, folders: bool| {
         Button::new(words)
-            .icon(if folders { &glyphs::FOLDER } else { &objects::PAGE })
+            .leading(mark(folders, 16.0))
             .variant(ButtonVariant::GhostMuted)
             .on_press(move |app: &mut App, tx: &mut Tx| pick(app, tx, folders))
             .build(k)
@@ -50,12 +50,19 @@ pub fn section(app: &App, k: &Kit) -> El {
         .child(small(k, about).wrap())
 }
 
+/// A folder or a file, drawn like the ones in the list of rules.
+fn mark(folder: bool, size: f32) -> El {
+    if folder {
+        return drawings::folder(size, 0, false);
+    }
+    row().w(size).min_w(size).h(size).child(icon(&objects::PAGE, size)).a11y_hidden()
+}
+
 /// One entry. Pressing its words puts it back in the box, and its cross takes it out.
 fn tag(app: &App, k: &Kit, pattern: &str) -> El {
     let changing = app.rules.editing_ignore.as_deref() == Some(pattern);
     let shown = shown(pattern);
     let folder = app.rules.root.as_ref().is_some_and(|root| root.join(&shown).is_dir());
-    let mark = if folder { &glyphs::FOLDER } else { &objects::PAGE };
     let (edit, remove) = (pattern.to_owned(), pattern.to_owned());
     let words = row()
         .h_full()
@@ -71,7 +78,7 @@ fn tag(app: &App, k: &Kit, pattern: &str) -> El {
             app.edit_ignore(edit.clone());
             tx.focus("ignore", false);
         })
-        .child(icon(mark, 14.0).color(k.c.icon_muted))
+        .child(mark(folder, 14.0))
         .child(text(shown.clone()).font(k.ty.ui).color(k.c.text_base).truncate_middle().max_w(260.0).min_w(0.0));
     let cross = row()
         .w(20.0)
