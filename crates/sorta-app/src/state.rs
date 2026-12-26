@@ -240,6 +240,11 @@ impl Folder {
     }
 }
 
+/// Whether the system keeps Sorta out of a folder.
+fn denied(folder: &Path) -> bool {
+    std::fs::read_dir(folder).is_err_and(|error| error.kind() == std::io::ErrorKind::PermissionDenied)
+}
+
 /// What can be done with one file, next to its line.
 pub struct FileMenu {
     pub file: String,
@@ -955,6 +960,11 @@ impl App {
                         app.show(None);
                         app.folder.error = Some(match app.folder.path.try_exists() {
                             Ok(false) => t!("It was moved, renamed or deleted, or its disk isn't connected.").into(),
+                            // The path of the rules file and a number from the system say nothing to most people.
+                            _ if denied(&app.folder.path) => match cfg!(target_os = "macos") {
+                                true => t!("New files stay where they are. Allow Sorta in System Settings, Privacy & Security, Files & Folders. If it is already on there, turn it off and on again.").into(),
+                                false => t!("New files stay where they are until your account may open this folder.").into(),
+                            },
                             _ => sentence(&e),
                         });
                     }

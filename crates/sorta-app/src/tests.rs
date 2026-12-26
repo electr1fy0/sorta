@@ -521,6 +521,27 @@ fn news_does_not_take_away_a_fresh_undo() {
 
 #[cfg(unix)]
 #[test]
+fn a_folder_that_may_not_be_read_is_said_in_plain_words() {
+    use std::os::unix::fs::PermissionsExt;
+    let mut ui = Ui::new();
+    let locked = ui.downloads.with_file_name("Locked");
+    std::fs::create_dir(&locked).unwrap();
+    let may = |mode| std::fs::set_permissions(&locked, std::fs::Permissions::from_mode(mode)).unwrap();
+    may(0);
+    // Root may read it all the same.
+    if std::fs::read_dir(&locked).is_ok() {
+        return;
+    }
+    let folder = locked.clone();
+    ui.rt.update(move |app, _| app.open_folder(folder));
+    ui.wait();
+    let said = ui.app().folder.unreadable().map(str::to_owned);
+    may(0o755);
+    assert!(said.as_deref().is_some_and(|said| said.contains("your account may open")), "{said:?}");
+}
+
+#[cfg(unix)]
+#[test]
 fn a_folder_opened_through_a_link_can_be_undone() {
     let mut ui = Ui::new();
     let link = ui.downloads.with_file_name("Link");
