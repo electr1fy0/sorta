@@ -83,9 +83,14 @@ pub fn apart(plans: &mut [Plan]) {
                 let key = key(rel);
                 !used.contains(&key) && !own.contains(&key) && stat(Path::new(&full(&root, rel))).is_err()
             };
-            // One that has a number already gets the next one instead of a second one.
+            // One that was numbered for this plan gets the next number instead of a second one. A number that
+            // the file had before, or a year, is part of its name.
+            let before = paths::split_extension(paths::name(&plan.operations[set[0]].source)).0;
             let plain = stem.rsplit_once(' ').filter(|(plain, number)| {
-                number.parse::<usize>().is_ok() && !is_free(&place(&format!("{plain}{own_ending}")))
+                number.len() < 4
+                    && number.parse::<usize>().is_ok()
+                    && !before.ends_with(&format!(" {number}"))
+                    && !is_free(&place(&format!("{plain}{own_ending}")))
             });
             let stem = plain.map_or(stem, |(plain, _)| plain);
             let longest = endings.iter().max_by_key(|end| end.len()).map_or("", String::as_str);
@@ -199,5 +204,34 @@ impl Across {
         // A file that a rule skips is no copy to speak of.
         let paths: HashSet<&str> = found.keys().copied().collect();
         plan.skipped.retain(|skipped| paths.contains(full_path(&root, &skipped.path).as_str()));
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{Request, Job};
+
+    #[test]
+    fn a_year_at_the_end_of_a_name_is_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let base = dunce::canonicalize(dir.path()).unwrap();
+        let shared = base.join("shared");
+        let sorta = Sorta::new(base.join("data"));
+        std::fs::create_dir(&shared).unwrap();
+        let rules = format!("rules:\n  - {{folder: {}, keywords: [.pdf]}}", serde_json::json!(shared.to_str().unwrap()));
+        sorta.save_config(&sorta.global_config_path(), &rules).unwrap();
+        let mut plans: Vec<Plan> = ["a", "b"]
+            .into_iter()
+            .map(|name| {
+                let root = base.join(name);
+                std::fs::create_dir(&root).unwrap();
+                std::fs::write(root.join("report 2024.pdf"), name).unwrap();
+                sorta.plan_sort(&Request { root, ..Request::default() }, &Job::default()).unwrap()
+            })
+            .collect();
+        apart(&mut plans);
+        let to = &plans[1].operations[0].destination;
+        assert!(to.ends_with("/report 2024 2.pdf"), "{to}");
     }
 }
