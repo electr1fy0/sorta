@@ -604,3 +604,40 @@ fn dry_runs_reject_commands_that_cannot_preview() {
     assert!(b.dir.join("a.txt").exists(), "dry run moved the file");
     assert!(!b.dir.join("Docs/a.txt").exists());
 }
+
+#[test]
+fn anyway_counts_for_words_too() {
+    let bench = Bench::new(&[("proj/.git/HEAD", "x"), ("proj/a.pdf", "a")]);
+    in_the_app(&bench, &["proj"]);
+    assert_eq!(bench.error(&["say", "pdfs to Docs"]).1, "protected_folder");
+    let preview = bench.ok(&["say", "pdfs to Docs", "--anyway"]);
+    assert_eq!(preview["folders"][0]["changes"].as_array().unwrap().len(), 1, "{preview}");
+}
+
+#[test]
+fn an_editor_is_not_opened_for_a_dry_run() {
+    let bench = Bench::new(&[("a.txt", "a")]);
+    assert_eq!(bench.error(&["rules", "open", "--dry-run"]).1, "usage");
+    assert!(!bench.has(".sorta"), "the folder got rules of its own");
+}
+
+#[cfg(unix)]
+#[test]
+fn why_follows_links_to_the_folder() {
+    let bench = Bench::new(&[("a.txt", "a")]);
+    bench.rules(RULES);
+    std::os::unix::fs::symlink(&bench.dir, bench.temp.path().join("link")).unwrap();
+    let why = bench.ok(&["why", "../link/a.txt", "--in", "."]);
+    assert_eq!((&why["path"], &why["taken_by"]), (&"a.txt".into(), &1.into()), "{why}");
+    let why = bench.ok(&["why", "../my files/a.txt", "--in", "../link"]);
+    assert_eq!(why["path"], "a.txt", "{why}");
+}
+
+#[cfg(unix)]
+#[test]
+fn an_argument_that_is_not_text_is_refused_and_nothing_panics() {
+    use std::os::unix::ffi::OsStrExt;
+    let bench = Bench::new(&[("a.txt", "a")]);
+    let out = bench.command(&[]).arg(std::ffi::OsStr::from_bytes(b"\xff")).output().unwrap();
+    assert_eq!(out.status.code(), Some(2), "{}", String::from_utf8_lossy(&out.stderr));
+}

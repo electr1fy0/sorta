@@ -123,7 +123,8 @@ pub fn apply_all(
         for (root, error) in &failed {
             text += &format!("{}: {error}\n", visible(root));
         }
-        text
+        // Such as previews of extra copies, which only go when --only names them.
+        if text.is_empty() { "Nothing has changed.".into() } else { text }
     });
     Ok(())
 }

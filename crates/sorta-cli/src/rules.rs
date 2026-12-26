@@ -466,10 +466,49 @@ fn ask_to_allow(commands: &[&str], sorta: &Sorta, global: &Global, output: &Outp
 fn open(path: &Path) -> Result<()> {
     let editor = ["VISUAL", "EDITOR"].iter().find_map(|name| std::env::var(name).ok().filter(|v| !v.trim().is_empty()));
     let editor = editor.unwrap_or_else(|| if cfg!(windows) { "notepad".into() } else { "vi".into() });
-    // `code --wait` is one program and an argument.
-    let mut words = editor.split_whitespace();
-    let program = words.next().unwrap_or("vi");
-    let status = std::process::Command::new(program).args(words).arg(path).status();
+    let words = editor_command(&editor);
+    let program = words.first().map_or("vi", String::as_str);
+    let status = std::process::Command::new(program).args(words.iter().skip(1)).arg(path).status();
     let status = status.map_err(|e| Error::new("editor_failed", format!("cannot start {program}: {e}")))?;
     if status.success() { Ok(()) } else { Err(Error::new("editor_failed", format!("{program} stopped with an error"))) }
+}
+
+/// The program and arguments in `VISUAL` or `EDITOR`. `code --wait` is one program and an argument, and quotes keep a
+/// path with spaces together, as does a value that is the path of a program.
+fn editor_command(editor: &str) -> Vec<String> {
+    if Path::new(editor).is_file() {
+        return vec![editor.to_owned()];
+    }
+    let mut words = Vec::new();
+    let (mut word, mut quote) = (None::<String>, None);
+    for c in editor.chars() {
+        match quote {
+            Some(open) if c == open => quote = None,
+            None if c == '"' || c == '\'' => {
+                quote = Some(c);
+                word.get_or_insert_default();
+            }
+            None if c.is_whitespace() => words.extend(word.take()),
+            _ => word.get_or_insert_default().push(c),
+        }
+    }
+    words.extend(word);
+    words
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn an_editor_can_have_arguments_and_spaces_in_its_path() {
+        assert_eq!(editor_command("code  --wait"), ["code", "--wait"]);
+        assert_eq!(editor_command(r#""/My Apps/ed" -w"#), ["/My Apps/ed", "-w"]);
+        assert_eq!(editor_command(r"'C:\Program Files\ed.exe'"), [r"C:\Program Files\ed.exe"]);
+        let dir = tempfile::tempdir().unwrap();
+        let program = dir.path().join("my editor");
+        std::fs::write(&program, "").unwrap();
+        let program = program.to_str().unwrap();
+        assert_eq!(editor_command(program), [program]);
+    }
 }

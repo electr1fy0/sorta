@@ -52,8 +52,8 @@ pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, o
         return Err(Error::new("command_not_allowed", "words can't run a command"));
     }
     let looked_in = spots.paths(&read.places);
-    let Planned { mut plans, mut failed } =
-        plan_once(sorta, rule, &looked_in, &[folders.as_slice(), &read.left].concat(), &Job::default())?;
+    let saved = [folders.as_slice(), &read.left].concat();
+    let Planned { mut plans, mut failed } = plan_once(sorta, rule, &looked_in, &saved, global.anyway, &Job::default())?;
     if plans.is_empty()
         && let Some((_, error)) = failed.pop()
     {

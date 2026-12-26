@@ -331,7 +331,7 @@ impl App {
         let saved = [jump.spots.paths(&[]), jump.read.left.clone()].concat();
         self.run(move |sorta, link| {
             let job = Job { cancelled: Some(&search), progress: None };
-            let Ok(Planned { plans, failed }) = plan_once(sorta, &rule, &roots, &saved, &job) else { return };
+            let Ok(Planned { plans, failed }) = plan_once(sorta, &rule, &roots, &saved, false, &job) else { return };
             let stuck = failed.last().map(|(_, e)| as_sentence(e));
             link.send(move |app| {
                 // Something else may have been typed since.

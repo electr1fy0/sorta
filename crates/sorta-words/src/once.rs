@@ -25,12 +25,19 @@ pub fn roots(folders: impl Iterator<Item = PathBuf>) -> Vec<(PathBuf, String)> {
 }
 
 /// Plans the rule for each of `folders`. Those of the sidebar, `saved`, keep their files to themselves, also when they
-/// aren't looked in. It only fails when the job is cancelled.
-pub fn plan_once(sorta: &Sorta, rule: &Rule, folders: &[PathBuf], saved: &[PathBuf], job: &Job) -> Result<Planned> {
+/// aren't looked in. `anyway` goes ahead in a project or an app. It only fails when the job is cancelled.
+pub fn plan_once(
+    sorta: &Sorta,
+    rule: &Rule,
+    folders: &[PathBuf],
+    saved: &[PathBuf],
+    anyway: bool,
+    job: &Job,
+) -> Result<Planned> {
     let names: Vec<String> = roots(folders.iter().chain(saved).cloned()).into_iter().map(|(_, root)| root).collect();
     let mut planned = Planned::default();
     for (at, (root, _)) in roots(folders.iter().cloned()).into_iter().enumerate() {
-        let request = Request { root: root.clone(), ..Request::default() };
+        let request = Request { root: root.clone(), anyway, ..Request::default() };
         let result = sorta
             .config(Some(&root), &Rules::Automatic)
             .and_then(|document| sorta.plan_once(&request, rule, &document.config, job));

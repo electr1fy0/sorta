@@ -14,7 +14,12 @@ pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
     if global.dry_run
         && matches!(
             command,
-            Command::Apply { .. } | Command::Recover { .. } | Command::Update | Command::FinishUpdate { .. }
+            Command::Apply { .. }
+                | Command::Recover { .. }
+                | Command::Update
+                | Command::FinishUpdate { .. }
+                // An editor changes the file, and a folder without rules of its own would get one first.
+                | Command::Rules { command: Some(rules::Command::Open), .. }
         )
     {
         return Err(Error::new("usage", "this command cannot be run with --dry-run"));
@@ -205,9 +210,15 @@ fn recover(sorta: &Sorta, dismiss: bool, output: &Output) -> Result<()> {
 
 fn why(sorta: &Sorta, file: &Path, within: Option<&Path>, output: &Output) -> Result<()> {
     let absolute = |path: &Path| std::path::absolute(path).map_err(|e| Error::io(path, &e));
+    // The real folders, so that a link or `..` on the way makes no difference. A link that is the file stays itself.
+    let real = |dir: &Path| dir.canonicalize().map(watch::plain).unwrap_or_else(|_| dir.to_path_buf());
     let file = absolute(file)?;
+    let file = match (file.parent(), file.file_name()) {
+        (Some(dir), Some(name)) => real(dir).join(name),
+        _ => file,
+    };
     let folder = match within {
-        Some(dir) => absolute(dir)?,
+        Some(dir) => real(&absolute(dir)?),
         None => file.parent().map(Path::to_path_buf).unwrap_or_default(),
     };
     let outside = || Error::new("invalid_path", format!("{} is not inside {}", file.display(), folder.display()));

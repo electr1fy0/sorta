@@ -158,7 +158,7 @@ enum Command {
 fn main() {
     let cli = Cli::try_parse().unwrap_or_else(|error| {
         let is_error = error.use_stderr();
-        if is_error && std::env::args().any(|arg| arg == "--json") {
+        if is_error && std::env::args_os().any(|arg| arg == "--json") {
             let text = error.to_string();
             let message = text.trim_start_matches("error: ").lines().next().unwrap_or_default();
             Output { json: true }.error(&Error::new("usage", message));

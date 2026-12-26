@@ -97,17 +97,16 @@ fn update_with_app(program: &Path, app: &App, release: &Release, bar: &mut Bar) 
     }
     let was_open = cfg!(windows) && windows_app_is_open();
     sorta_update::update_app(app, release, &mut |step| bar.show(step))?;
-    if is_copy && let Some(command) = app.command() {
-        self_replace::self_replace(command).map_err(failed)?;
-    }
-    if !cfg!(windows) {
-        return Ok(" If the app is open, quit it and open it again.");
-    }
-    // The setup closed it.
+    let copied = match app.command() {
+        Some(command) if is_copy => self_replace::self_replace(command).map_err(failed),
+        _ => Ok(()),
+    };
+    // The setup closed it. It opens again also when this copy of the command couldn't be replaced.
     if was_open {
         Command::new(app.program()).arg("--background").spawn().map_err(failed)?;
     }
-    Ok("")
+    copied?;
+    Ok(if cfg!(windows) { "" } else { " If the app is open, quit it and open it again." })
 }
 
 fn windows_app_is_open() -> bool {
