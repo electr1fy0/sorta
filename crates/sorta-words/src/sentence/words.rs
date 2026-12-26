@@ -179,6 +179,11 @@ const ENGLISH: Lexicon = Lexicon {
              copy them to {}|and keep a copy in {}|copy them into {}|and copy them to {}|and back up to {}|and save a copy in {}|save a copy to {}",
         ),
         (
+            Tag::ConvertTo,
+            "convert to {}|convert them to {}|convert it to {}|and convert to {}|and convert them to {}|convert into {}|convert them into {}|turn into {}|turn them into {}|and turn them into {}|converted to {}",
+        ),
+        (Tag::Convert, "convert|turn"),
+        (
             Tag::Label,
             "tag {}|tag as {}|tag them {}|tag them as {}|tag it {}|add tag {}|add the tag {}|add a tag {}|\
              mark as {}|label {}|label them {}|and tag as {}|and tag them {}|and tag them as {}|and tag it {}|and tag it as {}|tag with {}|tag them with {}|and tag them with {}",

@@ -1187,5 +1187,19 @@
   "Use as a name": "名前として扱う",
   "Without subfolders": "サブフォルダを含めない",
   "What the words mean": "言葉の意味",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "ルールが対象にするのは{folder}だけです。ほかのフォルダはバーを使ってください。"
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "ルールが対象にするのは{folder}だけです。ほかのフォルダはバーを使ってください。",
+  "a rule for folders can't convert them": "フォルダのルールでは変換できません",
+  "couldn't convert it: {error}": "変換できませんでした: {error}",
+  "{reason}, converted to {format}": "{reason}、{format}に変換",
+  "the first picture is no longer in the Trash": "最初の画像はもうゴミ箱にありません",
+  "the first picture is in the Trash, and only you can put it back from there": "最初の画像はゴミ箱にあり、そこから戻せるのはご自身だけです",
+  "Convert pictures": "画像を変換",
+  "Convert pictures to": "画像の変換先",
+  "The first picture goes to the Trash, so Undo can bring it back.": "最初の画像はゴミ箱に移るので、「取り消し」で元に戻せます。",
+  "Convert to {format}": "{format}に変換",
+  "Converts to {format}": "{format}に変換します",
+  "Convert {files} to {format}.": "{files}を{format}に変換します。",
+  "Rename {files} and convert them to {format}.": "{files}の名前を変えて{format}に変換します。",
+  ", as {format}": "、{format}形式で",
+  "Convert to": "変換先"
 }

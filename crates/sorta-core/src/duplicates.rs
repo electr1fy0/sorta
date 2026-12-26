@@ -77,6 +77,7 @@ pub(crate) fn find(
                 kind: Kind::Dedupe,
                 reason: t!("Same content as {file}", file = keeper),
                 group_id: id.clone(),
+                convert: None,
             });
         }
     }

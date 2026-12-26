@@ -17,6 +17,7 @@ use crate::conditions::{Age, Conditions, Look};
 use crate::names::{Pattern as NamePattern, Recipe, Replace};
 use crate::scan::FoundFile;
 use crate::{Error, Result, paths};
+use sorta_convert::Format;
 
 /// The ready-made rules by kind of file.
 pub const DEFAULT: &str = include_str!("default_config.yaml");
@@ -331,6 +332,7 @@ impl Rule {
         [&mut self.only_if.tags, &mut self.only_if.not_tags, &mut self.also.tags].into_iter().for_each(tidy);
         if self.trash {
             self.also.tags.clear();
+            self.also.convert = None;
         }
         if self.folders {
             self.subfolders = false;
@@ -388,6 +390,9 @@ impl Rule {
         if about_files {
             return Some(t!("a rule for folders can ask their name, size, age, tags and what they hold"));
         }
+        if self.also.convert.is_some() {
+            return Some(t!("a rule for folders can't convert them"));
+        }
         let extras = self.also.copy_to.is_some() || self.also.run.is_some();
         extras.then_some(t!("a rule for folders can't copy them or run a command"))
     }
@@ -400,7 +405,7 @@ impl Rule {
 
     /// Its files stay just as they are, and the rules below don't get them.
     pub fn leaves(&self) -> bool {
-        self.stay && self.names.changes_nothing() && self.also.tags.is_empty()
+        self.stay && self.names.changes_nothing() && self.also.tags.is_empty() && self.also.convert.is_none()
     }
 
     /// What to call it: its name, or else where its files go.
@@ -661,6 +666,9 @@ impl Config {
             if let Some(pattern) = &rule.names.pattern {
                 out += &format!("    rename: {}\n", scalar(pattern.as_str()));
             }
+            if let Some(format) = rule.also.convert {
+                out += &format!("    convert: {}\n", format.ending());
+            }
             if let Some(folder) = &rule.also.copy_to {
                 out += &format!("    copy_to: {}\n", scalar(folder));
             }
@@ -863,6 +871,7 @@ struct YamlRule {
     rename: Option<String>,
     #[serde(default)]
     copy_to: Option<String>,
+    convert: Option<String>,
     #[serde(default)]
     run: Option<String>,
     #[serde(default)]
@@ -919,7 +928,7 @@ enum Words {
     Many(Vec<Option<String>>),
 }
 
-const RULE_FIELDS: [&str; 34] = [
+const RULE_FIELDS: [&str; 35] = [
     "has_no_type",
     "only_has",
     "has_type",
@@ -946,6 +955,7 @@ const RULE_FIELDS: [&str; 34] = [
     "clean",
     "rename",
     "copy_to",
+    "convert",
     "run",
     "trash",
     "older_than",
@@ -1166,6 +1176,12 @@ fn parse_yaml(text: &str) -> Result<Config> {
                 continue;
             }
         };
+        let convert = rule.convert.filter(|format| !format.trim().is_empty() && !trash);
+        let format = convert.as_deref().and_then(Format::parse);
+        if convert.is_some() && format.is_none() {
+            config.warnings.push(format!("rule {n}: it can only convert to jpg or png, skipping"));
+            continue;
+        }
         let folder = if stay { String::new() } else { folder };
         let subfolders = rule.subfolders.unwrap_or_default() && !folders;
         let priority = rule.priority.unwrap_or_default();
@@ -1180,7 +1196,7 @@ fn parse_yaml(text: &str) -> Result<Config> {
             config.warnings.push(format!("rule {n}: {e}, skipping"));
             continue;
         }
-        let mut also = Extras { copy_to, run, tags };
+        let mut also = Extras { convert: format, copy_to, run, tags };
         if stay && (also.copy_to.is_some() || also.run.is_some()) {
             config.warnings.push(format!("rule {n}: its files stay, so it doesn't copy or run anything"));
             (also.copy_to, also.run) = (None, None);

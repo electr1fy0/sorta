@@ -1187,5 +1187,19 @@
   "Use as a name": "नाम के रूप में लें",
   "Without subfolders": "सबफ़ोल्डर के बिना",
   "What the words mean": "शब्दों का मतलब",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "नियम सिर्फ़ {folder} में देखता है। दूसरे फ़ोल्डरों के लिए बार का उपयोग करें।"
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "नियम सिर्फ़ {folder} में देखता है। दूसरे फ़ोल्डरों के लिए बार का उपयोग करें।",
+  "a rule for folders can't convert them": "फ़ोल्डर वाला नियम उन्हें बदल नहीं सकता",
+  "couldn't convert it: {error}": "बदला नहीं जा सका: {error}",
+  "{reason}, converted to {format}": "{reason}, {format} में बदला गया",
+  "the first picture is no longer in the Trash": "पहली तस्वीर अब ट्रैश में नहीं है",
+  "the first picture is in the Trash, and only you can put it back from there": "पहली तस्वीर ट्रैश में है, और उसे वहाँ से सिर्फ़ आप वापस रख सकते हैं",
+  "Convert pictures": "तस्वीरें बदलें",
+  "Convert pictures to": "तस्वीरें इसमें बदलें",
+  "The first picture goes to the Trash, so Undo can bring it back.": "पहली तस्वीर ट्रैश में जाती है, ताकि Undo उसे वापस ला सके।",
+  "Convert to {format}": "{format} में बदलें",
+  "Converts to {format}": "{format} में बदलता है",
+  "Convert {files} to {format}.": "{files} को {format} में बदलें।",
+  "Rename {files} and convert them to {format}.": "{files} का नाम बदलें और उन्हें {format} में बदलें।",
+  ", as {format}": ", {format} के रूप में",
+  "Convert to": "इसमें बदलें"
 }

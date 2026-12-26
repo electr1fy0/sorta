@@ -288,7 +288,11 @@ impl Sorta {
                 let moves = plan.operations.iter().map(|op| {
                     let to = on_disk(&op.destination);
                     match op.kind {
-                        Kind::Trash => (Some(PathBuf::from(&op.trashed)), None, to),
+                        // With a converted picture, the new one goes as the first one comes back.
+                        Kind::Trash => {
+                            let made = op.converted.is_some().then(|| on_disk(&op.source));
+                            (Some(PathBuf::from(&op.trashed)), made, to)
+                        }
                         _ => (None, Some(on_disk(&op.source)), to),
                     }
                 });

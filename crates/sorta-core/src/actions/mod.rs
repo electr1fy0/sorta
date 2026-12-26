@@ -1,6 +1,7 @@
-//! What a rule can do with a file besides moving it: copy it, or run a command on it.
+//! What a rule can do with a file besides moving it: convert it, copy it, or run a command on it.
 
 mod command;
+pub(crate) mod convert;
 mod made;
 
 use std::collections::BTreeSet;
@@ -13,6 +14,8 @@ use crate::{Error, Result, Sorta, write_atomic};
 /// What a rule does with a file besides moving it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Extras {
+    /// Turn a picture into this kind. The first file goes to the Trash.
+    pub convert: Option<sorta_convert::Format>,
     /// Also put a copy into this folder. It is written like the rule's own folder.
     pub copy_to: Option<String>,
     /// Then run this on it. Only once [`Sorta::allow_command`] was told to.

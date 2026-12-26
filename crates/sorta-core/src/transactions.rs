@@ -16,7 +16,7 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::actions::{Made, run_command};
+use crate::actions::{Made, convert, run_command};
 use crate::compile::{blocked_parent, operation_id};
 use crate::hash::{hash_unchanged, sync_folder, write_atomic};
 use crate::names;
@@ -341,7 +341,7 @@ impl Sorta {
         let mut moved_all = Ok(());
         for turn in turns(&record.operations, record.undo_of.is_some()) {
             mover.turn = turn;
-            moved_all = mover.run(job).and_then(|()| mover.tag(job));
+            moved_all = mover.run(job).and_then(|()| mover.convert(job)).and_then(|()| mover.tag(job));
             if moved_all.is_err() {
                 break;
             }
@@ -406,6 +406,14 @@ impl Sorta {
                     }
                 }
                 if op.kind == Kind::Tag {
+                    continue;
+                }
+                if !op.convert.is_empty() && record.undo_of.is_none() {
+                    if stat(&paths::on_disk(&root, &op.source)).is_err() {
+                        record
+                            .skipped
+                            .push(Skipped { path: op.source.clone(), reason: t!("it is in the Trash").into() });
+                    }
                     continue;
                 }
                 if op.kind == Kind::Trash {
@@ -475,6 +483,11 @@ impl Sorta {
         }
         for op in record.operations.iter().filter(|op| !op.copy.is_empty()) {
             take_back_copy(&root, op, crate::past::nanoseconds(record));
+        }
+        for (n, op) in record.operations.iter().enumerate().filter(|(_, op)| !op.convert.is_empty()) {
+            if record.undo_of.is_none() {
+                take_back_converted(&root, op, &convert_temp(&record.id, n), crate::past::nanoseconds(record));
+            }
         }
         remove_staging(&root, &record.id);
         remove_empty(&root, &record.created_folders);
@@ -651,6 +664,7 @@ impl Sorta {
         let mut record = record.clone();
         record.operations.retain(|op| op.kind != Kind::Trash);
         for op in &mut record.operations {
+            (op.converted, op.original) = (None, None);
             (op.copied, op.untag, op.tags) = (None, std::mem::take(&mut op.tags), std::mem::take(&mut op.untag));
         }
         record.undo_of = None;
@@ -725,6 +739,40 @@ impl Sorta {
                 None => skip(t!("it is no longer there")),
                 Some(_) if other => skip(t!("another file is there now")),
                 Some(_) if taken => skip(t!("another file now has its old name")),
+                // The new picture goes, and the first one comes out of the Trash.
+                Some(_) if op.converted.is_some() => match &op.original {
+                    Some(original) if !op.trashed.is_empty() => {
+                        let first = Path::new(&op.trashed);
+                        match stat(first) {
+                            Err(e) if e.kind() != io::ErrorKind::PermissionDenied => {
+                                skip(t!("the first picture is no longer in the Trash"));
+                            }
+                            _ => operations.push(Operation {
+                                id: operation_id(&plan_id, Kind::Trash, &op.destination, &op.source),
+                                kind: Kind::Trash,
+                                source: op.destination.clone(),
+                                destination: op.source.clone(),
+                                size: original.size,
+                                fingerprint: original.clone(),
+                                reason: t!("Back to where it was").into(),
+                                group_id: String::new(),
+                                with: op.with.clone(),
+                                trashed: op.trashed.clone(),
+                                run: String::new(),
+                                convert: String::new(),
+                                converted: op.converted.clone(),
+                                original: None,
+                                copy: String::new(),
+                                copied: op.copied.clone(),
+                                optional: false,
+                                folder: false,
+                                tags: Vec::new(),
+                                untag: Vec::new(),
+                            }),
+                        }
+                    }
+                    _ => skip(t!("the first picture is in the Trash, and only you can put it back from there")),
+                },
                 // Editing a file after it moved is normal, so its new state is what goes back.
                 Some(stat) => operations.push(Operation {
                     id: operation_id(&plan_id, op.kind, &op.destination, &op.source),
@@ -738,6 +786,9 @@ impl Sorta {
                     with: op.with.clone(),
                     trashed: op.trashed.clone(),
                     run: String::new(),
+                    convert: String::new(),
+                    converted: None,
+                    original: None,
                     copy: String::new(),
                     copied: op.copied.clone(),
                     optional: false,
@@ -968,6 +1019,24 @@ fn take_back_copy(root: &Path, op: &Operation, since: i64) {
     remove_empty(root, &made.map(str::to_owned).collect::<Vec<_>>());
 }
 
+/// The name of the file that a picture is written to before it gets its own. It starts with a dot, so nothing
+/// else looks at it.
+fn convert_temp(id: &str, n: usize) -> String {
+    format!(".sorta-converting-{}-{n}", id.get(..8).unwrap_or(id))
+}
+
+/// Takes away the picture that an interrupted change made of a file, whole or half-written. The first one only
+/// goes to the Trash once the new one is whole, so while the first is there the new one can go.
+fn take_back_converted(root: &Path, op: &Operation, temp: &str, since: i64) {
+    let made = paths::on_disk(root, &op.destination);
+    let _ = std::fs::remove_file(made.with_file_name(format!("{temp}.{}", op.convert)));
+    let first = stat(&paths::on_disk(root, &op.source));
+    let newer = stat(&made).is_ok_and(|found| found.created.max(found.change_time) >= since);
+    if first.is_ok() && newer {
+        let _ = trash::put(&made);
+    }
+}
+
 /// Copies the file at `from` to `to`, or to a free name next to it. Nothing is copied if the same file is
 /// already there.
 fn copy_file(root: &Path, from: &str, to: &str) -> std::result::Result<Option<Made>, String> {
@@ -1092,6 +1161,8 @@ struct Mover<'a> {
     /// Where files are in the Trash, by operation.
     trashed: HashMap<usize, String>,
     copied: HashMap<usize, Made>,
+    /// The new pictures, by operation, with what the disk says about each.
+    converted: HashMap<usize, (Made, Fingerprint)>,
     /// The tags that were put on, by operation.
     tagged: HashMap<usize, Vec<String>>,
     notes: Vec<Skipped>,
@@ -1110,6 +1181,7 @@ impl<'a> Mover<'a> {
             failures: vec![None; record.operations.len()],
             trashed: HashMap::new(),
             copied: HashMap::new(),
+            converted: HashMap::new(),
             tagged: HashMap::new(),
             turn: Vec::new(),
             notes: Vec::new(),
@@ -1156,7 +1228,11 @@ impl<'a> Mover<'a> {
         let operations = &self.record.operations;
         // A file steps aside first if its name is where another file is going. That covers swaps,
         // and changing only the case of a name on a disk that ignores case.
-        let goes = |n: &usize| self.turn[*n] && self.failures[*n].is_none() && !operations[*n].kind.stays_put();
+        // A picture to convert doesn't move: a new file is written where it goes.
+        let goes = |n: &usize| {
+            let op = &operations[*n];
+            self.turn[*n] && self.failures[*n].is_none() && !op.kind.stays_put() && op.convert.is_empty()
+        };
         let moves = (0..operations.len()).filter(goes);
         let wanted: HashSet<_> = moves.clone().map(|n| paths::collision_key(&operations[n].destination)).collect();
         let (aside, direct): (Vec<_>, Vec<_>) =
@@ -1196,6 +1272,63 @@ impl<'a> Mover<'a> {
             self.report(job);
         }
         Ok(())
+    }
+
+    /// Writes the pictures that rules convert, and moves the first ones to the Trash. Cancelling leaves the rest
+    /// as they are.
+    fn convert(&mut self, job: &Job) -> Result<()> {
+        let record = self.record;
+        for (n, op) in record.operations.iter().enumerate().filter(|(_, op)| !op.convert.is_empty()) {
+            if !self.turn[n] || self.failures[n].is_some() {
+                continue;
+            }
+            job.report(Progress { stage: "converting", completed: self.done, total: record.operations.len() });
+            let result = match job.check() {
+                Err(_) => Err(Failure::File(t!("you stopped before its turn").into())),
+                Ok(()) => self.convert_one(n, op),
+            };
+            match result {
+                Ok(()) => {}
+                Err(Failure::File(reason)) => self.failures[n] = Some(reason),
+                Err(Failure::Stop(e)) => return Err(e),
+            }
+            self.report(job);
+        }
+        Ok(())
+    }
+
+    fn convert_one(&mut self, n: usize, op: &Operation) -> std::result::Result<(), Failure> {
+        let failed = |reason: String| Failure::File(t!("couldn't convert it: {error}", error = reason));
+        let format = sorta_convert::Format::parse(&op.convert).ok_or_else(|| failed(op.convert.clone()))?;
+        self.check(n)?;
+        if let Some(folder) = blocked_parent(&self.root, &op.destination, &mut self.parents) {
+            return Err(Failure::File(t!("{folder} is not a normal folder", folder = folder)));
+        }
+        let from = paths::on_disk(&self.root, &op.source);
+        let to = paths::on_disk(&self.root, &op.destination);
+        (self.step)("before convert").map_err(Failure::Stop)?;
+        to.parent().map_or(Ok(()), std::fs::create_dir_all).map_err(|e| failed(describe(&e)))?;
+        convert::write(&from, &to, format, &convert_temp(&self.record.id, n)).map_err(|e| match e {
+            convert::Error::Unreadable(reason) => failed(reason),
+            convert::Error::Disk(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                Failure::File(t!("{path} already exists", path = op.destination))
+            }
+            convert::Error::Disk(e) => failed(describe(&e)),
+        })?;
+        (self.step)("after convert").map_err(Failure::Stop)?;
+        let made = Made::of(&to, op.destination.clone()).and_then(|made| Ok((made, stat(&to)?)));
+        // The first picture only leaves once the new one is there, and only to where it can come back from.
+        match made.and_then(|made| Ok((made, trash::put(&from)?))) {
+            Ok(((made, found), place)) => {
+                self.converted.insert(n, (made, (&found).into()));
+                self.trashed.insert(n, place.and_then(|place| place.to_str().map(str::to_owned)).unwrap_or_default());
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&to);
+                return Err(failed(describe(&e)));
+            }
+        }
+        (self.step)("after trash").map_err(Failure::Stop)
     }
 
     /// Puts Finder tags on files, or takes them off again to undo that.
@@ -1316,21 +1449,22 @@ impl<'a> Mover<'a> {
             if self.failures[n].is_some() {
                 continue;
             }
-            let Some(made) = &op.copied else { continue };
-            let path = paths::on_disk(&self.root, &made.path);
-            // One that was moved or deleted is left to whoever did that.
-            let known = is_elsewhere(&made.path) || paths::validate(&made.path).is_ok();
-            if !known || stat(&path).is_err() {
-                continue;
-            }
-            let reason = match made.untouched(&path) {
-                Ok(true) => trash::put(&path).err().map(|e| describe(&e)),
-                Ok(false) => Some(t!("it changed, so it stays").into()),
-                Err(e) => Some(describe(&e)),
-            };
-            match reason {
-                Some(reason) => self.notes.push(Skipped { path: made.path.clone(), reason }),
-                None => folders.extend(made.folders.iter().cloned()),
+            for made in [&op.copied, &op.converted].into_iter().flatten() {
+                let path = paths::on_disk(&self.root, &made.path);
+                // One that was moved or deleted is left to whoever did that.
+                let known = is_elsewhere(&made.path) || paths::validate(&made.path).is_ok();
+                if !known || stat(&path).is_err() {
+                    continue;
+                }
+                let reason = match made.untouched(&path) {
+                    Ok(true) => trash::put(&path).err().map(|e| describe(&e)),
+                    Ok(false) => Some(t!("it changed, so it stays").into()),
+                    Err(e) => Some(describe(&e)),
+                };
+                match reason {
+                    Some(reason) => self.notes.push(Skipped { path: made.path.clone(), reason }),
+                    None => folders.extend(made.folders.iter().cloned()),
+                }
             }
         }
         // Only the first copy into a folder knows that Sorta made it, and the others are in there until now.
@@ -1405,6 +1539,11 @@ impl<'a> Mover<'a> {
                     let copied = self.copied.remove(&n).or_else(|| op.copied.clone());
                     let tags = self.tagged.remove(&n).unwrap_or_default();
                     let mut op = Operation { trashed, copied, tags, ..op.clone() };
+                    if let Some((made, print)) = self.converted.remove(&n) {
+                        op.converted = Some(made);
+                        op.original = Some(std::mem::replace(&mut op.fingerprint, print));
+                        op.size = op.fingerprint.size;
+                    }
                     // On another disk it is a new file, which undo and history have to know.
                     if op.goes_elsewhere()
                         && let Ok(found) = stat(&paths::on_disk(&self.root, &op.destination))
@@ -1552,6 +1691,116 @@ mod tests {
         let found = t.sorta.config(Some(&t.root), &Rules::default()).unwrap();
         assert!(found.config.rules.iter().all(|rule| rule.off));
         assert_eq!(found.warnings.len(), 1);
+    }
+
+    const PICTURE: &[u8] = include_bytes!("../../sorta-convert/testdata/half.png");
+
+    fn pictures(names: &[&str], rules: &str) -> (Bench, Plan) {
+        let bench = Bench::new(&[]);
+        std::fs::create_dir_all(&bench.root).unwrap();
+        for name in names {
+            std::fs::write(bench.root.join(name), PICTURE).unwrap();
+        }
+        let request = Request { rules: Rules::Text(format!("rules:\n  - {rules}\n")), max_depth: 0, ..bench.request() };
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        (bench, plan)
+    }
+
+    fn there(bench: &Bench) -> Vec<String> {
+        fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
+                let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+                if entry.path().is_dir() {
+                    walk(&entry.path(), &format!("{name}/"), out);
+                } else {
+                    out.push(name);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&bench.root, "", &mut out);
+        out.sort();
+        out
+    }
+
+    fn is_jpeg(bench: &Bench, rel: &str) -> bool {
+        std::fs::read(bench.root.join(rel)).unwrap().starts_with(&[0xff, 0xd8, 0xff])
+    }
+
+    fn undo(bench: &Bench, id: &str) -> Record {
+        bench.sorta.apply(&bench.sorta.undo_plan(id).unwrap(), None, &Job::default()).unwrap()
+    }
+
+    #[test]
+    fn a_rule_converts_pictures_and_undo_brings_the_first_ones_back() {
+        let (bench, plan) =
+            pictures(&["a.png", "b.jpg", "c.png"], "{folder: Pics, keywords: [.png, .jpg], convert: jpg}");
+        let to: Vec<_> = plan.operations.iter().map(|op| (op.destination.as_str(), op.convert.as_str())).collect();
+        assert_eq!(to, [("Pics/a.jpg", "jpg"), ("Pics/b.jpg", ""), ("Pics/c.jpg", "jpg")]);
+        assert_eq!(plan.operations[0].reason, "Matches your Pics rule, converted to JPG");
+        let changed = stat(&bench.root.join("a.png")).unwrap().mod_time;
+
+        let record = bench.apply(&plan).unwrap();
+        assert!(record.skipped.is_empty(), "{:?}", record.skipped);
+        assert_eq!(there(&bench), ["Pics/a.jpg", "Pics/b.jpg", "Pics/c.jpg"]);
+        assert!(is_jpeg(&bench, "Pics/a.jpg"));
+        assert_eq!(stat(&bench.root.join("Pics/a.jpg")).unwrap().mod_time / 1000, changed / 1000);
+
+        let back = undo(&bench, &record.id);
+        assert!(back.skipped.is_empty() && back.notes.is_empty(), "{:?} {:?}", back.skipped, back.notes);
+        assert_eq!(there(&bench), ["a.png", "b.jpg", "c.png"]);
+        assert_eq!(std::fs::read(bench.root.join("a.png")).unwrap(), PICTURE);
+    }
+
+    #[test]
+    fn a_taken_name_gets_a_number_and_a_changed_picture_stays() {
+        let (bench, plan) = pictures(&["a.png", "a.jpg"], "{stay: true, keywords: [.png], convert: jpg}");
+        assert_eq!(plan.operations.len(), 1);
+        assert_eq!(plan.operations[0].destination, "a 2.jpg");
+        let record = bench.apply(&plan).unwrap();
+        assert_eq!(there(&bench), ["a 2.jpg", "a.jpg"]);
+
+        std::fs::write(bench.root.join("a 2.jpg"), "edited since").unwrap();
+        let back = undo(&bench, &record.id);
+        assert_eq!(back.notes.len(), 1, "{:?}", back.notes);
+        assert_eq!(there(&bench), ["a 2.jpg", "a.jpg", "a.png"]);
+    }
+
+    #[test]
+    fn a_picture_that_cannot_be_read_stays() {
+        let (bench, _) = pictures(&[], "{folder: Pics, keywords: [.png], convert: jpg}");
+        std::fs::write(bench.root.join("broken.png"), "no picture").unwrap();
+        let request = Request {
+            rules: Rules::Text("rules:\n  - {folder: Pics, keywords: [.png], convert: jpg}\n".into()),
+            max_depth: 0,
+            ..bench.request()
+        };
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let record = bench.apply(&plan).unwrap();
+        assert!(record.operations.is_empty());
+        assert_eq!(record.skipped.len(), 1);
+        assert_eq!(there(&bench), ["broken.png"]);
+    }
+
+    #[test]
+    fn an_interrupted_conversion_loses_no_picture() {
+        for stop in ["before convert", "after convert", "after trash", "before commit"] {
+            let (bench, plan) = pictures(&["a.png"], "{folder: Pics, keywords: [.png], convert: jpg}");
+            let crash = |name: &str| if name == stop { Err(Error::new("crash", "")) } else { Ok(()) };
+            bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &crash, None).unwrap_err();
+            let id = bench.sorta.interrupted().unwrap()[0].id.clone();
+            let record = bench.sorta.recover(&id, &Job::default()).unwrap();
+            assert_eq!(record.status, Status::RolledBack, "{stop}: {:?}", record.warnings);
+            match stop {
+                // The first picture is in the Trash by then, so the new one has to stay.
+                "after trash" | "before commit" => {
+                    assert_eq!(there(&bench), ["Pics/a.jpg"], "{stop}");
+                    assert_eq!(record.skipped.len(), 1, "{stop}");
+                }
+                _ => assert_eq!(there(&bench), ["a.png"], "{stop}"),
+            }
+        }
     }
 
     /// A copy can fail because the disk is full. Here a file is where the folder would be.
@@ -1801,6 +2050,9 @@ mod tests {
                 with: String::new(),
                 trashed: String::new(),
                 run: String::new(),
+                convert: String::new(),
+                converted: None,
+                original: None,
                 copy: String::new(),
                 copied: None,
                 optional: false,

@@ -14,7 +14,7 @@ use rune_kit::SelectState;
 use sorta_core::case::Case;
 use sorta_core::config::{Config, Matcher, Pattern as Word, Place, Rule, name_types, split_words};
 use sorta_core::names::{Block, Finder, Pattern, Recipe, Replace, split};
-use sorta_core::{Error, Extras, Job, Kind as Change, Operation, Plan, Request, Result, Trying, shown};
+use sorta_core::{Error, Extras, Format, Job, Kind as Change, Operation, Plan, Request, Result, Trying, shown};
 
 use crate::ideas::{Idea, ideas};
 use crate::lesson::Task;
@@ -42,6 +42,7 @@ pub enum Act {
     Replace,
     Rename,
     Case,
+    Convert,
     Move,
     Trash,
     Copy,
@@ -50,11 +51,21 @@ pub enum Act {
 }
 
 impl Act {
-    pub const ALL: [Act; 9] =
-        [Act::CleanUp, Act::Replace, Act::Rename, Act::Case, Act::Move, Act::Trash, Act::Copy, Act::Run, Act::Tag];
+    pub const ALL: [Act; 10] = [
+        Act::CleanUp,
+        Act::Replace,
+        Act::Rename,
+        Act::Case,
+        Act::Convert,
+        Act::Move,
+        Act::Trash,
+        Act::Copy,
+        Act::Run,
+        Act::Tag,
+    ];
     /// What most rules do. The others are at the end of the menu.
     pub const USUAL: [Act; 3] = [Act::Move, Act::Rename, Act::Trash];
-    pub const RARE: [Act; 3] = [Act::Tag, Act::Copy, Act::Run];
+    pub const RARE: [Act; 4] = [Act::Convert, Act::Tag, Act::Copy, Act::Run];
     /// The ways to rename. They are one entry in the menu, and each line says which way it is.
     pub const NAMING: [Act; 4] = [Act::Rename, Act::CleanUp, Act::Replace, Act::Case];
 
@@ -65,13 +76,14 @@ impl Act {
             Act::CleanUp => Some(n!("Clean up")),
             Act::Replace => Some(n!("Replace text")),
             Act::Case => Some(n!("Letter case")),
-            Act::Move | Act::Trash | Act::Copy | Act::Run | Act::Tag => None,
+            Act::Convert | Act::Move | Act::Trash | Act::Copy | Act::Run | Act::Tag => None,
         }
     }
 
     pub fn label(self) -> &'static str {
         match self {
             Act::CleanUp | Act::Replace | Act::Rename | Act::Case => n!("Rename"),
+            Act::Convert => n!("Convert pictures"),
             Act::Move => n!("Move to a folder"),
             Act::Trash => n!("Move to Trash"),
             Act::Copy => n!("Keep a copy"),
@@ -86,6 +98,7 @@ impl Act {
             Act::Replace => "replace",
             Act::Rename => "rename",
             Act::Case => "case",
+            Act::Convert => "convert",
             Act::Move => "move",
             Act::Trash => "trash",
             Act::Copy => "copy",
@@ -103,7 +116,7 @@ impl Act {
             Act::Copy => Some("rule-copy"),
             Act::Run => Some("rule-command"),
             Act::Tag => Some("rule-tag"),
-            Act::CleanUp | Act::Case | Act::Trash => None,
+            Act::CleanUp | Act::Case | Act::Convert | Act::Trash => None,
         }
     }
 }
@@ -223,6 +236,9 @@ pub struct RuleEditor {
     pub way_menus: [SelectState; 4],
     pub renames: bool,
     pub name: NameField,
+    /// What pictures are turned into, if the rule converts them.
+    pub convert: Option<Format>,
+    pub convert_menu: SelectState,
     /// The folder that also gets a copy, if the rule has one.
     pub copy_to: Option<TextEdit>,
     /// The command to run on each file, if the rule has one.
@@ -310,6 +326,8 @@ impl Default for RuleEditor {
             way_menus: Default::default(),
             renames: false,
             name: NameField::new("{date} {name}", Kind::All),
+            convert: None,
+            convert_menu: SelectState::default(),
             copy_to: None,
             run: None,
             at: 0,
@@ -493,6 +511,7 @@ impl RuleEditor {
             editor.renames = true;
             editor.name = NameField::new(pattern.as_str(), editor.kind());
         }
+        editor.convert = rule.also.convert;
         editor.copy_to = rule.also.copy_to.as_deref().map(TextEdit::new);
         editor.run = rule.also.run.as_deref().map(TextEdit::new);
         editor
@@ -555,6 +574,7 @@ impl RuleEditor {
             Act::Replace => self.replace.is_some(),
             Act::Rename => self.renames,
             Act::Case => self.case.is_some(),
+            Act::Convert => self.convert.is_some(),
             Act::Move => self.moves,
             Act::Trash => self.trash,
             Act::Copy => self.copy_to.is_some(),
@@ -568,6 +588,7 @@ impl RuleEditor {
         match act {
             Act::CleanUp | Act::Replace | Act::Rename | Act::Case => !self.trash,
             Act::Run => self.moves && !self.folders,
+            Act::Convert => !self.trash && !self.folders,
             Act::Copy => (self.moves || self.trash) && !self.folders,
             // A rule that has it keeps it on screen on every system.
             Act::Tag => !self.trash && (sorta_core::HAS_TAGS || self.tags.is_some()),
@@ -584,6 +605,7 @@ impl RuleEditor {
                 self.name = NameField::new(&self.kind().usual(), self.kind());
             }
             Act::Case => self.case = on.then_some(Case::Title),
+            Act::Convert => self.convert = on.then_some(Format::Jpg),
             Act::Move => (self.moves, self.trash) = (on, self.trash && !on),
             Act::Trash => (self.trash, self.moves) = (on, self.moves && !on),
             Act::Copy => self.copy_to = on.then(TextEdit::default),
@@ -619,7 +641,7 @@ impl RuleEditor {
     /// What the rule is called without a name.
     pub fn usual_title(&self) -> String {
         let folder = self.place().unwrap_or_default();
-        let also = Extras { tags: self.tags(), ..Extras::default() };
+        let also = Extras { convert: self.converts(), tags: self.tags(), ..Extras::default() };
         title_of(&Rule {
             folder,
             trash: self.trash,
@@ -633,7 +655,16 @@ impl RuleEditor {
     /// Whether the files stay in their folder. They do too when they get a new name, and nobody says where to.
     pub fn stays(&self) -> bool {
         let extras = self.copy_to.is_some() || self.run.is_some();
-        !self.trash && (!self.moves || self.place().is_none() && !extras && (self.renames_files() || self.adds_tags()))
+        !self.trash && (!self.moves || self.place().is_none() && !extras && self.changes_in_place())
+    }
+
+    /// Whether it does something to files that stay where they are.
+    fn changes_in_place(&self) -> bool {
+        self.renames_files() || self.adds_tags() || self.converts().is_some()
+    }
+
+    fn converts(&self) -> Option<Format> {
+        self.convert.filter(|_| !self.trash && !self.folders)
     }
 
     fn adds_tags(&self) -> bool {
@@ -646,7 +677,7 @@ impl RuleEditor {
 
     /// Whether the rule says what happens to its files.
     fn does_something(&self) -> bool {
-        self.trash || self.place().is_some() || self.stays() && (self.renames_files() || self.adds_tags())
+        self.trash || self.place().is_some() || self.stays() && self.changes_in_place()
     }
 
     fn tags(&self) -> Vec<String> {
@@ -658,7 +689,12 @@ impl RuleEditor {
         let (words, only_if) = question(asks, self.any, finished)?;
         let name = Some(self.title.text.clone()).filter(|name| name.trim() != self.usual_title());
         let written = |edit: &Option<TextEdit>| edit.as_ref().map(|edit| edit.text.trim().to_owned());
-        let also = Extras { copy_to: written(&self.copy_to), run: written(&self.run), tags: self.tags() };
+        let also = Extras {
+            convert: self.converts(),
+            copy_to: written(&self.copy_to),
+            run: written(&self.run),
+            tags: self.tags(),
+        };
         let mut rule = Rule {
             name,
             folder: self.place().unwrap_or_default(),
@@ -1172,7 +1208,7 @@ impl App {
         }
         rule.lines.retain(|line| line.ask.fits(folders));
         if folders {
-            (rule.copy_to, rule.run) = (None, None);
+            (rule.convert, rule.copy_to, rule.run) = (None, None, None);
         }
         (rule.files, rule.preview) = (Arc::default(), None);
         (rule.unticked, rule.ticked, rule.names) = Default::default();

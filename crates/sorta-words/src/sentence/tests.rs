@@ -14,6 +14,7 @@ fn say(reading: &Reading, text: &str) -> String {
     out.extend(said.folder.as_ref().map(|folder| format!("to={folder}")));
     out.extend(said.split.map(|split| format!("split={split:?}")));
     out.extend(said.copy_to.as_ref().map(|folder| format!("copy={folder}")));
+    out.extend(said.convert.map(|format| format!("convert={}", format.ending())));
     out.extend(said.tags.as_ref().map(|tags| format!("tag={tags}")));
     out.extend(said.rename.as_ref().map(|name| format!("rename={name}")));
     out.extend(said.replace.as_ref().map(|(old, new)| format!("replace={old}>{new}")));
@@ -367,6 +368,29 @@ fn english() {
             ("pdfs older than 30 to Old", "Type=.pdf; to=Old; ?older than 30"),
         ],
     );
+}
+
+#[test]
+fn pictures_are_converted() {
+    check(
+        Lang::English,
+        &[
+            ("convert heic to jpg", "Type=.heic; convert=jpg"),
+            ("convert heic files to jpeg and move them to Pictures", "Type=.heic; to=Pictures; convert=jpg"),
+            (
+                "move screenshots to Shots and convert them to JPG",
+                "Name=screenshot, screen shot; to=Shots; convert=jpg",
+            ),
+            ("turn my webp files into png", "Type=.webp; convert=png"),
+        ],
+    );
+    check(Lang::Spanish, &[("convertir heic a jpg", "Type=.heic; convert=jpg")]);
+    check(Lang::German, &[("heic in jpg umwandeln", "Type=.heic; convert=jpg")]);
+    check(Lang::French, &[("convertir les heic en jpg", "Type=.heic; convert=jpg")]);
+    check(Lang::Portuguese, &[("converter heic para jpg", "Type=.heic; convert=jpg")]);
+    check(Lang::Hindi, &[("heic को jpg में बदलें", "Type=.heic; convert=jpg")]);
+    check(Lang::Japanese, &[("heicをjpgに変換", "Type=.heic; convert=jpg")]);
+    check(Lang::Chinese, &[("把heic转成jpg", "Type=.heic; convert=jpg")]);
 }
 
 #[test]

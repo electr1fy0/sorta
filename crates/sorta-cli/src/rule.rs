@@ -7,7 +7,7 @@ use sorta_core::case::Case;
 use sorta_core::conditions::{Age, Size};
 use sorta_core::config::{Matcher, Pattern as Word, Place, Rule, name_types, split_words};
 use sorta_core::names::{Pattern, Replace};
-use sorta_core::{Error, Result};
+use sorta_core::{Error, Format, Result};
 
 use crate::output::visible;
 
@@ -107,6 +107,10 @@ pub struct Which {
     not_tag: Vec<String>,
 }
 
+fn format(text: &str) -> std::result::Result<Format, String> {
+    Format::parse(text).ok_or_else(|| "it is jpg or png".to_owned())
+}
+
 /// What happens to the files.
 #[derive(Args, Default)]
 #[command(next_help_heading = "What happens")]
@@ -135,6 +139,9 @@ pub struct What {
     /// snake, kebab, camel, pascal, upper, lower or title
     #[arg(long, value_name = "CASE")]
     case: Option<Case>,
+    /// Turn pictures into jpg or png. The first ones go to the Trash
+    #[arg(long, value_name = "FORMAT", value_parser = format, conflicts_with = "trash")]
+    convert: Option<Format>,
     /// Also put a copy into this folder
     #[arg(long, value_name = "FOLDER")]
     copy_to: Option<String>,
@@ -184,6 +191,7 @@ pub enum Part {
     Find,
     Rename,
     Case,
+    Convert,
     CopyTo,
     Run,
     AddTag,
@@ -388,6 +396,9 @@ impl Flags {
         if drop(Part::Case) {
             rule.names.case = None;
         }
+        if drop(Part::Convert) {
+            rule.also.convert = None;
+        }
         if drop(Part::CopyTo) {
             rule.also.copy_to = None;
         }
@@ -411,6 +422,7 @@ impl Flags {
             None if what.replace.is_some() || what.regex => return Err(usage("--replace and --regex need --find")),
             None => {}
         }
+        rule.also.convert = what.convert.or(rule.also.convert);
         rule.also.copy_to = what.copy_to.or(rule.also.copy_to);
         rule.also.run = what.run.or(rule.also.run);
         if let Some(folder) = what.folder {
@@ -502,6 +514,8 @@ pub struct Shown {
     #[serde(skip_serializing_if = "Option::is_none")]
     case: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
+    convert: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
     copy_to: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     run: Option<String>,
@@ -557,6 +571,7 @@ impl Shown {
             regex: rule.names.replace.as_ref().is_some_and(|replace| replace.regex),
             rename: rule.names.pattern.as_ref().map(|pattern| pattern.as_str().to_owned()),
             case: rule.names.case.map(Case::as_str),
+            convert: rule.also.convert.map(Format::ending),
             copy_to: rule.also.copy_to.clone(),
             run: rule.also.run.clone(),
             add_tag: rule.also.tags.clone(),
@@ -611,7 +626,7 @@ impl Shown {
     pub fn flags(&self) -> String {
         let mut out = Vec::new();
         let value = serde_json::to_value(self).unwrap_or_default();
-        const ORDER: [&str; 40] = [
+        const ORDER: [&str; 41] = [
             "folders",
             "every",
             "mostly",
@@ -651,6 +666,7 @@ impl Shown {
             "regex",
             "rename",
             "case",
+            "convert",
             "copy_to",
         ];
         for key in ORDER.into_iter().chain(["run"]) {

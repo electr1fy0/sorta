@@ -13,7 +13,7 @@ use sorta_core::conditions::{Age, Size};
 use sorta_core::config::{Matcher, Rule, is_known_type, kind_word, split_words};
 use sorta_core::i18n::{Lang, language};
 use sorta_core::names::{Pattern, Recipe, Replace};
-use sorta_core::{Error, Extras, HAS_TAGS, Result, t};
+use sorta_core::{Error, Extras, Format, HAS_TAGS, Result, t};
 
 use crate::{Ask, Split, question};
 
@@ -64,6 +64,9 @@ pub(crate) enum Tag {
     CopyTo,
     /// `copy`, which needs a `to` after the files.
     Copy,
+    ConvertTo,
+    /// `convert`, which needs a `to` after the files.
+    Convert,
     Label,
     RenameTo,
     /// `rename`, which needs a `to` after the files.
@@ -217,6 +220,8 @@ pub struct Said {
     pub folder: Option<String>,
     pub split: Option<Split>,
     pub copy_to: Option<String>,
+    /// What pictures are turned into.
+    pub convert: Option<Format>,
     pub tags: Option<String>,
     pub rename: Option<String>,
     pub replace: Option<(String, String)>,
@@ -230,6 +235,7 @@ impl Said {
         self.trash
             || self.folder.is_some()
             || self.copy_to.is_some()
+            || self.convert.is_some()
             || self.tags.is_some()
             || self.rename.is_some()
             || self.replace.is_some()
@@ -278,13 +284,14 @@ impl Said {
         let tags = self.tags.iter().flat_map(|tags| split_words(tags)).map(str::to_owned);
         let tags: Vec<String> = tags.filter(|_| HAS_TAGS && !self.trash).collect();
         let copy_to = self.copy_to.clone().filter(|_| !self.folders);
-        // New names and tags alone leave files where they are.
-        let changes = !names.changes_nothing() || !tags.is_empty();
+        let convert = self.convert.filter(|_| !self.folders && !self.trash);
+        // New names, tags and new kinds alone leave files where they are.
+        let changes = !names.changes_nothing() || !tags.is_empty() || convert.is_some();
         let stay = !self.trash && folder.is_empty() && copy_to.is_none() && changes;
         if !stay && !self.trash && folder.is_empty() {
             return Err(Error::new("invalid_config", t!("choose a folder for these files")));
         }
-        let also = Extras { copy_to, run: None, tags };
+        let also = Extras { convert, copy_to, run: None, tags };
         Rule {
             folder,
             trash: self.trash,
@@ -304,8 +311,8 @@ impl Said {
     fn fits_together(&self) -> bool {
         let renames = self.rename.is_some() || self.replace.is_some() || self.clean || self.case.is_some();
         self.lines.iter().all(|(ask, _)| ask.fits(self.folders) || matches!(ask, Ask::Tagged | Ask::NotTagged))
-            && !(self.folders && self.copy_to.is_some())
-            && !(self.trash && (renames || self.tags.is_some() || self.split.is_some()))
+            && !(self.folders && (self.copy_to.is_some() || self.convert.is_some()))
+            && !(self.trash && (renames || self.convert.is_some() || self.tags.is_some() || self.split.is_some()))
     }
 }
 
@@ -318,6 +325,7 @@ pub enum What {
     Places(Vec<usize>, bool),
     MoveTo(String),
     CopyTo(String),
+    ConvertTo(Format),
     Trash,
     TagWith(String),
     RenameTo(String),
@@ -1168,6 +1176,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
     // `rename … to …` and `copy … to …`.
     let mut renaming: Option<usize> = None;
     let mut copying: Option<usize> = None;
+    let mut converting: Option<usize> = None;
     // The folders that were named, and whether that was right after where files go.
     let mut places: Vec<(Vec<usize>, bool)> = Vec::new();
     let mut to_ends: Option<usize> = None;
@@ -1476,6 +1485,23 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                         lead = Some(found.at.start);
                         continue;
                     }
+                    Tag::Convert => {
+                        converting = Some(here);
+                        lead = Some(found.at.start);
+                        continue;
+                    }
+                    // `convert heic to jpg`, or a phrase that says it in one.
+                    Tag::ConvertTo | Tag::To if found.tag == Tag::ConvertTo || converting.is_some() => {
+                        let verb = converting.take();
+                        match free.as_deref().and_then(format_named).filter(|_| said.convert.is_none()) {
+                            Some(format) => {
+                                said.convert = Some(format);
+                                used[verb.unwrap_or(here)] = true;
+                            }
+                            // `convert the PDFs to Documents` isn't something Sorta does.
+                            None => understood = false,
+                        }
+                    }
                     // `tag pdfs` doesn't name a tag.
                     Tag::Label
                         if pieces.get(took.start).is_some_and(|piece| {
@@ -1561,7 +1587,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     Tag::Clean => said.clean = true,
                     Tag::Case(case) => said.case = Some(case),
                     Tag::Split(split) => said.split = Some(split),
-                    Tag::Trash => understood = false,
+                    Tag::Trash | Tag::ConvertTo => understood = false,
                 }
                 if understood {
                     // What the phrase added to the rule, which is what it is shown as.
@@ -1578,6 +1604,9 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     let new = |now: &Option<String>, was: &Option<String>| now.clone().filter(|_| now != was);
                     whats.extend(new(&said.folder, &before.folder).map(What::MoveTo));
                     whats.extend(new(&said.copy_to, &before.copy_to).map(What::CopyTo));
+                    if said.convert != before.convert {
+                        whats.extend(said.convert.map(What::ConvertTo));
+                    }
                     whats.extend(new(&said.tags, &before.tags).map(What::TagWith));
                     whats.extend(new(&said.rename, &before.rename).map(What::RenameTo));
                     if said.replace != before.replace {
@@ -1689,6 +1718,15 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
         return Reading { unknown: vec![all], ..Reading::default() };
     }
     reading
+}
+
+/// The kind of picture that someone means by the words where one goes, such as `JPG files`.
+fn format_named(words: &str) -> Option<Format> {
+    let words = words.trim().trim_end_matches(['.', '。']).to_lowercase();
+    // What can be around it: `jpg files`, `jpg format`, German's `um`, and the word for a format elsewhere.
+    let around = [" files", " images", " format", " um", "格式", "形式", " फ़ाइल"];
+    let words = around.iter().fold(words.as_str(), |words, end| words.strip_suffix(end).unwrap_or(words).trim_end());
+    Format::parse(words).or_else(|| Format::parse(words.strip_suffix('s')?))
 }
 
 /// A rule about folders asks what is in them, and not what type they are.

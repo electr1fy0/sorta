@@ -181,7 +181,10 @@ pub fn title_of(rule: &Rule) -> String {
         true if rule.names.changes_nothing() && !rule.also.tags.is_empty() => {
             t!("Tag {tags}", tags = rule.also.tags.join(", "))
         }
-        true => t!("New names").to_owned(),
+        true => match rule.also.convert {
+            Some(format) if rule.names.changes_nothing() => t!("Convert to {format}", format = format.name()),
+            _ => t!("New names").to_owned(),
+        },
         false => place_of(rule),
     })
 }
@@ -196,6 +199,11 @@ pub fn also_words(rule: &Rule) -> Vec<String> {
         replace.filter(|replace| replace.with.is_empty()).map(|r| t!("Without {words}", words = r.find)),
         rule.names.case.map(|case| t!("In {case} case", case = case.as_str())),
         rule.subfolders.then(|| t!("Includes subfolders").to_owned()),
+        // A rule that only converts says so in its title.
+        rule.also
+            .convert
+            .filter(|_| !(rule.stay && rule.names.changes_nothing()))
+            .map(|format| t!("Converts to {format}", format = format.name())),
         rule.also.copy_to.as_ref().map(|folder| t!("Copy in {folder}", folder = folder)),
         rule.also.run.as_ref().map(|_| t!("Runs a command").to_owned()),
         // A rule that only tags says so in its title.
@@ -213,7 +221,15 @@ pub fn rule_sentence(rule: &Rule) -> String {
         if rule.names.changes_nothing() && !tags.is_empty() {
             return t!("Add the tag {tags} to {files}.", tags = tags, files = files);
         }
-        return t!("Rename {files}.", files = files);
+        return match rule.also.convert {
+            Some(format) if rule.names.changes_nothing() => {
+                t!("Convert {files} to {format}.", files = files, format = format.name())
+            }
+            Some(format) => {
+                t!("Rename {files} and convert them to {format}.", files = files, format = format.name())
+            }
+            None => t!("Rename {files}.", files = files),
+        };
     }
     let to = match rule.trash {
         true => t!("the Trash").to_owned(),
@@ -235,10 +251,12 @@ pub fn rule_sentence(rule: &Rule) -> String {
     let comma = if files.contains(',') { "," } else { "" };
     let copy = rule.also.copy_to.as_ref().map(|folder| t!(", with a copy in {folder}", folder = folder));
     let copy = copy.unwrap_or_default();
+    let convert = rule.also.convert.map(|format| t!(", as {format}", format = format.name()));
+    let convert = convert.unwrap_or_default();
     let then = if rule.also.run.is_some() { t!(", then run a command on them") } else { "" };
     let tag = if tags.is_empty() { String::new() } else { t!(", with the tag {tags}", tags = tags) };
     // Where a language writes the comma differently, it leaves `{comma}` out of its line.
-    let extras = format!("{each}{names}{copy}{tag}{then}");
+    let extras = format!("{each}{convert}{names}{copy}{tag}{then}");
     t!("Move {files}{comma} to {to}{extras}.", files = files, comma = comma, to = to, extras = extras)
 }
 

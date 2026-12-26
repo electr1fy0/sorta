@@ -128,6 +128,16 @@ pub struct Operation {
     /// The copy that was made. Undo takes it back if it didn't change.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub copied: Option<Made>,
+    /// The ending of the kind of picture to turn the file into, as it goes to `destination`. The file as it was
+    /// goes to the Trash.
+    #[serde(default, skip_serializing_if = "String::is_empty")]
+    pub convert: String,
+    /// The picture that was made. Undo takes it back if it didn't change, and brings back the first one.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub converted: Option<Made>,
+    /// The first picture, which is in the Trash. `fingerprint` is the new one's.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub original: Option<Fingerprint>,
     /// The command to run on the file once it moved.
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub run: String,

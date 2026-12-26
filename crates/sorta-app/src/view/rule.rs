@@ -1,7 +1,7 @@
 //! The rule builder: the search, the files that fit, and the rule as a few lines next to them.
 
 use sorta_core::i18n::{Lang, language, tr};
-use sorta_core::{t, tn};
+use sorta_core::{Format, t, tn};
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -65,6 +65,11 @@ symbol!(
     "M8 2A6 6 0 1 1 8 14A6 6 0 1 1 8 2M2 8H14M8 2C10.5 4.5 10.5 11.5 8 14C5.5 11.5 5.5 4.5 8 2"
 );
 symbol!(SWAP, "sorta-swap", "M2.5 5.5H13M10.5 3L13 5.5L10.5 8M13.5 10.5H3M5.5 8L3 10.5L5.5 13");
+symbol!(
+    TURN,
+    "sorta-convert",
+    "M13 6.5A5.25 5.25 0 0 0 3.5 5.5M3 2.5V5.75H6.25M3 9.5A5.25 5.25 0 0 0 12.5 10.5M13 13.5V10.25H9.75"
+);
 symbol!(BROOM, "sorta-clean", "M8 2V7M4.5 7H11.5L12.5 13.5H3.5L4.5 7ZM6.5 10.5V13.5M9.5 10.5V13.5");
 symbol!(
     LETTERS,
@@ -96,6 +101,7 @@ fn act_icon(act: Act) -> &'static Icon {
         Act::Replace => &SWAP,
         Act::Rename => &super::PENCIL,
         Act::Case => &LETTERS,
+        Act::Convert => &TURN,
         Act::Move => &glyphs::FOLDER,
         Act::Trash => &super::TRASH,
         Act::Copy => &glyphs::COPY,
@@ -936,6 +942,19 @@ fn case_select(app: &App) -> Select {
         })
 }
 
+fn convert_select(app: &App) -> Select {
+    let options = Format::ALL.map(|format| SelectOption::new(format.ending(), format.name()));
+    Select::options("rule-convert", options)
+        .label(t!("Convert pictures to"))
+        .placement(Placement::BottomStart)
+        .current(app.rule.convert.map(Format::ending))
+        .open_state(&app.rule.convert_menu, |app: &mut App| &mut app.rule.convert_menu)
+        .on_choose(|app: &mut App, id, _| {
+            app.rule.convert = Format::parse(id);
+            app.try_rule();
+        })
+}
+
 /// A text field that is a part of a line.
 fn part(k: &Kit, input: TextInput, key: &str) -> El {
     input
@@ -1039,6 +1058,10 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
             content
         }
         Act::Case => content.child(case_select(app).build_trigger(k)),
+        Act::Convert => {
+            below = Some(note(t!("The first picture goes to the Trash, so Undo can bring it back.")));
+            content.child(verb(t!("Convert pictures to"))).child(convert_select(app).build_trigger(k))
+        }
         Act::Trash => content.child(verb(tr(act.label()))),
         Act::Tag => {
             let empty = TextEdit::default();
@@ -1227,6 +1250,9 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
     }
     if rule.case.is_some() {
         case_select(app).build_overlay(k, layer);
+    }
+    if rule.has(Act::Convert) {
+        convert_select(app).build_overlay(k, layer);
     }
     if rule.all {
         keep_select(app).build_overlay(k, layer);

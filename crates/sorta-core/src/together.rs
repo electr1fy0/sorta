@@ -206,6 +206,7 @@ pub(crate) fn follow(root: &Path, candidates: &mut Vec<Candidate>, following: Ve
                 rule: None,
                 with: from.clone(),
                 file,
+                convert: None,
             });
         }
     }

@@ -21,6 +21,8 @@ pub(crate) struct Candidate {
     pub rule: Option<usize>,
     /// The file it belongs to, by path. Neither moves without the other.
     pub with: String,
+    /// The kind of picture to turn it into. The destination has its ending then.
+    pub convert: Option<sorta_convert::Format>,
 }
 
 impl Candidate {
@@ -190,6 +192,9 @@ pub(crate) fn compile(
     let operations = candidates.into_iter().map(|item| Operation {
         id: operation_id(plan_id, item.kind, &item.file.rel, &item.destination),
         kind: item.kind,
+        convert: item.convert.map_or_else(String::new, |format| format.ending().to_owned()),
+        converted: None,
+        original: None,
         folder: item.file.folder.is_some(),
         tags: Vec::new(),
         untag: Vec::new(),
