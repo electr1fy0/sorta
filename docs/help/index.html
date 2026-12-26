@@ -1030,6 +1030,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
     <dl class="tiles">
       <div><dt><code>sort</code></dt><dd>Sort a folder by its rules.</dd></div>
       <div><dt><code>do</code></dt><dd>Do something once, without saving a rule.</dd></div>
+      <div><dt><code>say</code></dt><dd>Do something once, said in words.</dd></div>
       <div><dt><code>rules</code></dt><dd>Show and change the rules of a folder.</dd></div>
       <div><dt><code>templates</code></dt><dd>Use and make templates.</dd></div>
       <div><dt><code>watch</code></dt><dd>Sort new files as they arrive. <code>unwatch</code> stops that.</dd></div>
@@ -1067,6 +1068,13 @@ sorta do ~/Photos --type images --rename "{date} {place|name}"</pre>
     <p class="label">Replace a word, or change the letter case:</p>
     <pre>sorta do ~/Downloads --name holiday --find holiday --replace trip
 sorta do ~/Downloads --every --case kebab</pre>
+  </article>
+  <article class="fold" id="say" data-words="say sentence words natural language terminal launcher">
+    <h3>Say it in words</h3>
+    <p><code>say</code> reads a sentence the way <a href="#typing">the ⌘K bar</a> does, in English or the app’s language. It shows what will change and asks before it goes ahead. No rule is saved.</p>
+    <pre>sorta say "PDFs in Downloads to Work"
+sorta say "PDFs to Work" --in ~/Downloads</pre>
+    <p>It looks in every folder that Sorta has. Name one in the words, or with <code>--in</code>, to look only there. Words that only say which files, such as <code>PDFs over 50 MB</code>, list them. If Sorta doesn’t understand a word, nothing happens and it says why. Words can’t run a command.</p>
   </article>
   <article class="fold" id="flags" data-words="flags options arguments regex name-regex older-than larger-than move trash">
     <h3>Every flag for files and actions</h3>
@@ -1141,7 +1149,9 @@ sorta rules path</pre>
 sorta templates use "By type" --in ~/Downloads
 sorta templates save --in ~/Downloads --title School
 sorta templates add --type pdf --move Papers
+sorta templates add --into School --name essay --move Essays
 sorta templates remove School</pre>
+    <p><code>templates add</code> makes a new template with one rule. With <code>--into</code>, it adds the rule to a template that you have.</p>
     <p class="label">Look back, and look around:</p>
     <pre>sorta history ~/Downloads
 sorta undo --id ID
@@ -1272,8 +1282,50 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
   </article>
   <article class="fold">
     <h3>A file is left alone</h3>
-    <p>Look under <b class="ui">Left alone</b> in the list for the reason. In a terminal, this says which rule takes a file, or which pattern keeps Sorta away from it:</p>
+    <p>Look under <b class="ui">Left alone</b> in the list for the reason, and see <a href="#reasons">what it means</a>. In a terminal, this says which rule takes a file, or which pattern keeps Sorta away from it:</p>
     <pre>sorta why ~/Downloads/draft.tmp</pre>
+  </article>
+  <article class="fold" id="reasons" data-words="reason reasons stayed stays left alone skipped not moved didn’t move error message why">
+    <h3>Why a file stayed</h3>
+    <p>Sorta says why next to each file under <b class="ui">Left alone</b>, and after a change if something couldn’t move. Search this page for its words.</p>
+    <p class="label">The file or the disk:</p>
+    <dl class="tiles">
+      <div><dt><b class="ui">it is open in another app</b></dt><dd>Windows only. Close it there, then sort again.</dd></div>
+      <div><dt><b class="ui">it changed after the preview</b></dt><dd>Something wrote to it after you saw the list. Sort again for a new one.</dd></div>
+      <div><dt><b class="ui">you don’t have permission to move it</b></dt><dd>Your account isn’t allowed to. Check who the file and its folder belong to.</dd></div>
+      <div><dt><b class="ui">the disk is full</b></dt><dd>Free some space, then sort again.</dd></div>
+      <div><dt><b class="ui">this disk can only be read</b></dt><dd>Nothing can be changed on it, so copy the files off it first.</dd></div>
+      <div><dt><b class="ui">it is no longer there</b></dt><dd>It was moved or deleted in the meantime.</dd></div>
+      <div><dt><b class="ui">it can’t be opened</b></dt><dd>Sorta couldn’t read it while looking for copies.</dd></div>
+      <div><dt><b class="ui">you stopped before its turn</b></dt><dd>You stopped the change. Sort again to finish.</dd></div>
+    </dl>
+    <p class="label">The place it would go:</p>
+    <dl class="tiles">
+      <div><dt>… <b class="ui">already exists</b></dt><dd>A file took that name after the preview. Sort again and it gets a number.</dd></div>
+      <div><dt><b class="ui">another file is also going to …</b></dt><dd>Two files would end up with one name. Rename one of them.</dd></div>
+      <div><dt>… <b class="ui">is not a normal folder</b></dt><dd>A file or a shortcut has the folder’s name. Move or rename it.</dd></div>
+      <div><dt>… <b class="ui">isn’t there</b></dt><dd>Make the folder, or connect its disk.</dd></div>
+      <div><dt>… <b class="ui">runs or trusts what is in it</b></dt><dd>Sorta puts nothing <a href="#protected">there</a>. Pick another folder in the rule.</dd></div>
+    </dl>
+    <p class="label">What it belongs with:</p>
+    <dl class="tiles">
+      <div><dt><b class="ui">a file that belongs with it can’t move</b></dt><dd><a href="#sort">Files that belong together</a> move together. The other file says why.</dd></div>
+      <div><dt><b class="ui">it stays with …, which no rule wants</b></dt><dd>Add a rule for the other file.</dd></div>
+      <div><dt>… <b class="ui">links to it</b></dt><dd>A web page, playlist or link points at it, so both stay.</dd></div>
+      <div><dt><b class="ui">it links to files next to it</b></dt><dd>Moving it would break those links.</dd></div>
+      <div><dt><b class="ui">the folder next to it belongs with it</b></dt><dd>A saved web page and its folder stay where they are.</dd></div>
+    </dl>
+    <p class="label">For a whole folder:</p>
+    <dl class="tiles">
+      <div><dt><b class="ui">it is a project</b></dt><dd>Or an app, a library or a virtual machine. <a href="#protected">It only works in one piece.</a></dd></div>
+      <div><dt>… <b class="ui">is still downloading</b></dt><dd>Sort again when the download is done.</dd></div>
+      <div><dt><b class="ui">a document in it is open</b></dt><dd>Close the document, then sort again.</dd></div>
+      <div><dt><b class="ui">some of its files are only in the cloud</b></dt><dd>Download them first.</dd></div>
+      <div><dt><b class="ui">rules fill it</b></dt><dd>A rule sends files into it, so it isn’t moved.</dd></div>
+      <div><dt><b class="ui">it has its own rules</b></dt><dd>A folder with rules of its own stays.</dd></div>
+      <div><dt><b class="ui">Sorta watches it</b></dt><dd>Stop watching it if you want it moved.</dd></div>
+      <div><dt><b class="ui">you told Sorta to never touch …</b></dt><dd>It is on your <a href="#patterns">Never touch</a> list.</dd></div>
+    </dl>
   </article>
   <article class="fold">
     <h3>I can’t find the duplicates I set aside</h3>
