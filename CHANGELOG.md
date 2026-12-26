@@ -11,6 +11,8 @@
 - **Never touch** and playlists work for names with accents, however a file's name writes them.
 - On a Mac, moving a locked file to another disk no longer leaves a hidden, locked copy there.
 - The practice in the first-time setup opens its made-up files again, instead of saying "This is Sorta's own folder". It has done that since 0.13.0.
+- A watched folder sorts files that a crash left behind, or that Recover put back, instead of leaving them for good
+  as if you had put them back yourself.
 - `sorta --yes … --dry-run` changes nothing and says the two don't go together, also with one before the command and one after.
 - `sorta say … --in DIR` with "except in" keeps to that folder instead of looking in every folder.
 - Typed words such as `in Downloads except Work` leave out the `Work` inside Downloads, not only a sidebar folder of that name that isn't looked in.

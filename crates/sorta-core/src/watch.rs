@@ -309,11 +309,16 @@ impl Sorta {
         }
         let mut ready = draft.sort_candidates(settled, sorted, &Request::default(), self, job)?;
 
-        // A file that Sorta moved before and that is back was put back by the user.
+        // A file that Sorta moved before and that is back was put back by the user. A change that didn't finish says
+        // nothing about that: a crash leaves files where they were, and so does recovering from it. One that was
+        // given up with `dismiss` keeps its warnings.
+        let happened = |record: &Record| {
+            record.status == Status::Done || record.status == Status::RolledBack && !record.warnings.is_empty()
+        };
         let mut moved: HashMap<(&str, u64), Vec<(&Record, &Fingerprint)>> = HashMap::new();
-        for (record, op) in
-            history().filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Rename | Kind::Trash | Kind::Tag))
-        {
+        for (record, op) in history().filter(|(record, op)| {
+            happened(record) && matches!(op.kind, Kind::Move | Kind::Rename | Kind::Trash | Kind::Tag)
+        }) {
             if let Some(source) = record.inside(&op.source) {
                 // Of a picture that was converted, the first one can come back too, out of the Trash.
                 for before in [Some(&op.fingerprint), op.original.as_ref()].into_iter().flatten() {
@@ -327,7 +332,7 @@ impl Sorta {
         };
         // On another disk a file gets a new number, so one that comes back from there is known by its stamp.
         let came_back: BTreeSet<(&str, u64, i64)> = history()
-            .filter(|(_, op)| op.kind == Kind::Move && op.goes_elsewhere())
+            .filter(|(record, op)| happened(record) && op.kind == Kind::Move && op.goes_elsewhere())
             .filter_map(|(record, op)| Some((record.inside(&op.source)?, op.fingerprint.size, op.fingerprint.mod_time)))
             .collect();
         // Two watched folders must not send a file back and forth.
@@ -980,6 +985,30 @@ mod tests {
             assert_eq!(t.look() + t.look(), 1, "time {n}");
             fs::remove_file(t.root.join("Documents/a.pdf")).unwrap();
         }
+    }
+
+    #[test]
+    fn a_crash_and_recovery_is_not_the_user_putting_files_back() {
+        let mut t = setup();
+        fs::write(t.root.join("a.pdf"), "a").unwrap();
+        fs::write(t.root.join("b.pdf"), "bb").unwrap();
+        let plan = t.sorta.plan_sort(&Request { root: t.root.clone(), ..Default::default() }, &Job::default()).unwrap();
+        let picked = plan.operations.iter().filter(|op| op.source != "old.pdf").map(|op| op.id.clone()).collect();
+        let moves = std::cell::Cell::new(0);
+        let crash = |step: &str| match step == "after move" && moves.replace(moves.get() + 1) == 0 {
+            true => Err(Error::new("crash", "simulated")),
+            false => Ok(()),
+        };
+        t.sorta.apply_with(&plan, Some(&picked), true, None, &Job::default(), &crash, None).unwrap_err();
+
+        // Watching starts again before anyone recovers. One file is still where it arrived.
+        assert!(t.sorta.sort_arrivals(&mut t.watch, &Job::default()).is_ok());
+        assert_eq!(t.sorta.sort_arrivals(&mut t.watch, &Job::default()).unwrap_err().code, "recovery_required");
+        let id = t.sorta.interrupted().unwrap()[0].id.clone();
+        t.sorta.recover(&id, &Job::default()).unwrap();
+        t.watch.look_now();
+        assert_eq!(t.look() + t.look(), 2);
+        assert!(t.root.join("Documents/a.pdf").exists() && t.root.join("Documents/b.pdf").exists());
     }
 
     #[test]
