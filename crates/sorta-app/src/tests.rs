@@ -1289,6 +1289,10 @@ fn a_rule_names_its_files_and_its_editor_fits_a_small_window() {
     }
     let (_, y) = small.find("rule-save").unwrap();
     assert!((0.0..460.0).contains(&y), "Save is at {y}");
+    // The files are below the rule here, so nothing is on the left of it.
+    let tree = small.accessibility_tree();
+    let mut words = tree.nodes.iter().filter_map(|(_, node)| node.label().or(node.value()));
+    assert!(!words.any(|words| words.contains("on the left")));
 }
 
 #[test]

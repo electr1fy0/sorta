@@ -543,7 +543,7 @@
  "Since the last change. Opening may not count.": "从最后一次更改起算。打开可能不计。",
  "Name of the rule": "规则名称",
  "Name this rule": "给规则命名",
- "Search on the left, or add a condition.": "在左侧搜索，或添加条件。",
+ "Search for files, or add a condition.": "搜索文件，或添加条件。",
  "All fit": "全部符合",
  "Any fits": "任一符合",
  "Include subfolders": "包含子文件夹",

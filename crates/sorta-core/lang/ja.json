@@ -543,7 +543,7 @@
  "Since the last change. Opening may not count.": "最後の変更から。開いただけでは数えない場合があります。",
  "Name of the rule": "ルール名",
  "Name this rule": "ルールに名前を付ける",
- "Search on the left, or add a condition.": "左で検索するか、条件を追加してください。",
+ "Search for files, or add a condition.": "ファイルを検索するか、条件を追加してください。",
  "All fit": "すべて",
  "Any fits": "いずれか",
  "Include subfolders": "サブフォルダも含める",

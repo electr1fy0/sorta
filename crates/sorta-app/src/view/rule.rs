@@ -873,7 +873,7 @@ fn pick(k: &Kit, name: &str, on: bool, key: &str, act: impl Fn(&mut App) + 'stat
 fn which_files(app: &App, k: &Kit) -> El {
     let rule = &app.rule;
     let empty = rule.lines.is_empty().then(|| {
-        let hint = t!("Search on the left, or add a condition.");
+        let hint = t!("Search for files, or add a condition.");
         row().w_full().h(LINE).px(10.0).center_y().child(small(k, hint))
     });
     let set_any = |any| {
