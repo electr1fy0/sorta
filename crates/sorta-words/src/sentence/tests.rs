@@ -648,17 +648,17 @@ fn what_is_left_out_can_be_a_list() {
             ("delete files that are not pdfs or images", "NotType=.pdf, images; trash"),
             (
                 "delete everything except pdfs, images and invoices",
-                "Every=; NotType=.pdf, images; NotName=invoices; trash",
+                "Every=; NotType=.pdf, images; NotName=invoice; trash",
             ),
-            ("delete everything except my invoices and my pdfs", "Every=; NotName=invoices; NotType=.pdf; trash"),
+            ("delete everything except my invoices and my pdfs", "Every=; NotName=invoice; NotType=.pdf; trash"),
             ("delete files not older than a week or bigger than 5 MB", "NewerThan=1 week; SmallerThan=5 MB; trash"),
-            ("delete pdfs but keep invoices", "Type=.pdf; NotName=invoices; trash"),
+            ("delete pdfs but keep invoices", "Type=.pdf; NotName=invoice; trash"),
             // Here the list ends before the next thing to do, or before the files that it is about.
             ("everything except pdfs and move images to Old", "Every=; NotType=.pdf; Type=images; to=Old"),
-            ("not drafts, invoices to Bills", "NotName=drafts; to=Bills; ?invoices"),
+            ("not drafts, invoices to Bills", "NotName=draft; to=Bills; ?invoices"),
         ],
     );
-    check(Lang::Spanish, &[("borra todo excepto facturas y pdf", "Every=; NotName=facturas; NotType=.pdf; trash")]);
+    check(Lang::Spanish, &[("borra todo excepto facturas y pdf", "Every=; NotName=factura; NotType=.pdf; trash")]);
     check(Lang::German, &[("lösche alles außer pdf und bilder", "Every=; NotType=.pdf, images; trash")]);
     check(Lang::French, &[("supprime tout sauf les pdf et les images", "Every=; NotType=.pdf, images; trash")]);
     check(Lang::Portuguese, &[("apague arquivos que não sejam pdf ou imagens", "NotType=.pdf, images; trash")]);
@@ -716,5 +716,122 @@ fn the_trash_folder_is_the_trash() {
     check(
         Lang::English,
         &[("move pdfs to the Trash folder", "Type=.pdf; trash"), ("pdfs to trash folder", "Type=.pdf; trash")],
+    );
+}
+
+#[test]
+fn keep_leaves_files_where_they_are() {
+    check(
+        Lang::English,
+        &[
+            ("trash files, keep pdfs", "NotType=.pdf; trash"),
+            ("trash pdfs, keep invoices", "Type=.pdf; NotName=invoice; trash"),
+            ("keep pdfs, trash the rest", "NotType=.pdf; Every=; trash"),
+            ("keep the pdfs and trash everything else", "NotType=.pdf; Every=; trash"),
+            ("trash everything else but keep pdfs", "Every=; NotType=.pdf; trash"),
+            ("keep pdfs but trash the rest", "NotType=.pdf; Every=; trash"),
+        ],
+    );
+    check_bar(Lang::English, &[("keep pdfs in Work", "Type=.pdf; to=Work")]);
+    check(Lang::German, &[("lösche alles, behalte pdfs", "Every=; NotType=.pdf; trash")]);
+    check(
+        Lang::Chinese,
+        &[
+            ("删除pdf，发票除外", "Type=.pdf; NotName=发票; trash"),
+            ("删除发票以外的pdf", "NotName=发票; Type=.pdf; trash"),
+        ],
+    );
+}
+
+#[test]
+fn what_no_rule_can_say_is_refused() {
+    // Each of these trashed or moved files that the words leave alone.
+    let refused = [
+        (Lang::English, "do not trash pdfs"),
+        (Lang::English, "please do not delete any pdfs"),
+        (Lang::English, "do not trash anything"),
+        (Lang::English, "do not move pdfs to Work"),
+        (Lang::English, "delete everything except duplicates"),
+        (Lang::English, "trash pdfs except the newest"),
+        (Lang::English, "trash pdfs except the latest ones"),
+        (Lang::English, "trash pdfs except old ones"),
+        (Lang::English, "trash pdfs except the big ones"),
+        (Lang::English, "trash all but the newest pdfs"),
+        (Lang::English, "trash pdfs older than 1 year and 6 months"),
+        (Lang::English, "trash pdfs larger than 1 MB and 500 KB"),
+        (Lang::English, "trash pdfs older than 2 weeks and 3 days"),
+        (Lang::English, "trash pdfs modified today"),
+        (Lang::English, "make pdf names lowercase"),
+        (Lang::English, "trash pdfs save invoices"),
+        (Lang::English, "trash pdfs from yesterday"),
+        (Lang::English, "trash pdfs from last year"),
+        (Lang::English, "rename pdfs to include the date"),
+        (Lang::English, "rename pdfs to have the date first"),
+        (Lang::English, "move pdfs to \"Old stuff\" and rename them by date"),
+        (Lang::German, "pdfs nicht löschen"),
+        (Lang::German, "pdfs außer den neuesten löschen"),
+        (Lang::Spanish, "no borrar pdfs"),
+        (Lang::Spanish, "no mover los pdfs a Work"),
+        (Lang::Spanish, "borrar pdfs excepto los más recientes"),
+        (Lang::French, "ne pas supprimer les pdfs"),
+        (Lang::Portuguese, "não apagar pdfs"),
+        (Lang::Chinese, "不要删除pdf"),
+        (Lang::Japanese, "PDFを削除しないで"),
+        (Lang::Japanese, "PDFをゴミ箱に入れない"),
+        (Lang::Hindi, "PDF मत हटाओ"),
+    ];
+    let taken: Vec<String> = refused
+        .iter()
+        .filter_map(|(lang, text)| {
+            let mut reading = read_in(text, *lang, true, &[]);
+            reading.look_in_names(text);
+            reading.unknown.is_empty().then(|| format!("{text:?}: {}", say(&reading, text)))
+        })
+        .collect();
+    assert!(taken.is_empty(), "{}", taken.join("\n"));
+}
+
+#[test]
+fn what_is_left_alone_is_said_in_many_ways() {
+    for text in [
+        "trash pdfs but not in subfolders",
+        "trash pdfs, not the ones in subfolders",
+        "trash pdfs excluding subfolders",
+        "trash pdfs ignore subfolders",
+        "trash pdfs not including subfolders",
+        "trash pdfs but not from subfolders",
+        "trash pdfs except in subfolders",
+        "trash pdfs no subfolders",
+        "trash pdfs outside subfolders",
+    ] {
+        check(Lang::English, &[(text, "Type=.pdf; shallow; trash")]);
+    }
+    check(
+        Lang::English,
+        &[
+            ("trash pdfs except invoices and drafts", "Type=.pdf; NotName=invoice; NotName=draft; trash"),
+            ("trash pdfs other than invoices", "Type=.pdf; NotName=invoice; trash"),
+            ("trash pdfs that aren't invoices", "Type=.pdf; NotName=invoice; trash"),
+            ("trash pdfs not from today", "Type=.pdf; OlderThan=1 day; trash"),
+            ("trash pdfs not from the last week", "Type=.pdf; OlderThan=1 week; trash"),
+            ("rename pdfs to lowercase", "Type=.pdf; case=lower"),
+            ("rename pdfs to title case", "Type=.pdf; case=title"),
+            ("move pdfs to Work please", "Type=.pdf; to=Work"),
+            ("move pdfs to Work now", "Type=.pdf; to=Work"),
+            ("move pdfs to Work if older than a week", "Type=.pdf; OlderThan=1 week; to=Work"),
+            ("move pdfs to Work when older than a week", "Type=.pdf; OlderThan=1 week; to=Work"),
+            ("move pdfs to the Bin folder", "Type=.pdf; to=Bin"),
+            ("move pdfs to the bin", "Type=.pdf; trash"),
+            ("trash pdfs without 'invoice'", "Type=.pdf; NotName=invoice; trash"),
+            ("move pdfs to 'Old stuff'", "Type=.pdf; to=Old stuff"),
+            ("move today's pdfs to Work", "NewerThan=1 day; Type=.pdf; to=Work"),
+        ],
+    );
+    check_bar(
+        Lang::English,
+        &[
+            ("trash pdfs except in Receipts", "not in:Receipts; Type=.pdf; trash"),
+            ("trash pdfs from Receipts", "in:Receipts; Type=.pdf; trash"),
+        ],
     );
 }

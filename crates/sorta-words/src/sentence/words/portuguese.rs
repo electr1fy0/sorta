@@ -80,9 +80,11 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Not, "exceto|menos|salvo|mas não|que não sejam|sem|não"),
         (Tag::Or, "ou"),
         (Tag::And, "e|e depois|depois"),
+        (Tag::Every, "o resto|o restante|todo o resto|tudo o resto|todos os outros"),
+        (Tag::Refuse, "não mover|não mova|não copiar|não copie|não renomear"),
         (
             Tag::Filler,
-            "mover|mova|colocar|coloque|pôr|organizar|organize|quero|por favor|todos|todas|os|as|o|a|meus|minhas|estes|um|uma|arquivos|arquivo|ficheiros|ficheiro|que são|que estão|também|procure|procurar|busque|buscar|encontre|encontrar|mostre|mostrar|mostre-me|leve|levar|envie|enviar|mande|mandar|guarde|guardar|ponha|coloca|move|arrume|arrumar|meu|minha|só|apenas|onde estão|baixados|baixadas|que baixei|quero mover|do|da|dos|das|de",
+            "mantenha|manter|deixe|deixar|mover|mova|colocar|coloque|pôr|organizar|organize|quero|por favor|todos|todas|os|as|o|a|meus|minhas|estes|um|uma|arquivos|arquivo|ficheiros|ficheiro|que são|que estão|também|procure|procurar|busque|buscar|encontre|encontrar|mostre|mostrar|mostre-me|leve|levar|envie|enviar|mande|mandar|guarde|guardar|ponha|coloca|move|arrume|arrumar|meu|minha|só|apenas|onde estão|baixados|baixadas|que baixei|quero mover|do|da|dos|das|de",
         ),
     ],
     places: &[
@@ -96,8 +98,11 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         ("Filmes", "Movies"),
         ("Vídeos", "Movies"),
     ],
+    keeps: "mantenha|manter|guarde|guardar|deixe|deixar",
+    kept_after: "",
+    vague: "ontem|de ontem|do ano passado|ano passado",
     puts: "coloque|colocar|coloca|ponha|pôr|guarde|guardar",
-    small: "de|do|da|em|no|na|a|ao|com|por|para|desde|até|que|se|quando|entre|nunca|nenhum|velho|velhos|velha|velhas|antigo|antigos|antiga|antigas|novo|novos|nova|novas|recente|recentes|grande|grandes|pequeno|pequenos|pequena|pequenas|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|segunda|terça|quarta|quinta|sexta|sábado|domingo|renomear",
+    small: "mais|último|últimos|última|últimas|hoje|ontem|resto|de|do|da|em|no|na|a|ao|com|por|para|desde|até|que|se|quando|entre|nunca|nenhum|velho|velhos|velha|velhas|antigo|antigos|antiga|antigas|novo|novos|nova|novas|recente|recentes|grande|grandes|pequeno|pequenos|pequena|pequenas|janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|segunda|terça|quarta|quinta|sexta|sábado|domingo|renomear",
     loose: "em|na pasta|dentro de",
     numbers: &[
         ("alguns", 3),

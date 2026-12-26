@@ -208,7 +208,7 @@ fn why(sorta: &Sorta, file: &Path, within: Option<&Path>, output: &Output) -> Re
         return Ok(());
     }
     let config = sorta.config(Some(&folder), &Rules::Automatic)?.config;
-    let trial = sorta.try_rules(&file, &config)?;
+    let trial = sorta.try_rules(&folder, &file, &config)?;
     let takes = trial.verdicts.iter().position(|verdict| *verdict == Verdict::Takes);
     let rules: Vec<_> = config
         .rules
@@ -225,9 +225,17 @@ fn why(sorta: &Sorta, file: &Path, within: Option<&Path>, output: &Output) -> Re
         .collect();
     let value = json!({
         "path": rel, "ignored": false, "taken_by": takes.map(|i| i + 1), "goes_to": trial.place,
-        "blocked": trial.blocked, "rules": rules,
+        "blocked": trial.blocked, "rules": rules, "hidden_or_ignored_by": trial.ignored, "goes_with": trial.with,
     });
     output.result(value, || {
+        // `.*` is every hidden file.
+        if let Some(pattern) = &trial.ignored {
+            return if pattern == ".*" {
+                format!("{rel} is left alone: hidden files stay where they are")
+            } else {
+                format!("{rel} is ignored by {pattern:?}")
+            };
+        }
         let mut text = match (takes, &trial.place) {
             (Some(i), Some(place)) => {
                 let rule = &config.rules[i];
@@ -236,6 +244,9 @@ fn why(sorta: &Sorta, file: &Path, within: Option<&Path>, output: &Output) -> Re
             }
             _ => "No rule moves it.\n".to_owned(),
         };
+        if let Some(leader) = &trial.with {
+            text += &format!("It goes where {leader} goes\n");
+        }
         if let Some(blocked) = &trial.blocked {
             text += &format!("It can't go there: {blocked}\n");
         }

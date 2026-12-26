@@ -90,10 +90,24 @@ impl FromStr for Case {
 // Takes `&String` so it can be passed straight to `map`.
 #[allow(clippy::ptr_arg)]
 fn capitalize(word: &String) -> String {
-    let mut chars = word.chars();
-    chars
-        .next()
-        .map_or_else(String::new, |first| first.to_uppercase().collect::<String>() + &chars.as_str().to_lowercase())
+    if let Some(rest) = word.strip_prefix("Mc").filter(|rest| rest.starts_with(char::is_uppercase)) {
+        return format!("Mc{}", capitalize(&rest.to_owned()));
+    }
+    // `iPhone` and `eBay` are written that way.
+    let mut start = word.chars();
+    if start.next().is_some_and(char::is_lowercase) && start.next().is_some_and(char::is_uppercase) {
+        return word.clone();
+    }
+    let mut out = String::new();
+    for (i, c) in word.chars().enumerate() {
+        // The `A` of `Q&A` stays.
+        if i == 0 || out.ends_with('&') && c.is_uppercase() {
+            out.extend(c.to_uppercase());
+        } else {
+            out.extend(c.to_lowercase());
+        }
+    }
+    out
 }
 
 /// Splits at `_`, `-`, spaces and capitals: `parseHTTPRequest` is `parse`, `HTTP`, `Request`.
@@ -115,7 +129,9 @@ fn words(stem: &str) -> Vec<String> {
         let starts_word = c.is_uppercase()
             && i > 0
             && (chars[i - 1].is_lowercase() || chars.get(i + 1).is_some_and(|next| next.is_lowercase()));
-        if (separator || starts_word) && !word.is_empty() {
+        // Not in `McDonald` or `iPhone`, which are one word each.
+        let first = word == "Mc" || word.len() == 1 && word.starts_with(|c: char| "ie".contains(c));
+        if (separator || starts_word && !first) && !word.is_empty() {
             words.push(std::mem::take(&mut word));
         }
         if !separator {
@@ -158,6 +174,14 @@ mod tests {
     #[test]
     fn a_run_of_capitals_is_one_word() {
         assert_eq!(Case::Snake.apply("parseHTTPRequest"), "parse_http_request");
+    }
+
+    #[test]
+    fn names_that_have_a_capital_inside_stay_one_word() {
+        assert_eq!(Case::Title.apply("McDonald's receipt"), "McDonald's Receipt");
+        assert_eq!(Case::Title.apply("iPhone photos"), "iPhone Photos");
+        assert_eq!(Case::Title.apply("Q&A notes"), "Q&A Notes");
+        assert_eq!(Case::Kebab.apply("McDonald's iPhone"), "mcdonald's-iphone");
     }
 
     #[test]

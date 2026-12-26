@@ -1187,5 +1187,9 @@
   "Use as a name": "Utiliser comme nom",
   "Without subfolders": "Sans sous-dossiers",
   "What the words mean": "Ce que veulent dire les mots",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "Une règle ne cherche que dans {folder}. Pour d’autres dossiers, utilisez la barre."
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "Une règle ne cherche que dans {folder}. Pour d’autres dossiers, utilisez la barre.",
+  "say where the files go too, as Sorta copies them only as it moves them": "indiquez aussi où vont les fichiers, car Sorta ne les copie qu’en les déplaçant",
+  "A rule can’t leave out a folder that is inside its own. Use the bar for that.": "Une règle ne peut pas exclure un dossier situé dans le sien. Utilisez la barre pour cela.",
+  "not for files in subfolders": "pas pour les fichiers des sous-dossiers",
+  "with “Any of them”, only one word or type can be ruled out": "avec « Une », on ne peut exclure qu’un seul mot ou type"
 }

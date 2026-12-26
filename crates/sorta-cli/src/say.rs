@@ -10,7 +10,7 @@ use sorta_words::{Planned, Spots, plan_once, roots, understand_in};
 use crate::Global;
 use crate::output::{Output, print_line, visible};
 use crate::rule::Shown;
-use crate::run::{apply_together, changes, describe, review};
+use crate::run::{apply_all, changes, describe, review};
 use crate::watch::{Settings, plain};
 
 pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, output: &Output) -> Result<()> {
@@ -52,7 +52,8 @@ pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, o
         return Err(Error::new("command_not_allowed", "words can't run a command"));
     }
     let looked_in = spots.paths(&read.places);
-    let Planned { mut plans, mut failed } = plan_once(sorta, rule, &looked_in, &folders, &Job::default())?;
+    let Planned { mut plans, mut failed } =
+        plan_once(sorta, rule, &looked_in, &[folders.as_slice(), &read.left].concat(), &Job::default())?;
     if plans.is_empty()
         && let Some((_, error)) = failed.pop()
     {
@@ -64,7 +65,12 @@ pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, o
         // Only what changes is news here.
         plan.unmatched.clear();
     }
-    let failed: Vec<Value> = failed.iter().map(|(root, error)| json!({"root": root, "error": error})).collect();
+    let unread: Vec<(String, Error)> =
+        failed.into_iter().map(|(root, error)| (root.to_string_lossy().into_owned(), error)).collect();
+    let failed: Vec<Value> = unread.iter().map(|(root, error)| json!({"root": root, "error": error})).collect();
+    // A folder that couldn't be looked at is said, whatever came of the others.
+    let not_read: String =
+        unread.iter().map(|(root, error)| format!("Couldn't look in {}: {error}\n", visible(root))).collect();
 
     plans.retain(|plan| !plan.operations.is_empty() || !read.finds && !plan.skipped.is_empty());
     if read.finds {
@@ -81,9 +87,9 @@ pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, o
             });
             let text: String = files.collect();
             if text.is_empty() {
-                "No file fits.".into()
+                format!("{not_read}No file fits.")
             } else {
-                text + "Say what happens to them, such as \"to Work\".\n"
+                text + &not_read + "Say what happens to them, such as \"to Work\".\n"
             }
         });
         return Ok(());
@@ -91,9 +97,10 @@ pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, o
 
     let picked = plans.iter().flat_map(|plan| &plan.operations).any(|op| !op.optional);
     if global.yes && picked {
-        return apply_together(sorta, &plans, None, output);
+        return apply_all(sorta, &plans, None, unread, output);
     }
     if !output.json
+        && unread.is_empty()
         && let [plan] = plans.as_slice()
     {
         return review(sorta, plan, global, output).map(|_| ());
@@ -112,10 +119,11 @@ pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, o
     let ask = picked && output.can_ask() && !global.dry_run;
     output.result(value, || {
         if plans.is_empty() {
-            return "No file fits.".into();
+            return format!("{not_read}No file fits.");
         }
         let mut text: String =
             plans.iter().map(|plan| format!("In {}\n{}\n", visible(&plan.root), describe(plan))).collect();
+        text += &not_read;
         if !ask {
             text += &format!("Nothing has changed. To go ahead: sorta apply {}\n", tokens.join(" "));
         }
@@ -123,7 +131,7 @@ pub fn run(words: &str, within: Option<&Path>, sorta: &Sorta, global: &Global, o
     });
     if ask {
         match inquire::Confirm::new("Go ahead?").with_default(false).prompt() {
-            Ok(true) => apply_together(sorta, &plans, None, output)?,
+            Ok(true) => apply_all(sorta, &plans, None, unread, output)?,
             _ => print_line("Nothing has changed."),
         }
     }

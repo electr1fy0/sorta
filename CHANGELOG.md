@@ -1,5 +1,26 @@
 # Changes
 
+## Unreleased
+
+### Fixed
+
+- Typed sentences that could take the wrong files now do what they say, or nothing moves:
+  - **keep** leaves files where they are, as in **trash files, keep PDFs** or **keep PDFs, trash the rest**.
+  - **do not trash**, **no borrar**, **nicht löschen** and the like no longer trash. In Chinese, **发票除外** now leaves invoices out.
+  - **except invoices** also leaves out `invoice.pdf`, and **except the newest** or **except old ones** are not read as names.
+  - Every way of leaving out subfolders works, and so does **except in** a folder inside one in the sidebar, also when you sort **from** it.
+  - **rename to lowercase** changes the letters, **to Work please** goes to Work, **to the Bin folder** is a folder, and single quotes work like double ones.
+  - Words Sorta doesn't know, such as **modified**, and amounts such as **1 year and 6 months**, are no longer looked for in names.
+  - Nothing goes to the Trash by **from yesterday** or **from last year**, as a rule can't ask exactly that.
+- A sentence that only copies now says to name where the files go too. Sorta copies files as it moves them.
+- A watched folder sorts a new file with the name of one you deleted, also when that was its only file.
+- A rule for `github.com/acme` no longer takes files from `github.com/acmecorp`.
+- **Title case** and the other cases keep `McDonald's`, `iPhone` and `Q&A` whole.
+- With **Any**, `sorta` and typed sentences no longer rule out two things, which took every file.
+- **Stopping…** after **Cancel** is in your language.
+- `sorta why` answers as `sort` does about files in subfolders, files that go with another one, and hidden files.
+- `sorta move`, `say` and `apply` say which files and folders they left out, `apply --only` refuses an unknown ID, and `sorta rules list` quotes flags so a shell takes them as they are.
+
 ## 0.18.0
 
 The ⌘K bar says plainly what it will do, and large folders are faster.

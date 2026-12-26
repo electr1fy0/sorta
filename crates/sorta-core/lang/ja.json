@@ -1187,5 +1187,9 @@
   "Use as a name": "名前として扱う",
   "Without subfolders": "サブフォルダを含めない",
   "What the words mean": "言葉の意味",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "ルールが対象にするのは{folder}だけです。ほかのフォルダはバーを使ってください。"
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "ルールが対象にするのは{folder}だけです。ほかのフォルダはバーを使ってください。",
+  "say where the files go too, as Sorta copies them only as it moves them": "ファイルの移動先も指定してください。Sorta は移動するときにだけコピーします",
+  "A rule can’t leave out a folder that is inside its own. Use the bar for that.": "ルールは自分のフォルダ内のフォルダを除外できません。その場合はバーを使ってください。",
+  "not for files in subfolders": "サブフォルダ内のファイルは対象外",
+  "with “Any of them”, only one word or type can be ruled out": "「いずれか」では、除外できる単語か種類は1つだけです"
 }

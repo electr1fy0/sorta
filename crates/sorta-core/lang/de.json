@@ -1187,5 +1187,9 @@
   "Use as a name": "Als Namen verwenden",
   "Without subfolders": "Ohne Unterordner",
   "What the words mean": "Was die Wörter bedeuten",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "Eine Regel sucht nur in {folder}. Für andere Ordner nimm die Leiste."
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "Eine Regel sucht nur in {folder}. Für andere Ordner nimm die Leiste.",
+  "say where the files go too, as Sorta copies them only as it moves them": "sag auch, wohin die Dateien sollen, denn Sorta kopiert sie nur beim Bewegen",
+  "A rule can’t leave out a folder that is inside its own. Use the bar for that.": "Eine Regel kann keinen Ordner auslassen, der in ihrem eigenen liegt. Nimm dafür die Leiste.",
+  "not for files in subfolders": "nicht für Dateien in Unterordnern",
+  "with “Any of them”, only one word or type can be ruled out": "mit „Eine“ kann nur ein Wort oder ein Typ ausgeschlossen werden"
 }

@@ -27,7 +27,7 @@ use crate::names::details::Cache;
 use crate::names::{self, Recipe, Wish, name_files};
 use crate::platform::{self, stat, unsupported};
 use crate::scan::{FoundFile, Scan, scan, scan_folder};
-use crate::together::{Together, follow};
+use crate::together::{self, Together, follow};
 use crate::{
     DuplicateGroup, Error, FolderCopy, Kind, Mode, Operation, Plan, Progress, Result, Skipped, Template, duplicates,
     elsewhere, guard, paths, templates, trash,
@@ -57,6 +57,8 @@ pub struct Trial {
     pub ignored: Option<String>,
     /// Why it can't go where its rule sends it.
     pub blocked: Option<String>,
+    /// The file that it goes with, whose rules these are.
+    pub with: Option<String>,
 }
 
 /// What one rule does to a folder.
@@ -725,12 +727,34 @@ impl Sorta {
         Ok(sites.into_iter().map(|(site, _)| site).collect())
     }
 
-    /// What each rule says about a file, wherever it is. Nothing moves.
-    pub fn try_rules(&self, path: &Path, config: &Config) -> Result<Trial> {
-        let stat = stat(path).map_err(|e| Error::io(path, &e))?;
-        let (Some(root), Some(name)) = (path.parent(), path.file_name().and_then(|name| name.to_str())) else {
+    /// What each rule of the folder `root` says about a file in it, as when the folder is sorted. Nothing moves.
+    pub fn try_rules(&self, root: &Path, path: &Path, config: &Config) -> Result<Trial> {
+        let mut stat_of = stat(path).map_err(|e| Error::io(path, &e))?;
+        let (Some(folder), Some(name)) = (path.parent(), path.file_name().and_then(|name| name.to_str())) else {
             return Err(Error::new("invalid_path", t!("this is not a file")));
         };
+        let below = folder.strip_prefix(root).ok().and_then(Path::to_str).unwrap_or_default().replace('\\', "/");
+        let rel_of = |name: &str| if below.is_empty() { name.to_owned() } else { format!("{below}/{name}") };
+        // A file that belongs to another one goes where that one goes.
+        let mut leader = None;
+        if stat_of.is_file() {
+            let beside = std::fs::read_dir(folder).map_err(|e| Error::io(folder, &e))?.flatten();
+            let beside = beside.filter(|entry| entry.file_type().is_ok_and(|kind| kind.is_file()));
+            let names: Vec<String> = beside.filter_map(|entry| entry.file_name().into_string().ok()).collect();
+            leader = together::leader_among(&names, name);
+        }
+        let own = name;
+        let path = match &leader {
+            Some(leader) => folder.join(leader),
+            None => path.to_owned(),
+        };
+        let path = path.as_path();
+        let name = leader.as_deref().unwrap_or(own);
+        if leader.is_some() {
+            stat_of = stat(path).map_err(|e| Error::io(path, &e))?;
+        }
+        let stat = stat_of;
+        let rel = rel_of(name);
         let folders = stat.is_dir();
         if !stat.is_file() && !(folders && config.rules.iter().any(|rule| rule.folders)) {
             return Err(Error::new("invalid_path", t!("{name} is not a file", name = name)));
@@ -739,7 +763,7 @@ impl Sorta {
         let file = if folders {
             self.folder_item(name, path, &stat, &ignore, &Job::default())?
         } else {
-            FoundFile { rel: name.to_owned(), path: path.to_owned(), fingerprint: (&stat).into(), folder: None }
+            FoundFile { rel: rel.clone(), path: path.to_owned(), fingerprint: (&stat).into(), folder: None }
         };
         let now = (self.clock)();
         let near = Root::open(root)?;
@@ -759,6 +783,8 @@ impl Sorta {
                 Some("off".to_owned())
             } else if rule.folders != folders {
                 Some(if folders { t!("only for files") } else { t!("only for folders") }.to_owned())
+            } else if !below.is_empty() && !rule.subfolders {
+                Some(t!("not for files in subfolders").to_owned())
             } else {
                 rule.why_not(name)
             };
@@ -782,7 +808,7 @@ impl Sorta {
         };
         let place = match takes.map(|i| &config.rules[i]) {
             Some(rule) if ignored.is_none() && (rule.trash || rule.stay || !rule.folder.is_empty()) => {
-                self.places(root, &[name.to_owned()], rule)?.pop()
+                self.places(root, std::slice::from_ref(&rel), rule)?.pop()
             }
             _ => None,
         };
@@ -803,7 +829,16 @@ impl Sorta {
         let linked = moves.then(|| crate::linked::held(root, std::iter::once(name)).remove(&name.to_lowercase()));
         let blocked = blocked.or(linked.flatten());
         let place = place.filter(|_| blocked.is_none());
-        Ok(Trial { name: name.to_owned(), verdicts, place, ignored, blocked })
+        // It keeps its own ending, under the leader's new name.
+        let place = place.map(|place| match leader.as_deref().and_then(|leader| together::ending_after(leader, own)) {
+            Some(ending) => {
+                let (folder, new) = place.rsplit_once('/').map_or((None, place.as_str()), |(f, n)| (Some(f), n));
+                let new = format!("{}{ending}", paths::split_extension(new).0);
+                folder.map_or_else(|| new.clone(), |folder| format!("{folder}/{new}"))
+            }
+            None => place,
+        });
+        Ok(Trial { name: own.to_owned(), verdicts, place, ignored, blocked, with: leader })
     }
 
     /// Proposes the moves and renames in `moves`, from old path to new. A new path that ends with `/`

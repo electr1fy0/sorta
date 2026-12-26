@@ -1187,5 +1187,9 @@
   "Use as a name": "नाम के रूप में लें",
   "Without subfolders": "सबफ़ोल्डर के बिना",
   "What the words mean": "शब्दों का मतलब",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "नियम सिर्फ़ {folder} में देखता है। दूसरे फ़ोल्डरों के लिए बार का उपयोग करें।"
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "नियम सिर्फ़ {folder} में देखता है। दूसरे फ़ोल्डरों के लिए बार का उपयोग करें।",
+  "say where the files go too, as Sorta copies them only as it moves them": "यह भी बताएँ कि फ़ाइलें कहाँ जाएँ, क्योंकि Sorta उन्हें ले जाते समय ही कॉपी करता है",
+  "A rule can’t leave out a folder that is inside its own. Use the bar for that.": "कोई नियम अपने फ़ोल्डर के अंदर के फ़ोल्डर को नहीं छोड़ सकता। इसके लिए बार का इस्तेमाल करें।",
+  "not for files in subfolders": "सबफ़ोल्डर की फ़ाइलों के लिए नहीं",
+  "with “Any of them”, only one word or type can be ruled out": "“कोई भी” के साथ सिर्फ़ एक शब्द या प्रकार को बाहर रखा जा सकता है"
 }
