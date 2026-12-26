@@ -540,6 +540,9 @@ fn history_shows_the_files_of_a_change_and_undoes_one() {
     ui.click(&format!("open:{id}"));
     ui.rt.update(|app, _| app.read_history());
     ui.wait();
+    let folder = format!("in:{id}::Images");
+    assert!(ui.sees(&folder) && !ui.sees(&key("undo", photo)), "folders start closed");
+    ui.click(&folder);
     assert!(ui.sees(&key("undo", photo)) && ui.sees(&key("show", photo)));
     assert!(!ui.sees(&key("undo", film)) && !ui.sees(&key("show", film)), "it was deleted");
 
@@ -567,6 +570,7 @@ fn history_puts_files_back_with_what_belongs_to_them() {
     ui.click(&format!("open:{id}"));
     ui.rt.update(|app, _| app.read_history());
     ui.wait();
+    ui.click(&format!("in:{id}::Images"));
     ui.click(&format!("undo:{id}:Images/IMG_2041.MOV"));
     assert!(ui.has("IMG_2041.MOV") && ui.has("IMG_2041.HEIC") && !ui.has("IMG_2042.HEIC"));
 }

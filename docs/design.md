@@ -266,6 +266,9 @@ past changes are, whenever the app shows them.
 - **History** lists what was done, not each record (`crates/sorta-app/src/history.rs`). An undo shows on the change that
   it undid. Files sorted by watching are one line for each folder and day, and undoing that line undoes each of its
   records. Finding a file goes through the names before and after each move.
+- An opened change shows the folders that its files went to, closed, and a folder shows its files once it is opened.
+  A change of one folder's worth of files lists them without it. A change across several folders has their names above
+  their folders.
 
 ## Folders that are one thing
 

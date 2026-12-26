@@ -1,5 +1,13 @@
 # Changes
 
+## Unreleased
+
+### Changed
+
+- An opened change in **History** shows the folders that files went to, closed, with the same blue folders as the rest of the app. Open one to see its files. A change across several folders lists them under each folder's name.
+- **New rule** on a folder without rules stands out more.
+- **General** is at the top of **Settings**.
+
 ## 0.18.0
 
 The ⌘K bar says plainly what it will do, and large folders are faster.

@@ -9,10 +9,11 @@ use rune_kit::{Button, ButtonVariant, Kit, TextInput, glyphs};
 use sorta_core::{Operation, Record};
 
 use super::files::{kind, small_picture};
+use super::folder::{group_name, symbol};
 use super::pages::{scrolling, sheet};
 use super::{ChildIf, Quiet, SEARCH, centered_under, drawings, label, small};
-use crate::history::{At, Entry, Line, day, day_name, note, now};
-use crate::rows::{file_name, files};
+use crate::history::{At, Entry, Group, Line, day, day_name, note, now};
+use crate::rows::{GroupIcon, file_name, files};
 use crate::state::App;
 
 const LINE: f32 = 36.0;
@@ -104,7 +105,8 @@ fn key(app: &App, line: &Line) -> String {
     match line {
         Line::Day(day) => format!("day:{day}"),
         Line::Entry(entry) => app.entries[*entry].key.clone(),
-        Line::Folder(entry, name, _) => format!("in:{}:{name}", app.entries[*entry].key),
+        Line::Root(entry, path) => format!("root:{}:{path}", app.entries[*entry].key),
+        Line::Folder(group) => group.key.clone(),
         Line::File((change, file)) | Line::Found((change, file)) => {
             let record = &past(app)[*change].record;
             format!("file:{}:{}", record.id, record.operations[*file].destination)
@@ -120,14 +122,11 @@ fn draw(app: &App, line: &Line, k: &Kit) -> El {
             row().w_full().h(DAY).px(8.0).pb(6.0).items_end().child(name)
         }
         Line::Entry(i) => entry(app, &app.entries[*i], k),
-        Line::Folder(_, name, count) => base()
-            .pl(8.0 + MARK)
-            .child(icon(&glyphs::FOLDER, 16.0).color(k.c.icon_base))
-            .child(label(k, folder_title(name)).truncate_middle().shrink().min_w(0.0))
-            .child(small(k, files(*count))),
+        Line::Root(_, path) => base().pl(8.0 + MARK).items_end().pb(6.0).child(small(k, file_name(path).to_owned())),
+        Line::Folder(group) => folder(group, k),
         Line::File(at) => {
             let (name, note) = note(&past(app)[at.0], at.1);
-            file(app, *at, name, note, 8.0 + MARK, k)
+            file(app, *at, name, note, 8.0 + 2.0 * MARK, k)
         }
         Line::Found(at) => {
             let past = &past(app)[at.0];
@@ -142,8 +141,22 @@ fn draw(app: &App, line: &Line, k: &Kit) -> El {
     }
 }
 
-fn folder_title(name: &str) -> String {
-    name.strip_prefix("the ").unwrap_or(name).to_owned()
+/// A folder that files went to, which opens to show them.
+fn folder(group: &Group, k: &Kit) -> El {
+    let name = group.name.strip_prefix("the ").unwrap_or(&group.name);
+    let arrow = if group.open { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT };
+    let drawing = if group.trash { GroupIcon::Trash } else { GroupIcon::Folder };
+    let key = group.key.clone();
+    let line = base().pl(8.0 + MARK).radius(k.radius.md).hover_fill(k.c.hover);
+    line.role("button")
+        .focusable(true)
+        .expanded(group.open)
+        .label(format!("{name}, {}", files(group.files)))
+        .on_press(move |app: &mut App| app.toggle_folder(&key))
+        .child(row().w(MARK).min_w(MARK).justify_center().child(icon(arrow, 16.0).color(k.c.icon_muted)))
+        .child(symbol(k, drawing, group.files, group.open, false))
+        .child(group_name(name, k).truncate_middle().shrink().min_w(0.0))
+        .child(small(k, files(group.files)))
 }
 
 fn base() -> El {

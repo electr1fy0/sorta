@@ -275,6 +275,8 @@ pub struct App {
     pub entries: Vec<Entry>,
     /// The entries whose files are listed, by key.
     pub opened: HashSet<String>,
+    /// The folders in those whose files are listed, keys of [`history::Group`].
+    pub opened_folders: HashSet<String>,
     /// Words from the names of files to look for.
     pub finding: TextEdit,
     /// The changes with files that were found, so that Sorta looks where those files are.
@@ -393,6 +395,7 @@ impl App {
             history: None,
             entries: Vec::new(),
             opened: HashSet::new(),
+            opened_folders: HashSet::new(),
             finding: TextEdit::default(),
             searched: HashSet::new(),
             history_lines: Vec::new(),
@@ -1861,7 +1864,7 @@ impl App {
         let words = self.finding.text.trim();
         if words.is_empty() {
             self.searched.clear();
-            self.history_lines = history::lines(past, &self.entries, &self.opened);
+            self.history_lines = history::lines(past, &self.entries, &self.opened, &self.opened_folders);
         } else {
             self.history_lines = history::find(past, words);
             let found = self.history_lines.iter().filter_map(|line| match line {
@@ -1898,6 +1901,14 @@ impl App {
         if !self.opened.remove(key) {
             self.opened.insert(key.to_owned());
             self.load_history();
+        }
+        self.redraw_history();
+    }
+
+    /// Lists the files of a folder in an opened entry, or hides them again.
+    pub fn toggle_folder(&mut self, key: &str) {
+        if !self.opened_folders.remove(key) {
+            self.opened_folders.insert(key.to_owned());
         }
         self.redraw_history();
     }

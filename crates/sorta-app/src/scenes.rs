@@ -8,6 +8,7 @@ use sorta_core::{Job, Request, Rules, Sorta};
 
 use crate::builder::{Act, Menu, Swap};
 use crate::global;
+use crate::history::Line;
 use crate::lesson::Task;
 use crate::rename::{Kind, NameField};
 use crate::state::{App, Page, Step};
@@ -1226,6 +1227,17 @@ fn all_history(app: &mut App) {
     app.read_history();
 }
 
+/// An opened change with one of its folders opened too.
+fn history_folder(app: &mut App) {
+    history_files(app);
+    let group = app.history_lines.iter().find_map(|line| match line {
+        Line::Folder(group) if group.name == "Documents" => Some(group.key.clone()),
+        _ => None,
+    });
+    app.toggle_folder(&group.expect("a folder"));
+    draw_pictures(app);
+}
+
 pub const ALL: &[Scene] = &[
     ("all", all_folders),
     ("all-open", all_folders_open),
@@ -1318,6 +1330,7 @@ pub const ALL: &[Scene] = &[
     ("history", history),
     ("history-empty", history_empty),
     ("history-files", history_files),
+    ("history-folder", history_folder),
     ("history-long", history_long),
     ("history-find", history_find),
     ("history-nothing", history_nothing),
