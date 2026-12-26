@@ -145,6 +145,9 @@ pub fn allow_typed(rule: &Rule, sorta: &Sorta, global: &Global, output: &Output)
 }
 
 pub fn run(command: Command, dir: &Path, sorta: &Sorta, global: &Global, output: &Output) -> Result<()> {
+    // Several commands can run at once, such as from an agent. No lock is held while one waits for a person.
+    let waits = matches!(command, Command::List | Command::Path | Command::Allow { .. } | Command::Open);
+    let _lock = if waits { None } else { sorta.lock_list("rules") };
     let current = || sorta.config(Some(dir), &Rules::Automatic);
     let change = |change: &dyn Fn(&mut Config) -> Result<()>| -> Result<()> {
         let document = current()?;
@@ -260,6 +263,8 @@ fn new_template(list: &[Template], name: Option<String>, rules: Vec<Rule>) -> Re
 }
 
 pub fn templates(command: TemplateCommand, sorta: &Sorta, global: &Global, output: &Output) -> Result<()> {
+    // Held from reading the lists to saving them, so that commands run at once don't drop each other's change.
+    let _lock = if matches!(command, TemplateCommand::List) { None } else { sorta.lock_list("rules") };
     let mut list = sorta.templates()?;
     match command {
         TemplateCommand::List => {

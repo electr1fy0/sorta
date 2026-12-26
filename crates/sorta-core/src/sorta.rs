@@ -445,6 +445,16 @@ impl Sorta {
         Ok(ignored.or_else(theirs).or_else(closed).or_else(kind))
     }
 
+    /// Keeps another program from changing a list between reading it and writing it back, which would drop its
+    /// change. It is held until the file is dropped. Where it can't be locked, the change goes ahead all the same.
+    pub fn lock_list(&self, name: &str) -> Option<std::fs::File> {
+        std::fs::create_dir_all(&self.data_dir).ok()?;
+        let path = self.data_dir.join(format!(".{name}.lock"));
+        let file = std::fs::File::options().create(true).truncate(false).write(true).open(path).ok()?;
+        file.lock().ok()?;
+        Some(file)
+    }
+
     fn allowed_path(&self) -> PathBuf {
         self.data_dir.join("allowed.json")
     }
@@ -456,6 +466,7 @@ impl Sorta {
     /// Remembers that the user wants to tidy this project or app, or forgets it again.
     pub fn allow(&self, root: &Path, yes: bool) -> Result<()> {
         let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_owned()).to_string_lossy().into_owned();
+        let _lock = self.lock_list("allowed");
         let mut allowed = self.allowed();
         if yes && allowed.insert(root.clone()) || !yes && allowed.remove(&root) {
             let path = self.allowed_path();

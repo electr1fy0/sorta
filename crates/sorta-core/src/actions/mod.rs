@@ -54,6 +54,7 @@ impl Sorta {
 
     /// Lets this exact command run from now on, or no longer. A command that changes needs this again.
     pub fn allow_command(&self, command: &str, yes: bool) -> Result<()> {
+        let _lock = self.lock_list("commands");
         let mut allowed = self.allowed_commands();
         if yes && allowed.insert(command.to_owned()) || !yes && allowed.remove(command) {
             let path = self.commands_path();
@@ -67,6 +68,19 @@ impl Sorta {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn commands_allowed_at_the_same_time_are_all_kept() {
+        let data = tempfile::tempdir().unwrap();
+        let sorta = Sorta::new(data.path());
+        std::thread::scope(|threads| {
+            for i in 0..20 {
+                let sorta = &sorta;
+                threads.spawn(move || sorta.allow_command(&format!("echo {i}"), true).unwrap());
+            }
+        });
+        assert!((0..20).all(|i| sorta.command_allowed(&format!("echo {i}"))));
+    }
 
     #[test]
     fn only_the_exact_command_is_allowed() {
