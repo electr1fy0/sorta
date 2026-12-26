@@ -2072,7 +2072,7 @@ fn the_first_launch_has_no_way_around_it() {
 fn every_shortcut_is_its_own() {
     let labels: std::collections::HashSet<_> = Command::ALL.map(Command::label).into_iter().collect();
     assert_eq!(labels.len(), Command::ALL.len());
-    assert!(!shortcuts::menu().is_empty());
+    assert!(!shortcuts::menu(false).is_empty());
 }
 
 #[test]
@@ -2501,7 +2501,8 @@ fn a_folder_of_the_sidebar_can_have_another_icon() {
         ui.wait();
     };
     press(&mut ui);
-    assert!(ui.rt.state.icon_picker.is_some(), "the press was heard");
+    assert!(ui.rt.state.folder_menu.is_some(), "the press was heard");
+    ui.click("folder:icon");
     ui.type_keys("trip");
     ui.wait();
     assert!(ui.sees("icon:travel") && !ui.sees("icon:work"), "the search leaves what it finds");

@@ -1248,5 +1248,15 @@
   "name the tag to remove, or remove that line": "请填写要移除的标签，或删掉这一行",
   "{file} in it is left alone": "其中的{file}保持不动",
   "{reason}, and loses the tag {tags}": "{reason}，并移除标签{tags}",
-  "{reason}, compressed into {zip}": "{reason}，压缩到{zip}"
+  "{reason}, compressed into {zip}": "{reason}，压缩到{zip}",
+  "Change icon…": "更换图标…",
+  "Couldn't show the folder: {error}": "无法显示文件夹：{error}",
+  "Couldn't open the help page: {error}": "无法打开帮助页面：{error}",
+  "Open help": "打开帮助",
+  "How everything works, on trysorta.app.": "所有功能的用法，见 trysorta.app。",
+  "Help": "帮助",
+  "Guide": "指南",
+  "Enter Full Screen": "进入全屏幕",
+  "Exit Full Screen": "退出全屏幕",
+  "Sorta Help": "Sorta 帮助"
 }

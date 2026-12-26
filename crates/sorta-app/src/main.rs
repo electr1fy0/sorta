@@ -174,7 +174,12 @@ fn main() {
             }
         })
         .on_service(right_click::SERVICE, |app: &mut App, input, _| right_click::open(app, &input.files));
-    for item in shortcuts::menu() {
+    // Windows: one bar in the app's own color, where the system's title bar and a strip of menus were. Rune draws the
+    // window's buttons at its end. What the menus did has its keys and its place in the window.
+    if cfg!(windows) {
+        app = app.titlebar(rune::Titlebar::new(view::TITLE_BAR));
+    }
+    for item in shortcuts::menu(false) {
         app = app.menu_item(item);
     }
     let has = |flag: &str| std::env::args_os().any(|arg| arg == flag);

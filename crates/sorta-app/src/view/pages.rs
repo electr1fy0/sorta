@@ -618,7 +618,8 @@ pub fn settings(app: &App, k: &Kit, system: Color, layer: &mut Vec<El>) -> El {
             .child(general(app, k, layer))
             .child(appearance(app, k, system, layer))
             .child(agents(app, k))
-            .child(about(app, k)),
+            .child(about(app, k))
+            .child(help(k)),
     )
 }
 
@@ -731,6 +732,12 @@ fn general(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let detail = t!("Your folders, rules and history stay as they are.");
     lines.push(setting(k, t!("Setup"), detail, again.build(k).key("setup-again")));
     group(k, t!("General"), lines)
+}
+
+fn help(k: &Kit) -> El {
+    let open = Button::new(t!("Open help")).on_press(|_: &mut App, tx: &mut Tx| crate::shortcuts::open_help(tx));
+    let detail = t!("How everything works, on trysorta.app.");
+    group(k, t!("Help"), [setting(k, t!("Guide"), detail, open.build(k).key("open-help"))])
 }
 
 fn about(app: &App, k: &Kit) -> El {

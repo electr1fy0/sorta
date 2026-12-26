@@ -31,7 +31,7 @@ pub use sidebar::pick_folder;
 use sorta_core::t;
 use std::path::{Path, PathBuf};
 
-use rune::{Cx, El, Family, Icon, Shadow, TextStyle, Tx, col, row, text};
+use rune::{Cx, El, Family, Icon, Shadow, SystemContrast, TextStyle, Tx, col, icon, row, text};
 use rune_kit::shell::{SplitView, Toolbar};
 use rune_kit::{CheckboxColors, Kit, TextInput};
 
@@ -44,6 +44,10 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     crate::tray::set_still(cx.system_reduced_motion());
     let k = theme(app, cx);
     app.still.set(cx.is_reduced_motion());
+    // A Mac's menu says whether it enters or leaves full screen, which the green button changes too.
+    if cfg!(target_os = "macos") && app.full_screen.replace(cx.is_full_screen()) != cx.is_full_screen() {
+        app.link.send(App::name_full_screen);
+    }
     let mut layer = Vec::new();
     let (title, page) = match app.page {
         _ if app.is_building() => (rule::heading(app), rule::page(app, &k, cx.window_size().0)),
@@ -93,16 +97,27 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         }
         toolbar = toolbar.trailing(back::button(&k)).trailing(folder::reveal_button(app, &k));
     }
+    // Room for the window's buttons, where they lie over the toolbar.
+    let buttons = cx.chrome_insets().trailing;
+    if buttons > 0.0 {
+        toolbar = toolbar.trailing(row().w(buttons).h(1.0));
+    }
+    let mut inset = cx.titlebar_inset();
+    if cfg!(windows) {
+        // Where a Mac has its traffic lights, Windows says whose window it is.
+        inset = 34.0 + 40.0 * k.text_scale();
+        layer.push(brand(app, &k, inset));
+    }
     let mut body = SplitView::new(main);
     if !matches!(app.page, Page::Setup(_)) && app.lesson.is_none() {
         body = body.sidebar(&app.sidebar, |app: &mut App| &mut app.sidebar, sidebar::view(app, &k));
     }
-    let body =
-        body.toolbar(toolbar).titlebar_inset(cx.titlebar_inset()).reduced_motion(cx.is_reduced_motion()).build(&k);
+    let body = body.toolbar(toolbar).titlebar_inset(inset).reduced_motion(cx.is_reduced_motion()).build(&k);
     if app.is_building() {
         rule::menus(app, &k, &mut layer);
     }
     templates::dialogs(app, &k, &mut layer);
+    sidebar::folder_menu(app, &k, &mut layer);
     sidebar::icon_picker(app, &k, &mut layer);
     files::menu(app, &k, &mut layer);
     files::look(app, &k, cx.window_size().1, &mut layer);
@@ -114,6 +129,17 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
         parts::overlay(app, &k, Host::Rule, false, &mut layer);
     }
     rune_kit::root(body, layer).on_drop_files(dropped)
+}
+
+/// How high the bar across the top of the window is, which holds the toolbar.
+pub const TITLE_BAR: f32 = 48.0;
+
+/// The icon and the name at the start of the bar. The window is dragged by them too.
+fn brand(app: &App, k: &Kit, width: f32) -> El {
+    let drawing = &crate::app_icon::of(app.settings.app_icon.as_deref()).drawing;
+    let name = text("Sorta").font(k.ty.small).color(k.c.text_base);
+    let brand = row().absolute(0.0, 0.0).w(width).h(TITLE_BAR).pl(14.0).gap(8.0).center_y();
+    brand.window_drag().child(icon(drawing, 16.0).a11y_hidden()).child(name).key("brand")
 }
 
 /// Files are sorted and a folder opens.
@@ -131,22 +157,57 @@ fn dropped(app: &mut App, paths: &[PathBuf], _: &mut Tx) {
     }
 }
 
-/// Rune's plain look, with boxes and fields that stand out and small text that is easier to read.
+/// Rune's plain look, with boxes and fields that stand out and small text that is easier to read. It follows what
+/// the system says about contrast and the size of text.
 fn theme(app: &App, cx: &Cx<App>) -> Kit {
-    let mut k = Kit::neutral(app.settings.theme.dark(cx.system_dark()));
-    let accent = accent::color(app.settings.accent.as_deref(), cx.accent(), k.dark);
+    // A contrast theme of Windows brings its own colors, for every app.
+    let forced = cx.system_contrast();
+    let dark = forced.map_or_else(|| app.settings.theme.dark(cx.system_dark()), |to| to.window.luminance() < 0.5);
+    let mut k = Kit::neutral(dark);
+    let more = forced.is_some() || cx.system_increased_contrast();
+    if more {
+        k = k.increased_contrast();
+    }
+    let accent = match forced {
+        Some(to) => to.highlight,
+        None => accent::color(app.settings.accent.as_deref(), cx.accent(), k.dark),
+    };
     accent::apply(&mut k, accent);
     k.metrics.checkbox = Some(CheckboxColors {
         fill: accent,
         border: accent,
         mark: accent::mark(accent),
-        unchecked_border: Some(k.c.text_muted.alpha(0.6)),
+        unchecked_border: Some(k.c.text_muted.alpha(if more { 1.0 } else { 0.6 })),
         ..CheckboxColors::kit(&k)
     });
-    let edge = Shadow { spread: 0.75, color: k.c.text_muted.alpha(0.45), ..Shadow::default() };
+    let edge = Shadow { spread: 0.75, color: k.c.text_muted.alpha(if more { 1.0 } else { 0.45 }), ..Shadow::default() };
     k.elevation = k.elevation.clone().with_input(vec![edge]);
     k.ty.small = TextStyle { size: 12.0, ..k.ty.small }.lh(16.0);
-    k
+    if let Some(to) = forced {
+        force(&mut k, to);
+    }
+    k.with_text_scale(cx.system_text_scale())
+}
+
+/// Paints with the colors of the system's contrast theme.
+fn force(k: &mut Kit, to: SystemContrast) {
+    let c = &mut k.c;
+    for ground in [&mut c.page, &mut c.bg_base, &mut c.bg_deep, &mut c.layer_01, &mut c.layer_02, &mut c.layer_03] {
+        *ground = to.window;
+    }
+    (c.surface_base, c.surface_float, c.surface_raised) = (to.window, to.window, to.window);
+    for ink in [&mut c.text_base, &mut c.text_muted, &mut c.text_faint, &mut c.text_strong, &mut c.text_weak] {
+        *ink = to.text;
+    }
+    for ink in [&mut c.icon_base, &mut c.icon_muted, &mut c.icon_faint] {
+        *ink = to.text;
+    }
+    for line in [&mut c.border_muted, &mut c.border_weak, &mut c.border_base, &mut c.border_strong] {
+        *line = to.text;
+    }
+    // Light enough for the text on them to stay as it is.
+    (c.hover, c.pressed) = (to.highlight.alpha(0.2), to.highlight.alpha(0.35));
+    (c.bg_accent, c.border_focus, c.text_accent, c.icon_accent) = (to.highlight, to.highlight, to.text, to.text);
 }
 
 /// Boxes for text have a quiet border while someone types in them. The cursor already says where that is, so the

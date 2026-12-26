@@ -1248,5 +1248,15 @@
   "name the tag to remove, or remove that line": "diga a etiqueta a remover, ou remova essa linha",
   "{file} in it is left alone": "{file}, dentro dela, fica como está",
   "{reason}, and loses the tag {tags}": "{reason}, e perde a etiqueta {tags}",
-  "{reason}, compressed into {zip}": "{reason}, compactado em {zip}"
+  "{reason}, compressed into {zip}": "{reason}, compactado em {zip}",
+  "Change icon…": "Alterar ícone…",
+  "Couldn't show the folder: {error}": "Não foi possível mostrar a pasta: {error}",
+  "Couldn't open the help page: {error}": "Não foi possível abrir a página de ajuda: {error}",
+  "Open help": "Abrir a ajuda",
+  "How everything works, on trysorta.app.": "Como tudo funciona, em trysorta.app.",
+  "Help": "Ajuda",
+  "Guide": "Guia",
+  "Enter Full Screen": "Entrar em tela cheia",
+  "Exit Full Screen": "Sair da tela cheia",
+  "Sorta Help": "Ajuda do Sorta"
 }
