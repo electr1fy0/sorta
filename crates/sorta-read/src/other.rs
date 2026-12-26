@@ -28,6 +28,7 @@ pub fn pages(path: &Path, pages: u32) -> Option<String> {
     (!text.is_empty()).then_some(text)
 }
 
+#[cfg(not(target_os = "macos"))]
 pub fn missing() -> Option<&'static str> {
     let found = tesseract().arg("--version").stdout(Stdio::null()).stderr(Stdio::null()).status();
     let why = "To read text in pictures and scans, install Tesseract (the tesseract-ocr package)";

@@ -345,7 +345,14 @@ impl Draft {
         }
         let now = (sorta.clock)();
         let copies = Copies::default();
-        let look = Look { cache: &sorta.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
+        let look = Look {
+            cache: &sorta.details,
+            now: &now,
+            copies: &copies,
+            opened: Default::default(),
+            failed: Default::default(),
+            unread: None,
+        };
         let mut chosen: Vec<Candidate> = Vec::new();
         // Folders that a rule wants and that stay all the same, with the place of the rule.
         let mut held: Vec<(String, usize)> = Vec::new();
@@ -576,7 +583,14 @@ impl Sorta {
         let before = Config { rules, ignore: config.ignore.clone(), warnings: Vec::new() };
         let now = (self.clock)();
         let copies = Copies::default();
-        let look = Look { cache: &self.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
+        let look = Look {
+            cache: &self.details,
+            now: &now,
+            copies: &copies,
+            opened: Default::default(),
+            failed: Default::default(),
+            unread: None,
+        };
         let mut taken = Vec::new();
         for op in plan.operations.iter().filter(|op| op.folder) {
             let path = paths::on_disk(&root.path, &op.source);

@@ -111,6 +111,7 @@ pub(crate) struct Text {
     pub written: String,
     /// To look for words in, as [`squash`] leaves it.
     pub squashed: String,
+    pub failed: bool,
 }
 
 /// What was read before, so a preview can follow every key someone types.
@@ -150,12 +151,23 @@ impl Cache {
     /// is being read waits for it, so a preview that replaces another one doesn't read the file twice.
     pub fn text(&self, file: &FoundFile) -> Arc<Text> {
         let slot = lock(&self.texts).entry(key(file)).or_default().clone();
-        slot.get_or_init(|| {
-            let read = || document::text_of(&file.path, &ending(&file.rel), file.fingerprint.size);
-            let written = catch_unwind(AssertUnwindSafe(read)).unwrap_or_default();
-            Arc::new(Text { squashed: squash(&written), written })
-        })
-        .clone()
+        let text = slot
+            .get_or_init(|| {
+                let read = || document::text_of(&file.path, &ending(&file.rel), file.fingerprint.size);
+                let result = catch_unwind(AssertUnwindSafe(read)).ok().flatten();
+                let failed = result.is_none();
+                let written = result.unwrap_or_default();
+                Arc::new(Text { squashed: squash(&written), written, failed })
+            })
+            .clone();
+        if text.failed {
+            // A transient OCR failure must not poison future previews.
+            let mut texts = lock(&self.texts);
+            if texts.get(&key(file)).is_some_and(|entry| Arc::ptr_eq(entry, &slot)) {
+                texts.remove(&key(file));
+            }
+        }
+        text
     }
 
     /// The text of a file if it was read before. Never waits.

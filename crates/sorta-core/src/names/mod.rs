@@ -516,6 +516,9 @@ fn first_value(blocks: &[Block], item: &Item, labels: &[String]) -> std::result:
 }
 
 fn compose(pattern: &Pattern, item: &Item, number: usize) -> Named {
+    if item.text.failed {
+        return Err(t!("couldn't read the text").into());
+    }
     let mut stem = String::new();
     let mut any_empty = false;
     for part in &pattern.parts {
