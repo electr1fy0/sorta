@@ -54,6 +54,7 @@ pub use platform::{HAS_TAGS, is_here};
 pub use review::review_token;
 pub use rewind::{Loose, Rewind, Stop, Then, Trace};
 pub use sorta::{ConfigDocument, Job, Request, Rules, Sorta, Trial, Trying, Verdict, count_files, count_items};
+pub use sorta_convert::Format;
 pub use templates::Template;
 pub use transactions::{Record, Status};
 pub use watch::Watch;

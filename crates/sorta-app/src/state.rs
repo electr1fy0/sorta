@@ -1144,7 +1144,10 @@ impl App {
         let mut folders: BTreeMap<String, String> = BTreeMap::new();
         let config = self.sorta.config(Some(&self.folder.path), &Rules::Automatic).map(|document| document.config);
         // A rule with a date in its folder has no single one.
-        let rules = config.iter().flat_map(|config| &config.rules).filter(|rule| !rule.trash && !rule.has_dates());
+        let rules = config
+            .iter()
+            .flat_map(|config| &config.rules)
+            .filter(|rule| !rule.trash && !rule.compress && !rule.has_dates());
         for folder in plan.chain(rules.map(|rule| rule.folder.trim_matches('/'))) {
             folders.entry(folder.to_lowercase()).or_insert_with(|| folder.to_owned());
         }

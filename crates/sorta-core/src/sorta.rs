@@ -19,7 +19,7 @@ use crate::compile::{Candidate, compile, number_taken};
 use crate::conditions::{self, Look};
 use crate::config::{self, Config, Rule, TRASH};
 use crate::duplicates::Copies;
-use crate::folders::missing_tags;
+use crate::folders::{changes_tags, missing_tags, present_tags};
 use crate::hash::write_atomic;
 use crate::ignore::{Ignore, IgnoreRule};
 use crate::names::Block;
@@ -526,6 +526,7 @@ impl Sorta {
                     group_id: String::new(),
                     rule: None,
                     with: String::new(),
+                    convert: None,
                 }),
                 Some(Err(reason)) => draft.skipped.push(Skipped { path: file.rel.clone(), reason }),
                 _ => draft.unmatched.push(file.rel.clone()),
@@ -613,6 +614,14 @@ impl Sorta {
             return Ok(files.iter().map(|rel| paths::name(rel).to_owned()).collect());
         }
         let job = Job::default();
+        if rule.compress {
+            let dates = names::dates_of(&found.iter().collect::<Vec<_>>(), &self.details, &job)?;
+            let zips = found.iter().zip(dates).map(|(file, date)| {
+                let folder = if rule.has_dates() { rule.folder_on(date) } else { rule.folder.clone() };
+                format!("{}/{}", crate::actions::zip_of(&folder), paths::name(&file.rel))
+            });
+            return Ok(zips.collect());
+        }
         let folders: Vec<String> = if rule.stay {
             files.iter().map(|rel| paths::parent(rel).unwrap_or_default().to_owned()).collect()
         } else if rule.has_dates() {
@@ -881,6 +890,7 @@ impl Sorta {
                 group_id: String::new(),
                 rule: None,
                 with: String::new(),
+                convert: None,
             });
         }
         draft.add(candidates, job)?;
@@ -918,6 +928,11 @@ impl Sorta {
 }
 
 /// Checks a folder name from a rule.
+/// Whether the rule turns this file into another kind of picture.
+fn converting(rule: &Rule, file: &FoundFile) -> bool {
+    rule.also.convert.is_some_and(|format| sorta_convert::applies(&file.rel, format))
+}
+
 pub(crate) fn rule_folder(folder: &str) -> Result<String> {
     let found = if crate::is_elsewhere(folder) { elsewhere::tidy(folder) } else { inside(folder) };
     found.ok_or_else(|| {
@@ -971,6 +986,10 @@ pub(crate) struct Draft {
     pub above: Vec<(String, String)>,
     /// Files in subfolders that a rule can't decide about before they are read, with that rule.
     pub unread: Vec<(String, usize)>,
+    /// Files that a rule leaves alone, with the place of the rule.
+    pub left: Vec<(String, usize)>,
+    /// The zips that rules compress files into, by the path of the file.
+    pub zips: HashMap<String, String>,
 }
 
 /// Why pictures and scans can't be read on this computer, if they can't.
@@ -1000,7 +1019,10 @@ impl Draft {
         }
         let tagging = |rule: &Rule| {
             !rule.off
-                && !(rule.also.tags.is_empty() && rule.only_if.tags.is_empty() && rule.only_if.not_tags.is_empty())
+                && !(rule.also.tags.is_empty()
+                    && rule.also.untags.is_empty()
+                    && rule.only_if.tags.is_empty()
+                    && rule.only_if.not_tags.is_empty())
         };
         if mode == Mode::Sort && !crate::HAS_TAGS && document.config.rules.iter().any(tagging) {
             warnings.push(t!("Only a Mac has Finder tags, so rules about them don't work here").into());
@@ -1013,6 +1035,8 @@ impl Draft {
             optional: HashSet::new(),
             above: Vec::new(),
             unread: Vec::new(),
+            left: Vec::new(),
+            zips: HashMap::new(),
             id: Uuid::new_v4().to_string(),
             mode,
             root,
@@ -1051,7 +1075,14 @@ impl Draft {
         let look = Look { cache: &sorta.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
         let due = |file: &FoundFile| {
             let rules = self.config.rules.iter().filter(|rule| !rule.off && !rule.folders);
-            let due = rules.filter_map(|rule| rule.only_if.due(file, &look)).min()?;
+            let due = rules
+                .flat_map(|rule| {
+                    // A rule that leaves new files alone lets go of them when they are no longer new.
+                    let free = rule.leaves().then(|| rule.only_if.no_longer_new(file, &look)).flatten();
+                    [rule.only_if.due(file, &look), free]
+                })
+                .flatten()
+                .min()?;
             let after = Duration::try_from(due.duration_since(now.timestamp())).ok()?;
             Some((file.rel.clone(), after))
         };
@@ -1063,11 +1094,11 @@ impl Draft {
     pub fn sorted_files(&self, max_depth: usize, job: &Job) -> Result<Vec<FoundFile>> {
         let mut files = Vec::new();
         let on = || self.config.rules.iter().filter(|rule| !rule.off && !rule.folders);
-        if max_depth > 0 || !on().any(|rule| rule.only_if.by_age()) {
+        if max_depth > 0 || !on().any(|rule| rule.only_if.by_age() && !rule.leaves()) {
             return Ok(files);
         }
         let folders: BTreeSet<String> = on()
-            .filter(|rule| !rule.trash && !rule.stay && !rule.folder.is_empty() && !rule.has_dates())
+            .filter(|rule| !rule.trash && !rule.compress && !rule.stay && !rule.folder.is_empty() && !rule.has_dates())
             .map(|rule| paths::clean(&rule.folder))
             .filter(|folder| paths::validate(folder).is_ok() && !paths::is_reserved(folder))
             .collect();
@@ -1136,7 +1167,10 @@ impl Draft {
             let Some(folder) = paths::parent(&file.rel) else { return false };
             // On most disks `papers` is the folder of the Papers rule.
             let is_same = |rule: &Rule, folder: &str| {
-                !rule.trash && !rule.stay && paths::collision_key(&rule.folder) == paths::collision_key(folder)
+                !rule.trash
+                    && !rule.compress
+                    && !rule.stay
+                    && paths::collision_key(&rule.folder) == paths::collision_key(folder)
             };
             // Copies that a rule made must not be copied again.
             let fills = |folder: &str| {
@@ -1210,6 +1244,11 @@ impl Draft {
             if rule.is_some_and(|rule| is_copy_of(&rules[rule], &file)) && !by_hand.contains_key(file.rel.as_str()) {
                 continue;
             }
+            // What Sorta packs files into stays where it is.
+            let packed_into = |rule: &Rule| rule.is_its_zip(paths::inside(&into, &file.rel).unwrap_or(&file.rel));
+            if rules.iter().any(packed_into) && !by_hand.contains_key(file.rel.as_str()) {
+                continue;
+            }
             let trash = rule.is_some_and(|rule| rules[rule].trash);
             if let Some(leader) = self.together.leader(&file.rel)
                 && (!trash || by_hand.contains_key(leader.as_str()))
@@ -1225,6 +1264,15 @@ impl Draft {
                 continue;
             }
             let folder = by_hand.get(file.rel.as_str());
+            // Left alone: no rule below gets it. A folder that someone chose still counts.
+            if let Some(left) = rule.filter(|rule| folder.is_none() && rules[*rule].leaves()) {
+                // Only files that were asked about are worth a word, not all those deeper down.
+                if i < asked && !self.inner.contains(&file.rel) {
+                    self.skipped.push(Skipped { path: file.rel.clone(), reason: t!("a rule leaves it alone").into() });
+                }
+                self.left.push((file.rel, left));
+                continue;
+            }
             if (rule.is_some() || folder.is_some()) && self.scan.pages.contains(&file.rel) {
                 self.skipped.push(Skipped { path: file.rel, reason: PAGE.into() });
                 continue;
@@ -1303,6 +1351,7 @@ impl Draft {
                 group_id: String::new(),
                 rule,
                 with: String::new(),
+                convert: None,
             });
         }
         let mut trashed = BTreeSet::new();
@@ -1334,9 +1383,18 @@ impl Draft {
                     Kind::Trash,
                     t!("Matches your {folder} rule", folder = tr(TRASH)),
                 ))
+            } else if rule.compress {
+                let folder = if rule.has_dates() { rule.folder_on(date) } else { rule.folder.clone() };
+                let folder = rule_folder(&folder)?;
+                let template = crate::actions::zip_of(&rule.folder);
+                self.folder_for(sorta, &template, &crate::actions::zip_of(&folder)).map(|zip| {
+                    self.zips.insert(file.rel.clone(), zip.trim_end_matches('/').to_owned());
+                    let reason = t!("Matches your {folder} rule", folder = folder);
+                    (trash::plan_path(&file.rel, &mut trashed), Kind::Trash, reason)
+                })
             } else if rule.stay {
                 let named = rule.names.changes_nothing() || rule.has_named(&file.rel);
-                if named && !request.names.contains_key(&file.rel) {
+                if named && !request.names.contains_key(&file.rel) && !converting(rule, &file) {
                     Ok((file.rel.clone(), Kind::Tag, t!("Matches a rule for tags").to_owned()))
                 } else {
                     // It gets its new name later. Without one it is taken out again.
@@ -1359,15 +1417,20 @@ impl Draft {
             let there = matches!(&placed, Ok((destination, Kind::Move, _))
                 if paths::collision_key(destination) == paths::collision_key(&file.rel));
             let mut placed = placed;
-            let tagging = !missing_tags(&file.path, &rule.also.tags).is_empty();
-            if there && !tagging {
+            let tagging = changes_tags(&file.path, &rule.also);
+            if there && !tagging && !converting(rule, &file) {
                 continue;
             }
             if let Ok((destination, kind, reason)) = &mut placed {
                 if there {
-                    (*destination, *kind) = (file.rel.clone(), Kind::Tag);
-                    *reason = t!("Matches a rule for tags").to_owned();
-                } else if *kind == Kind::Tag && !tagging {
+                    // A picture to convert gets its new ending later, and keeps the rule's reason.
+                    if !converting(rule, &file) {
+                        (*destination, *kind) = (file.rel.clone(), Kind::Tag);
+                        *reason = t!("Matches a rule for tags").to_owned();
+                    } else {
+                        destination.clone_from(&file.rel);
+                    }
+                } else if *kind == Kind::Tag && !tagging && !converting(rule, &file) {
                     continue;
                 }
             }
@@ -1383,6 +1446,7 @@ impl Draft {
                         group_id,
                         rule: Some(index),
                         with: String::new(),
+                        convert: None,
                     });
                 }
                 Err(reason) => {
@@ -1444,7 +1508,7 @@ impl Draft {
         let mut wanted: HashSet<String> =
             candidates.iter().map(|item| paths::collision_key(&item.destination)).collect();
         for (index, rule) in self.config.rules.iter().enumerate() {
-            if rule.trash || rule.names.changes_nothing() && typed.is_empty() {
+            if rule.trash || rule.compress || rule.names.changes_nothing() && typed.is_empty() {
                 continue;
             }
             let chosen: Vec<usize> = (0..candidates.len()).filter(|i| candidates[*i].rule == Some(index)).collect();
@@ -1483,14 +1547,16 @@ impl Draft {
             }
         }
         candidates.retain(|item| !refused.contains(&item.file.rel));
+        let format_of = |rule: usize| self.config.rules[rule].also.convert;
+        crate::actions::convert::plan(candidates, format_of, &mut self.skipped);
         // A new name that is the old one is no change, unless there is a tag to add.
         let rules = &self.config.rules;
         candidates.retain_mut(|item| {
-            if item.kind != Kind::Rename || item.destination != item.file.rel {
+            if item.kind != Kind::Rename || item.destination != item.file.rel || item.convert.is_some() {
                 return true;
             }
             item.kind = Kind::Tag;
-            item.rule.is_some_and(|rule| !missing_tags(&item.file.path, &rules[rule].also.tags).is_empty())
+            item.rule.is_some_and(|rule| changes_tags(&item.file.path, &rules[rule].also))
         });
         Ok(())
     }
@@ -1513,7 +1579,15 @@ impl Draft {
         self.settle_folders(&mut operations, job)?;
         for op in &mut operations {
             if let Some(also) = also.get(&op.source).filter(|_| op.kind != Kind::Trash) {
-                op.tags = missing_tags(&paths::on_disk(&self.root.path, &op.source), &also.tags);
+                let path = paths::on_disk(&self.root.path, &op.source);
+                op.tags = missing_tags(&path, &also.tags);
+                op.untag = present_tags(&path, &also.untags);
+            }
+            // Those that go along with a file go into its zip.
+            if let Some(zip) = self.zips.get(op.set(false)).filter(|_| op.kind == Kind::Trash) {
+                op.zip.clone_from(zip);
+                let name = paths::name(zip);
+                op.reason = t!("{reason}, compressed into {zip}", reason = op.reason, zip = name);
             }
             // A file that only goes along with an optional one is optional too.
             op.optional = self.optional.contains(op.set(false));
@@ -1530,7 +1604,14 @@ impl Draft {
             if !op.tags.is_empty() && op.kind != Kind::Tag {
                 op.reason = t!("{reason}, and gets the tag {tags}", reason = op.reason, tags = op.tags.join(", "));
             }
+            if !op.untag.is_empty() {
+                let tags = op.untag.join(", ");
+                op.reason = t!("{reason}, and loses the tag {tags}", reason = op.reason, tags = tags);
+            }
             let Some(also) = also.get(&op.source) else { continue };
+            if let Some(format) = also.convert.filter(|_| !op.convert.is_empty()) {
+                op.reason = t!("{reason}, converted to {format}", reason = op.reason, format = format.name());
+            }
             if let Some(command) = also.run.as_ref().filter(|_| op.kind != Kind::Trash) {
                 op.run.clone_from(command);
                 op.reason = t!("{reason}, then your command runs", reason = op.reason);

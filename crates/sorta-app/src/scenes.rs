@@ -705,6 +705,39 @@ fn rule_tags(app: &mut App) {
     wait_for_rule(app);
 }
 
+/// A rule that packs files into a zip for each year.
+fn rule_compress(app: &mut App) {
+    open(app);
+    app.new_rule();
+    app.rule.add(Ask::Type, "documents");
+    app.rule.set(Act::Compress, true);
+    app.rule.folder = TextEdit::new("Archive");
+    app.rule.split = Split::Year;
+    wait_for_rule(app);
+}
+
+/// A rule whose files stay as they are.
+fn rule_leave(app: &mut App) {
+    open(app);
+    app.new_rule();
+    app.rule.add(Ask::Type, ".pdf");
+    app.rule.set(Act::Leave, true);
+    wait_for_rule(app);
+}
+
+/// Rules that leave files alone, compress them and take a tag off, in the list.
+fn rules_actions(app: &mut App) {
+    open(app);
+    let rules = "top_rule_wins: true\nrules:\n  - {stay: true, keywords: [invoice]}\n  \
+                 - {folder: 'Archive/{year}', compress: true, keywords: [.pdf, .docx], older_than: 1 year}\n  \
+                 - {stay: true, keywords: [.pdf], remove_tag: Urgent}\n  - {folder: Pictures, keywords: [.jpg]}\n";
+    let folder = app.settings.folders[0].path.join(".sorta");
+    fs::create_dir_all(&folder).expect("a temporary folder");
+    fs::write(folder.join("config"), rules).expect("rules");
+    app.open_rules(None);
+    app.settle();
+}
+
 /// A name that needs several words, and gets cleaned up.
 fn rule_names(app: &mut App) {
     open(app);
@@ -768,6 +801,17 @@ fn say(app: &mut App, words: &str) {
 
 fn rule_sentence(app: &mut App) {
     say(app, "screenshots older than a week to Trash");
+}
+
+fn rule_convert(app: &mut App) {
+    say(app, "convert heic to jpg and move to Pictures");
+    // The first answer is the one from before these words.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !app.rule.is_fresh && std::time::Instant::now() < deadline {
+        app.receive();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    draw_pictures(app);
 }
 
 fn rule_sentence_unsure(app: &mut App) {
@@ -1362,6 +1406,10 @@ pub const ALL: &[Scene] = &[
     ("jump-panel-empty", panel_empty),
     ("jump-panel", panel),
     ("rule-sentence", rule_sentence),
+    ("rule-convert", rule_convert),
+    ("rule-compress", rule_compress),
+    ("rule-leave", rule_leave),
+    ("rules-actions", rules_actions),
     ("rule-sentence-unsure", rule_sentence_unsure),
     ("switched-off", switched_off),
     ("back-now", back_now),

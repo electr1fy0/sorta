@@ -7,7 +7,7 @@ use sorta_core::case::Case;
 use sorta_core::conditions::{Age, Size};
 use sorta_core::config::{Matcher, Pattern as Word, Place, Rule, name_types, split_words};
 use sorta_core::names::{Pattern, Replace};
-use sorta_core::{Error, Result};
+use sorta_core::{Error, Format, Result};
 
 use crate::output::visible;
 
@@ -107,6 +107,10 @@ pub struct Which {
     not_tag: Vec<String>,
 }
 
+fn format(text: &str) -> std::result::Result<Format, String> {
+    Format::parse(text).ok_or_else(|| "it is jpg or png".to_owned())
+}
+
 /// What happens to the files.
 #[derive(Args, Default)]
 #[command(next_help_heading = "What happens")]
@@ -117,6 +121,15 @@ pub struct What {
     /// Move them to the system's Trash
     #[arg(long)]
     trash: bool,
+    /// Put them into a zip with this name, such as "Old" or "Archive/{year}". The files go to the Trash
+    #[arg(long, value_name = "FOLDER", conflicts_with_all = ["folder", "trash", "convert", "run", "add_tag"])]
+    compress: Option<String>,
+    /// Leave them as they are. The rules below don't get them
+    #[arg(long, conflicts_with_all = ["folder", "trash", "compress", "convert", "copy_to", "run", "add_tag", "remove_tag", "clean", "find", "rename", "case"])]
+    leave: bool,
+    /// Take these Finder tags off (Mac only). Without --move they stay where they are
+    #[arg(long, value_name = "TAGS", conflicts_with_all = ["trash", "compress"])]
+    remove_tag: Vec<String>,
     /// Clean up the names: no "(1)", "copy" or "final_v3", and dates as 2026-12-22
     #[arg(long)]
     clean: bool,
@@ -135,6 +148,9 @@ pub struct What {
     /// snake, kebab, camel, pascal, upper, lower or title
     #[arg(long, value_name = "CASE")]
     case: Option<Case>,
+    /// Turn pictures into jpg or png. The first ones go to the Trash
+    #[arg(long, value_name = "FORMAT", value_parser = format, conflicts_with = "trash")]
+    convert: Option<Format>,
     /// Also put a copy into this folder
     #[arg(long, value_name = "FOLDER")]
     copy_to: Option<String>,
@@ -180,10 +196,14 @@ pub enum Part {
     Subfolders,
     Move,
     Trash,
+    Compress,
+    Leave,
+    RemoveTag,
     Clean,
     Find,
     Rename,
     Case,
+    Convert,
     CopyTo,
     Run,
     AddTag,
@@ -382,6 +402,15 @@ impl Flags {
         if drop(Part::Trash) {
             rule.trash = false;
         }
+        if drop(Part::Compress) && rule.compress {
+            (rule.compress, rule.folder) = (false, String::new());
+        }
+        if drop(Part::Leave) && rule.leaves() {
+            rule.stay = false;
+        }
+        if !what.remove_tag.is_empty() || drop(Part::RemoveTag) {
+            rule.also.untags = split(&what.remove_tag);
+        }
         if drop(Part::Clean) {
             rule.names.clean = false;
         }
@@ -393,6 +422,9 @@ impl Flags {
         }
         if drop(Part::Case) {
             rule.names.case = None;
+        }
+        if drop(Part::Convert) {
+            rule.also.convert = None;
         }
         if drop(Part::CopyTo) {
             rule.also.copy_to = None;
@@ -417,25 +449,46 @@ impl Flags {
             None if what.replace.is_some() || what.regex => return Err(usage("--replace and --regex need --find")),
             None => {}
         }
+        rule.also.convert = what.convert.or(rule.also.convert);
         rule.also.copy_to = what.copy_to.or(rule.also.copy_to);
         rule.also.run = what.run.or(rule.also.run);
+        let was_left = rule.leaves() && !(rule.words.is_empty() && rule.only_if.is_empty());
         if let Some(folder) = what.folder {
-            (rule.folder, rule.trash) = (folder, false);
+            (rule.folder, rule.trash, rule.compress) = (folder, false, false);
+        }
+        if let Some(folder) = what.compress {
+            (rule.folder, rule.trash, rule.compress) = (folder, false, true);
+            (rule.also.run, rule.also.convert) = (None, None);
+            rule.also.tags.clear();
+            rule.also.untags.clear();
+            rule.names = Default::default();
         }
         if what.trash {
             // Nothing else makes sense for files that are on their way out.
-            (rule.folder, rule.trash, rule.also.run) = (String::new(), true, None);
+            (rule.folder, rule.trash, rule.compress, rule.also.run) = (String::new(), true, false, None);
+            rule.also.convert = None;
             rule.also.tags.clear();
+            rule.also.untags.clear();
             rule.names = Default::default();
         }
-        let in_place = !rule.names.changes_nothing() || !rule.also.tags.is_empty();
-        rule.stay = !rule.trash && rule.folder.trim().is_empty() && in_place;
+        if what.leave {
+            (rule.folder, rule.trash, rule.compress) = (String::new(), false, false);
+            (rule.names, rule.also) = Default::default();
+        }
+        let also = &rule.also;
+        let in_place =
+            !rule.names.changes_nothing() || !also.tags.is_empty() || !also.untags.is_empty() || also.convert.is_some();
+        // A rule that leaves files alone goes on doing so until it is told something else.
+        let goes = rule.trash || !rule.folder.trim().is_empty();
+        rule.stay = !goes && (what.leave || was_left || in_place);
 
         if rule.words.is_empty() && rule.only_if.is_empty() {
             return Err(usage("say which files, such as --type pdf, --name invoice or --every"));
         }
         if !rule.trash && !rule.stay && rule.folder.trim().is_empty() {
-            return Err(usage("say what happens to them: --move FOLDER, --trash, a new name or --add-tag"));
+            let all =
+                "--move FOLDER, --compress FOLDER, --trash, --leave, a new name, --convert, --add-tag or --remove-tag";
+            return Err(usage(&format!("say what happens to them: {all}")));
         }
         rule.checked()
     }
@@ -495,6 +548,12 @@ pub struct Shown {
     folder: Option<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     trash: bool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    compress: Option<String>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    leave: bool,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    remove_tag: Vec<String>,
     #[serde(skip_serializing_if = "std::ops::Not::not")]
     clean: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -507,6 +566,8 @@ pub struct Shown {
     rename: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     case: Option<&'static str>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    convert: Option<&'static str>,
     #[serde(skip_serializing_if = "Option::is_none")]
     copy_to: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -555,14 +616,18 @@ impl Shown {
             extra_copy: only_if.extra_copy,
             any: only_if.any,
             subfolders: rule.subfolders,
-            folder: (!rule.trash && !rule.stay).then(|| rule.folder.clone()),
+            folder: (!rule.trash && !rule.stay && !rule.compress).then(|| rule.folder.clone()),
             trash: rule.trash,
+            compress: rule.compress.then(|| rule.folder.clone()),
+            leave: rule.leaves(),
+            remove_tag: rule.also.untags.clone(),
             clean: rule.names.clean,
             find: rule.names.replace.as_ref().map(|replace| replace.find.clone()),
             replace: rule.names.replace.as_ref().map(|replace| replace.with.clone()),
             regex: rule.names.replace.as_ref().is_some_and(|replace| replace.regex),
             rename: rule.names.pattern.as_ref().map(|pattern| pattern.as_str().to_owned()),
             case: rule.names.case.map(Case::as_str),
+            convert: rule.also.convert.map(Format::ending),
             copy_to: rule.also.copy_to.clone(),
             run: rule.also.run.clone(),
             add_tag: rule.also.tags.clone(),
@@ -617,7 +682,7 @@ impl Shown {
     pub fn flags(&self) -> String {
         let mut out = Vec::new();
         let value = serde_json::to_value(self).unwrap_or_default();
-        const ORDER: [&str; 40] = [
+        const ORDER: [&str; 44] = [
             "folders",
             "every",
             "mostly",
@@ -651,12 +716,16 @@ impl Shown {
             "subfolders",
             "move",
             "trash",
+            "compress",
+            "leave",
+            "remove_tag",
             "clean",
             "find",
             "replace",
             "regex",
             "rename",
             "case",
+            "convert",
             "copy_to",
         ];
         for key in ORDER.into_iter().chain(["run"]) {

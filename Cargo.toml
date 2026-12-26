@@ -1,8 +1,8 @@
 [workspace]
 resolver = "3"
-members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-app", "crates/sorta-thumbnail", "crates/sorta-update", "crates/sorta-read", "crates/sorta-words"]
+members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-app", "crates/sorta-thumbnail", "crates/sorta-update", "crates/sorta-read", "crates/sorta-words", "crates/sorta-convert"]
 # The desktop app pulls in Rune, so plain `cargo build` and `cargo test` skip it.
-default-members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-update", "crates/sorta-words"]
+default-members = ["crates/sorta-core", "crates/sorta-cli", "crates/sorta-update", "crates/sorta-words", "crates/sorta-convert"]
 
 [workspace.package]
 version = "0.18.0"
@@ -12,6 +12,7 @@ license = "MIT"
 repository = "https://github.com/electr1fy0/sorta"
 
 [workspace.dependencies]
+sorta-convert = { path = "crates/sorta-convert" }
 sorta-core = { path = "crates/sorta-core" }
 sorta-read = { path = "crates/sorta-read" }
 sorta-thumbnail = { path = "crates/sorta-thumbnail" }

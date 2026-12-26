@@ -11,7 +11,7 @@ use crate::hash::{sha256, write_atomic};
 use crate::ignore::{UNFINISHED, never_touch};
 use crate::notices::{News, Notices};
 use crate::past::{nanoseconds, same_number};
-use crate::plan::{Fingerprint, Operation};
+use crate::plan::Fingerprint;
 use crate::platform::{Stat, is_in_use, stat, written_now};
 use crate::scan::FoundFile;
 use crate::sorta::{Draft, Job, Request, Root, Sorta};
@@ -310,15 +310,18 @@ impl Sorta {
         let mut ready = draft.sort_candidates(settled, sorted, &Request::default(), self, job)?;
 
         // A file that Sorta moved before and that is back was put back by the user.
-        let mut moved: HashMap<(&str, u64), Vec<(&Record, &Operation)>> = HashMap::new();
+        let mut moved: HashMap<(&str, u64), Vec<(&Record, &Fingerprint)>> = HashMap::new();
         for (record, op) in history().filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Trash | Kind::Tag)) {
             if let Some(source) = record.inside(&op.source) {
-                moved.entry((source, op.fingerprint.inode)).or_default().push((record, op));
+                // Of a picture that was converted, the first one can come back too, out of the Trash.
+                for before in [Some(&op.fingerprint), op.original.as_ref()].into_iter().flatten() {
+                    moved.entry((source, before.inode)).or_default().push((record, before));
+                }
             }
         }
         let was_moved = |rel: &str, print: &Fingerprint| {
             let before = moved.get(&(rel, print.inode)).into_iter().flatten();
-            before.into_iter().any(|(record, op)| same_number(&op.fingerprint, nanoseconds(record), print))
+            before.into_iter().any(|(record, before)| same_number(before, nanoseconds(record), print))
         };
         // On another disk a file gets a new number, so one that comes back from there is known by its stamp.
         let came_back: BTreeSet<(&str, u64, i64)> = history()

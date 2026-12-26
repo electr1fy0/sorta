@@ -239,7 +239,11 @@ fn why(sorta: &Sorta, file: &Path, within: Option<&Path>, output: &Output) -> Re
         let mut text = match (takes, &trial.place) {
             (Some(i), Some(place)) => {
                 let rule = &config.rules[i];
-                let to = if rule.trash { "the Trash".to_owned() } else { place.clone() };
+                let to = match () {
+                    () if rule.trash => "the Trash".to_owned(),
+                    () if rule.leaves() => "where it is, as the rule leaves it alone".to_owned(),
+                    () => place.clone(),
+                };
                 format!("Rule {} ({}) takes it, to {to}\n", i + 1, rule.title())
             }
             _ => "No rule moves it.\n".to_owned(),

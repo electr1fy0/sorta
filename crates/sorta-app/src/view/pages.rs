@@ -108,6 +108,8 @@ pub fn takes(rule: &Rule) -> String {
 fn does(rule: &Rule) -> Option<&'static Icon> {
     match rule {
         Rule { trash: true, .. } => Some(&objects::BIN),
+        Rule { compress: true, .. } => Some(objects::file("zip")),
+        _ if rule.leaves() => Some(&super::rule::HOLD),
         Rule { stay: true, .. } => Some(&objects::TAG),
         _ => None,
     }

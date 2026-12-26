@@ -16,9 +16,9 @@ use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
-use crate::actions::{Made, run_command};
+use crate::actions::{Made, convert, pack, run_command};
 use crate::compile::{blocked_parent, operation_id};
-use crate::hash::{hash_unchanged, sync_folder, write_atomic};
+use crate::hash::{hash_open, hash_unchanged, sync_folder, write_atomic};
 use crate::names;
 use crate::platform::change_tags;
 use crate::platform::{Stat, rename_new, stat};
@@ -338,6 +338,10 @@ impl Sorta {
             put_back: Vec::new(),
             batch: batch.map(str::to_owned),
         };
+        if record.undo_of.is_none() {
+            // Noted before anything is written, so that an interrupted change can be cleared up.
+            name_entries(&root.path, &mut record.operations, job)?;
+        }
         self.save(&record)?;
         step("saved intent")?;
 
@@ -346,13 +350,15 @@ impl Sorta {
         let mut moved_all = Ok(());
         for turn in turns(&record.operations, record.undo_of.is_some()) {
             mover.turn = turn;
-            moved_all = mover.run(job).and_then(|()| mover.tag(job));
+            moved_all = mover.run(job).and_then(|()| mover.convert(job)).and_then(|()| mover.tag(job));
             if moved_all.is_err() {
                 break;
             }
             // From here on nothing is put back, because the system may not let go of its Trash.
             mover.copy(job);
+            mover.pack(job)?;
             mover.trash(job)?;
+            mover.unpack();
         }
         match moved_all {
             Ok(()) => {
@@ -411,6 +417,18 @@ impl Sorta {
                     }
                 }
                 if op.kind == Kind::Tag {
+                    continue;
+                }
+                if !op.convert.is_empty() && record.undo_of.is_none() {
+                    if stat(&paths::on_disk(&root, &op.source)).is_err() {
+                        record
+                            .skipped
+                            .push(Skipped { path: op.source.clone(), reason: t!("it is in the Trash").into() });
+                    }
+                    continue;
+                }
+                // What is in a zip is dealt with below.
+                if !op.zip.is_empty() && record.undo_of.is_some() {
                     continue;
                 }
                 if op.kind == Kind::Trash {
@@ -480,6 +498,14 @@ impl Sorta {
         }
         for op in record.operations.iter().filter(|op| !op.copy.is_empty()) {
             take_back_copy(&root, op, crate::past::nanoseconds(record));
+        }
+        for (n, op) in record.operations.iter().enumerate().filter(|(_, op)| !op.convert.is_empty()) {
+            if record.undo_of.is_none() {
+                take_back_converted(&root, op, &convert_temp(&record.id, n), crate::past::nanoseconds(record));
+            }
+        }
+        if record.undo_of.is_none() {
+            take_back_packed(&root, record);
         }
         remove_staging(&root, &record.id);
         remove_empty(&root, &record.created_folders);
@@ -656,7 +682,8 @@ impl Sorta {
         let mut record = record.clone();
         record.operations.retain(|op| op.kind != Kind::Trash);
         for op in &mut record.operations {
-            (op.copied, op.untag, op.tags) = (None, std::mem::take(&mut op.tags), std::mem::take(&mut op.untag));
+            (op.converted, op.original) = (None, None);
+            op.copied = None;
         }
         record.undo_of = None;
         let mut plan = self.plan_back(records, &record, &Disk::default())?;
@@ -723,6 +750,11 @@ impl Sorta {
                 && disk.real(&paths::on_disk(&root.path, &op.source)).is_some_and(|path| stat(&path).is_ok());
             let mut skip =
                 |reason: &str| skipped.push(Skipped { path: op.destination.clone(), reason: reason.to_owned() });
+            // Out of the zip, if the Trash has it no more or won't be looked into.
+            if !op.zip.is_empty() && (found.is_none() || other) && !taken && zip_has(&root.path, op) {
+                operations.push(out_of_zip(&plan_id, op));
+                continue;
+            }
             match found {
                 None if unplugged => skip(t!("its folder isn't there. Is the disk connected?")),
                 None if hidden => skip(t!("it is in the Trash, and only you can put it back from there")),
@@ -730,6 +762,42 @@ impl Sorta {
                 None => skip(t!("it is no longer there")),
                 Some(_) if other => skip(t!("another file is there now")),
                 Some(_) if taken => skip(t!("another file now has its old name")),
+                // The new picture goes, and the first one comes out of the Trash.
+                Some(_) if op.converted.is_some() => match &op.original {
+                    Some(original) if !op.trashed.is_empty() => {
+                        let first = Path::new(&op.trashed);
+                        match stat(first) {
+                            Err(e) if e.kind() != io::ErrorKind::PermissionDenied => {
+                                skip(t!("the first picture is no longer in the Trash"));
+                            }
+                            _ => operations.push(Operation {
+                                id: operation_id(&plan_id, Kind::Trash, &op.destination, &op.source),
+                                kind: Kind::Trash,
+                                source: op.destination.clone(),
+                                destination: op.source.clone(),
+                                size: original.size,
+                                fingerprint: original.clone(),
+                                reason: t!("Back to where it was").into(),
+                                group_id: String::new(),
+                                with: op.with.clone(),
+                                trashed: op.trashed.clone(),
+                                run: String::new(),
+                                convert: String::new(),
+                                converted: op.converted.clone(),
+                                original: None,
+                                zip: String::new(),
+                                entry: String::new(),
+                                copy: String::new(),
+                                copied: op.copied.clone(),
+                                optional: false,
+                                folder: false,
+                                tags: Vec::new(),
+                                untag: Vec::new(),
+                            }),
+                        }
+                    }
+                    _ => skip(t!("the first picture is in the Trash, and only you can put it back from there")),
+                },
                 // Editing a file after it moved is normal, so its new state is what goes back.
                 Some(stat) => operations.push(Operation {
                     id: operation_id(&plan_id, op.kind, &op.destination, &op.source),
@@ -737,17 +805,23 @@ impl Sorta {
                     source: op.destination.clone(),
                     destination: op.source.clone(),
                     size: stat.size,
-                    fingerprint: (&stat).into(),
+                    // What is in the zip is told apart by its content.
+                    fingerprint: Fingerprint { sha256: op.fingerprint.sha256.clone(), ..(&stat).into() },
                     reason: t!("Back to where it was").into(),
                     group_id: String::new(),
                     with: op.with.clone(),
                     trashed: op.trashed.clone(),
                     run: String::new(),
+                    convert: String::new(),
+                    converted: None,
+                    original: None,
+                    zip: op.zip.clone(),
+                    entry: op.entry.clone(),
                     copy: String::new(),
                     copied: op.copied.clone(),
                     optional: false,
                     folder: op.folder,
-                    tags: Vec::new(),
+                    tags: op.untag.clone(),
                     untag: op.tags.clone(),
                     rule: None,
                 }),
@@ -975,6 +1049,25 @@ fn take_back_copy(root: &Path, op: &Operation, since: i64) {
     remove_empty(root, &made.map(str::to_owned).collect::<Vec<_>>());
 }
 
+/// The name of the file that a picture is written to before it gets its own. It starts with a dot, so nothing
+/// else looks at it.
+fn convert_temp(id: &str, n: usize) -> String {
+    format!(".sorta-converting-{}-{n}", id.get(..8).unwrap_or(id))
+}
+
+/// Takes away the picture that an interrupted change made of a file, whole or half-written. The first one only
+/// goes to the Trash once the new one is whole, so while the first is there the new one can go.
+fn take_back_converted(root: &Path, op: &Operation, temp: &str, since: i64) {
+    let made = paths::on_disk(root, &op.destination);
+    let _ = std::fs::remove_file(made.with_file_name(format!("{temp}.{}", op.convert)));
+    let first = stat(&paths::on_disk(root, &op.source));
+    // Linux stamps files with a clock that can be a few milliseconds behind.
+    let newer = stat(&made).is_ok_and(|found| found.created.max(found.change_time) >= since - 50_000_000);
+    if first.is_ok() && newer {
+        let _ = trash::put(&made);
+    }
+}
+
 /// Copies the file at `from` to `to`, or to a free name next to it. Nothing is copied if the same file is
 /// already there.
 fn copy_file(root: &Path, from: &str, to: &str) -> std::result::Result<Option<Made>, String> {
@@ -1035,6 +1128,12 @@ fn validate(path: &str) -> Result<()> {
 
 fn missing_folders(root: &Path, operations: &[Operation]) -> Vec<String> {
     let mut missing = BTreeSet::new();
+    let zips = operations.iter().filter(|op| !op.zip.is_empty() && op.trashed.is_empty()).map(|op| &op.zip);
+    for folder in zips.filter_map(|zip| paths::parent(zip)).flat_map(paths::ancestors) {
+        if !folder.is_empty() && stat(&paths::on_disk(root, folder)).is_err() {
+            missing.insert(folder.to_owned());
+        }
+    }
     // A file that comes out of the Trash has its place in `trashed`, and may need a folder again.
     for op in operations.iter().filter(|op| !op.kind.stays_put() || !op.trashed.is_empty()) {
         let folders = paths::parent(&op.destination).into_iter().flat_map(paths::ancestors);
@@ -1045,6 +1144,59 @@ fn missing_folders(root: &Path, operations: &[Operation]) -> Vec<String> {
         }
     }
     missing.into_iter().collect()
+}
+
+/// The name of the file that a zip is written to before it gets its own.
+fn pack_temp(zip: &Path, id: &str) -> PathBuf {
+    zip.with_file_name(format!(".sorta-packing-{}", id.get(..8).unwrap_or(id)))
+}
+
+/// Gives each file that goes into a zip a name that is free in it, and notes what is in the file. One whose zip
+/// can't be read gets no name, and stays.
+fn name_entries(root: &Path, operations: &mut [Operation], job: &Job) -> Result<()> {
+    let mut taken: HashMap<String, Option<HashSet<String>>> = HashMap::new();
+    for op in operations.iter_mut().filter(|op| !op.zip.is_empty()) {
+        job.check()?;
+        let names = taken.entry(op.zip.clone()).or_insert_with(|| pack::names(&paths::on_disk(root, &op.zip)).ok());
+        let Some(names) = names else { continue };
+        let file = std::fs::File::open(paths::on_disk(root, &op.source));
+        let Some(sha256) = file.ok().and_then(|mut file| hash_open(&mut file, u64::MAX, job).ok()) else { continue };
+        op.fingerprint.sha256 = sha256;
+        op.entry = pack::free_name(names, paths::name(&op.source));
+    }
+    Ok(())
+}
+
+fn zip_has(root: &Path, op: &Operation) -> bool {
+    pack::is_fine(&op.zip) && pack::holds(&paths::on_disk(root, &op.zip), &op.entry, &op.fingerprint.sha256)
+}
+
+/// Brings back a file that is only in its zip now.
+fn out_of_zip(plan_id: &str, op: &Operation) -> Operation {
+    Operation {
+        id: operation_id(plan_id, Kind::Trash, &op.destination, &op.source),
+        source: op.destination.clone(),
+        destination: op.source.clone(),
+        reason: t!("Back to where it was").into(),
+        tags: Vec::new(),
+        untag: Vec::new(),
+        ..op.clone()
+    }
+}
+
+/// Takes out of zips what an interrupted change put into them, as far as the files are still where they were.
+fn take_back_packed(root: &Path, record: &Record) {
+    let mut zips: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+    for op in record.operations.iter().filter(|op| !op.zip.is_empty() && pack::is_fine(&op.zip)) {
+        let _ = std::fs::remove_file(pack_temp(&paths::on_disk(root, &op.zip), &record.id));
+        if stat(&paths::on_disk(root, &op.source)).is_ok() {
+            zips.entry(&op.zip).or_default().push((&op.entry, &op.fingerprint.sha256));
+        }
+    }
+    for (zip, files) in zips {
+        let zip = paths::on_disk(root, zip);
+        let _ = pack::remove(&zip, &files, &pack_temp(&zip, &record.id));
+    }
 }
 
 /// Removes the folders that are empty, deepest first.
@@ -1099,8 +1251,12 @@ struct Mover<'a> {
     /// Where files are in the Trash, by operation.
     trashed: HashMap<usize, String>,
     copied: HashMap<usize, Made>,
-    /// The tags that were put on, by operation.
-    tagged: HashMap<usize, Vec<String>>,
+    /// The new pictures, by operation, with what the disk says about each.
+    converted: HashMap<usize, (Made, Fingerprint)>,
+    /// The tags that were put on and taken off, by operation.
+    tagged: HashMap<usize, (Vec<String>, Vec<String>)>,
+    /// The operations whose file is in its zip.
+    packed: HashSet<usize>,
     notes: Vec<Skipped>,
     done: usize,
     /// The operations whose turn it is.
@@ -1117,7 +1273,9 @@ impl<'a> Mover<'a> {
             failures: vec![None; record.operations.len()],
             trashed: HashMap::new(),
             copied: HashMap::new(),
+            converted: HashMap::new(),
             tagged: HashMap::new(),
+            packed: HashSet::new(),
             turn: Vec::new(),
             notes: Vec::new(),
             done: 0,
@@ -1163,7 +1321,11 @@ impl<'a> Mover<'a> {
         let operations = &self.record.operations;
         // A file steps aside first if its name is where another file is going. That covers swaps,
         // and changing only the case of a name on a disk that ignores case.
-        let goes = |n: &usize| self.turn[*n] && self.failures[*n].is_none() && !operations[*n].kind.stays_put();
+        // A picture to convert doesn't move: a new file is written where it goes.
+        let goes = |n: &usize| {
+            let op = &operations[*n];
+            self.turn[*n] && self.failures[*n].is_none() && !op.kind.stays_put() && op.convert.is_empty()
+        };
         let moves = (0..operations.len()).filter(goes);
         let wanted: HashSet<_> = moves.clone().map(|n| paths::collision_key(&operations[n].destination)).collect();
         let (aside, direct): (Vec<_>, Vec<_>) =
@@ -1205,6 +1367,63 @@ impl<'a> Mover<'a> {
         Ok(())
     }
 
+    /// Writes the pictures that rules convert, and moves the first ones to the Trash. Cancelling leaves the rest
+    /// as they are.
+    fn convert(&mut self, job: &Job) -> Result<()> {
+        let record = self.record;
+        for (n, op) in record.operations.iter().enumerate().filter(|(_, op)| !op.convert.is_empty()) {
+            if !self.turn[n] || self.failures[n].is_some() {
+                continue;
+            }
+            job.report(Progress { stage: "converting", completed: self.done, total: record.operations.len() });
+            let result = match job.check() {
+                Err(_) => Err(Failure::File(t!("you stopped before its turn").into())),
+                Ok(()) => self.convert_one(n, op),
+            };
+            match result {
+                Ok(()) => {}
+                Err(Failure::File(reason)) => self.failures[n] = Some(reason),
+                Err(Failure::Stop(e)) => return Err(e),
+            }
+            self.report(job);
+        }
+        Ok(())
+    }
+
+    fn convert_one(&mut self, n: usize, op: &Operation) -> std::result::Result<(), Failure> {
+        let failed = |reason: String| Failure::File(t!("couldn't convert it: {error}", error = reason));
+        let format = sorta_convert::Format::parse(&op.convert).ok_or_else(|| failed(op.convert.clone()))?;
+        self.check(n)?;
+        if let Some(folder) = blocked_parent(&self.root, &op.destination, &mut self.parents) {
+            return Err(Failure::File(t!("{folder} is not a normal folder", folder = folder)));
+        }
+        let from = paths::on_disk(&self.root, &op.source);
+        let to = paths::on_disk(&self.root, &op.destination);
+        (self.step)("before convert").map_err(Failure::Stop)?;
+        to.parent().map_or(Ok(()), std::fs::create_dir_all).map_err(|e| failed(describe(&e)))?;
+        convert::write(&from, &to, format, &convert_temp(&self.record.id, n)).map_err(|e| match e {
+            convert::Error::Unreadable(reason) => failed(reason),
+            convert::Error::Disk(e) if e.kind() == io::ErrorKind::AlreadyExists => {
+                Failure::File(t!("{path} already exists", path = op.destination))
+            }
+            convert::Error::Disk(e) => failed(describe(&e)),
+        })?;
+        (self.step)("after convert").map_err(Failure::Stop)?;
+        let made = Made::of(&to, op.destination.clone()).and_then(|made| Ok((made, stat(&to)?)));
+        // The first picture only leaves once the new one is there, and only to where it can come back from.
+        match made.and_then(|made| Ok((made, trash::put(&from)?))) {
+            Ok(((made, found), place)) => {
+                self.converted.insert(n, (made, (&found).into()));
+                self.trashed.insert(n, place.and_then(|place| place.to_str().map(str::to_owned)).unwrap_or_default());
+            }
+            Err(e) => {
+                let _ = std::fs::remove_file(&to);
+                return Err(failed(describe(&e)));
+            }
+        }
+        (self.step)("after trash").map_err(Failure::Stop)
+    }
+
     /// Puts Finder tags on files, or takes them off again to undo that.
     fn tag(&mut self, job: &Job) -> Result<()> {
         for (n, op) in self.record.operations.iter().enumerate() {
@@ -1218,8 +1437,12 @@ impl<'a> Mover<'a> {
                 Ok(()) => {
                     (self.step)("before tag")?;
                     let path = paths::on_disk(&self.root, &op.destination);
-                    let (tags, add) = if op.untag.is_empty() { (&op.tags, true) } else { (&op.untag, false) };
-                    let changed = change_tags(&path, tags, add).map_err(|e| t!("couldn't tag it: {error}", error = e));
+                    let change = |tags: &[String], add| match tags {
+                        [] => Ok(Vec::new()),
+                        tags => change_tags(&path, tags, add),
+                    };
+                    let changed = change(&op.tags, true).and_then(|added| Ok((added, change(&op.untag, false)?)));
+                    let changed = changed.map_err(|e| t!("couldn't tag it: {error}", error = e));
                     (self.step)("after tag")?;
                     changed
                 }
@@ -1227,11 +1450,13 @@ impl<'a> Mover<'a> {
                 Err(Failure::Stop(e)) => return Err(e),
             };
             match result {
-                Ok(changed) if only && op.untag.is_empty() && changed.is_empty() => {
-                    self.failures[n] = Some(t!("it has the tag already").into());
+                Ok((added, removed)) if only && added.is_empty() && removed.is_empty() => {
+                    self.failures[n] = Some(match op.tags.is_empty() {
+                        true => t!("it doesn't have the tag").into(),
+                        false => t!("it has the tag already").into(),
+                    });
                 }
-                Ok(changed) if op.untag.is_empty() => _ = self.tagged.insert(n, changed),
-                Ok(_) => {}
+                Ok(changed) => _ = self.tagged.insert(n, changed),
                 Err(reason) if only => self.failures[n] = Some(reason),
                 Err(reason) => self.notes.push(Skipped { path: op.destination.clone(), reason }),
             }
@@ -1240,6 +1465,87 @@ impl<'a> Mover<'a> {
             }
         }
         Ok(())
+    }
+
+    /// Puts files into the zips of their rules. They go to the Trash after that. One whose zip can't be written
+    /// stays where it is.
+    fn pack(&mut self, job: &Job) -> Result<()> {
+        if self.record.undo_of.is_some() {
+            return Ok(());
+        }
+        let record = self.record;
+        let mut zips: BTreeMap<&str, Vec<usize>> = BTreeMap::new();
+        for (n, op) in record.operations.iter().enumerate().filter(|(_, op)| !op.zip.is_empty()) {
+            if self.turn[n] && self.failures[n].is_none() {
+                zips.entry(&op.zip).or_default().push(n);
+            }
+        }
+        for (zip, turn) in zips {
+            if job.check().is_err() {
+                turn.iter().for_each(|&n| self.failures[n] = Some(t!("you stopped before its turn").into()));
+                continue;
+            }
+            job.report(Progress { stage: "compressing", completed: self.done, total: record.operations.len() });
+            let mut files = Vec::new();
+            let mut ready = Vec::new();
+            for n in turn {
+                let op = &record.operations[n];
+                match self.check(n) {
+                    Ok(()) if !op.entry.is_empty() => {
+                        files.push(pack::Packing {
+                            from: paths::on_disk(&self.root, &op.source),
+                            entry: op.entry.clone(),
+                            sha256: op.fingerprint.sha256.clone(),
+                            mod_time: op.fingerprint.mod_time,
+                        });
+                        ready.push(n);
+                    }
+                    Ok(()) => self.failures[n] = Some(t!("its zip can't be read").into()),
+                    Err(Failure::File(reason)) => self.failures[n] = Some(reason),
+                    Err(Failure::Stop(e)) => return Err(e),
+                }
+            }
+            if files.is_empty() {
+                continue;
+            }
+            let written = match blocked_parent(&self.root, zip, &mut self.parents) {
+                Some(folder) => Err(t!("{folder} is not a normal folder", folder = folder)),
+                None => {
+                    (self.step)("before pack")?;
+                    let path = paths::on_disk(&self.root, zip);
+                    let made = path.parent().map_or(Ok(()), std::fs::create_dir_all);
+                    let written = made.and_then(|()| pack::add(&path, &files, &pack_temp(&path, &record.id)));
+                    (self.step)("after pack")?;
+                    written.map_err(|e| t!("couldn't compress it: {error}", error = describe(&e)))
+                }
+            };
+            match written {
+                Ok(()) => self.packed.extend(ready),
+                Err(reason) => ready.into_iter().for_each(|n| self.failures[n] = Some(reason.clone())),
+            }
+        }
+        Ok(())
+    }
+
+    /// Takes out of zips what didn't go to the Trash after all, and what an undo brought back.
+    fn unpack(&mut self) {
+        let undo = self.record.undo_of.is_some();
+        let mut zips: BTreeMap<&str, Vec<(&str, &str)>> = BTreeMap::new();
+        for (n, op) in self.record.operations.iter().enumerate().filter(|(_, op)| !op.zip.is_empty()) {
+            let goes = match undo {
+                true => self.failures[n].is_none(),
+                false => self.failures[n].is_some() && self.packed.contains(&n),
+            };
+            if self.turn[n] && goes && pack::is_fine(&op.zip) {
+                zips.entry(&op.zip).or_default().push((&op.entry, &op.fingerprint.sha256));
+            }
+        }
+        for (zip, files) in zips {
+            let path = paths::on_disk(&self.root, zip);
+            if let Err(e) = pack::remove(&path, &files, &pack_temp(&path, &self.record.id)) {
+                self.notes.push(Skipped { path: zip.to_owned(), reason: describe(&e) });
+            }
+        }
     }
 
     /// Moves files to the Trash, or out of it to undo that. Cancelling leaves the rest where it is.
@@ -1265,7 +1571,8 @@ impl<'a> Mover<'a> {
 
     fn trash_one(&mut self, n: usize, op: &Operation) -> std::result::Result<(), Failure> {
         (self.step)("before trash").map_err(Failure::Stop)?;
-        if op.trashed.is_empty() {
+        let zipped = !op.zip.is_empty();
+        if zipped && self.record.undo_of.is_none() || !zipped && op.trashed.is_empty() {
             self.check(n)?;
             let place = trash::put(&paths::on_disk(&self.root, &op.source));
             let place = place.map_err(|e| Failure::File(describe(&e)))?;
@@ -1275,14 +1582,23 @@ impl<'a> Mover<'a> {
             let same = |found: &Fingerprint| {
                 if op.folder { op.fingerprint.inode == found.inode } else { op.fingerprint.same_metadata(found) }
             };
-            if !stat(from).is_ok_and(|found| same(&(&found).into())) {
+            let there = !op.trashed.is_empty() && stat(from).is_ok_and(|found| same(&(&found).into()));
+            if !there && !(zipped && zip_has(&self.root, op)) {
                 return Err(Failure::File(t!("it changed after the preview").into()));
             }
             if let Some(folder) = blocked_parent(&self.root, &op.destination, &mut HashMap::new()) {
                 return Err(Failure::File(t!("{folder} is not a normal folder", folder = folder)));
             }
             let to = paths::on_disk(&self.root, &op.destination);
-            let back = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| trash::take_back(from, &to));
+            let back = to.parent().map_or(Ok(()), std::fs::create_dir_all).and_then(|()| {
+                let zip = || paths::on_disk(&self.root, &op.zip);
+                let (sha256, time) = (&op.fingerprint.sha256, op.fingerprint.mod_time);
+                match there.then(|| trash::take_back(from, &to)) {
+                    Some(Ok(())) => Ok(()),
+                    Some(Err(e)) if !zipped || e.kind() == io::ErrorKind::AlreadyExists => Err(e),
+                    _ => pack::extract(&zip(), &op.entry, &to, sha256, time),
+                }
+            });
             back.map_err(|e| {
                 Failure::File(match e.kind() {
                     io::ErrorKind::AlreadyExists => t!("another file now has its old name").into(),
@@ -1323,21 +1639,22 @@ impl<'a> Mover<'a> {
             if self.failures[n].is_some() {
                 continue;
             }
-            let Some(made) = &op.copied else { continue };
-            let path = paths::on_disk(&self.root, &made.path);
-            // One that was moved or deleted is left to whoever did that.
-            let known = is_elsewhere(&made.path) || paths::validate(&made.path).is_ok();
-            if !known || stat(&path).is_err() {
-                continue;
-            }
-            let reason = match made.untouched(&path) {
-                Ok(true) => trash::put(&path).err().map(|e| describe(&e)),
-                Ok(false) => Some(t!("it changed, so it stays").into()),
-                Err(e) => Some(describe(&e)),
-            };
-            match reason {
-                Some(reason) => self.notes.push(Skipped { path: made.path.clone(), reason }),
-                None => folders.extend(made.folders.iter().cloned()),
+            for made in [&op.copied, &op.converted].into_iter().flatten() {
+                let path = paths::on_disk(&self.root, &made.path);
+                // One that was moved or deleted is left to whoever did that.
+                let known = is_elsewhere(&made.path) || paths::validate(&made.path).is_ok();
+                if !known || stat(&path).is_err() {
+                    continue;
+                }
+                let reason = match made.untouched(&path) {
+                    Ok(true) => trash::put(&path).err().map(|e| describe(&e)),
+                    Ok(false) => Some(t!("it changed, so it stays").into()),
+                    Err(e) => Some(describe(&e)),
+                };
+                match reason {
+                    Some(reason) => self.notes.push(Skipped { path: made.path.clone(), reason }),
+                    None => folders.extend(made.folders.iter().cloned()),
+                }
             }
         }
         // Only the first copy into a folder knows that Sorta made it, and the others are in there until now.
@@ -1410,10 +1727,16 @@ impl<'a> Mover<'a> {
                 None => {
                     let trashed = self.trashed.remove(&n).unwrap_or_else(|| op.trashed.clone());
                     let copied = self.copied.remove(&n).or_else(|| op.copied.clone());
-                    let tags = self.tagged.remove(&n).unwrap_or_default();
-                    let mut op = Operation { trashed, copied, tags, ..op.clone() };
+                    let (tags, untag) = self.tagged.remove(&n).unwrap_or_default();
+                    let mut op = Operation { trashed, copied, tags, untag, ..op.clone() };
+                    if let Some((made, print)) = self.converted.remove(&n) {
+                        op.converted = Some(made);
+                        op.original = Some(std::mem::replace(&mut op.fingerprint, print));
+                        op.size = op.fingerprint.size;
+                    }
                     // On another disk it is a new file, which undo and history have to know.
-                    if op.goes_elsewhere()
+                    // So is one that came out of a zip.
+                    if (op.goes_elsewhere() || self.record.undo_of.is_some() && !op.zip.is_empty())
                         && let Ok(found) = stat(&paths::on_disk(&self.root, &op.destination))
                         && found.device != op.fingerprint.device
                     {
@@ -1571,6 +1894,246 @@ mod tests {
         let found = t.sorta.config(Some(&t.root), &Rules::default()).unwrap();
         assert!(found.config.rules.iter().all(|rule| rule.off));
         assert_eq!(found.warnings.len(), 1);
+    }
+
+    fn compressing(files: &[(&str, &str)], rules: &str) -> (Bench, Plan) {
+        let bench = Bench::new(files);
+        let plan = replan(&bench, rules);
+        (bench, plan)
+    }
+
+    fn replan(bench: &Bench, rules: &str) -> Plan {
+        let request = Request { rules: Rules::Text(format!("rules:\n  - {rules}\n")), max_depth: 0, ..bench.request() };
+        bench.sorta.plan_sort(&request, &Job::default()).unwrap()
+    }
+
+    fn zipped(bench: &Bench, zip: &str) -> Vec<(String, String)> {
+        let file = std::fs::File::open(bench.root.join(zip)).unwrap();
+        let mut archive = zip::ZipArchive::new(file).unwrap();
+        let mut found: Vec<_> = (0..archive.len())
+            .map(|i| {
+                let mut entry = archive.by_index(i).unwrap();
+                let mut text = String::new();
+                std::io::Read::read_to_string(&mut entry, &mut text).unwrap();
+                (entry.name().to_owned(), text)
+            })
+            .collect();
+        found.sort();
+        found
+    }
+
+    fn pair(name: &str, text: &str) -> (String, String) {
+        (name.to_owned(), text.to_owned())
+    }
+
+    const PACK: &str = "{folder: Old, compress: true, catch_all: true}";
+
+    #[test]
+    fn a_rule_compresses_files_and_undo_brings_them_back() {
+        let (bench, plan) = compressing(&[("a.txt", "one"), ("b.txt", "two")], PACK);
+        assert_eq!(plan.operations.len(), 2);
+        assert_eq!(plan.operations[0].reason, "Matches your Old rule, compressed into Old.zip");
+        let changed = stat(&bench.root.join("a.txt")).unwrap().mod_time;
+        let first = bench.apply(&plan).unwrap();
+        assert!(first.skipped.is_empty() && first.notes.is_empty(), "{:?}", first.skipped);
+        assert_eq!(there(&bench), ["Old.zip"]);
+        assert_eq!(zipped(&bench, "Old.zip"), [pair("a.txt", "one"), pair("b.txt", "two")]);
+
+        // The rule never takes its own zip, and later files join it under free names.
+        assert!(replan(&bench, PACK).operations.is_empty());
+        std::fs::write(bench.root.join("a.txt"), "three").unwrap();
+        let second = bench.apply(&replan(&bench, PACK)).unwrap();
+        assert_eq!(zipped(&bench, "Old.zip"), [pair("a 2.txt", "three"), pair("a.txt", "one"), pair("b.txt", "two")]);
+
+        undo(&bench, &second.id);
+        assert_eq!(there(&bench), ["Old.zip", "a.txt"]);
+        assert_eq!(zipped(&bench, "Old.zip"), [pair("a.txt", "one"), pair("b.txt", "two")]);
+        std::fs::remove_file(bench.root.join("a.txt")).unwrap();
+
+        let back = undo(&bench, &first.id);
+        assert!(back.skipped.is_empty() && back.notes.is_empty(), "{:?} {:?}", back.skipped, back.notes);
+        assert_eq!(there(&bench), ["a.txt", "b.txt"]);
+        assert_eq!(std::fs::read_to_string(bench.root.join("a.txt")).unwrap(), "one");
+        assert_eq!(stat(&bench.root.join("a.txt")).unwrap().mod_time, changed);
+    }
+
+    #[test]
+    fn undo_takes_files_out_of_the_zip_if_the_trash_was_emptied() {
+        let (bench, plan) =
+            compressing(&[("a.txt", "one")], "{folder: 'Archive/{year}', compress: true, keywords: [.txt]}");
+        let record = bench.apply(&plan).unwrap();
+        let zip = there(&bench).remove(0);
+        assert!(zip.starts_with("Archive/20") && zip.ends_with(".zip"), "{zip}");
+        std::fs::remove_file(&record.operations[0].trashed).unwrap();
+        let back = undo(&bench, &record.id);
+        assert!(back.skipped.is_empty(), "{:?}", back.skipped);
+        assert_eq!(there(&bench), ["a.txt"]);
+        assert!(!bench.root.join("Archive").exists());
+        assert_eq!(std::fs::read_to_string(bench.root.join("a.txt")).unwrap(), "one");
+    }
+
+    #[test]
+    fn a_file_stays_if_its_zip_is_not_one() {
+        let (bench, plan) = compressing(&[("a.txt", "one"), ("Old.zip", "no zip")], PACK);
+        let record = bench.apply(&plan).unwrap();
+        assert!(record.operations.is_empty());
+        assert_eq!(record.skipped.len(), 1, "{:?}", record.skipped);
+        assert_eq!(there(&bench), ["Old.zip", "a.txt"]);
+        assert_eq!(std::fs::read_to_string(bench.root.join("Old.zip")).unwrap(), "no zip");
+    }
+
+    #[test]
+    fn an_interrupted_compression_loses_no_file() {
+        for stop in ["before pack", "after pack", "before trash", "after trash", "before commit"] {
+            let (bench, plan) = compressing(&[("a.txt", "one")], PACK);
+            let crash = |name: &str| if name == stop { Err(Error::new("crash", "")) } else { Ok(()) };
+            bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &crash, None).unwrap_err();
+            let id = bench.sorta.interrupted().unwrap()[0].id.clone();
+            let record = bench.sorta.recover(&id, &Job::default()).unwrap();
+            assert_eq!(record.status, Status::RolledBack, "{stop}: {:?}", record.warnings);
+            match stop {
+                // The file is in the Trash by then, so the zip keeps it.
+                "after trash" | "before commit" => assert_eq!(zipped(&bench, "Old.zip"), [pair("a.txt", "one")]),
+                _ => assert_eq!(there(&bench), ["a.txt"], "{stop}"),
+            }
+        }
+    }
+
+    #[test]
+    fn a_rule_takes_a_tag_off_and_undo_puts_it_back() {
+        if !crate::HAS_TAGS {
+            return;
+        }
+        let bench = Bench::new(&[("a.txt", "one"), ("b.txt", "two")]);
+        let path = bench.root.join("a.txt");
+        // A disk without room for notes can't be asked.
+        if change_tags(&path, &["Urgent".into(), "Work".into()], true).is_err() {
+            return;
+        }
+        let rules = "{stay: true, catch_all: true, remove_tag: urgent, add_tag: Done}";
+        let plan = replan(&bench, rules);
+        let a = plan.operations.iter().find(|op| op.source == "a.txt").unwrap();
+        assert_eq!((a.kind, &a.tags[..], &a.untag[..]), (Kind::Tag, &["Done".into()][..], &["urgent".into()][..]));
+        let record = bench.apply(&plan).unwrap();
+        assert_eq!(crate::platform::tags(&path), ["Work", "Done"]);
+        assert!(replan(&bench, rules).operations.is_empty());
+
+        let back = undo(&bench, &record.id);
+        let mut tags = crate::platform::tags(&path);
+        tags.sort();
+        assert_eq!(tags, ["Work", "urgent"]);
+        bench.sorta.apply(&bench.sorta.redo_plan(&back.id).unwrap(), None, &Job::default()).unwrap();
+        assert_eq!(crate::platform::tags(&path), ["Work", "Done"], "{:?}", back.notes);
+    }
+
+    const PICTURE: &[u8] = include_bytes!("../../sorta-convert/testdata/half.png");
+
+    fn pictures(names: &[&str], rules: &str) -> (Bench, Plan) {
+        let bench = Bench::new(&[]);
+        std::fs::create_dir_all(&bench.root).unwrap();
+        for name in names {
+            std::fs::write(bench.root.join(name), PICTURE).unwrap();
+        }
+        let request = Request { rules: Rules::Text(format!("rules:\n  - {rules}\n")), max_depth: 0, ..bench.request() };
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        (bench, plan)
+    }
+
+    fn there(bench: &Bench) -> Vec<String> {
+        fn walk(dir: &Path, prefix: &str, out: &mut Vec<String>) {
+            for entry in std::fs::read_dir(dir).unwrap() {
+                let entry = entry.unwrap();
+                let name = format!("{prefix}{}", entry.file_name().to_string_lossy());
+                if entry.path().is_dir() {
+                    walk(&entry.path(), &format!("{name}/"), out);
+                } else {
+                    out.push(name);
+                }
+            }
+        }
+        let mut out = Vec::new();
+        walk(&bench.root, "", &mut out);
+        out.sort();
+        out
+    }
+
+    fn is_jpeg(bench: &Bench, rel: &str) -> bool {
+        std::fs::read(bench.root.join(rel)).unwrap().starts_with(&[0xff, 0xd8, 0xff])
+    }
+
+    fn undo(bench: &Bench, id: &str) -> Record {
+        bench.sorta.apply(&bench.sorta.undo_plan(id).unwrap(), None, &Job::default()).unwrap()
+    }
+
+    #[test]
+    fn a_rule_converts_pictures_and_undo_brings_the_first_ones_back() {
+        let (bench, plan) =
+            pictures(&["a.png", "b.jpg", "c.png"], "{folder: Pics, keywords: [.png, .jpg], convert: jpg}");
+        let to: Vec<_> = plan.operations.iter().map(|op| (op.destination.as_str(), op.convert.as_str())).collect();
+        assert_eq!(to, [("Pics/a.jpg", "jpg"), ("Pics/b.jpg", ""), ("Pics/c.jpg", "jpg")]);
+        assert_eq!(plan.operations[0].reason, "Matches your Pics rule, converted to JPG");
+        let changed = stat(&bench.root.join("a.png")).unwrap().mod_time;
+
+        let record = bench.apply(&plan).unwrap();
+        assert!(record.skipped.is_empty(), "{:?}", record.skipped);
+        assert_eq!(there(&bench), ["Pics/a.jpg", "Pics/b.jpg", "Pics/c.jpg"]);
+        assert!(is_jpeg(&bench, "Pics/a.jpg"));
+        assert_eq!(stat(&bench.root.join("Pics/a.jpg")).unwrap().mod_time / 1000, changed / 1000);
+
+        let back = undo(&bench, &record.id);
+        assert!(back.skipped.is_empty() && back.notes.is_empty(), "{:?} {:?}", back.skipped, back.notes);
+        assert_eq!(there(&bench), ["a.png", "b.jpg", "c.png"]);
+        assert_eq!(std::fs::read(bench.root.join("a.png")).unwrap(), PICTURE);
+    }
+
+    #[test]
+    fn a_taken_name_gets_a_number_and_a_changed_picture_stays() {
+        let (bench, plan) = pictures(&["a.png", "a.jpg"], "{stay: true, keywords: [.png], convert: jpg}");
+        assert_eq!(plan.operations.len(), 1);
+        assert_eq!(plan.operations[0].destination, "a 2.jpg");
+        let record = bench.apply(&plan).unwrap();
+        assert_eq!(there(&bench), ["a 2.jpg", "a.jpg"]);
+
+        std::fs::write(bench.root.join("a 2.jpg"), "edited since").unwrap();
+        let back = undo(&bench, &record.id);
+        assert_eq!(back.notes.len(), 1, "{:?}", back.notes);
+        assert_eq!(there(&bench), ["a 2.jpg", "a.jpg", "a.png"]);
+    }
+
+    #[test]
+    fn a_picture_that_cannot_be_read_stays() {
+        let (bench, _) = pictures(&[], "{folder: Pics, keywords: [.png], convert: jpg}");
+        std::fs::write(bench.root.join("broken.png"), "no picture").unwrap();
+        let request = Request {
+            rules: Rules::Text("rules:\n  - {folder: Pics, keywords: [.png], convert: jpg}\n".into()),
+            max_depth: 0,
+            ..bench.request()
+        };
+        let plan = bench.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let record = bench.apply(&plan).unwrap();
+        assert!(record.operations.is_empty());
+        assert_eq!(record.skipped.len(), 1);
+        assert_eq!(there(&bench), ["broken.png"]);
+    }
+
+    #[test]
+    fn an_interrupted_conversion_loses_no_picture() {
+        for stop in ["before convert", "after convert", "after trash", "before commit"] {
+            let (bench, plan) = pictures(&["a.png"], "{folder: Pics, keywords: [.png], convert: jpg}");
+            let crash = |name: &str| if name == stop { Err(Error::new("crash", "")) } else { Ok(()) };
+            bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &crash, None).unwrap_err();
+            let id = bench.sorta.interrupted().unwrap()[0].id.clone();
+            let record = bench.sorta.recover(&id, &Job::default()).unwrap();
+            assert_eq!(record.status, Status::RolledBack, "{stop}: {:?}", record.warnings);
+            match stop {
+                // The first picture is in the Trash by then, so the new one has to stay.
+                "after trash" | "before commit" => {
+                    assert_eq!(there(&bench), ["Pics/a.jpg"], "{stop}");
+                    assert_eq!(record.skipped.len(), 1, "{stop}");
+                }
+                _ => assert_eq!(there(&bench), ["a.png"], "{stop}"),
+            }
+        }
     }
 
     /// A copy can fail because the disk is full. Here a file is where the folder would be.
@@ -1820,6 +2383,11 @@ mod tests {
                 with: String::new(),
                 trashed: String::new(),
                 run: String::new(),
+                convert: String::new(),
+                converted: None,
+                original: None,
+                zip: String::new(),
+                entry: String::new(),
                 copy: String::new(),
                 copied: None,
                 optional: false,

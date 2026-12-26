@@ -301,6 +301,18 @@ fn fills(rule: &Rule, root: &Path, name: &str) -> bool {
     })
 }
 
+/// Whether a path is the one that `template` means for some date.
+pub(crate) fn is_dated_path(template: &str, path: &str) -> bool {
+    let (mut wanted, mut parts) = (template.split('/'), path.split('/'));
+    loop {
+        match (wanted.next(), parts.next()) {
+            (None, None) => return true,
+            (Some(part), Some(name)) if is_name(part, name) => {}
+            _ => return false,
+        }
+    }
+}
+
 fn has_date(part: &str) -> bool {
     part.contains('{')
 }
@@ -364,6 +376,20 @@ impl Draft {
                 held.push((name, index));
                 continue;
             }
+            // A folder that is left alone keeps what is in it from the rules below. So does a folder with a file
+            // that a rule above leaves alone, because it can't move without it.
+            if self.config.rules[index].leaves() {
+                held.push((name.clone(), index));
+                self.skipped.push(Skipped { path: name, reason: t!("a rule leaves it alone").into() });
+                continue;
+            }
+            let left = self.left.iter().find(|(file, rule)| *rule < index && paths::inside(&name, file).is_some());
+            if let Some((file, _)) = left {
+                let reason = t!("{file} in it is left alone", file = paths::name(file));
+                held.push((name.clone(), index));
+                self.skipped.push(Skipped { path: name, reason });
+                continue;
+            }
             let reason = item.folder.as_ref().and_then(|inside| inside.stays.clone());
             let reason =
                 reason.or_else(|| into.contains(&paths::collision_key(&name)).then(|| t!("files go into it").into()));
@@ -373,7 +399,7 @@ impl Draft {
                 continue;
             }
             let rule = &self.config.rules[index];
-            let missing = || missing_tags(&item.path, &rule.also.tags);
+            let missing = || changes_tags(&item.path, &rule.also);
             let placed: std::result::Result<(String, Kind, String), String> = if rule.trash {
                 Ok((
                     trash::plan_path(&name, &mut trashed),
@@ -409,7 +435,7 @@ impl Draft {
             if kind == Kind::Move && paths::collision_key(&destination) == paths::collision_key(&name) {
                 kind = Kind::Tag;
             }
-            if kind == Kind::Tag && missing().is_empty() {
+            if kind == Kind::Tag && !missing() {
                 continue;
             }
             chosen.push(Candidate {
@@ -420,6 +446,7 @@ impl Draft {
                 group_id: String::new(),
                 rule: Some(index),
                 with: String::new(),
+                convert: None,
             });
         }
 
@@ -470,6 +497,20 @@ impl Draft {
 pub(crate) fn leaving<'a>(operations: impl Iterator<Item = &'a Operation>, folder: &str) -> HashSet<String> {
     let inside = operations.filter(|op| !op.folder && paths::inside(folder, &op.source).is_some());
     inside.flat_map(|op| [op.source.clone(), op.destination.clone()]).collect()
+}
+
+/// The tags of these that a file or folder has.
+pub(crate) fn present_tags(path: &Path, tags: &[String]) -> Vec<String> {
+    if !platform::HAS_TAGS || tags.is_empty() {
+        return Vec::new();
+    }
+    let has: Vec<String> = platform::tags(path).iter().map(|tag| tag.to_lowercase()).collect();
+    tags.iter().filter(|tag| has.contains(&tag.to_lowercase())).cloned().collect()
+}
+
+/// Whether a rule would add or take off a tag.
+pub(crate) fn changes_tags(path: &Path, also: &crate::actions::Extras) -> bool {
+    !missing_tags(path, &also.tags).is_empty() || !present_tags(path, &also.untags).is_empty()
 }
 
 /// The tags that a file or folder doesn't have yet.

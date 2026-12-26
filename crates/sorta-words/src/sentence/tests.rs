@@ -11,10 +11,14 @@ fn say(reading: &Reading, text: &str) -> String {
     flag(said.subfolders == Some(false), "shallow");
     flag(said.trash, "trash");
     flag(said.clean, "clean");
+    flag(said.compress, "compress");
+    flag(said.leave, "leave");
     out.extend(said.folder.as_ref().map(|folder| format!("to={folder}")));
     out.extend(said.split.map(|split| format!("split={split:?}")));
     out.extend(said.copy_to.as_ref().map(|folder| format!("copy={folder}")));
+    out.extend(said.convert.map(|format| format!("convert={}", format.ending())));
     out.extend(said.tags.as_ref().map(|tags| format!("tag={tags}")));
+    out.extend(said.untags.as_ref().map(|tags| format!("untag={tags}")));
     out.extend(said.rename.as_ref().map(|name| format!("rename={name}")));
     out.extend(said.replace.as_ref().map(|(old, new)| format!("replace={old}>{new}")));
     out.extend(said.case.map(|case| format!("case={}", case.as_str())));
@@ -367,6 +371,57 @@ fn english() {
             ("pdfs older than 30 to Old", "Type=.pdf; to=Old; ?older than 30"),
         ],
     );
+}
+
+#[test]
+fn pictures_are_converted() {
+    check(
+        Lang::English,
+        &[
+            ("convert heic to jpg", "Type=.heic; convert=jpg"),
+            ("convert heic files to jpeg and move them to Pictures", "Type=.heic; to=Pictures; convert=jpg"),
+            (
+                "move screenshots to Shots and convert them to JPG",
+                "Name=screenshot, screen shot; to=Shots; convert=jpg",
+            ),
+            ("turn my webp files into png", "Type=.webp; convert=png"),
+        ],
+    );
+    check(Lang::Spanish, &[("convertir heic a jpg", "Type=.heic; convert=jpg")]);
+    check(Lang::German, &[("heic in jpg umwandeln", "Type=.heic; convert=jpg")]);
+    check(Lang::French, &[("convertir les heic en jpg", "Type=.heic; convert=jpg")]);
+    check(Lang::Portuguese, &[("converter heic para jpg", "Type=.heic; convert=jpg")]);
+    check(Lang::Hindi, &[("heic को jpg में बदलें", "Type=.heic; convert=jpg")]);
+    check(Lang::Japanese, &[("heicをjpgに変換", "Type=.heic; convert=jpg")]);
+    check(Lang::Chinese, &[("把heic转成jpg", "Type=.heic; convert=jpg")]);
+}
+
+#[test]
+fn files_are_compressed_left_alone_and_untagged() {
+    check(
+        Lang::English,
+        &[
+            ("compress pdfs older than a year into Old", "Type=.pdf; OlderThan=1 year; compress; to=Old"),
+            ("zip up screenshots into Shots", "Name=screenshot, screen shot; compress; to=Shots"),
+            ("leave pdfs newer than 3 days alone", "Type=.pdf; NewerThan=3 days; leave"),
+            ("screenshots stay where they are", "Name=screenshot, screen shot; leave"),
+            ("don't touch screenshots", "Name=screenshot, screen shot; leave"),
+            ("remove the tag Urgent from pdfs", "Type=.pdf; untag=Urgent"),
+            ("move zips to Archives", "Type=archives; to=Archives"),
+        ],
+    );
+    check(Lang::Spanish, &[("comprimir los PDF en Viejo", "Type=.pdf; compress; to=Viejo")]);
+    check(Lang::German, &[("PDFs in Alt komprimieren", "Type=.pdf; compress; to=Alt")]);
+    check(Lang::French, &[("compresser les pdf dans Ancien", "Type=.pdf; compress; to=Ancien")]);
+    check(Lang::Portuguese, &[("compactar pdf em Antigos", "Type=.pdf; compress; to=Antigos")]);
+    check(Lang::Hindi, &[("pdf को Old में कंप्रेस करें", "Type=.pdf; compress; to=Old")]);
+    check(Lang::Japanese, &[("pdfをOldに圧縮", "Type=.pdf; compress; to=Old")]);
+    check(Lang::Chinese, &[("把pdf压缩到Old", "Type=.pdf; compress; to=Old")]);
+    check(Lang::German, &[("PDFs liegen lassen", "Type=.pdf; leave")]);
+    check(Lang::Spanish, &[("dejar los PDF donde están", "Type=.pdf; leave")]);
+    check(Lang::French, &[("laisser les pdf en place", "Type=.pdf; leave")]);
+    check(Lang::Japanese, &[("pdfはそのまま", "Type=.pdf; leave")]);
+    check(Lang::Chinese, &[("pdf保持不动", "Type=.pdf; leave")]);
 }
 
 #[test]

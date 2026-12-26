@@ -34,7 +34,8 @@ pub fn choices(what: &What, folders: &[String], sites: &[String], tags: &[String
     let known: &[String] = match what {
         What::MoveTo(_) | What::CopyTo(_) => folders,
         What::Places(..) => places,
-        What::TagWith(_) => tags,
+        What::ConvertTo(_) => return vec!["jpg".to_owned(), "png".to_owned()],
+        What::TagWith(_) | What::Untag(_) => tags,
         What::Files(ask, _) => match ask {
             Ask::OlderThan | Ask::NewerThan | Ask::Unused => {
                 return ages().iter().filter_map(|age| age.parse::<Age>().ok()).map(|age| age.words()).collect();

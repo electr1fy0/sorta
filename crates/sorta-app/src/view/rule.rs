@@ -1,7 +1,7 @@
 //! The rule builder: the search, the files that fit, and the rule as a few lines next to them.
 
 use sorta_core::i18n::{Lang, language, tr};
-use sorta_core::{t, tn};
+use sorta_core::{Format, t, tn};
 use std::collections::HashSet;
 use std::ops::Range;
 
@@ -45,8 +45,8 @@ const NARROW: f32 = 380.0;
 const WIDE: f32 = 900.0;
 
 macro_rules! symbol {
-    ($name:ident, $id:literal, $path:literal) => {
-        static $name: Icon = Icon {
+    ($vis:vis $name:ident, $id:literal, $path:literal) => {
+        $vis static $name: Icon = Icon {
             name: $id,
             view: 16.0,
             body: concat!(
@@ -65,6 +65,11 @@ symbol!(
     "M8 2A6 6 0 1 1 8 14A6 6 0 1 1 8 2M2 8H14M8 2C10.5 4.5 10.5 11.5 8 14C5.5 11.5 5.5 4.5 8 2"
 );
 symbol!(SWAP, "sorta-swap", "M2.5 5.5H13M10.5 3L13 5.5L10.5 8M13.5 10.5H3M5.5 8L3 10.5L5.5 13");
+symbol!(
+    TURN,
+    "sorta-convert",
+    "M13 6.5A5.25 5.25 0 0 0 3.5 5.5M3 2.5V5.75H6.25M3 9.5A5.25 5.25 0 0 0 12.5 10.5M13 13.5V10.25H9.75"
+);
 symbol!(BROOM, "sorta-clean", "M8 2V7M4.5 7H11.5L12.5 13.5H3.5L4.5 7ZM6.5 10.5V13.5M9.5 10.5V13.5");
 symbol!(
     LETTERS,
@@ -73,6 +78,9 @@ symbol!(
 );
 symbol!(LABEL, "sorta-tag", "M2.5 2.5H8L13.5 8L8 13.5L2.5 8ZM5.6 5.5V5.6");
 symbol!(PROMPT, "sorta-run", "M2.5 3H13.5V13H2.5V3ZM5 6.25L7 8L5 9.75M8.5 10H11");
+symbol!(NO_LABEL, "sorta-untag", "M2.5 2.5H8L13.5 8L8 13.5L2.5 8ZM6 8H10");
+symbol!(ZIP, "sorta-zip", "M3.5 2.5H12.5V13.5H3.5ZM8 3V4M8 6V7M8 9V10M7 12H9");
+symbol!(pub(super) HOLD, "sorta-leave", "M6 4V12M10 4V12");
 
 fn ask_icon(ask: Ask) -> &'static Icon {
     match ask.field() {
@@ -96,11 +104,15 @@ fn act_icon(act: Act) -> &'static Icon {
         Act::Replace => &SWAP,
         Act::Rename => &super::PENCIL,
         Act::Case => &LETTERS,
+        Act::Convert => &TURN,
         Act::Move => &glyphs::FOLDER,
         Act::Trash => &super::TRASH,
         Act::Copy => &glyphs::COPY,
         Act::Run => &PROMPT,
         Act::Tag => &LABEL,
+        Act::Untag => &NO_LABEL,
+        Act::Compress => &ZIP,
+        Act::Leave => &HOLD,
     }
 }
 
@@ -659,6 +671,8 @@ fn what_will_happen(preview: &Preview, rule: &RuleEditor) -> String {
     let count = ops().filter(|op| rule.is_ticked(&op.source)).count();
     if ops().all(|op| op.kind == Change::Rename) {
         tn!(count, "1 will be renamed", "{n} will be renamed")
+    } else if ops().all(|op| op.kind == Change::Trash && !op.zip.is_empty()) {
+        tn!(count, "1 will be compressed", "{n} will be compressed")
     } else if ops().all(|op| op.kind == Change::Trash) {
         tn!(count, "1 will go to the Trash", "{n} will go to the Trash")
     } else if ops().all(|op| op.kind == Change::Tag) {
@@ -936,6 +950,19 @@ fn case_select(app: &App) -> Select {
         })
 }
 
+fn convert_select(app: &App) -> Select {
+    let options = Format::ALL.map(|format| SelectOption::new(format.ending(), format.name()));
+    Select::options("rule-convert", options)
+        .label(t!("Convert pictures to"))
+        .placement(Placement::BottomStart)
+        .current(app.rule.convert.map(Format::ending))
+        .open_state(&app.rule.convert_menu, |app: &mut App| &mut app.rule.convert_menu)
+        .on_choose(|app: &mut App, id, _| {
+            app.rule.convert = Format::parse(id);
+            app.try_rule();
+        })
+}
+
 /// A text field that is a part of a line.
 fn part(k: &Kit, input: TextInput, key: &str) -> El {
     input
@@ -982,7 +1009,7 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
     let note = |words: &str| small(k, words.to_owned()).wrap().pl(10.0);
     let mut below = None;
     let content = match act {
-        Act::Move => {
+        Act::Move | Act::Compress => {
             let folder = TextInput::new(&rule.folder)
                 .label(t!("Folder"))
                 .placeholder(if rule.stays() { t!("the same folder") } else { t!("Folder name") })
@@ -1003,8 +1030,12 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
                 .key("choose-place");
             // Next to the folder there would be no room for a longer path.
             let refused = app.rule.refused().map(|why| warning(k, why));
-            below = Some(col().w_full().child(row().child(split_select(app).build_trigger(k))).child_if(refused));
-            content.child(verb(t!("Move to"))).child(part(k, folder, "rule-folder")).child(choose)
+            let zipped = (act == Act::Compress)
+                .then(|| note(t!("A zip with this name. The files go to the Trash, so Undo can bring them back.")));
+            let split = row().child(split_select(app).build_trigger(k));
+            below = Some(col().w_full().child(split).child_if(refused).child_if(zipped));
+            let words = if act == Act::Compress { t!("Compress into") } else { t!("Move to") };
+            content.child(verb(words)).child(part(k, folder, "rule-folder")).child(choose)
         }
         Act::Rename => {
             let name = rename::pieces(k, &rule.name)
@@ -1039,7 +1070,22 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
             content
         }
         Act::Case => content.child(case_select(app).build_trigger(k)),
+        Act::Convert => {
+            below = Some(note(t!("The first picture goes to the Trash, so Undo can bring it back.")));
+            content.child(verb(t!("Convert pictures to"))).child(convert_select(app).build_trigger(k))
+        }
         Act::Trash => content.child(verb(tr(act.label()))),
+        Act::Leave => {
+            below = Some(note(t!("These files stay as they are, and the rules below don't get them.")));
+            content.child(verb(tr(act.label())))
+        }
+        Act::Untag => {
+            let empty = TextEdit::default();
+            let tags =
+                TextInput::new(rule.untags.as_ref().unwrap_or(&empty)).label(t!("Tag")).placeholder(t!("Red, Work"));
+            let tags = tags.on_edit(|app: &mut App| app.rule.untags.get_or_insert_default());
+            content.child(verb(t!("Remove the tag"))).child(part(k, tags, "rule-untag"))
+        }
         Act::Tag => {
             let empty = TextEdit::default();
             let tags =
@@ -1222,11 +1268,14 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
     for line in rule.lines.iter().filter(|line| !line.ask.words().is_empty()) {
         words_select(line, rule.folders).build_overlay(k, layer);
     }
-    if rule.moves {
+    if rule.moves || rule.compress {
         split_select(app).build_overlay(k, layer);
     }
     if rule.case.is_some() {
         case_select(app).build_overlay(k, layer);
+    }
+    if rule.has(Act::Convert) {
+        convert_select(app).build_overlay(k, layer);
     }
     if rule.all {
         keep_select(app).build_overlay(k, layer);

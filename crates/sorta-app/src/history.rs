@@ -292,6 +292,9 @@ impl Entry {
 /// The folder that a file went to, as people see it.
 fn place(record: &Record, op: &Operation) -> String {
     match op.kind {
+        Kind::Trash if !op.zip.is_empty() && record.mode != Mode::Undo => {
+            folder_of(record, &format!("{}/{}", op.zip, op.entry))
+        }
         Kind::Trash => t!("the Trash").into(),
         _ => folder_of(record, &op.destination),
     }
@@ -364,9 +367,13 @@ pub fn now(past: &Past, file: usize) -> (&str, String) {
     };
     let (name, became) = whereabouts(past, file, folder);
     let place = became.unwrap_or_else(|| match op.kind {
+        Kind::Trash if !op.zip.is_empty() && record.mode != Mode::Undo => {
+            t!("In {folder}", folder = folder(&format!("{}/{}", op.zip, op.entry)))
+        }
         Kind::Trash => t!("In the Trash").into(),
         Kind::Dedupe => t!("Set aside from {folder}", folder = folder(&op.source)),
         Kind::Tag if !op.tags.is_empty() => t!("Tagged {files}", files = op.tags.join(", ")),
+        Kind::Tag if !op.untag.is_empty() => t!("Removed the tag {tags}", tags = op.untag.join(", ")),
         _ => t!("In {folder}", folder = folder(&op.destination)),
     });
     (name, place)

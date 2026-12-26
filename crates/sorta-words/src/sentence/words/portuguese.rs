@@ -69,6 +69,15 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Split(Split::Day), "por dia|por data|uma pasta por dia|em pastas por dia"),
         (Tag::CopyTo, "copiar para {}|com uma cópia em {}|e guardar uma cópia em {}|guardar uma cópia em {}"),
         (Tag::RenameTo, "renomear para {}|renomear como {}|mudar o nome para {}"),
+        (
+            Tag::ConvertTo,
+            "converter para {}|converter em {}|converta para {}|converte para {}|e converter para {}|converter as para {}",
+        ),
+        (Tag::Convert, "converter|converta|converte|transformar"),
+        (Tag::CompressTo, "compactar em {}|compacte em {}|compactar para {}|zipar em {}|comprimir em {}"),
+        (Tag::Compress, "compactar|compacta|compacte|comprimir|zipar"),
+        (Tag::Leave, "deixar|deixe|deixa|não mover|não mexer|onde estão|no lugar"),
+        (Tag::Untag, "remover a etiqueta {}|remova a etiqueta {}|tirar a etiqueta {}|remover a tag {}"),
         (Tag::Label, "etiquetar como {}|marcar como {}|adicionar a etiqueta {}|adicionar a tag {}"),
         (
             Tag::To,

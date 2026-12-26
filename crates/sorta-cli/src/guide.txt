@@ -61,16 +61,24 @@ What happens
   --move FOLDER                Inside the sorted folder, or a full path such as "~/Archive" (quoted).
                                {year}, {month}, {day} and {date} make folders by the file's date.
   --trash                      To the system's Trash.
+  --compress FOLDER            Into a zip with this name, such as "Old" or "Archive/{year}" for one zip a
+                               year. A zip that is there gets the files too. The files go to the Trash,
+                               and "undo" brings them back and takes them out of the zip.
+  --leave                      Stay as they are. The rules below don't get these files.
   --clean                      Remove "(1)", "copy" and "final_v3" from names. Write dates as 2026-12-22.
   --find TEXT --replace TEXT   Ignores case. With --regex, --replace may use ${1}.
   --rename "{date} {name}"     Build names from blocks. See below.
   --case CASE                  snake, kebab, camel, pascal, upper, lower or title.
+  --convert jpg|png            Turn HEIC, PNG, JPG, TIFF, BMP and WebP pictures into one kind. The new one
+                               goes where the rule sends the file, and the first one to the Trash, so
+                               "undo" can bring it back. Other files are only moved.
   --copy-to FOLDER             Also put a copy there.
   --run 'COMMAND'              Then run it on each file. See below.
   --add-tag Red,Work           Put these Finder tags on it. Mac only.
+  --remove-tag Red             Take these Finder tags off. Mac only.
 
-With new names or tags and no --move or --trash, files stay where they are. A file's ending never
-changes.
+With new names, tags or --convert and nowhere to go, files stay where they are. A file's
+ending only changes with --convert.
 
 In words
   sorta say "PDFs in Downloads to Work" --json

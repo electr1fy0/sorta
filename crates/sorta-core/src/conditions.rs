@@ -280,6 +280,14 @@ impl Conditions {
         [older, unused].into_iter().flatten().filter(|due| *due > look.now.timestamp()).min()
     }
 
+    /// The moment after now from which a file is too old for `newer_than`.
+    pub(crate) fn no_longer_new(&self, file: &FoundFile, look: &Look) -> Option<Timestamp> {
+        let arrived = platform::arrived(&file.path, file.fingerprint.mod_time);
+        let arrived = Timestamp::from_nanosecond(i128::from(arrived)).ok()?;
+        let due = self.newer_than?.after(&arrived.to_zoned(look.now.time_zone().clone()))?;
+        (due > look.now.timestamp()).then_some(due)
+    }
+
     /// Whether it looks for text inside files.
     pub(crate) fn reads_text(&self) -> bool {
         !self.text.is_empty() || !self.not_text.is_empty()

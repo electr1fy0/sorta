@@ -24,6 +24,9 @@ impl Place {
     /// Where one file went, or `None` if it is where it was, or out of sight.
     fn of(op: &Operation, record: &Record) -> Option<Self> {
         match op.kind {
+            Kind::Trash if record.mode != Mode::Undo && !op.zip.is_empty() => {
+                Some(Place::Folder(folder_of(record, &format!("{}/{}", op.zip, op.entry))))
+            }
             Kind::Trash if record.mode != Mode::Undo => Some(Place::Trash),
             Kind::Rename | Kind::Dedupe if record.mode != Mode::Undo => None,
             Kind::Tag => None,
@@ -118,6 +121,9 @@ impl Finished {
             // Such as on a network drive, which has no Trash.
             _ if ops.is_empty() => t!("Nothing changed").to_owned(),
             Mode::Undo => record.summary(),
+            _ if ops.iter().all(|op| !op.zip.is_empty()) => {
+                t!("Compressed {files}", files = crate::rows::items(ops.iter()))
+            }
             _ if ops.iter().all(|op| matches!(op.kind, Kind::Move | Kind::Trash)) => {
                 t!("Moved {files}", files = crate::rows::items(ops.iter()))
             }

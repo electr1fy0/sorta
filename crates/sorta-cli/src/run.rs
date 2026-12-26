@@ -187,6 +187,7 @@ pub fn changes(operations: &[Operation]) -> Vec<Value> {
         json!({
             "id": op.id, "kind": op.kind, "from": op.source, "to": op.destination,
             "size": op.size, "reason": op.reason, "optional": op.optional, "folder": op.folder, "tags": op.tags,
+            "untag": op.untag, "zip": op.zip,
         })
     };
     operations.iter().map(change).collect()
@@ -230,8 +231,10 @@ pub fn describe(plan: &Plan) -> String {
         }
         let heading = match op.kind {
             _ if op.is_extra_copy() => "Extra copies".to_owned(),
+            _ if !op.zip.is_empty() => format!("Into {}", sorta_core::shown(&op.zip)),
             Kind::Tag if op.untag.is_empty() => format!("Gets the tag {tags}"),
-            Kind::Tag => format!("Loses the tag {}", op.untag.join(", ")),
+            Kind::Tag if op.tags.is_empty() => format!("Loses the tag {}", op.untag.join(", ")),
+            Kind::Tag => format!("Gets the tag {}, loses {}", op.tags.join(", "), op.untag.join(", ")),
             _ => sorta_core::shown(folder),
         };
         folders.entry(heading).or_default().push(line);
