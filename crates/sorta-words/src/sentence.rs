@@ -1419,13 +1419,21 @@ fn refuse_negated_verb(text: &str, pieces: &mut [Piece]) {
     }
 }
 
+/// Whether it says how many, and isn't a number that a name can have, such as `2024`.
+fn is_count(word: &str, known: &Known) -> bool {
+    let word = word.to_lowercase();
+    !word.is_empty() && word.len() <= 3 && word.bytes().all(|b| b.is_ascii_digit())
+        || known.langs.iter().any(|lang| lang.numbers.iter().any(|(number, _)| *number == word))
+}
+
 /// What is left out by these words, which must not say something about files, as `the newest` does. The one of many
-/// is left out too: `except invoices` is also about `invoice.pdf`.
+/// is left out too: `except invoices` is also about `invoice.pdf`. A count, as in `all but 3 files`, is no name.
 fn left_out(words: &str, known: &Known) -> Option<String> {
     let words = words.split(", ");
     // Nor is a size a name, as in `menos 5 MB`.
     let sized = |word: &str| size(word, 0).is_some_and(|(end, _)| end == word.len());
-    let one = words.map(|word| (!known.says_small(word) && !sized(word)).then(|| singular(word)));
+    let one =
+        words.map(|word| (!known.says_small(word) && !sized(word) && !is_count(word, known)).then(|| singular(word)));
     one.collect::<Option<Vec<_>>>().map(|words| words.join(", "))
 }
 
@@ -2061,6 +2069,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
             // With `or`, they would have to add files.
             && words.chars().filter(|c| in_word(*c)).count() > 1
             && !known.says_small(words)
+            && !is_count(words, known)
             // The `6 months` of `1 year and 6 months` is no name.
             && !known.langs.iter().any(|lang| age(text, at.start, lang).is_some())
             && size(text, at.start).is_none()

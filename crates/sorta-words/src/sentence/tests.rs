@@ -1062,3 +1062,18 @@ fn a_word_left_out_is_never_one_that_says_what_to_leave() {
         ],
     );
 }
+
+#[test]
+fn a_count_is_not_a_name() {
+    // `all but 3 files` once trashed every file without a 3 in its name.
+    check(
+        Lang::English,
+        &[
+            ("trash all but 3 files", "trash; ?3"),
+            ("trash all pdfs except 2", "Type=.pdf; trash; ?2"),
+            ("keep 3 pdfs and trash the rest", "Type=.pdf; Every=; trash; ?3"),
+            ("trash pdfs except 2024", "Type=.pdf; NotName=2024; trash"),
+        ],
+    );
+    check_bar(Lang::English, &[("trash all but one pdf", "Type=.pdf; trash; ?one")]);
+}

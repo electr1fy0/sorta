@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- "trash all but 3 files" is not understood, instead of trashing every file without a 3 in its name.
 - `trash PDFs without “invoice” in the name` and `without invoice or receipt in the name` keep those files, instead of looking for the quotes or the `or` in the name and trashing them. `not named work` is about names, and no longer about the Work folder.
 - When a file can't be taken off its disk after it was copied to another one, the reason says where the copy is.
 - "keep PDFs and trash the rest" leaves the PDFs, instead of trashing them with everything else.
