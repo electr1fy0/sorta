@@ -458,6 +458,20 @@ fn the_cross_empties_a_search() {
 }
 
 #[test]
+fn a_long_message_wraps_and_leaves_room_to_close_it() {
+    let mut ui = Ui::open();
+    let words = "Couldn't open the folder picker: no XDG desktop portal FileChooser is available".repeat(2);
+    ui.rt.update(|app, _| app.notice = Some(words.clone()));
+    ui.wait();
+    let tree = ui.rt.accessibility_tree();
+    let close = tree.nodes.iter().find(|(_, node)| node.author_id() == Some("close-message"));
+    let close = close.unwrap().1.bounds().unwrap();
+    let said = tree.nodes.iter().filter(|(_, node)| node.value().or(node.label()) == Some(&words));
+    let right = said.filter_map(|(_, node)| node.bounds()).map(|bounds| bounds.x1).fold(0.0, f64::max);
+    assert!(right > 0.0 && right <= close.x0, "the words end at {right}, the cross starts at {}", close.x0);
+}
+
+#[test]
 fn a_folder_is_sorted_and_put_back() {
     let mut ui = Ui::open();
     assert!(ui.has("beach.jpg"), "a preview moved something");

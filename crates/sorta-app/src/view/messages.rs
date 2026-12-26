@@ -101,7 +101,11 @@ fn toast(k: &Kit, content: El) -> El {
 fn said(k: &Kit, words: &str, symbol: Option<Color>, forget: fn(&mut App)) -> El {
     let role = if symbol.is_some() { "alert" } else { "status" };
     let symbol = symbol.map(|color| icon(&glyphs::WARNING, 16.0).color(color));
-    let words = row().role(role).shrink().child(text(words.to_owned()).font(k.ty.ui).color(k.c.text_base).wrap());
+    let words = row()
+        .role(role)
+        .shrink()
+        .min_w(0.0)
+        .child(text(words.to_owned()).font(k.ty.ui).color(k.c.text_base).wrap().shrink().min_w(0.0));
     toast(k, row().child_if(symbol).child(words).child(close(k, forget)))
 }
 
@@ -170,7 +174,11 @@ fn folder_error(app: &App, k: &Kit) -> Option<El> {
     let error = folder.error.as_ref().filter(|_| folder.unreadable().is_none())?;
     let again = Button::new(t!("Try again")).on_press(|app: &mut App| app.preview()).build(k).key("try-again");
     let mark = icon(&glyphs::WARNING, 16.0).color(k.c.danger.fg);
-    let words = row().role("alert").shrink().child(text(error.clone()).font(k.ty.ui).color(k.c.text_base).wrap());
+    let words = row()
+        .role("alert")
+        .shrink()
+        .min_w(0.0)
+        .child(text(error.clone()).font(k.ty.ui).color(k.c.text_base).wrap().shrink().min_w(0.0));
     let close = close(k, |app| app.folder.error = None);
     Some(toast(k, row().child(mark).child(words).child(again).child(close)).key("error"))
 }
