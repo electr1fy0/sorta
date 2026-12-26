@@ -1,5 +1,5 @@
 <!doctype html>
-<!-- Describes Sorta 0.19.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
+<!-- Describes Sorta 0.20.0. Words from the app are in <b class="ui">, so they are easy to find when the app changes. -->
 <html lang="en">
 <head>
 <meta charset="utf-8">
@@ -184,6 +184,8 @@ footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; g
 .to svg { width: 22px; height: 17px; }
 
 /* Cards, so that a list of things reads at a glance. */
+.fold h4 { margin-top: 20px; font-size: 14px; font-weight: 600; }
+.fold h4 + .tiles { margin-top: 0; padding-top: 10px; }
 dl.tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 240px), 1fr)); gap: 8px; margin-top: 14px; }
 .tiles > div { padding: 13px 15px 14px; background: var(--panel); border-radius: 14px; box-shadow: inset 0 0 0 1px #ffffff14; }
 .tiles dt, .tiles dd { display: block; padding: 0; border: 0; }
@@ -330,7 +332,7 @@ header nav a { white-space: nowrap; }
   <article class="fold">
     <h3>By download</h3>
     <p>The <a href="https://github.com/electr1fy0/sorta/releases/latest">latest release</a> has the same app as a <code>.dmg</code> for macOS, a setup program for Windows, and a <code>.deb</code> and an <code>.AppImage</code> for Linux. A Mac <a href="#mac-warning">blocks it the first time</a>.</p>
-    <p>The <code>.deb</code> has the command in it. With the others, add it in <b class="ui">Settings</b>: choose <b class="ui">Install</b> next to <b class="ui">The sorta command</b>.</p>
+    <p>The <code>.deb</code> has the command in it. With the others, add it in <b class="ui">Settings</b>, under <b class="ui">Integrations</b>: choose <b class="ui">Install</b> next to <b class="ui">The sorta command</b>.</p>
   </article>
 </section>
 
@@ -339,7 +341,7 @@ header nav a { white-space: nowrap; }
   <article>
     <h3>Sort your first folder</h3>
     <ol class="steps" role="list">
-      <li>Pick a folder on the left. Downloads and Desktop are already there. For another one, choose <b class="ui">Add folder…</b> or drop it on the window.</li>
+      <li>Pick a folder on the left. Downloads and Desktop are already there. For another one, press <b>+</b> next to <b class="ui">Folders</b> or drop it on the window.</li>
       <li>The first time, Sorta asks how it should be sorted: <b class="ui">By type</b>, <b class="ui">By month</b> or <b class="ui">Start empty</b>. If you deleted all templates, there is nothing to choose from: press <b class="ui">New rule</b>, or <b class="ui">Only show the files</b>.</li>
       <li>Look at the list. It shows which folder each file will go to. Nothing has moved yet.</li>
       <li>Untick what should stay. Click a folder in the list to see its files.</li>
@@ -366,21 +368,38 @@ header nav a { white-space: nowrap; }
   </article>
   <article class="fold" id="settings" data-words="settings preferences options configure dark mode light theme autostart startup login updates version">
     <h3>Everything in Settings</h3>
-    <p>Open <b class="ui">Settings</b> in the sidebar, or press <kbd>⌘ ,</kbd> or <kbd>Ctrl ,</kbd>.</p>
+    <p>Open <b class="ui">Settings</b> in the sidebar, or press <kbd>⌘ ,</kbd> or <kbd>Ctrl ,</kbd>. On a Mac they open in a window of their own. They have four parts: <b class="ui">General</b>, <b class="ui">Appearance</b>, <b class="ui">Integrations</b> and <b class="ui">About</b>.</p>
+    <h4>General</h4>
     <dl class="tiles">
-      <div><dt><b class="ui">Sort from any app</b></dt><dd>The keys that open <a href="#typing">the typing bar</a>. Backspace turns them off.</dd></div>
-      <div><dt><b class="ui">Sort renamed files</b></dt><dd>Sorts a file in a watched folder again when you rename it. Off at first.</dd></div>
       <div><dt><b class="ui">Open at login</b></dt><dd>Starts Sorta with your computer.</dd></div>
+      <div><dt><b class="ui">Sort renamed files</b></dt><dd>Sorts a file in a watched folder again when you rename it. Off at first.</dd></div>
       <div><dt><b class="ui">Right-click menu</b></dt><dd>On Windows and Linux, <a href="#right-click">Sort with Sorta</a> on folders.</dd></div>
       <div><dt><b class="ui">Dropped files</b></dt><dd>Where <a href="#drop">dropped files</a> from elsewhere go.</dd></div>
-      <div><dt><b class="ui">Setup</b></dt><dd><b class="ui">Run again</b> shows the first launch once more.</dd></div>
-      <div><dt><b class="ui">Theme</b></dt><dd><b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</dd></div>
-      <div><dt><b class="ui">Language</b></dt><dd>The computer’s, or <a href="#language">one you pick</a>.</dd></div>
+      <div><dt><b class="ui">Sort from any app</b></dt><dd>The keys that open <a href="#typing">the typing bar</a>. Backspace turns them off.</dd></div>
       <div><dt><b class="ui">Keyboard shortcuts</b></dt><dd><b class="ui">Show</b> lists them.</dd></div>
-      <div><dt><b class="ui">Guide</b></dt><dd><b class="ui">Open help</b> opens this page. So does <kbd>F1</kbd> on Windows and Linux.</dd></div>
+      <div><dt><b class="ui">Setup</b></dt><dd><b class="ui">Run again</b> shows the first launch once more.</dd></div>
+    </dl>
+    <h4>Appearance</h4>
+    <dl class="tiles">
+      <div><dt><b class="ui">Theme</b></dt><dd><b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</dd></div>
+      <div><dt><b class="ui">Accent color</b></dt><dd>The color of ticks, switches and marked words.</dd></div>
+      <div><dt><b class="ui">App icon</b></dt><dd>On a Mac and Windows, one of <a href="#looks">five versions</a> of the icon.</dd></div>
+      <div><dt><b class="ui">Language</b></dt><dd>The computer’s, or <a href="#language">one you pick</a>.</dd></div>
+    </dl>
+    <h4>Integrations</h4>
+    <dl class="tiles">
       <div><dt><b class="ui">Skill for AI agents</b></dt><dd><a href="#agents">A prompt for your agent.</a></dd></div>
       <div><dt><b class="ui">The sorta command</b></dt><dd><b class="ui">Install</b> puts it in your terminal.</dd></div>
-      <div><dt><b class="ui">Update automatically</b></dt><dd>Below it are your version and <b class="ui">Check now</b>.</dd></div>
+    </dl>
+    <h4>About</h4>
+    <dl class="tiles">
+      <div><dt><b class="ui">Check now</b></dt><dd>Looks for a new version, next to the one you have.</dd></div>
+      <div><dt><b class="ui">Update automatically</b></dt><dd>Off, Sorta stays as it is until you check.</dd></div>
+      <div><dt><b class="ui">Help</b></dt><dd>Opens this page. So does <kbd>F1</kbd> on Windows and Linux.</dd></div>
+      <div><dt><b class="ui">What’s new</b></dt><dd>What each version added.</dd></div>
+      <div><dt><b class="ui">Report a problem</b></dt><dd>Tells us on GitHub.</dd></div>
+      <div><dt><b class="ui">Website</b></dt><dd>trysorta.app.</dd></div>
+      <div><dt><b class="ui">Source code</b></dt><dd>Sorta on GitHub.</dd></div>
     </dl>
   </article>
 </section>
@@ -403,7 +422,7 @@ header nav a { white-space: nowrap; }
   </article>
   <article>
     <h3>Files under “No rule yet”</h3>
-    <p>No rule fits these files, so they stay where they are. To give them a place, make a rule with <b class="ui">New rule</b> on the <b class="ui">Rules</b> page, or move them by hand.</p>
+    <p>No rule fits these files, so they stay where they are. To give them a place, press <b class="ui">Rules</b> above the list and make one with <b class="ui">New rule</b>, or move them by hand.</p>
   </article>
   <article class="fold" id="preview">
     <h3>Look at a file first</h3>
@@ -441,7 +460,7 @@ header nav a { white-space: nowrap; }
   </article>
   <article class="fold">
     <h3>All folders at once</h3>
-    <p>With two folders or more, <b class="ui">All folders</b> is at the top of the sidebar. It shows what is waiting in every folder, and one button moves it all. Each folder goes by its own rules. A folder without rules asks for them, and the others don’t wait for it.</p>
+    <p>With two folders or more, <b class="ui">All folders</b> is at the top of the sidebar. It shows what is waiting in every folder, and one button moves it all. Each folder goes by its own rules. A folder without rules asks for them, and the others don’t wait for it. Each folder’s line has a <b class="ui">Rules</b> button.</p>
     <p>The search there looks through every folder, so you can move, rename or trash what it finds in one go. A folder that you name is made inside the folder each file is in.</p>
     <p>Type <code>copies</code> to find the same file in different folders. Those aren’t ticked until you choose a folder under <b class="ui">Keep the one in</b>, or tick them yourself.</p>
     <p>One <b class="ui">Undo</b> takes it all back. If a folder or its disk can’t be reached, the others still go back, and Sorta says what stayed.</p>
@@ -629,7 +648,7 @@ header nav a { white-space: nowrap; }
   </div>
   <article class="fold">
     <h3>Every folder has its own</h3>
-    <p>A rule says which files go to which folder. Each of your folders has its own rules, so changing them never changes another folder. Choose <b class="ui">Rules</b> in the sidebar and pick the folder next to <b class="ui">Rules for</b>, or choose <b class="ui">Rules</b> at the top of a folder.</p>
+    <p>A rule says which files go to which folder. Each of your folders has its own rules, so changing them never changes another folder. Open a folder’s rules with <b class="ui">Rules</b> above its files, or on the folder’s line in <b class="ui">All folders</b>. Press it again to go back to the files. Next to <b class="ui">Rules for</b> you can pick another folder.</p>
     <p>A new folder has no rules until you <a href="#sort">choose how to sort it</a>. If you come from version 0.10.0 or older, each folder got a copy of the rules it went by, so your files are sorted as before.</p>
   </article>
   <article>
@@ -945,7 +964,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
     <h3>Go back in time</h3>
     <p>On a folder’s page, press the button with the backward clock or <kbd>⌘ Y</kbd> (<kbd>Ctrl Y</kbd>). Drag the slider to see how the folder looked before earlier sorts. Nothing moves while you look.</p>
     <p><b class="ui">Put files back</b> makes the folder look that way again. <b class="ui">Undo</b> right after sorts the files again.</p>
-    <p>Only what Sorta moved goes back. Files that arrived later stay where they are, and a file that can’t return is drawn with a dashed line and says why.</p>
+    <p>Only what Sorta moved goes back, and files that arrived later stay where they are. The picture shows the files that would go back, then those that can’t, with a dashed line and the reason. The rest are counted in one line. When there are too many to draw, press the line that says how many more: it lists them all by folder.</p>
   </article>
   <article class="fold" id="one-file">
     <h3>Put back just one file</h3>
@@ -1196,7 +1215,7 @@ sorta apply TOKEN --only ID,ID</pre>
   <article>
     <h3>Let your agent sort</h3>
     <p>Sorta has no AI of its own. If you use an AI agent, it can work with Sorta for you, and you can still undo what it did.</p>
-    <p>In <b class="ui">Settings</b>, choose <b class="ui">Copy setup prompt</b> next to <b class="ui">Skill for AI agents</b>, and paste it into your agent. The agent adds the Sorta skill itself. Then just ask, for example: “Sort my Downloads, and give the screenshots names that say what’s in them.”</p>
+    <p>In <b class="ui">Settings</b>, under <b class="ui">Integrations</b>, choose <b class="ui">Copy setup prompt</b> next to <b class="ui">Skill for AI agents</b>, and paste it into your agent. The agent adds the Sorta skill itself. Then just ask, for example: “Sort my Downloads, and give the screenshots names that say what’s in them.”</p>
     <p>The skill stays right after updates, because it sends the agent to the guide that comes with the <code>sorta</code> command. <b class="ui">Copy setup prompt</b> installs the command if it is missing.</p>
   </article>
   <article>
@@ -1211,7 +1230,7 @@ sorta apply TOKEN --only ID,ID</pre>
   <article>
     <h3>Sorta updates itself</h3>
     <p>New versions download in the background, and Sorta shows how far one is. It switches to them the next time it starts, or when you choose <b class="ui">Restart to update</b>. The <code>sorta</code> command is updated with it.</p>
-    <p>To look for one now, choose <b class="ui">Check now</b> in <b class="ui">Settings</b>, or on a Mac <b class="ui">Check for Updates…</b> in the Sorta menu at the top of the screen. You can turn updates off there too.</p>
+    <p>To look for one now, choose <b class="ui">Check now</b> in <b class="ui">Settings</b>, under <b class="ui">About</b>, or on a Mac <b class="ui">Check for Updates…</b> in the Sorta menu at the top of the screen. You can turn updates off there too.</p>
   </article>
   <article>
     <h3>Update by hand</h3>
@@ -1360,7 +1379,7 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
   </article>
   <article class="fold" id="contact">
     <h3>Something else</h3>
-    <p>Tell us on <a href="https://github.com/electr1fy0/sorta/issues">GitHub</a>. Say what you did, what happened, and which version you have. It is at the bottom of <b class="ui">Settings</b>.</p>
+    <p>Tell us on <a href="https://github.com/electr1fy0/sorta/issues">GitHub</a>. Say what you did, what happened, and which version you have. Both are in <b class="ui">Settings</b>, under <b class="ui">About</b>: <b class="ui">Report a problem</b>, and the version above it.</p>
   </article>
 </section>
 

@@ -49,7 +49,7 @@ themselves after that. You can turn that off in Settings, and update with `sorta
 program, a `.deb` and an `.AppImage`. macOS blocks a copy downloaded in a browser the first time,
 because it isn't signed with an Apple certificate. Allow it under System Settings > Privacy &
 Security. To add the command from the `.dmg`, setup program or `.AppImage`, open Settings in Sorta and
-choose **Install**.
+choose **Install** under Integrations.
 
 To get only the command, download the `sorta_…` archive for your system, or build it:
 
@@ -161,7 +161,7 @@ rules:
     keywords: [invoice, receipt]
 ```
 
-**Never touch**, on the Rules page, leaves your own files alone. Unfinished downloads, lock files and
+**Rules**, above a folder's files, opens its rules. **Never touch** there leaves your own files alone. Unfinished downloads, lock files and
 system files are always left alone.
 
 A rule's folder can also be anywhere else, such as `~/Pictures` or an external disk. Write it in full.

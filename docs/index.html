@@ -173,6 +173,7 @@ h1 { font-size: min(12.4vw, calc(var(--v) * 9)); letter-spacing: -.03em; line-he
 .app .lights { left: calc(20 * var(--u)); top: calc(18.5 * var(--u)); display: flex; gap: calc(9 * var(--u)); }
 .app .lights i { width: calc(11 * var(--u)); height: calc(11 * var(--u)); border-radius: 50%; background: #3a3b3f; }
 .app .bar b { left: 0; right: 0; top: calc(14 * var(--u)); text-align: center; color: #eff0f2; }
+.app .bar .rules { right: calc(80 * var(--u)); top: calc(14 * var(--u)); }
 .app .pane { position: relative; margin: calc(48 * var(--u)) calc(8 * var(--u)) calc(8 * var(--u)) 0; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; background: #1c1d20; border-radius: calc(8 * var(--u)); box-shadow: inset 0 0 0 1px var(--edge); overflow: hidden; }
 .app .top { display: flex; gap: calc(8 * var(--u)); padding: calc(12 * var(--u)) calc(24 * var(--u)); }
 .app .top > * { flex: none; display: flex; align-items: center; gap: calc(6 * var(--u)); height: calc(28 * var(--u)); padding: 0 calc(12 * var(--u)); border-radius: calc(6 * var(--u)); box-shadow: inset 0 0 0 1px #ffffff14; white-space: nowrap; }
@@ -652,7 +653,7 @@ header nav a { white-space: nowrap; }
     <div class="window">
       <div class="scene">
       <div class="pictured"><div class="app" id="app" role="group" aria-label="The Sorta app, to try out: the files in a folder, and where each will move to">
-        <div class="bar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><b>Desktop</b><span style="right: calc(16 * var(--u))"><svg viewBox="0 0 16 16"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg></span></div>
+        <div class="bar" aria-hidden="true"><span class="lights"><i></i><i></i><i></i></span><b>Desktop</b><span class="rules">Rules</span><span style="right: calc(44 * var(--u))"><svg viewBox="0 0 16 16"><path d="M2 8A6 6 0 1 0 8 2A6.5 6.5 0 0 0 3.5 3.83L2 5.33M2 2V5.33H5.33M8 4.67V8L10.67 9.33"/></svg></span><span style="right: calc(16 * var(--u))"><svg viewBox="0 0 16 16"><path d="M1.5 13.5V3.5H6L7.5 5H13.5V7.5M1.5 13.5L3.5 7.5H15L13 13.5H1.5Z"/></svg></span></div>
         <div aria-hidden="true"></div>
         <div class="pane">
           <div class="top"><button type="button"><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M14 14L10.35 10.35M6.89 11.78A4.89 4.89 0 1 0 6.89 2A4.89 4.89 0 1 0 6.89 11.78Z"/></svg><span>Find files to move, rename or clear out</span></button></div>
@@ -1948,6 +1949,9 @@ Put back 10 files.</span></pre>
     const count = (word) => ({ a: 1, an: 1, one: 1, two: 2, three: 3, four: 4, five: 5, six: 6, ten: 10, "a few": 3, "a couple of": 2 })[word?.toLowerCase()] ?? parseFloat((word ?? "1").replace(",", "."));
     const days = (many, each) => count(many) * { hour: 1 / 24, day: 1, week: 7, month: 30, year: 365 }[each.toLowerCase()];
     const mega = (many, each) => count(many) * { kb: .001, mb: 1, gb: 1000 }[each.toLowerCase()];
+    const newer = (many, each) => { const than = days(many, each); return { on: "age", fit: (file) => file.days <= than }; };
+    // A rule only asks how long ago, so "last week" takes today's files too. The app sends none of those to the Trash.
+    const vague = /^(?:from )?last (?:week|month|year)(?:[’']s)?$/i;
     const kind = (words, fit) => [words, () => ({ on: "kind", fit })];
     const older = (many, each) => { const than = days(many, each); return { on: "age", fit: (file) => file.days > than }; };
     const name = (quoted, plain) => { const word = (quoted ?? plain).trim().toLowerCase(); return { on: "name", fit: (file) => file.name.includes(word) }; };
@@ -1958,7 +1962,9 @@ Put back 10 files.</span></pre>
       [`(?:older than|more than|over|from more than) ${n} ${unit}(?: old| ago)?`, older],
       [`${n} ${unit} (?:old|or older)`, older],
       [`(?:that )?(?:i haven[’']t|not|haven[’']t) (?:been )?(?:opened|used) (?:in|for) ${n} ${unit}`, older],
-      [`(?:newer than|younger than|less than|under|(?:from|in) the (?:last|past)|from last|last)(?: ${n})? ${unit}(?:[’']s| old| ago)?`, (many, each) => { const than = days(many, each); return { on: "age", fit: (file) => file.days <= than }; }],
+      [`(?:newer than|younger than|(?:from|in) the (?:last|past)|from last)(?: ${n})? ${unit}(?:[’']s| old| ago)?`, newer],
+      [`(?:less than|under) ${n} ${unit} old`, newer],
+      [`last ${unit}(?:[’']s)?`, (each) => newer(undefined, each)],
       [`(?:over|larger than|bigger than|more than|above|at least) ${n} ?(kb|mb|gb)`, (many, each) => { const than = mega(many, each); return { on: "size", fit: (file) => file.size > than }; }],
       [`(?:under|smaller than|less than|below) ${n} ?(kb|mb|gb)`, (many, each) => { const than = mega(many, each); return { on: "size", fit: (file) => file.size < than }; }],
       [`(?:that |which )?(?:say|mention|have the text)s? ${told}|(?:saying|mentioning) ${told}`, (...words) => { const word = words.find(Boolean).trim().toLowerCase(); return { on: "text", fit: (file) => file.says.includes(word) }; }],
@@ -1976,7 +1982,7 @@ Put back 10 files.</span></pre>
       ["move|sort|put|files?|all|the|any|my|these|those|them|that are|which are|that|which|are|is|please|i want to|also|and|or|then|a|an", () => ({})],
     ].map(([words, make]) => [new RegExp(`(?:${words})(?![\\p{L}\\d])`, "iuy"), make]);
     return (text) => {
-      const said = { asks: {}, unused: [], to: "", trash: false, split: "" };
+      const said = { asks: {}, unused: [], to: "", trash: false, split: "" }, recent = [];
       for (let at = 0; at < text.length;) {
         const gap = /[\s,.;]+/y;
         gap.lastIndex = at;
@@ -1988,6 +1994,7 @@ Put back 10 files.</span></pre>
           if (!found) continue;
           const { on, fit, ...does } = make(...found.slice(1));
           if (on) (said.asks[on] ??= []).push(fit);
+          if (vague.test(found[0])) recent.push([at, words.lastIndex]);
           Object.assign(said, does);
           end = words.lastIndex;
           break;
@@ -1998,6 +2005,7 @@ Put back 10 files.</span></pre>
         }
         at = end;
       }
+      if (said.trash) said.unused.push(...recent), said.unused.sort((a, b) => a[0] - b[0]);
       const asks = Object.values(said.asks);
       // "Images and videos" are either of them. Everything else has to be true at once.
       said.fits = (file) => asks.length > 0 && asks.every((some) => some.some((fit) => fit(file)));
