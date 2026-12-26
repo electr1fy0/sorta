@@ -524,6 +524,7 @@ impl Sorta {
                     group_id: String::new(),
                     rule: None,
                     with: String::new(),
+                    convert: None,
                 }),
                 Some(Err(reason)) => draft.skipped.push(Skipped { path: file.rel.clone(), reason }),
                 _ => draft.unmatched.push(file.rel.clone()),
@@ -846,6 +847,7 @@ impl Sorta {
                 group_id: String::new(),
                 rule: None,
                 with: String::new(),
+                convert: None,
             });
         }
         draft.add(candidates, job)?;
@@ -883,6 +885,11 @@ impl Sorta {
 }
 
 /// Checks a folder name from a rule.
+/// Whether the rule turns this file into another kind of picture.
+fn converting(rule: &Rule, file: &FoundFile) -> bool {
+    rule.also.convert.is_some_and(|format| sorta_convert::applies(&file.rel, format))
+}
+
 pub(crate) fn rule_folder(folder: &str) -> Result<String> {
     let found = if crate::is_elsewhere(folder) { elsewhere::tidy(folder) } else { inside(folder) };
     found.ok_or_else(|| {
@@ -1268,6 +1275,7 @@ impl Draft {
                 group_id: String::new(),
                 rule,
                 with: String::new(),
+                convert: None,
             });
         }
         let mut trashed = BTreeSet::new();
@@ -1301,7 +1309,7 @@ impl Draft {
                 ))
             } else if rule.stay {
                 let named = rule.names.changes_nothing() || rule.has_named(&file.rel);
-                if named && !request.names.contains_key(&file.rel) {
+                if named && !request.names.contains_key(&file.rel) && !converting(rule, &file) {
                     Ok((file.rel.clone(), Kind::Tag, t!("Matches a rule for tags").to_owned()))
                 } else {
                     // It gets its new name later. Without one it is taken out again.
@@ -1325,14 +1333,19 @@ impl Draft {
                 if paths::collision_key(destination) == paths::collision_key(&file.rel));
             let mut placed = placed;
             let tagging = !missing_tags(&file.path, &rule.also.tags).is_empty();
-            if there && !tagging {
+            if there && !tagging && !converting(rule, &file) {
                 continue;
             }
             if let Ok((destination, kind, reason)) = &mut placed {
                 if there {
-                    (*destination, *kind) = (file.rel.clone(), Kind::Tag);
-                    *reason = t!("Matches a rule for tags").to_owned();
-                } else if *kind == Kind::Tag && !tagging {
+                    // A picture to convert gets its new ending later, and keeps the rule's reason.
+                    if !converting(rule, &file) {
+                        (*destination, *kind) = (file.rel.clone(), Kind::Tag);
+                        *reason = t!("Matches a rule for tags").to_owned();
+                    } else {
+                        destination.clone_from(&file.rel);
+                    }
+                } else if *kind == Kind::Tag && !tagging && !converting(rule, &file) {
                     continue;
                 }
             }
@@ -1348,6 +1361,7 @@ impl Draft {
                         group_id,
                         rule: Some(index),
                         with: String::new(),
+                        convert: None,
                     });
                 }
                 Err(reason) => {
@@ -1448,10 +1462,12 @@ impl Draft {
             }
         }
         candidates.retain(|item| !refused.contains(&item.file.rel));
+        let format_of = |rule: usize| self.config.rules[rule].also.convert;
+        crate::actions::convert::plan(candidates, format_of, &mut self.skipped);
         // A new name that is the old one is no change, unless there is a tag to add.
         let rules = &self.config.rules;
         candidates.retain_mut(|item| {
-            if item.kind != Kind::Rename || item.destination != item.file.rel {
+            if item.kind != Kind::Rename || item.destination != item.file.rel || item.convert.is_some() {
                 return true;
             }
             item.kind = Kind::Tag;
@@ -1496,6 +1512,9 @@ impl Draft {
                 op.reason = t!("{reason}, and gets the tag {tags}", reason = op.reason, tags = op.tags.join(", "));
             }
             let Some(also) = also.get(&op.source) else { continue };
+            if let Some(format) = also.convert.filter(|_| !op.convert.is_empty()) {
+                op.reason = t!("{reason}, converted to {format}", reason = op.reason, format = format.name());
+            }
             if let Some(command) = also.run.as_ref().filter(|_| op.kind != Kind::Trash) {
                 op.run.clone_from(command);
                 op.reason = t!("{reason}, then your command runs", reason = op.reason);

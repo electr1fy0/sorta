@@ -1187,5 +1187,19 @@
   "Use as a name": "按名称查找",
   "Without subfolders": "不含子文件夹",
   "What the words mean": "这些词的意思",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "规则只查找{folder}。要查找其他文件夹，请使用快捷栏。"
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "规则只查找{folder}。要查找其他文件夹，请使用快捷栏。",
+  "a rule for folders can't convert them": "文件夹规则不能转换它们",
+  "couldn't convert it: {error}": "无法转换：{error}",
+  "{reason}, converted to {format}": "{reason}，转换为 {format}",
+  "the first picture is no longer in the Trash": "第一张图片已不在废纸篓中",
+  "the first picture is in the Trash, and only you can put it back from there": "第一张图片在废纸篓中，只有你能把它放回原处",
+  "Convert pictures": "转换图片",
+  "Convert pictures to": "图片转换为",
+  "The first picture goes to the Trash, so Undo can bring it back.": "第一张图片会移到废纸篓，因此可以撤销找回。",
+  "Convert to {format}": "转换为 {format}",
+  "Converts to {format}": "会转换为 {format}",
+  "Convert {files} to {format}.": "将{files}转换为 {format}。",
+  "Rename {files} and convert them to {format}.": "重命名{files}并将其转换为 {format}。",
+  ", as {format}": "，格式为 {format}",
+  "Convert to": "转换为"
 }

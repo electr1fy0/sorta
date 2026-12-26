@@ -17,6 +17,7 @@ use crate::conditions::{Age, Conditions, Look};
 use crate::names::{Pattern as NamePattern, Recipe, Replace};
 use crate::scan::FoundFile;
 use crate::{Error, Result, paths};
+use sorta_convert::Format;
 
 /// The ready-made rules by kind of file.
 pub const DEFAULT: &str = include_str!("default_config.yaml");
@@ -331,6 +332,7 @@ impl Rule {
         [&mut self.only_if.tags, &mut self.only_if.not_tags, &mut self.also.tags].into_iter().for_each(tidy);
         if self.trash {
             self.also.tags.clear();
+            self.also.convert = None;
         }
         if self.folders {
             self.subfolders = false;
@@ -344,7 +346,8 @@ impl Rule {
             check_dates(&folder).map_err(|e| Error::new("invalid_config", e))?;
             self.also.copy_to = Some(folder);
         }
-        if self.stay && (self.trash || self.names.changes_nothing() && self.also.tags.is_empty()) {
+        let stays_the_same = self.names.changes_nothing() && self.also.tags.is_empty() && self.also.convert.is_none();
+        if self.stay && (self.trash || stays_the_same) {
             return Err(Error::new("invalid_config", t!("a rule for files that stay needs to change their names")));
         }
         if self.stay && (self.also.copy_to.is_some() || self.also.run.is_some()) {
@@ -387,6 +390,9 @@ impl Rule {
             || only_if.extra_copy;
         if about_files {
             return Some(t!("a rule for folders can ask their name, size, age, tags and what they hold"));
+        }
+        if self.also.convert.is_some() {
+            return Some(t!("a rule for folders can't convert them"));
         }
         let extras = self.also.copy_to.is_some() || self.also.run.is_some();
         extras.then_some(t!("a rule for folders can't copy them or run a command"))
@@ -655,6 +661,9 @@ impl Config {
             if let Some(pattern) = &rule.names.pattern {
                 out += &format!("    rename: {}\n", scalar(pattern.as_str()));
             }
+            if let Some(format) = rule.also.convert {
+                out += &format!("    convert: {}\n", format.ending());
+            }
             if let Some(folder) = &rule.also.copy_to {
                 out += &format!("    copy_to: {}\n", scalar(folder));
             }
@@ -856,6 +865,7 @@ struct YamlRule {
     rename: Option<String>,
     #[serde(default)]
     copy_to: Option<String>,
+    convert: Option<String>,
     #[serde(default)]
     run: Option<String>,
     #[serde(default)]
@@ -912,7 +922,7 @@ enum Words {
     Many(Vec<Option<String>>),
 }
 
-const RULE_FIELDS: [&str; 34] = [
+const RULE_FIELDS: [&str; 35] = [
     "has_no_type",
     "only_has",
     "has_type",
@@ -939,6 +949,7 @@ const RULE_FIELDS: [&str; 34] = [
     "clean",
     "rename",
     "copy_to",
+    "convert",
     "run",
     "trash",
     "older_than",
@@ -1159,7 +1170,13 @@ fn parse_yaml(text: &str) -> Result<Config> {
                 continue;
             }
         };
-        if stay && names.changes_nothing() && tags.is_empty() {
+        let convert = rule.convert.filter(|format| !format.trim().is_empty() && !trash);
+        let format = convert.as_deref().and_then(Format::parse);
+        if convert.is_some() && format.is_none() {
+            config.warnings.push(format!("rule {n}: it can only convert to jpg or png, skipping"));
+            continue;
+        }
+        if stay && names.changes_nothing() && tags.is_empty() && format.is_none() {
             config.warnings.push(format!("rule {n}: its files stay and get no new names, skipping"));
             continue;
         }
@@ -1177,7 +1194,7 @@ fn parse_yaml(text: &str) -> Result<Config> {
             config.warnings.push(format!("rule {n}: {e}, skipping"));
             continue;
         }
-        let mut also = Extras { copy_to, run, tags };
+        let mut also = Extras { convert: format, copy_to, run, tags };
         if stay && (also.copy_to.is_some() || also.run.is_some()) {
             config.warnings.push(format!("rule {n}: its files stay, so it doesn't copy or run anything"));
             (also.copy_to, also.run) = (None, None);

@@ -57,6 +57,7 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         (Tag::Split(Split::Day), "按日期|按天|每天一个文件夹"),
         (Tag::CopyTo, "复制到{}|并复制到{}|在{}保留副本|备份到{}"),
         (Tag::RenameTo, "重命名为{}|改名为{}"),
+        (Tag::ConvertTo, "转换为{}|转换成{}|转成{}|转为{}|并转换为{}|并转成{}"),
         (Tag::Label, "加上{}标签|添加{}标签|标记为{}|打上{}标签"),
         (
             Tag::To,

@@ -232,7 +232,7 @@ A name can take `{found date}`, the first date written in the file, and `{after:
 
 ## What a rule does besides moving
 
-A rule moves its files, trashes them or only renames them. One that moves or trashes can also keep a copy elsewhere (`copy_to`) and
+A rule moves its files, trashes them or only renames them. It can also convert pictures (below). One that moves or trashes can also keep a copy elsewhere (`copy_to`) and
 run a command (`run`). Each hangs off a move in the plan, so the preview, the checks and undo work
 as before. Files that only go along with another one get none of it.
 
@@ -245,6 +245,21 @@ as before. Files that only go along with another one get none of it.
 - **A command runs only if this exact text was allowed on this computer** (`commands.json` in Sorta's data).
   Rules files can come from anywhere, also inside a downloaded folder. Typing a command into the builder or at a
   terminal allows it.
+
+## Converting pictures
+
+A rule with `convert: jpg` or `png` writes a new picture where it sends the file, and moves the first one to the
+system's Trash (`sorta-core/src/actions/convert.rs`, the converting itself in `sorta-convert`). The new picture
+is written under a temporary name, and the first one leaves only once it is there. Undo takes the first one out of
+the Trash and sends the new one there, unless someone changed it, in which case it stays.
+
+- If the Trash is emptied first, Undo can't bring the picture back, and the new one stays.
+- A Mac converts with `sips`. Windows and Linux use the `image` crate, and for HEIC the system's codecs or
+  libheif or ImageMagick. A file that can't be converted stays where it is, with the reason.
+- Files that aren't pictures of another kind are only moved. So are GIFs, animated PNG and WebP, TIFF with
+  several pages, and files that only go along with another one.
+- What is see-through turns white in a JPEG (on a Mac this is up to `sips`).
+- The date a photo was taken, its camera, place and colors go along. Redo after an undo doesn't convert again.
 
 ## Files that people move themselves
 

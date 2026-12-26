@@ -420,6 +420,7 @@ impl Draft {
                 group_id: String::new(),
                 rule: Some(index),
                 with: String::new(),
+                convert: None,
             });
         }
 

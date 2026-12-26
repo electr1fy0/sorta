@@ -1187,5 +1187,19 @@
   "Use as a name": "Utiliser comme nom",
   "Without subfolders": "Sans sous-dossiers",
   "What the words mean": "Ce que veulent dire les mots",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "Une règle ne cherche que dans {folder}. Pour d’autres dossiers, utilisez la barre."
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "Une règle ne cherche que dans {folder}. Pour d’autres dossiers, utilisez la barre.",
+  "a rule for folders can't convert them": "une règle pour les dossiers ne peut pas les convertir",
+  "couldn't convert it: {error}": "conversion impossible : {error}",
+  "{reason}, converted to {format}": "{reason}, converti en {format}",
+  "the first picture is no longer in the Trash": "la première image n’est plus dans la corbeille",
+  "the first picture is in the Trash, and only you can put it back from there": "la première image est dans la corbeille, et vous seul pouvez la remettre en place",
+  "Convert pictures": "Convertir les images",
+  "Convert pictures to": "Convertir les images en",
+  "The first picture goes to the Trash, so Undo can bring it back.": "La première image va à la corbeille, pour qu’Annuler puisse la récupérer.",
+  "Convert to {format}": "Convertir en {format}",
+  "Converts to {format}": "Convertit en {format}",
+  "Convert {files} to {format}.": "Convertir {files} en {format}.",
+  "Rename {files} and convert them to {format}.": "Renommer {files} et les convertir en {format}.",
+  ", as {format}": ", en {format}",
+  "Convert to": "Convertir en"
 }

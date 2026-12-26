@@ -1,0 +1,17 @@
+[package]
+name = "sorta-convert"
+description = "Pictures saved as JPEG or PNG, on this computer"
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+license.workspace = true
+
+# A Mac does this with `sips`, which comes with it.
+[target.'cfg(not(target_os = "macos"))'.dependencies]
+image = { version = "0.25", default-features = false, features = ["bmp", "jpeg", "png", "tiff", "webp"] }
+
+[target.'cfg(windows)'.dependencies]
+windows = { version = "0.62", features = ["Foundation", "Graphics_Imaging", "Storage", "Storage_Streams"] }
+
+[dev-dependencies]
+tempfile = "3"

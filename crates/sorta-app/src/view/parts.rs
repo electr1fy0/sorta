@@ -44,6 +44,7 @@ fn says(app: &App, host: Host, what: &What) -> (String, String) {
         }
         What::MoveTo(folder) => (t!("Move to").to_owned(), sorta_core::shown(folder)),
         What::CopyTo(folder) => (t!("Copy to").to_owned(), sorta_core::shown(folder)),
+        What::ConvertTo(format) => (t!("Convert to").to_owned(), format.name().to_owned()),
         What::Trash => (String::new(), tr(Act::Trash.label()).to_owned()),
         What::TagWith(tags) => (t!("Tag").to_owned(), tags.clone()),
         What::RenameTo(pattern) => (t!("Rename").to_owned(), pattern.clone()),

@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+### Added
+
+- A rule can convert HEIC, PNG, JPG, TIFF, BMP and WebP pictures to JPG or PNG. The first picture goes to the Trash, and **Undo** brings it back. You can also type it, as in "convert heic to jpg", or use `--convert jpg`.
+
 ## 0.18.0
 
 The ⌘K bar says plainly what it will do, and large folders are faster.

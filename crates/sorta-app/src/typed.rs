@@ -33,6 +33,7 @@ pub struct Form {
     case: Option<sorta_core::case::Case>,
     renames: bool,
     name: String,
+    convert: Option<sorta_core::Format>,
     copy_to: Option<String>,
     run: Option<String>,
 }
@@ -89,6 +90,7 @@ impl RuleEditor {
             case: self.case,
             renames: self.renames,
             name: self.name.pattern(),
+            convert: self.convert,
             copy_to: text(&self.copy_to),
             run: text(&self.run),
         }
@@ -115,6 +117,7 @@ impl RuleEditor {
             regex: *regex,
         });
         self.name = NameField::new(&form.name, self.name.kind);
+        self.convert = form.convert;
         (self.copy_to, self.run) = (edit(&form.copy_to), edit(&form.run));
     }
 
@@ -124,7 +127,7 @@ impl RuleEditor {
             if !self.folders {
                 // A rule about folders has nothing that only files have.
                 self.lines.retain(|line| line.ask.fits(true));
-                (self.copy_to, self.run, self.subfolders) = (None, None, false);
+                (self.convert, self.copy_to, self.run, self.subfolders) = (None, None, None, false);
             }
             self.turn_to(true);
         }
@@ -184,6 +187,10 @@ impl RuleEditor {
         if let Some(case) = said.case {
             self.set(Act::Case, true);
             self.case = Some(case);
+        }
+        if let Some(format) = said.convert {
+            self.set(Act::Convert, true);
+            self.convert = self.convert.map(|_| format);
         }
         if let Some(folder) = &said.copy_to {
             self.set(Act::Copy, true);

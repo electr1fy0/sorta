@@ -69,6 +69,11 @@ pub(super) const LEXICON: Lexicon = Lexicon {
             "kopie in {}|mit einer kopie in {}|und eine kopie in {}|kopieren nach {}|kopiere nach {}|sichern in {}|nach {} kopieren|in {} kopieren|in den ordner {} kopieren|auf den {} kopieren",
         ),
         (Tag::RenameTo, "umbenennen in {}|in {} umbenennen"),
+        (
+            Tag::ConvertTo,
+            "in {} konvertieren|in {} umwandeln|zu {} konvertieren|konvertiere in {}|konvertieren in {}|umwandeln in {}|und in {} umwandeln|und in {} konvertieren",
+        ),
+        (Tag::Convert, "konvertiere|konvertier|wandle|wandel"),
         (Tag::Label, "taggen als {}|taggen mit {}|mit {} taggen|den tag {} hinzufügen"),
         (
             Tag::To,

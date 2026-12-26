@@ -1187,5 +1187,19 @@
   "Use as a name": "Usar como nome",
   "Without subfolders": "Sem subpastas",
   "What the words mean": "O que as palavras querem dizer",
-  "A rule looks in {folder} only. To look in other folders, use the bar.": "Uma regra só procura em {folder}. Para outras pastas, use a barra."
+  "A rule looks in {folder} only. To look in other folders, use the bar.": "Uma regra só procura em {folder}. Para outras pastas, use a barra.",
+  "a rule for folders can't convert them": "uma regra para pastas não pode convertê-las",
+  "couldn't convert it: {error}": "não foi possível converter: {error}",
+  "{reason}, converted to {format}": "{reason}, convertido para {format}",
+  "the first picture is no longer in the Trash": "a primeira imagem já não está na Lixeira",
+  "the first picture is in the Trash, and only you can put it back from there": "a primeira imagem está na Lixeira, e só você pode tirá-la de lá",
+  "Convert pictures": "Converter imagens",
+  "Convert pictures to": "Converter imagens para",
+  "The first picture goes to the Trash, so Undo can bring it back.": "A primeira imagem vai para a Lixeira, para que Desfazer possa trazê-la de volta.",
+  "Convert to {format}": "Converter para {format}",
+  "Converts to {format}": "Converte para {format}",
+  "Convert {files} to {format}.": "Converter {files} para {format}.",
+  "Rename {files} and convert them to {format}.": "Renomear {files} e convertê-los para {format}.",
+  ", as {format}": ", como {format}",
+  "Convert to": "Converter para"
 }
