@@ -3718,3 +3718,37 @@ fn a_folder_to_copy_into_is_checked_in_every_searched_folder() {
     assert_eq!(rule.refused_in("Backup"), None);
     assert!(rule.refused_in("~/.ssh").is_some());
 }
+
+#[test]
+fn all_folders_moves_nothing_from_a_list_that_is_being_read_again() {
+    let mut app = scenes::demo();
+    let downloads = app.settings.folders[0].path.clone();
+    app.open_all();
+    app.settle();
+    assert!(app.is_all_ready());
+    // Someone says never to touch any of them, and goes back.
+    app.open_rules(Some(downloads.clone()));
+    app.settle();
+    app.rules.ignore = TextEdit::new("*.pdf");
+    app.save_ignore();
+    app.open_all();
+    // Return comes before the folders are read again.
+    app.apply_all();
+    app.settle();
+    assert!(downloads.join("Invoice April.pdf").exists());
+}
+
+#[test]
+fn a_partial_list_from_before_a_choice_moves_nothing() {
+    let mut ui = Ui::open();
+    let app = ui.app_mut();
+    // Files are still being read for the list on screen.
+    let plan = app.folder.plan.as_mut().unwrap();
+    plan.pending.push("Invoice April.pdf".into());
+    app.folder.work = Some(crate::state::Work::new("Reading".into()).0);
+    assert!(app.is_ready());
+    app.choose_folder("Invoice April.pdf", "Elsewhere");
+    app.apply();
+    app.settle();
+    assert!(ui.downloads.join("Invoice April.pdf").exists());
+}

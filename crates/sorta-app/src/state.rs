@@ -171,6 +171,8 @@ const MANY: usize = 10;
 pub struct Folder {
     pub path: PathBuf,
     pub plan: Option<Plan>,
+    /// The list is from before the folder is read again, so nothing is moved by it.
+    pub(crate) stale: bool,
     pub rows: Vec<Row>,
     /// Changes whenever the list has to be drawn again.
     pub version: u64,
@@ -919,6 +921,7 @@ impl App {
             ..Request::default()
         };
         let cancel = self.start(label);
+        self.folder.stale = self.folder.plan.is_some();
         self.run(move |sorta, link| {
             let progress = folder_reporter(link.clone(), request_number);
             let job = Job { cancelled: Some(&cancel), progress: Some(&progress) };
@@ -942,10 +945,16 @@ impl App {
                         app.load_templates();
                         app.show(None);
                     }
-                    Ok(plan) if app.cannot_go(&plan) => {}
+                    // The list is the one from before the choice, which is what holds now.
+                    Ok(plan) if app.cannot_go(&plan) => app.folder.stale = false,
                     Ok(plan) => {
                         app.folder.asks = false;
                         app.show(Some(plan));
+                    }
+                    // Stopped before anything new was there.
+                    Err(e) if e.code == "cancelled" && app.folder.stale => {
+                        app.show(None);
+                        app.folder.error = Some(t!("Not read yet").into());
                     }
                     Err(e) if e.code == "cancelled" => {}
                     Err(e) if e.code == "invalid_folder" && app.can_unchoose() => {
@@ -991,6 +1000,7 @@ impl App {
         let unchecked = left_out.map(|op| op.id.clone()).collect();
         folder.unchecked = unchecked;
         folder.plan = plan;
+        folder.stale = false;
         self.pictures.look_again();
         self.redraw_rows();
         self.look_ahead();
@@ -1329,13 +1339,13 @@ impl App {
     /// Whether the files on screen can be changed now. While some are still being read, the others can: a
     /// plan has no changes for a file until it is sure.
     pub fn is_ready(&self) -> bool {
-        (self.folder.work.is_none() || self.is_reading()) && self.selected() > 0
+        !self.folder.stale && (self.folder.work.is_none() || self.is_reading()) && self.selected() > 0
     }
 
     /// Whether the list is up, but files are still being read for it.
     pub fn is_reading(&self) -> bool {
         let waiting = self.folder.plan.as_ref().is_some_and(|plan| !plan.pending.is_empty());
-        waiting && self.folder.work.is_some() && !self.is_applying()
+        waiting && !self.folder.stale && self.folder.work.is_some() && !self.is_applying()
     }
 
     /// Makes the checked changes.

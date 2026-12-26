@@ -22,8 +22,17 @@ pub struct Part {
     /// What is ticked and what is open, as on the folder's own page.
     pub list: Folder,
     pub found: Found,
+    /// The list is from before the folder is read again, so nothing is moved by it.
+    stale: bool,
     /// Its lines are hidden.
     pub closed_up: bool,
+}
+
+impl Part {
+    /// Whether the list is what the folder and its rules say now.
+    fn is_current(&self) -> bool {
+        self.found == Found::Ready && !self.stale
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -145,7 +154,7 @@ impl All {
 
     /// The changes that would be made now, as a plan and what is picked of it for each folder.
     fn picked(&self) -> Vec<(Plan, HashSet<String>)> {
-        let ready = self.parts.iter().filter(|part| part.found == Found::Ready);
+        let ready = self.parts.iter().filter(|part| part.is_current());
         let picked = ready.filter_map(|part| {
             let plan = part.list.plan.as_ref()?;
             let ids = plan.operations.iter().map(|op| op.id.clone()).filter(|id| !part.list.unchecked.contains(id));
@@ -158,12 +167,12 @@ impl All {
     pub fn selected(&self) -> usize {
         let count =
             |part: &Part| part.list.plan.as_ref().map_or(0, |plan| plan.operations.len() - part.list.unchecked.len());
-        self.parts.iter().filter(|part| part.found == Found::Ready).map(count).sum()
+        self.parts.iter().filter(|part| part.is_current()).map(count).sum()
     }
 
     /// What the main button says.
     pub fn action(&self) -> String {
-        let ticked = self.parts.iter().filter(|part| part.found == Found::Ready).flat_map(|part| {
+        let ticked = self.parts.iter().filter(|part| part.is_current()).flat_map(|part| {
             let operations = part.list.plan.iter().flat_map(|plan| &plan.operations);
             operations.filter(|op| !part.list.unchecked.contains(&op.id))
         });
@@ -263,10 +272,12 @@ impl App {
                         root: String::new(),
                         list: Folder { path: path.clone(), ..Default::default() },
                         found: Found::Reading,
+                        stale: false,
                         closed_up: false,
                     },
                 };
                 part.root.clone_from(root);
+                part.stale = true;
                 part
             })
             .collect();
@@ -298,7 +309,7 @@ impl App {
                     app.folder.work = None;
                     // Cancelled ones have nothing to say.
                     for part in &mut app.all.parts {
-                        if part.found == Found::Reading {
+                        if part.found == Found::Reading || part.stale {
                             part.found = Found::Not(t!("Not read yet").into());
                         }
                     }
@@ -318,7 +329,7 @@ impl App {
         list.unchecked = left_out.map(|op| op.id.clone()).collect();
         list.plan = plan;
         list.ruleless = ruleless;
-        part.found = found;
+        (part.found, part.stale) = (found, false);
         self.all.resolve_names();
         self.pictures.look_again();
         self.all.redraw();
