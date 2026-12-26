@@ -5,6 +5,7 @@
 ### Fixed
 
 - `trash PDFs without “invoice” in the name` and `without invoice or receipt in the name` keep those files, instead of looking for the quotes or the `or` in the name and trashing them. `not named work` is about names, and no longer about the Work folder.
+- When a file can't be taken off its disk after it was copied to another one, the reason says where the copy is.
 - "keep PDFs and trash the rest" leaves the PDFs, instead of trashing them with everything else.
 - On a Mac, system folders reached as `/System/Volumes/Data/…` are refused like the usual spelling, and so is
   `/private/var/db`.

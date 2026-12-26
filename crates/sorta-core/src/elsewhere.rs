@@ -239,8 +239,15 @@ pub(crate) fn move_across(
         .take_while(|folder| stat(folder).is_ok_and(|found| found.device == disk))
         .for_each(sync_folder);
     // The copy is complete and stays if the original can't go, so the reason has to say where it is.
-    finish_move(from, to, &original, &published)
-        .map_err(|e| io::Error::new(e.kind(), format!("{e} ({})", to.display())))
+    finish_move(from, to, &original, &published).map_err(|e| {
+        // Who shows the reason has a text of their own for this, which wouldn't name the copy.
+        match e.kind() {
+            io::ErrorKind::PermissionDenied => {
+                io::Error::other(format!("{} ({})", t!("you don't have permission to move it"), to.display()))
+            }
+            kind => io::Error::new(kind, format!("{e} ({})", to.display())),
+        }
+    })
 }
 
 // Claim the old name before checking its contents. A replacement at the original
@@ -454,6 +461,25 @@ mod tests {
         let mut left: Vec<_> = std::fs::read_dir(temp.path()).unwrap().map(|one| one.unwrap().file_name()).collect();
         left.sort();
         assert_eq!(left, ["a", "c"]);
+    }
+
+    #[test]
+    fn the_reason_names_a_copy_that_stays() {
+        use std::os::unix::fs::PermissionsExt;
+
+        let temp = tempfile::tempdir().unwrap();
+        let (kept, to) = (temp.path().join("kept"), temp.path().join("copy"));
+        std::fs::create_dir(&kept).unwrap();
+        std::fs::write(kept.join("a"), "one").unwrap();
+        let mode = |mode| std::fs::set_permissions(&kept, std::fs::Permissions::from_mode(mode)).unwrap();
+        mode(0o555);
+        let moved = super::move_across(&kept.join("a"), &to, |_| Ok(()));
+        mode(0o755);
+        // Root may move it anyway.
+        if let Err(e) = moved {
+            assert!(e.to_string().ends_with(&format!("({})", to.display())), "{e}");
+            assert!(to.exists() && kept.join("a").exists());
+        }
     }
 
     #[test]
