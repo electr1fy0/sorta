@@ -1584,6 +1584,10 @@ impl<'a> Mover<'a> {
             }
             let written = match blocked_parent(&self.root, zip, &mut self.parents) {
                 Some(folder) => Err(t!("{folder} is not a normal folder", folder = folder)),
+                // A link may have appeared since the preview.
+                None if crate::places::is_trusted(&paths::on_disk(&self.root, zip)) => {
+                    Err(crate::places::reason(&crate::shown(zip)))
+                }
                 None => {
                     (self.step)("before pack")?;
                     let path = paths::on_disk(&self.root, zip);
@@ -3479,10 +3483,18 @@ mod tests {
                 std::fs::write(away.path().join("new/a.txt"), "a").unwrap();
             }
             let id = bench.sorta.interrupted().unwrap()[0].id.clone();
-            let record = bench.sorta.recover(&id, &Job::default()).unwrap();
+            let mut record = bench.sorta.recover(&id, &Job::default()).unwrap();
+            if crash_at == 1 {
+                // Nothing proves that Sorta made that copy, so both are kept for someone to look at.
+                assert_eq!(record.status, Status::NeedsAttention);
+                assert!(away.path().join("new/a.txt").exists() && bench.root.join("a.txt").exists());
+                std::fs::remove_file(away.path().join("new/a.txt")).unwrap();
+                record = bench.sorta.recover(&id, &Job::default()).unwrap();
+            }
             assert_eq!(record.status, Status::RolledBack, "{:?}", record.warnings);
             assert_eq!(bench.tree(), before, "step {crash_at}");
-            assert!(!away.path().join("new").exists(), "step {crash_at}");
+            // The empty folder that was made for the copy above is the test's own.
+            assert!(crash_at == 1 || !away.path().join("new").exists(), "step {crash_at}");
         }
     }
 

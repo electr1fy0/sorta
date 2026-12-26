@@ -539,6 +539,17 @@ impl Rule {
         self.only_if.why_not(file, self.subfolders, look).is_none()
     }
 
+    /// Why [`Config::rule_for`] wouldn't take a file with this name, or `None` if it would. With `fit: any` the
+    /// name or the other conditions can be enough.
+    pub(crate) fn why_not_file(&self, file: &FoundFile, name: &str, look: &Look) -> Option<String> {
+        let lower = name.to_lowercase();
+        if !self.matches(name, &lower) {
+            return self.why_not(name);
+        }
+        let asks = !self.is_settled(name, &lower);
+        asks.then(|| self.only_if.why_not(file, self.subfolders, look).map(str::to_owned)).flatten()
+    }
+
     /// Why a name doesn't fit, or `None` if it does.
     pub(crate) fn why_not(&self, filename: &str) -> Option<String> {
         if self.only_if.any {
@@ -712,6 +723,9 @@ impl Config {
             }
             if !rule.also.tags.is_empty() {
                 out += &format!("    add_tag: [{}]\n", list(rule.also.tags.clone()));
+            }
+            if !rule.also.untags.is_empty() {
+                out += &format!("    remove_tag: [{}]\n", list(rule.also.untags.clone()));
             }
             if rule.off {
                 out += "    priority: -1\n";
@@ -1122,7 +1136,7 @@ fn parse_yaml(text: &str) -> Result<Config> {
     for (n, mut rule) in yaml.rules.unwrap_or_default().into_iter().enumerate() {
         let trash = rule.trash.unwrap_or_default();
         // A misspelled condition must never send more files to the Trash.
-        let misspelled = trash && unknown.get(n).copied().unwrap_or_default();
+        let misspelled = trash && unknown.as_ref().is_none_or(|unknown| unknown.get(n).copied().unwrap_or_default());
         let n = n + 1;
         if misspelled {
             config.warnings.push(format!("rule {n}: it is for the Trash and has a field Sorta doesn't know, skipping"));
@@ -1151,7 +1165,9 @@ fn parse_yaml(text: &str) -> Result<Config> {
         if rule.catch_all.unwrap_or_default() {
             matchers.push(Matcher::new(Pattern::CatchAll));
         }
-        let mut broken = false;
+        let (mut broken, mut broke_a_not) = (false, false);
+        let not = |text: &String| text.starts_with('!');
+        let written = texts(rule.keywords.clone()).chain(texts(rule.regex.clone())).filter(not).count();
         let keywords = texts(rule.keywords).map(|text| Matcher::parse(&text));
         let regexes = texts(rule.regex).map(|text| {
             let (negate, source) = match text.strip_prefix('!') {
@@ -1169,13 +1185,17 @@ fn parse_yaml(text: &str) -> Result<Config> {
                 }
             }
         }
+        if broken {
+            broke_a_not = matchers.iter().filter(|matcher| matcher.negate).count() < written;
+        }
         let mut words: Vec<_> = match match_all {
             true => matchers.into_iter().map(|matcher| vec![matcher]).collect(),
             false => vec![matchers],
         };
         words.retain(|words| !words.is_empty());
         // A rule can have only conditions, but losing a word must not make it take every file.
-        let mut lost = words.is_empty() && broken || trash && broken;
+        // Nor when it loses one of the words that all have to fit, or one that keeps files out.
+        let mut lost = broken && (trash || match_all || broke_a_not || words.is_empty());
         for list in rule.all_of.unwrap_or_default() {
             let list = condition_words("all_of", Some(list));
             let list = list.and_then(|list| list.iter().map(|text| Matcher::parse(text)).collect());
@@ -1286,16 +1306,16 @@ fn has_unknown_fields(text: &str) -> bool {
         return false;
     };
     top.keys().any(|key| ![TOP_RULE_WINS, "rules", "ignore"].contains(&key.as_str()))
-        || unknown_in_rules(text).contains(&true)
+        || unknown_in_rules(text).is_some_and(|rules| rules.contains(&true))
 }
 
-/// Which rules have a field that Sorta doesn't know.
-fn unknown_in_rules(text: &str) -> Vec<bool> {
+/// Which rules have a field that Sorta doesn't know, or nothing if the fields can't be told.
+fn unknown_in_rules(text: &str) -> Option<Vec<bool>> {
     let unknown =
         |rule: &Value| rule.as_object().is_some_and(|rule| rule.keys().any(|key| !RULE_FIELDS.contains(&key.as_str())));
-    let file: Option<Value> = serde_saphyr::from_str(text).ok();
-    let rules = file.as_ref().and_then(|file| file.get("rules")?.as_array());
-    rules.map(|rules| rules.iter().map(unknown).collect()).unwrap_or_default()
+    let file: Value = serde_saphyr::from_str(text).ok()?;
+    let rules = file.get("rules").and_then(Value::as_array);
+    Some(rules.map(|rules| rules.iter().map(unknown).collect()).unwrap_or_default())
 }
 
 fn is_comment(line: &str) -> bool {
@@ -1699,4 +1719,33 @@ nonsense
         assert_eq!(config.ignore, ["node_modules"]);
         assert_eq!(config.warnings.len(), 1);
     }
+
+    #[test]
+    fn saving_keeps_the_tags_a_rule_removes() {
+        let config = Config::parse("rules:\n  - {stay: true, keywords: [.pdf], remove_tag: [Red]}").unwrap();
+        let again = Config::parse(&config.to_yaml()).unwrap();
+        assert_eq!(again.rules[0].also.untags, ["Red"]);
+    }
+
+    #[test]
+    fn a_rule_that_lost_a_word_never_takes_more_files() {
+        for rule in [
+            "{folder: A, keywords: [.pdf, 'regex(('], match: all}",
+            "{folder: A, keywords: [.pdf, '!regex((']}",
+            "{folder: A, keywords: [.pdf], regex: ['!(']}",
+        ] {
+            let config = Config::parse(&format!("rules:\n  - {rule}")).unwrap();
+            assert!(config.rules.is_empty(), "{rule}");
+        }
+        // Losing one of several words that are each enough only takes fewer.
+        let config = Config::parse("rules:\n  - {folder: A, keywords: [.pdf, 'regex((']}").unwrap();
+        assert_eq!(config.rules.len(), 1);
+    }
+
+    #[test]
+    fn a_trash_rule_is_skipped_when_its_fields_cannot_be_checked() {
+        let config = Config::parse("rules:\n  - {trash: true, keywords: [.pdf], 1: x}").unwrap();
+        assert!(config.rules.is_empty(), "{:?}", config.rules);
+    }
+
 }
