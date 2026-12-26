@@ -87,6 +87,10 @@ impl Ignore {
             data_dir.join("ignore"),
         ];
         for path in files {
+            // Reading a pipe or a device that is named like one of these would never end.
+            if path.metadata().is_ok_and(|meta| !meta.is_file() && !meta.is_dir()) {
+                continue;
+            }
             let text = match std::fs::read(&path) {
                 Ok(bytes) => String::from_utf8_lossy(&bytes).into_owned(),
                 Err(e) if e.kind() == io::ErrorKind::NotFound => continue,
@@ -225,6 +229,15 @@ fn class_char(pattern: &str, p: usize) -> Option<(char, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(unix)]
+    #[test]
+    fn a_pipe_named_like_an_ignore_file_is_not_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let pipe = dir.path().join(".gitignore");
+        assert!(std::process::Command::new("mkfifo").arg(&pipe).status().unwrap().success());
+        assert!(Ignore::load(dir.path(), &[], &dir.path().join("data"), false).is_ok());
+    }
 
     #[test]
     fn globs() {

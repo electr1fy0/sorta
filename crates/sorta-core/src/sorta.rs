@@ -346,6 +346,10 @@ impl Sorta {
         let own = root.map(|root| self.rules_paths(root)).unwrap_or_default();
         let mut found = document(None, String::new());
         for path in own.into_iter().chain([self.global_config_path()]) {
+            // A pipe or a device is no rules file, and reading one would never end.
+            if path.metadata().is_ok_and(|meta| !meta.is_file() && !meta.is_dir()) {
+                continue;
+            }
             if let Some(text) = read(&path)? {
                 // Rules inside a folder that arrived with it are someone else's, until this user saves them.
                 let inside = root.is_some_and(|root| path.starts_with(dunce::canonicalize(root).unwrap_or_default()));
