@@ -58,6 +58,22 @@ jobs:
           path: dist/*.png
           if-no-files-found: ignore
 
+  raycast:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: raycast
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - run: npm ci
+      - run: npm test
+      - run: npx tsc --noEmit
+      - run: npx eslint .
+      - run: npx prettier --check src test
+
   package:
     if: github.event_name == 'push'
     uses: ./.github/workflows/package.yml
