@@ -81,6 +81,21 @@ const help = {
   },
 };
 
+const news = {
+  page: "new/index.html",
+  name: "new-preview-1",
+  // A picture only.
+  style: `
+    header { padding-block: 26px 0 !important; justify-content: center !important; }
+    header nav, main > :not(h1, #v0\\.8), article > :not(.stage), footer { display: none !important; }
+    .brand { font-size: 27px !important; gap: 12px !important; } .brand img { width: 36px !important; height: 36px !important; }
+    h1 { font-size: 104px !important; padding-top: 30px !important; }
+    article { margin-top: 0 !important; } .stage { background: none !important; border: 0 !important; margin-top: 6px !important; }`,
+  setup() {
+    window.draw = () => document.querySelector("#v0\\.8 .world").classList.remove("go");
+  },
+};
+
 const make = async (browser, { page: file, name, seconds, style, setup }) => {
   const page = await browser.newPage({ viewport: size, reducedMotion: "reduce" });
   await page.route(/^https/, (route) => route.abort());
@@ -91,7 +106,7 @@ const make = async (browser, { page: file, name, seconds, style, setup }) => {
   await page.evaluate(() => window.draw(0));
   const out = path.join(docs, "assets", name);
   await page.screenshot({ path: `${out}.png` });
-  if (process.argv.includes("--pictures")) return;
+  if (!seconds || process.argv.includes("--pictures")) return;
   const film = spawn("ffmpeg", ["-y", "-loglevel", "error", "-f", "image2pipe", "-c:v", "mjpeg", "-r", String(fps), "-i", "-",
     "-c:v", "libx264", "-profile:v", "high", "-pix_fmt", "yuv420p", "-crf", "20", "-preset", "slow", "-colorspace", "bt709", "-color_primaries", "bt709", "-color_trc", "bt709",
     "-vf", "scale=out_color_matrix=bt709:out_range=tv", "-movflags", "+faststart", "-an", `${out}.mp4`], { stdio: ["pipe", "inherit", "inherit"] });
@@ -107,6 +122,6 @@ const make = async (browser, { page: file, name, seconds, style, setup }) => {
 
 (async () => {
   const browser = await chromium.launch();
-  await Promise.all([make(browser, home), make(browser, help)]);
+  await Promise.all([make(browser, home), make(browser, help), make(browser, news)]);
   await browser.close();
 })();
