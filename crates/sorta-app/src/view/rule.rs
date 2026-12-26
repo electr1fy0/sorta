@@ -671,6 +671,8 @@ fn what_will_happen(preview: &Preview, rule: &RuleEditor) -> String {
     let count = ops().filter(|op| rule.is_ticked(&op.source)).count();
     if ops().all(|op| op.kind == Change::Rename) {
         tn!(count, "1 will be renamed", "{n} will be renamed")
+    } else if ops().all(|op| op.kind == Change::Trash && !op.zip.is_empty()) {
+        tn!(count, "1 will be compressed", "{n} will be compressed")
     } else if ops().all(|op| op.kind == Change::Trash) {
         tn!(count, "1 will go to the Trash", "{n} will go to the Trash")
     } else if ops().all(|op| op.kind == Change::Tag) {

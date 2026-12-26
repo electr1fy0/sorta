@@ -860,6 +860,9 @@ impl RuleEditor {
         match self.changes().next().map(|op| op.kind) {
             None => t!("Do it once").to_owned(),
             Some(Change::Tag) => t!("Tag {files}", files = count),
+            Some(Change::Trash) if self.changes().all(|op| !op.zip.is_empty()) => {
+                t!("Compress {files}", files = count)
+            }
             Some(Change::Trash) => t!("Move {files} to Trash", files = count),
             Some(Change::Rename) => t!("Rename {files}", files = count),
             Some(_) => t!("Move {files} once", files = count),

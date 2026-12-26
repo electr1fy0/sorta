@@ -900,6 +900,10 @@
   "1 kommt in den Papierkorb",
   "{n} kommen in den Papierkorb"
  ],
+ "{n} will be compressed": [
+  "1 wird komprimiert",
+  "{n} werden komprimiert"
+ ],
  "{n} will get a tag": [
   "1 bekommt einen Tag",
   "{n} bekommen einen Tag"

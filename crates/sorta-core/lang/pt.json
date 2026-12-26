@@ -900,6 +900,10 @@
   "1 irá para o Lixo",
   "{n} irão para o Lixo"
  ],
+ "{n} will be compressed": [
+  "1 será compactado",
+  "{n} serão compactados"
+ ],
  "{n} will get a tag": [
   "1 receberá uma etiqueta",
   "{n} receberão uma etiqueta"
