@@ -99,7 +99,11 @@ impl App {
         if !cfg!(target_os = "macos") {
             return dirs.find(|dir| dir.join("AppRun").is_file()).map(|dir| App::Unpacked(dir.into()));
         }
+        // Only Sorta's own app: the command can be inside another one, which an update must not replace.
         let app = dirs.find(|dir| dir.extension().is_some_and(|extension| extension == "app"))?;
+        if !app.join("Contents/MacOS/sorta-app").is_file() {
+            return None;
+        }
         // A Mac runs a new download from a copy that can't be changed, and a disk image can't either.
         let fixed = app.starts_with("/Volumes") || app.components().any(|part| part.as_os_str() == "AppTranslocation");
         (!fixed).then(|| App::Mac(app.into()))

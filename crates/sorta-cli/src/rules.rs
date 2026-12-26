@@ -311,7 +311,7 @@ pub fn templates(command: TemplateCommand, sorta: &Sorta, global: &Global, outpu
             // Each goes on top, and the first one should end up highest.
             for rule in wanted.into_iter().rev() {
                 if !config.rules.iter().any(|own| plain(own).same_as(&plain(&rule))) {
-                    allow_typed(&rule, sorta, global, output)?;
+                    // A template's commands weren't typed here, so someone has to allow them.
                     config.add(rule);
                 }
             }
