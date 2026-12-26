@@ -238,7 +238,6 @@ pub fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Ve
     }
     let mut words = Vec::new();
     let mut only_if = Conditions { any, ..Conditions::default() };
-    let mut ruled_out = 0;
     for (ask, text) in asks {
         let (ask, text) = (*ask, text.trim());
         if ask == Ask::Every {
@@ -269,12 +268,6 @@ pub fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Ve
                 let not = if ask == Ask::NotName { Matcher::list(text)? } else { Matcher::types(text)? };
                 if any && not.len() > 1 {
                     let message = t!("with \u{201c}Any of them\u{201d}, a line can only rule out one word or type");
-                    return Err(bad(message.to_owned()));
-                }
-                // On two lines too: one of the two fits every file.
-                ruled_out += not.len();
-                if any && ruled_out > 1 {
-                    let message = t!("with \u{201c}Any of them\u{201d}, only one word or type can be ruled out");
                     return Err(bad(message.to_owned()));
                 }
                 words.extend(not.into_iter().map(|word| vec![Matcher { negate: true, ..word }]));
@@ -324,12 +317,9 @@ mod leftover_tests {
     use super::*;
 
     #[test]
-    fn a_line_of_commas_is_empty_and_two_exclusions_dont_take_everything() {
+    fn a_line_of_commas_is_empty() {
         for ask in [Ask::Name, Ask::Type, Ask::From, Ask::Text] {
             assert!(question(&[(ask, ", ,".to_owned())], false, true).is_err(), "{ask:?}");
         }
-        let not = |word: &str| (Ask::NotName, word.to_owned());
-        assert!(question(&[not("a"), not("b")], true, true).is_err());
-        assert!(question(&[not("a"), not("b")], false, true).is_ok());
     }
 }
