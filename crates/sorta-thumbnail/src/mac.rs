@@ -5,6 +5,7 @@ use std::time::Duration;
 
 use block2::RcBlock;
 use objc2::AnyThread;
+use objc2::rc::autoreleasepool;
 use objc2_core_foundation::{CGPoint, CGRect, CGSize};
 use objc2_core_graphics::{CGBitmapContextCreate, CGColorSpace, CGContext, CGImage, CGImageAlphaInfo};
 use objc2_foundation::{NSError, NSString, NSURL};
@@ -20,6 +21,11 @@ const PATIENCE: Duration = Duration::from_secs(8);
 const MOST: usize = 8192;
 
 pub fn thumbnail(path: &Path, side: u32) -> Option<Thumbnail> {
+    // The threads that ask have no pool of their own, which would leave these objects there for good.
+    autoreleasepool(|_| draw(path, side))
+}
+
+fn draw(path: &Path, side: u32) -> Option<Thumbnail> {
     let url = NSURL::fileURLWithPath_isDirectory(&NSString::from_str(path.to_str()?), false);
     let size = CGSize { width: side.into(), height: side.into() };
     let (send, receive) = channel();

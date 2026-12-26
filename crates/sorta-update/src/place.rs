@@ -289,8 +289,10 @@ fn copy_from_image(image: &Path, disk: &Path, new: &Path) -> Result<()> {
     let attach = ["attach", "-quiet", "-nobrowse", "-readonly", "-mountpoint"];
     run(Command::new(HDIUTIL).args(attach).arg(disk).arg(image))?;
     let copied = run(Command::new("/usr/bin/ditto").arg(disk.join("Sorta.app")).arg(new));
-    run(Command::new(HDIUTIL).args(["detach", "-quiet", "-force"]).arg(disk))?;
-    copied.map(drop)
+    let detached = run(Command::new(HDIUTIL).args(["detach", "-quiet", "-force"]).arg(disk));
+    // Why the copy failed says more than why the image then stayed.
+    copied?;
+    detached.map(drop)
 }
 
 fn make_executable(file: &Path) -> Result<()> {
