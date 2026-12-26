@@ -63,8 +63,9 @@ fn folders(template: &Template) -> El {
 /// Takes the place of the list when there are neither rules nor files to list, or nothing to pick from.
 pub fn no_rules(app: &App, k: &Kit) -> El {
     let asks = app.folder.asks;
+    // The one thing to do here.
     let new = Button::new(t!("New rule")).icon(&glyphs::PLUS).shortcut(Command::NewRule.keys());
-    let new = new.on_press(move |app: &mut App, tx: &mut Tx| {
+    let new = new.variant(ButtonVariant::Contrast).on_press(move |app: &mut App, tx: &mut Tx| {
         if asks {
             app.pick_way(None);
         }

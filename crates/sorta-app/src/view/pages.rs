@@ -631,9 +631,9 @@ pub fn settings(app: &App, k: &Kit, system: Color, layer: &mut Vec<El>) -> El {
     scrolling(
         sheet("settings-page")
             .gap(24.0)
+            .child(general(app, k, layer))
             .child(appearance(app, k, system, layer))
             .child(agents(app, k))
-            .child(general(app, k, layer))
             .child(about(app, k)),
     )
 }

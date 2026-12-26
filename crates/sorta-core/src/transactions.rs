@@ -56,6 +56,10 @@ pub struct Record {
     pub status: Status,
     pub created_at: Timestamp,
     pub operations: Vec<Operation>,
+    /// The rules that the operations are by. See [`rule_behind`](crate::rule_behind). Versions before this
+    /// didn't note them.
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub rules: Vec<String>,
     /// Folders that didn't exist before, parents first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub created_folders: Vec<String>,
@@ -322,6 +326,7 @@ impl Sorta {
             created_at: Timestamp::now(),
             created_folders: missing_folders(&root.path, &operations),
             operations,
+            rules: plan.rules.clone(),
             skipped,
             warnings: Vec::new(),
             undo_of: plan.undo_of.clone(),
@@ -744,6 +749,7 @@ impl Sorta {
                     folder: op.folder,
                     tags: Vec::new(),
                     untag: op.tags.clone(),
+                    rule: None,
                 }),
             }
         }
@@ -756,6 +762,7 @@ impl Sorta {
             created_at: Timestamp::now(),
             summary: summary(Mode::Undo, &operations),
             operations,
+            rules: Vec::new(),
             skipped,
             unmatched: Vec::new(),
             pending: Vec::new(),
@@ -1513,6 +1520,18 @@ mod tests {
     }
 
     #[test]
+    fn a_record_keeps_the_rule_that_moved_each_file() {
+        let t = Bench::new(&[("a.png", "a"), ("b.txt", "b"), ("c.none", "c")]);
+        let plan = t.sorta.plan_sort(&Request { rules: Rules::Text(RULES.into()), ..t.request() }, &Job::default());
+        let done = t.apply(&plan.unwrap()).unwrap();
+        let record = t.sorta.records(None).unwrap().into_iter().find(|record| record.id == done.id).unwrap();
+        let by = |op: &Operation| crate::rule_behind(&record.rules, &record.operations, op).map(|rule| rule.folder);
+        let found: Vec<_> = record.operations.iter().map(|op| (op.source.as_str(), by(op))).collect();
+        assert_eq!(found, [("a.png", Some("Pics".to_owned())), ("b.txt", Some("Docs/Text".to_owned()))]);
+        assert_eq!(record.rules.len(), 2);
+    }
+
+    #[test]
     fn a_broken_history_file_does_not_stop_the_rest() {
         let t = Bench::new(&[("a.txt", "a")]);
         let records = t.sorta.records_dir();
@@ -1807,6 +1826,7 @@ mod tests {
                 folder: false,
                 tags: Vec::new(),
                 untag: Vec::new(),
+                rule: None,
             })
             .collect();
         plan

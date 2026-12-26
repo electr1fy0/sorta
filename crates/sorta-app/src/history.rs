@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, HashMap, HashSet};
 use jiff::Zoned;
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
+use sorta_core::config::Rule;
 use sorta_core::{Kind, Mode, Operation, Past, Place, Record, Status};
 
 use crate::rows::{file_name, files, folder_of, whereabouts};
@@ -35,16 +36,42 @@ pub enum Line {
     Day(Date),
     /// An index into the entries.
     Entry(usize),
-    /// A folder that files of an opened entry went to, and how many.
-    Folder(usize, String, usize),
-    File(At),
+    /// The folder that the next ones are in, if an opened entry changed several.
+    Root(usize, String),
+    /// A folder that files of an opened entry went to. Its files are listed once it is opened too.
+    Folder(Group),
+    /// A file, and whether it names its rule.
+    File(At, bool),
     Found(At),
     /// How many more were found.
     More(usize),
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Group {
+    /// Stays the same while files are added.
+    pub key: String,
+    pub name: String,
+    pub files: usize,
+    pub trash: bool,
+    pub open: bool,
+    /// A file of it, if one rule moved all of them. The heading names that rule then, and the files don't.
+    pub rule: Option<At>,
+}
+
 pub fn day(record: &Record) -> Date {
     record.created_at.to_zoned(TimeZone::system()).date()
+}
+
+/// Which of a folder's rules `then` is by now: the same one, or the one with its name, or one that takes the same files
+/// and only sends them elsewhere.
+pub fn rule_now(rules: &[Rule], then: &Rule) -> Option<usize> {
+    let elsewhere = |rule: &Rule| Rule { folder: then.folder.clone(), ..rule.clone() };
+    let at = |is: &dyn Fn(&Rule) -> bool| rules.iter().position(is);
+    at(&|rule| rule.same_as(then) && rule.name == then.name)
+        .or_else(|| at(&|rule| rule.same_as(then)))
+        .or_else(|| then.name.as_ref().and_then(|name| at(&|rule| rule.name.as_ref() == Some(name))))
+        .or_else(|| at(&|rule| elsewhere(rule).same_as(then)))
 }
 
 /// Whether the change is still worth a line.
@@ -207,32 +234,56 @@ impl Entry {
         self.changes.iter().all(|c| past[*c].record.undone_by.is_some())
     }
 
-    /// Its files, folder by folder.
-    fn lines(&self, index: usize, past: &[Past]) -> Vec<Line> {
-        let folder = |(c, file): At| {
-            let record = &past[c].record;
-            let op = &record.operations[file];
-            let name = matches!(op.kind, Kind::Move | Kind::Trash).then(|| place(record, op)).unwrap_or_default();
-            // Folders of the same name in two places are two.
-            if name.is_empty() || !self.is_of_several(past) {
-                return name;
-            }
-            format!("{} \u{203a} {name}", file_name(&record.folder()))
-        };
-        let mut all: Vec<_> = self.files(past).map(|at| (folder(at), at)).collect();
-        all.sort_by_cached_key(|(folder, (c, file))| {
+    /// Its files, folder by folder, with those of the folders that are open.
+    fn lines(&self, index: usize, past: &[Past], open: &HashSet<String>) -> Vec<Line> {
+        let several_roots = self.is_of_several(past);
+        // The folder that was changed, the folder in it that the file went to, and the file.
+        let mut all: Vec<_> = self
+            .files(past)
+            .map(|at @ (c, file)| {
+                let record = &past[c].record;
+                let op = &record.operations[file];
+                let name = matches!(op.kind, Kind::Move | Kind::Trash).then(|| place(record, op)).unwrap_or_default();
+                let root = if several_roots { record.folder().into_owned() } else { String::new() };
+                (root, name, at)
+            })
+            .collect();
+        all.sort_by_cached_key(|(root, name, (c, file))| {
             let op = &past[*c].record.operations[*file];
-            (folder.to_lowercase(), file_name(&op.destination).to_lowercase(), op.destination.clone())
+            let root = (file_name(root).to_lowercase(), root.clone());
+            (root, name.to_lowercase(), name.clone(), file_name(&op.destination).to_lowercase(), op.destination.clone())
         });
-        let mut lines = Vec::with_capacity(all.len() + 8);
+        let mut lines = Vec::new();
         // The title says it if it is only one.
-        let several = all.first().map(|(folder, _)| folder) != all.last().map(|(folder, _)| folder);
-        for group in all.chunk_by(|(a, _), (b, _)| a == b) {
-            let name = &group[0].0;
-            if several && !name.is_empty() {
-                lines.push(Line::Folder(index, name.clone(), group.len()));
+        let group_of = |(root, name, _): &(String, String, At)| (root.clone(), name.clone());
+        let several = all.first().map(group_of) != all.last().map(group_of);
+        for in_root in all.chunk_by(|a, b| a.0 == b.0) {
+            if several_roots {
+                lines.push(Line::Root(index, in_root[0].0.clone()));
             }
-            lines.extend(group.iter().map(|(_, at)| Line::File(*at)));
+            for group in in_root.chunk_by(|a, b| a.1 == b.1) {
+                let (root, name, (c, file)) = &group[0];
+                let by = |(.., (c, file)): &(String, String, At)| {
+                    let record = &past[*c].record;
+                    sorta_core::rule_text(&record.rules, &record.operations, &record.operations[*file])
+                };
+                let mut says_rule = true;
+                // Files that stayed where they were have no folder to open.
+                if several && !name.is_empty() {
+                    let key = format!("in:{}:{root}:{name}", self.key);
+                    let open = open.contains(&key);
+                    let trash = past[*c].record.operations[*file].kind == Kind::Trash;
+                    let (name, files) = (name.clone(), group.len());
+                    let rule = by(&group[0]).filter(|rule| group.iter().all(|other| by(other) == Some(*rule)));
+                    let rule = rule.map(|_| group[0].2);
+                    says_rule = rule.is_none();
+                    lines.push(Line::Folder(Group { key, name, files, trash, open, rule }));
+                    if !open {
+                        continue;
+                    }
+                }
+                lines.extend(group.iter().map(|(.., at)| Line::File(*at, says_rule)));
+            }
         }
         lines
     }
@@ -246,7 +297,8 @@ fn place(record: &Record, op: &Operation) -> String {
     }
 }
 
-pub fn lines(past: &[Past], entries: &[Entry], opened: &HashSet<String>) -> Vec<Line> {
+/// The entries, with the folders of the opened ones, and the files of the folders in `open`.
+pub fn lines(past: &[Past], entries: &[Entry], opened: &HashSet<String>, open: &HashSet<String>) -> Vec<Line> {
     let mut lines = Vec::new();
     let mut last = None;
     for (i, entry) in entries.iter().enumerate() {
@@ -257,7 +309,7 @@ pub fn lines(past: &[Past], entries: &[Entry], opened: &HashSet<String>) -> Vec<
         }
         lines.push(Line::Entry(i));
         if opened.contains(&entry.key) && entry.is_done(past) && entry.only(past).is_none() {
-            lines.extend(entry.lines(i, past));
+            lines.extend(entry.lines(i, past, open));
         }
     }
     lines

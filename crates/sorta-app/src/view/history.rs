@@ -9,10 +9,12 @@ use rune_kit::{Button, ButtonVariant, Kit, TextInput, glyphs};
 use sorta_core::{Operation, Record};
 
 use super::files::{kind, small_picture};
+use super::folder::{group_name, symbol};
 use super::pages::{scrolling, sheet};
 use super::{ChildIf, Quiet, SEARCH, centered_under, drawings, label, small};
-use crate::history::{At, Entry, Line, day, day_name, note, now};
-use crate::rows::{file_name, files};
+use crate::history::{At, Entry, Group, Line, day, day_name, note, now};
+use crate::rows::{GroupIcon, file_name, files};
+use crate::rule::{files_in_list, title_of};
 use crate::state::App;
 
 const LINE: f32 = 36.0;
@@ -21,6 +23,8 @@ const DAY: f32 = 44.0;
 const MARK: f32 = 28.0;
 /// As wide as t!("Sort again"), so that everything before it lines up.
 const SIDE: f32 = 84.0;
+/// A rule without a name says which files it takes, which can be long.
+const RULE: f32 = 240.0;
 
 pub fn page(app: &App, k: &Kit) -> El {
     let Some(past) = &app.history else { return col() };
@@ -104,8 +108,9 @@ fn key(app: &App, line: &Line) -> String {
     match line {
         Line::Day(day) => format!("day:{day}"),
         Line::Entry(entry) => app.entries[*entry].key.clone(),
-        Line::Folder(entry, name, _) => format!("in:{}:{name}", app.entries[*entry].key),
-        Line::File((change, file)) | Line::Found((change, file)) => {
+        Line::Root(entry, path) => format!("root:{}:{path}", app.entries[*entry].key),
+        Line::Folder(group) => group.key.clone(),
+        Line::File((change, file), _) | Line::Found((change, file)) => {
             let record = &past(app)[*change].record;
             format!("file:{}:{}", record.id, record.operations[*file].destination)
         }
@@ -120,20 +125,17 @@ fn draw(app: &App, line: &Line, k: &Kit) -> El {
             row().w_full().h(DAY).px(8.0).pb(6.0).items_end().child(name)
         }
         Line::Entry(i) => entry(app, &app.entries[*i], k),
-        Line::Folder(_, name, count) => base()
-            .pl(8.0 + MARK)
-            .child(icon(&glyphs::FOLDER, 16.0).color(k.c.icon_base))
-            .child(label(k, folder_title(name)).truncate_middle().shrink().min_w(0.0))
-            .child(small(k, files(*count))),
-        Line::File(at) => {
+        Line::Root(_, path) => base().pl(8.0 + MARK).items_end().pb(6.0).child(small(k, file_name(path).to_owned())),
+        Line::Folder(group) => folder(app, group, k),
+        Line::File(at, says_rule) => {
             let (name, note) = note(&past(app)[at.0], at.1);
-            file(app, *at, name, note, 8.0 + MARK, k)
+            file(app, *at, name, note, 8.0 + 2.0 * MARK, *says_rule, k)
         }
         Line::Found(at) => {
             let past = &past(app)[at.0];
             let (name, place) = now(past, at.1);
             let day = day_name(day(&past.record));
-            file(app, *at, name, Some(format!("{place}  {day}")), 0.0, k)
+            file(app, *at, name, Some(format!("{place}  {day}")), 0.0, true, k)
         }
         Line::More(count) => {
             let more = t!("And {files} more. Type more of the name to find the right one.", files = files(*count));
@@ -142,8 +144,26 @@ fn draw(app: &App, line: &Line, k: &Kit) -> El {
     }
 }
 
-fn folder_title(name: &str) -> String {
-    name.strip_prefix("the ").unwrap_or(name).to_owned()
+/// A folder that files went to, which opens to show them.
+fn folder(app: &App, group: &Group, k: &Kit) -> El {
+    let name = group.name.strip_prefix("the ").unwrap_or(&group.name);
+    let arrow = if group.open { &glyphs::CHEVRON_DOWN } else { &glyphs::CHEVRON_RIGHT };
+    let drawing = if group.trash { GroupIcon::Trash } else { GroupIcon::Folder };
+    let key = group.key.clone();
+    let rule = group.rule.and_then(|at| by(app, at, k));
+    let toggle = row().grow(1.0).min_w(0.0).h_full().gap(8.0).center_y();
+    let toggle = toggle
+        .role("button")
+        .focusable(true)
+        .expanded(group.open)
+        .label(format!("{name}, {}", files(group.files)))
+        .on_press(move |app: &mut App| app.toggle_folder(&key))
+        .child(row().w(MARK).min_w(MARK).justify_center().child(icon(arrow, 16.0).color(k.c.icon_muted)))
+        .child(symbol(k, drawing, group.files, group.open, false))
+        .child(group_name(name, k).truncate_middle().shrink().min_w(0.0))
+        .child(small(k, files(group.files)));
+    let line = base().pl(8.0 + MARK).gap(12.0).radius(k.radius.md).hover_fill(k.c.hover);
+    line.child(toggle).child_if(rule).child(side(None))
 }
 
 fn base() -> El {
@@ -159,7 +179,16 @@ fn entry(app: &App, entry: &Entry, k: &Kit) -> El {
     // Someone who wants a file finds it by its name, and by its picture.
     if let Some(at) = entry.only(past).filter(|_| entry.is_done(past)) {
         let record = &past[at.0].record;
-        return line(app, at, &entry.title(past), when(app, entry.state(past), record), entry.is_undone(past), 0.0, k);
+        return line(
+            app,
+            at,
+            &entry.title(past),
+            when(app, entry.state(past), record),
+            entry.is_undone(past),
+            0.0,
+            true,
+            k,
+        );
     }
     let (record, title, undone) = (&past[entry.changes[0]].record, entry.title(past), entry.is_undone(past));
     let mut when = when(app, entry.state(past), record);
@@ -211,10 +240,10 @@ fn when(app: &App, state: Option<String>, record: &Record) -> String {
     state.map(|state| format!("{state}  {place}")).unwrap_or(place)
 }
 
-fn file(app: &App, at: At, name: &str, note: Option<String>, indent: f32, k: &Kit) -> El {
+fn file(app: &App, at: At, name: &str, note: Option<String>, indent: f32, says_rule: bool, k: &Kit) -> El {
     let past = &past(app)[at.0];
     let undone = past.record.is_put_back(&past.record.operations[at.1].destination);
-    line(app, at, name, note.unwrap_or_default(), undone, indent, k)
+    line(app, at, name, note.unwrap_or_default(), undone, indent, says_rule, k)
 }
 
 /// The names of the files that go back together with this one.
@@ -223,8 +252,37 @@ fn others(record: &Record, op: &Operation) -> Vec<String> {
     set.filter(|other| other.destination != op.destination).map(|other| file_name(&other.destination).into()).collect()
 }
 
+/// The rule that moved a file. A press opens it.
+fn by(app: &App, at: At, k: &Kit) -> Option<El> {
+    let record = &past(app)[at.0].record;
+    let op = &record.operations[at.1];
+    let rule = sorta_core::rule_behind(&record.rules, &record.operations, op)?;
+    let (id, destination) = (record.id.clone(), op.destination.clone());
+    let words = rule.name.clone().unwrap_or_else(|| files_in_list(&rule));
+    let label = t!("Change the {rule} rule: {words}", rule = title_of(&rule), words = files_in_list(&rule));
+    let press = row()
+        .max_w(RULE)
+        .min_w(0.0)
+        .px(6.0)
+        .h(24.0)
+        .gap(6.0)
+        .center_y()
+        .radius(k.radius.md)
+        .hover_fill(k.c.hover)
+        .role("button")
+        .focusable(true)
+        .label(label.clone())
+        .help(label)
+        .key(format!("rule:{}:{destination}", record.id))
+        .on_press(move |app: &mut App| app.open_rule_behind(&id, &destination))
+        .child(icon(&glyphs::FILE_TEXT, 14.0).color(k.c.icon_muted))
+        .child(small(k, words).truncate().shrink().min_w(0.0));
+    Some(press)
+}
+
 /// A line about one file: its picture, some words, a note, and the button when the pointer or the keyboard is there.
-fn line(app: &App, at: At, words: &str, note: String, undone: bool, indent: f32, k: &Kit) -> El {
+#[allow(clippy::too_many_arguments)]
+fn line(app: &App, at: At, words: &str, note: String, undone: bool, indent: f32, says_rule: bool, k: &Kit) -> El {
     let past = &past(app)[at.0];
     let (record, op, now) = (&past.record, &past.record.operations[at.1], &past.files[at.1]);
     let (id, destination) = (record.id.clone(), op.destination.clone());
@@ -285,6 +343,7 @@ fn line(app: &App, at: At, words: &str, note: String, undone: bool, indent: f32,
                 }
             });
     }
+    let rule = says_rule.then(|| by(app, at, k)).flatten();
     let line = base().pl(8.0 + indent).gap(12.0).radius(k.radius.md).hover_fill(k.c.hover).hover_group();
-    line.child(show).child(side(button))
+    line.child(show).child_if(rule).child(side(button))
 }

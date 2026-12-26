@@ -205,6 +205,7 @@ pub(crate) fn compile(
         copy: String::new(),
         copied: None,
         optional: false,
+        rule: item.rule,
     });
     Ok((operations.collect(), skipped))
 }

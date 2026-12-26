@@ -275,6 +275,8 @@ pub struct App {
     pub entries: Vec<Entry>,
     /// The entries whose files are listed, by key.
     pub opened: HashSet<String>,
+    /// The folders in those whose files are listed, keys of [`history::Group`].
+    pub opened_folders: HashSet<String>,
     /// Words from the names of files to look for.
     pub finding: TextEdit,
     /// The changes with files that were found, so that Sorta looks where those files are.
@@ -393,6 +395,7 @@ impl App {
             history: None,
             entries: Vec::new(),
             opened: HashSet::new(),
+            opened_folders: HashSet::new(),
             finding: TextEdit::default(),
             searched: HashSet::new(),
             history_lines: Vec::new(),
@@ -1326,6 +1329,22 @@ impl App {
     }
 
     /// Puts one file of a change back. The others stay where they are.
+    /// Opens the rule that moved a file in the builder, or the folder's rules if it isn't among them any more.
+    pub fn open_rule_behind(&mut self, id: &str, file: &str) {
+        let records = self.history.iter().flatten().map(|past| &past.record);
+        let found = records.filter(|record| record.id == id).find_map(|record| {
+            let op = record.operations.iter().find(|op| op.destination == file)?;
+            let then = sorta_core::rule_behind(&record.rules, &record.operations, op)?;
+            Some((PathBuf::from(record.folder().into_owned()), then))
+        });
+        let Some((folder, then)) = found else { return };
+        self.open_rules(Some(folder));
+        let rules = self.rules.document.as_ref().map(|document| document.config.rules.as_slice());
+        if let Some(index) = rules.and_then(|rules| crate::history::rule_now(rules, &then)) {
+            self.change_rule(index);
+        }
+    }
+
     pub fn undo_file(&mut self, id: &str, file: &str) {
         if !self.is_applying() {
             let (id, file) = (id.to_owned(), file.to_owned());
@@ -1861,7 +1880,7 @@ impl App {
         let words = self.finding.text.trim();
         if words.is_empty() {
             self.searched.clear();
-            self.history_lines = history::lines(past, &self.entries, &self.opened);
+            self.history_lines = history::lines(past, &self.entries, &self.opened, &self.opened_folders);
         } else {
             self.history_lines = history::find(past, words);
             let found = self.history_lines.iter().filter_map(|line| match line {
@@ -1898,6 +1917,14 @@ impl App {
         if !self.opened.remove(key) {
             self.opened.insert(key.to_owned());
             self.load_history();
+        }
+        self.redraw_history();
+    }
+
+    /// Lists the files of a folder in an opened entry, or hides them again.
+    pub fn toggle_folder(&mut self, key: &str) {
+        if !self.opened_folders.remove(key) {
+            self.opened_folders.insert(key.to_owned());
         }
         self.redraw_history();
     }
