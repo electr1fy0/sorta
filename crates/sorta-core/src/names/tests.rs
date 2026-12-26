@@ -265,3 +265,10 @@ fn a_name_that_differs_only_in_case_from_one_that_stays() {
     assert!(names.contains(&"my_file.txt".to_owned()) && names.contains(&"docs".to_owned()), "{names:?}");
     assert_eq!(names.len(), 3);
 }
+
+#[test]
+fn a_letter_keeps_its_accent_when_another_is_replaced() {
+    let replace = Replace { find: "e".into(), with: "a".into(), regex: false };
+    let finder = replace.finder().unwrap().unwrap();
+    assert_eq!(finder.find("Rene\u{301}.txt"), vec![1..2]);
+}

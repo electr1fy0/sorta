@@ -18,6 +18,7 @@ use jiff::civil::{Date, DateTime, Time};
 use jiff::tz::TimeZone;
 use regex::{NoExpand, Regex};
 use unicode_normalization::UnicodeNormalization;
+use unicode_normalization::char::is_combining_mark;
 
 pub(crate) use self::clean::{copy_marks, drops_a_version, without_copy_mark};
 pub use self::details::FileType;
@@ -74,7 +75,10 @@ pub struct Finder(Regex);
 impl Finder {
     /// Where the text is in a file name. The ending of the name is never searched.
     pub fn find(&self, name: &str) -> Vec<Range<usize>> {
-        self.0.find_iter(split(name).0).map(|found| found.range()).filter(|range| !range.is_empty()).collect()
+        let name = split(name).0;
+        // A match that stops before an accent is only half of a letter.
+        let whole = |range: &Range<usize>| !name[range.end..].starts_with(is_combining_mark);
+        self.0.find_iter(name).map(|found| found.range()).filter(|range| !range.is_empty() && whole(range)).collect()
     }
 }
 

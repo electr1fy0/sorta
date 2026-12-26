@@ -51,6 +51,8 @@ pub(crate) fn without_copy_mark(stem: &str) -> Option<&str> {
 /// Whether `copy` is what the file is, as in `Hard copy` or `Fair Copy`, and not what a system added.
 fn is_a_kind_of_copy(rest: &str, stem: &str) -> bool {
     let word = rest.rsplit([' ', '-', '_']).next().unwrap_or_default().to_lowercase();
+    // `Hard copy 2` is the second of them.
+    let stem = stem.trim_end_matches(|c: char| c.is_ascii_digit()).trim_end_matches([' ', '-', '_']);
     ["hard", "fair", "true", "carbon", "master", "soft"].contains(&word.as_str())
         && stem.to_lowercase().ends_with("copy")
 }
@@ -64,7 +66,11 @@ fn without_leftover(text: &str) -> Option<&str> {
 /// Removes leftovers and writes dates one way. A name that is nothing else stays as it is.
 pub(crate) fn clean(stem: &str) -> String {
     // Macs put a narrow space before AM and PM, and links have `%20`.
-    let text = stem.replace(['\u{a0}', '\u{202f}'], " ").replace("%20", " ");
+    let mut text = stem.replace(['\u{a0}', '\u{202f}'], " ");
+    // A name with spaces didn't come from a link, so `Save 50%2026` means what it says.
+    if !text.contains(' ') {
+        text = text.replace("%20", " ");
+    }
     let mut rest = text.trim();
     while let Some(found) = COPY_OF.captures(rest).and_then(|found| found.name("rest")) {
         rest = found.as_str();
@@ -118,6 +124,15 @@ mod tests {
             assert_eq!(clean(name), want, "{name}");
             assert_eq!(clean(want), want, "cleaning again changes nothing");
         }
+    }
+
+    #[test]
+    fn words_that_only_look_like_leftovers_stay() {
+        for name in ["Hard copy 2", "Save 50%2026"] {
+            assert_eq!(without_copy_mark(name).unwrap_or(name), name, "{name}");
+        }
+        assert_eq!(clean("Hard copy 2"), "Hard copy 2");
+        assert_eq!(clean("Save 50%2026"), "Save 50%2026");
     }
 
     #[test]
