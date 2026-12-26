@@ -1,7 +1,9 @@
 use sorta_core::t;
 use std::borrow::Cow;
 
-use rune::{Anim, Cursor, Curve, Easing, El, GrowthSpec, Icon, PointerEvent, ScrollSpec, Tx, col, icon, row, text};
+use rune::{
+    Anim, Cursor, Curve, Easing, El, GrowthSpec, Icon, PointerEvent, ScrollSpec, Transition, Tx, col, icon, row, text,
+};
 use rune_kit::{
     Button, ButtonVariant, Checkbox, IconButton, IconButtonVariant, Kit, Progress, Spinner, Switch, glyphs,
 };
@@ -48,7 +50,14 @@ pub fn rules_button(app: &App, k: &Kit) -> El {
 
 pub fn page(app: &App, k: &Kit) -> El {
     let folder = &app.folder;
-    let panel = col().w_full().grow(1.0).min_h(0.0).key("files");
+    // Each folder has its own rows and scroll position. Swap the whole panel in one frame.
+    let panel = col()
+        .w_full()
+        .grow(1.0)
+        .min_h(0.0)
+        .key(format!("files:{:?}", folder.path))
+        .transition(Transition::none())
+        .mount_whole();
     // The list waits behind the show, and comes in under the last of it.
     let show = folder.show.as_ref().filter(|show| show.is_on());
     let hidden = show.is_some_and(|show| !show.is_handing_over());

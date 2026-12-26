@@ -2718,6 +2718,44 @@ fn folders_of_the_sidebar_change_places() {
 }
 
 #[test]
+fn a_fast_folder_switch_draws_only_the_new_list_at_the_top() {
+    let mut app = scenes::demo();
+    let reports = app.home.join("Reports");
+    let receipts = app.home.join("Receipts");
+    for (path, name) in [(&reports, "Report"), (&receipts, "Receipt")] {
+        std::fs::create_dir(path).unwrap();
+        let mut rules = String::from("rules:\n");
+        for i in 1..=48 {
+            let file = format!("file-{i:02}");
+            std::fs::write(path.join(format!("{file}.probe")), "fixture").unwrap();
+            rules.push_str(&format!("  - {{folder: '{name} {i:02}', keywords: [{file}]}}\n"));
+        }
+        app.sorta.give_own_rules(path, &sorta_core::Rules::Text(rules)).unwrap();
+    }
+    app.still.set(true);
+    app.open_folder(reports);
+    app.settle();
+    let mut ui = Ui::sized(app, view, (940.0, 640.0));
+    assert!(ui.sees("open:to:Report 01"));
+    let (x, y) = ui.rt.find("list").unwrap();
+    ui.rt.wheel(x, y, -700.0);
+    ui.wait();
+    assert!(!ui.sees("open:to:Report 01"));
+
+    // The new preview is ready before Rune draws a loading frame.
+    ui.rt.update(move |app, _| {
+        app.still.set(true);
+        app.open_folder(receipts);
+        app.settle();
+    });
+    ui.rt.frame(FRAME);
+    assert!(ui.sees("to:Receipt 01"));
+    let text = ui.rt.elements();
+    assert!(text.iter().any(|el| el.text.as_deref() == Some("Receipt 01") && el.opacity >= 0.99));
+    assert!(!text.iter().any(|el| el.opacity > 0.0 && el.text.as_deref().is_some_and(|t| t.starts_with("Report "))));
+}
+
+#[test]
 fn renamed_files_are_sorted_again_only_if_someone_switches_it_on() {
     let mut ui = Ui::new();
     ui.click("settings");

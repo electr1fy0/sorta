@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- Switching folders no longer draws both file lists on top of each other or carries over the previous scroll position.
 - On a Mac, files with names such as `Café.txt` and `ガ.txt` on a FAT disk can be moved, renamed, sent to the Trash and put back.
 - When a different folder takes a watched folder's place, Sorta leaves its existing files alone if the disk reports a different creation time.
 - On a Mac, watched folders wait for programs that still have a file open for writing, even during a long pause.
