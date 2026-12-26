@@ -317,11 +317,18 @@ mod imp {
     #[cfg(target_os = "macos")]
     pub fn copy_notes(_: &Path, _: &Path) {}
 
-    /// Linux keeps notes, such as where a file was downloaded from, apart from its data.
+    /// Linux keeps notes apart from a file's data: where it was downloaded from, and the tags, rating and comment
+    /// that a file manager gave it.
     #[cfg(not(target_os = "macos"))]
     pub fn copy_notes(from: &Path, to: &Path) {
-        for name in ["user.xdg.origin.url", "user.xdg.referrer.url"] {
-            if let Some(value) = attribute(from, name) {
+        let mut names = vec![0; 1 << 16];
+        let listed = rustix::fs::llistxattr(from, &mut names).ok().and_then(|size| names.get(..size));
+        for name in listed.unwrap_or_default().split(|byte| *byte == 0) {
+            // The other names are the system's own, such as a disk's labels and who may open the file.
+            if let Ok(name) = str::from_utf8(name)
+                && name.starts_with("user.")
+                && let Some(value) = attribute(from, name)
+            {
                 // Some disks can't hold them.
                 let _ = rustix::fs::setxattr(to, name, &value, rustix::fs::XattrFlags::empty());
             }

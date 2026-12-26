@@ -324,6 +324,22 @@ pub(crate) fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
 mod tests {
     use super::*;
 
+    #[cfg(target_os = "linux")]
+    #[test]
+    fn a_copy_keeps_the_tags_and_comments_on_a_file() {
+        let temp = tempfile::tempdir().unwrap();
+        let (from, to) = (temp.path().join("a"), temp.path().join("b"));
+        std::fs::write(&from, "one").unwrap();
+        // Some disks have no notes on files.
+        if rustix::fs::setxattr(&from, "user.xdg.tags", b"Work", rustix::fs::XattrFlags::empty()).is_err() {
+            return;
+        }
+        super::copy_new(&from, &to).unwrap();
+        let mut value = [0; 8];
+        let size = rustix::fs::getxattr(&to, "user.xdg.tags", &mut value).unwrap();
+        assert_eq!(&value[..size], b"Work");
+    }
+
     #[test]
     fn changed_files_survive_cross_device_cleanup() {
         for change in ["replace", "write", "remove", "destination", "none"] {
