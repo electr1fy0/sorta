@@ -84,11 +84,13 @@ pub fn has_frames(path: &Path) -> bool {
                 n => read += n,
             }
         }
-        match kind(&path.to_string_lossy()) {
+        // By what is in it, as it is read that way whatever its name says.
+        match &start[..4] {
             // An animation says so before its first picture.
-            Some("png") => png_moves(&mut file),
-            Some("webp") => Ok(&start[12..16] == b"VP8X" && start[20] & 2 != 0),
-            Some("tiff") => tiff_pages(&mut file, &start),
+            b"\x89PNG" => png_moves(&mut file),
+            b"RIFF" => Ok(&start[8..16] == b"WEBPVP8X" && start[20] & 2 != 0),
+            b"II*\0" | b"MM\0*" => tiff_pages(&mut file, &start, false),
+            b"II+\0" | b"MM\0+" => tiff_pages(&mut file, &start, true),
             _ => Ok(false),
         }
     };
@@ -111,29 +113,38 @@ fn png_moves(file: &mut File) -> std::io::Result<bool> {
     Ok(false)
 }
 
-/// Whether there is a second full-size page. Small previews of the first one don't count.
-fn tiff_pages(file: &mut File, start: &[u8]) -> std::io::Result<bool> {
+/// Whether there is a second full-size page. Small previews of the first one don't count. A BigTIFF is the same
+/// with larger numbers.
+fn tiff_pages(file: &mut File, start: &[u8], big: bool) -> std::io::Result<bool> {
     let little = &start[..2] == b"II";
-    let short = |bytes: [u8; 2]| if little { u16::from_le_bytes(bytes) } else { u16::from_be_bytes(bytes) };
-    let long = |bytes: [u8; 4]| if little { u32::from_le_bytes(bytes) } else { u32::from_be_bytes(bytes) };
-    let mut next = long([start[4], start[5], start[6], start[7]]);
+    let number = |bytes: &[u8]| {
+        let add = |number: u64, byte: &u8| number << 8 | u64::from(*byte);
+        if little { bytes.iter().rev().fold(0, add) } else { bytes.iter().fold(0, add) }
+    };
+    // How many bytes say how many entries there are, an entry has, and say where the next page is.
+    let (count_size, entry_size, offset_size) = if big { (8, 20, 8) } else { (2, 12, 4) };
+    let first = if big { 8 } else { 4 };
+    let mut next = number(&start[first..first + offset_size]);
     let mut pages = 0;
     for _ in 0..100 {
         if next == 0 {
             break;
         }
-        file.seek(SeekFrom::Start(u64::from(next)))?;
-        let mut count = [0; 2];
-        file.read_exact(&mut count)?;
-        let mut entries = vec![0; usize::from(short(count)) * 12 + 4];
+        file.seek(SeekFrom::Start(next))?;
+        let mut count = [0; 8];
+        file.read_exact(&mut count[..count_size])?;
+        // No page has this many entries, so it is broken.
+        let count = number(&count[..count_size]).min(u64::from(u16::MAX)) as usize;
+        let mut entries = vec![0; count * entry_size + offset_size];
         file.read_exact(&mut entries)?;
-        let (entries, after) = entries.split_at(entries.len() - 4);
-        // Tag 254 has its first bit set for a smaller copy of another page.
-        let preview = entries.as_chunks::<12>().0.iter().any(|entry| {
-            short([entry[0], entry[1]]) == 254 && long([entry[8], entry[9], entry[10], entry[11]]) & 1 != 0
+        let (entries, after) = entries.split_at(entries.len() - offset_size);
+        // Tag 254 has its first bit set for a smaller copy of another page. Its value is the last thing in the entry.
+        let preview = entries.chunks_exact(entry_size).any(|entry| {
+            let value = entry_size - offset_size;
+            number(&entry[..2]) == 254 && number(&entry[value..value + 4]) & 1 != 0
         });
         pages += u32::from(!preview);
-        next = long([after[0], after[1], after[2], after[3]]);
+        next = number(after);
     }
     Ok(pages > 1)
 }

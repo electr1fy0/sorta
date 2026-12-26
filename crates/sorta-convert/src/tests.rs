@@ -88,6 +88,25 @@ fn pictures_with_several_frames_are_known() {
     assert!(!has_frames(&path));
     std::fs::write(&path, tiff(2)).unwrap();
     assert!(has_frames(&path));
+    // Also under another name, and as a BigTIFF.
+    let (_dir, path) = folder("scan.jpg");
+    std::fs::write(&path, tiff(2)).unwrap();
+    assert!(has_frames(&path));
+    let big = |pages: u64| {
+        let mut data = b"II+\0\x08\0\0\0\x10\0\0\0\0\0\0\0".to_vec();
+        for page in 1..=pages {
+            data.extend(0u64.to_le_bytes());
+            let next = if page == pages { 0 } else { data.len() as u64 + 8 };
+            data.extend(next.to_le_bytes());
+        }
+        data.resize(64, 0);
+        data
+    };
+    let (_dir, path) = folder("big.tif");
+    std::fs::write(&path, big(1)).unwrap();
+    assert!(!has_frames(&path));
+    std::fs::write(&path, big(2)).unwrap();
+    assert!(has_frames(&path));
 }
 
 #[test]
