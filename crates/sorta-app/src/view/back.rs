@@ -3,8 +3,8 @@
 
 use sorta_core::{t, tn};
 
-use rune::{Align, El, TextStyle, Tx, col, icon, row, text};
-use rune_kit::{Button, ButtonVariant, Kit, Slider, Spinner, glyphs};
+use rune::{Align, El, Icon, TextStyle, Tx, col, icon, row, text};
+use rune_kit::{Button, ButtonVariant, Kit, Slider, Spinner};
 
 use super::{ChildIf, centered_under, drawings, files, heading, muted, objects, small};
 use crate::back::{Back, FILES_TOP, FOLDER, MARGIN, TILE, TRASH};
@@ -247,9 +247,16 @@ fn timeline(app: &App, back: &Back, k: &Kit) -> El {
         .child(row().w_full().gap(8.0).justify_end().child(done).child_if(go))
 }
 
+/// A clock whose rim is an arrow that goes back. The plain clock is History.
+static REWIND: Icon = Icon {
+    name: "sorta-rewind",
+    view: 16.0,
+    body: r#"<path d="M2 8A6 6 0 1 0 8 2A6.5 6.5 0 0 0 3.5 3.83L2 5.33M2 2V5.33H5.33M8 4.67V8L10.67 9.33" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
 /// The button in the toolbar of a folder.
 pub fn button(k: &Kit) -> El {
-    rune_kit::IconButton::new(&glyphs::CLOCK)
+    rune_kit::IconButton::new(&REWIND)
         .variant(rune_kit::IconButtonVariant::GhostMuted)
         .help(t!("Go back in time"))
         .on_press(|app: &mut App, tx: &mut Tx| app.toggle_looking_back(tx))
