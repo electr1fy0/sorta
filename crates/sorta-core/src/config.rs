@@ -344,8 +344,8 @@ impl Rule {
             check_dates(&folder).map_err(|e| Error::new("invalid_config", e))?;
             self.also.copy_to = Some(folder);
         }
-        if self.stay && (self.trash || self.names.changes_nothing() && self.also.tags.is_empty()) {
-            return Err(Error::new("invalid_config", t!("a rule for files that stay needs to change their names")));
+        if self.stay && self.trash {
+            return Err(Error::new("invalid_config", t!("a rule can't both leave its files and trash them")));
         }
         if self.stay && (self.also.copy_to.is_some() || self.also.run.is_some()) {
             let message = t!("a rule that copies or runs a command also has to move its files");
@@ -398,6 +398,11 @@ impl Rule {
         on(self) == on(other)
     }
 
+    /// Its files stay just as they are, and the rules below don't get them.
+    pub fn leaves(&self) -> bool {
+        self.stay && self.names.changes_nothing() && self.also.tags.is_empty()
+    }
+
     /// What to call it: its name, or else where its files go.
     pub fn title(&self) -> &str {
         self.name.as_deref().unwrap_or(self.place())
@@ -407,6 +412,7 @@ impl Rule {
     pub fn place(&self) -> &str {
         match self {
             Rule { trash: true, .. } => tr(TRASH),
+            _ if self.leaves() => tr(LEAVE),
             Rule { stay: true, .. } => tr(STAY),
             _ => &self.folder,
         }
@@ -785,6 +791,7 @@ pub(crate) const TRASH: &str = n!("Trash");
 
 /// The same for the folder that files are in anyway.
 const STAY: &str = n!("Same folder");
+const LEAVE: &str = n!("Leave alone");
 
 /// Checks the dates in a folder such as `Archive/{year}-{month}`.
 fn check_dates(folder: &str) -> std::result::Result<(), String> {
@@ -1159,10 +1166,6 @@ fn parse_yaml(text: &str) -> Result<Config> {
                 continue;
             }
         };
-        if stay && names.changes_nothing() && tags.is_empty() {
-            config.warnings.push(format!("rule {n}: its files stay and get no new names, skipping"));
-            continue;
-        }
         let folder = if stay { String::new() } else { folder };
         let subfolders = rule.subfolders.unwrap_or_default() && !folders;
         let priority = rule.priority.unwrap_or_default();

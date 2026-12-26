@@ -150,12 +150,27 @@ fn a_name_of_several_words_still_gets_the_parts_of_a_rule() {
 }
 
 #[test]
-fn a_rule_that_stays_has_to_rename() {
-    for rule in ["{stay: true, keywords: [a]}", "{stay: true, keywords: [a], replace: '(', replace_regex: true}"] {
-        let text = format!("rules:\n  - {rule}\n  - {{folder: B, keywords: [b]}}\n");
-        let config = Config::parse(&text).unwrap();
-        assert_eq!((config.rules.len(), config.warnings.len()), (1, 1), "{rule}");
-    }
+fn a_rule_can_leave_files_alone() {
+    let bench = Bench::new(&["new.pdf", "keep.pdf", "photo.jpg", "Old/keep-me.pdf", "Old/b.txt"]);
+    let rules = "top_rule_wins: true\nrules:\n  - {stay: true, keywords: [keep]}\n  - {folder: Papers, keywords: [.pdf]}";
+    assert_eq!(bench.plan(rules), ["new.pdf > Papers/new.pdf"]);
+    let plan = bench.sorta().plan_sort(&bench.request(rules), &Job::default()).unwrap();
+    assert!(plan.skipped.iter().any(|skipped| skipped.path == "keep.pdf" && skipped.reason.contains("leaves")));
+    assert!(!plan.unmatched.contains(&"keep.pdf".to_owned()), "a rule did want it");
+    let config = Config::parse(rules).unwrap();
+    assert!(config.rules[0].leaves() && config.warnings.is_empty(), "{:?}", config.warnings);
+    assert!(Config::parse(&config.to_yaml()).unwrap().rules[0].leaves());
+    // Lower down it takes nothing that a rule above already has.
+    let below = "top_rule_wins: true\nrules:\n  - {folder: Papers, keywords: [.pdf]}\n  - {stay: true, keywords: [keep]}";
+    assert_eq!(bench.plan(below).len(), 2);
+}
+
+#[test]
+fn a_folder_with_a_file_that_is_left_alone_stays_too() {
+    let bench = Bench::new(&["Old/keep-me.pdf", "Old/b.txt", "Other/c.txt", "Mine/d.txt"]);
+    let rules = "top_rule_wins: true\nrules:\n  - {stay: true, keywords: [keep], subfolders: true}\n  \
+                 - {stay: true, fit: folders, keywords: [Mine]}\n  - {folder: Folders, fit: folders, catch_all: true}";
+    assert_eq!(bench.plan(rules), ["Other > Folders/Other"]);
 }
 
 #[test]

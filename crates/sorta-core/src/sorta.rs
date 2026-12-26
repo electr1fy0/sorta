@@ -936,6 +936,8 @@ pub(crate) struct Draft {
     pub above: Vec<(String, String)>,
     /// Files in subfolders that a rule can't decide about before they are read, with that rule.
     pub unread: Vec<(String, usize)>,
+    /// Files that a rule leaves alone, with the place of the rule.
+    pub left: Vec<(String, usize)>,
 }
 
 /// Why pictures and scans can't be read on this computer, if they can't.
@@ -978,6 +980,7 @@ impl Draft {
             optional: HashSet::new(),
             above: Vec::new(),
             unread: Vec::new(),
+            left: Vec::new(),
             id: Uuid::new_v4().to_string(),
             mode,
             root,
@@ -1016,7 +1019,14 @@ impl Draft {
         let look = Look { cache: &sorta.details, now: &now, copies: &copies, opened: Default::default(), unread: None };
         let due = |file: &FoundFile| {
             let rules = self.config.rules.iter().filter(|rule| !rule.off && !rule.folders);
-            let due = rules.filter_map(|rule| rule.only_if.due(file, &look)).min()?;
+            let due = rules
+                .flat_map(|rule| {
+                    // A rule that leaves new files alone lets go of them when they are no longer new.
+                    let free = rule.leaves().then(|| rule.only_if.no_longer_new(file, &look)).flatten();
+                    [rule.only_if.due(file, &look), free]
+                })
+                .flatten()
+                .min()?;
             let after = Duration::try_from(due.duration_since(now.timestamp())).ok()?;
             Some((file.rel.clone(), after))
         };
@@ -1028,7 +1038,7 @@ impl Draft {
     pub fn sorted_files(&self, max_depth: usize, job: &Job) -> Result<Vec<FoundFile>> {
         let mut files = Vec::new();
         let on = || self.config.rules.iter().filter(|rule| !rule.off && !rule.folders);
-        if max_depth > 0 || !on().any(|rule| rule.only_if.by_age()) {
+        if max_depth > 0 || !on().any(|rule| rule.only_if.by_age() && !rule.leaves()) {
             return Ok(files);
         }
         let folders: BTreeSet<String> = on()
@@ -1190,6 +1200,15 @@ impl Draft {
                 continue;
             }
             let folder = by_hand.get(file.rel.as_str());
+            // Left alone: no rule below gets it. A folder that someone chose still counts.
+            if let Some(left) = rule.filter(|rule| folder.is_none() && rules[*rule].leaves()) {
+                // Only files that were asked about are worth a word, not all those deeper down.
+                if i < asked && !self.inner.contains(&file.rel) {
+                    self.skipped.push(Skipped { path: file.rel.clone(), reason: t!("a rule leaves it alone").into() });
+                }
+                self.left.push((file.rel, left));
+                continue;
+            }
             if (rule.is_some() || folder.is_some()) && self.scan.pages.contains(&file.rel) {
                 self.skipped.push(Skipped { path: file.rel, reason: PAGE.into() });
                 continue;

@@ -364,6 +364,20 @@ impl Draft {
                 held.push((name, index));
                 continue;
             }
+            // A folder that is left alone keeps what is in it from the rules below. So does a folder with a file
+            // that a rule above leaves alone, because it can't move without it.
+            if self.config.rules[index].leaves() {
+                held.push((name.clone(), index));
+                self.skipped.push(Skipped { path: name, reason: t!("a rule leaves it alone").into() });
+                continue;
+            }
+            let left = self.left.iter().find(|(file, rule)| *rule < index && paths::inside(&name, file).is_some());
+            if let Some((file, _)) = left {
+                let reason = t!("{file} in it is left alone", file = paths::name(file));
+                held.push((name.clone(), index));
+                self.skipped.push(Skipped { path: name, reason });
+                continue;
+            }
             let reason = item.folder.as_ref().and_then(|inside| inside.stays.clone());
             let reason =
                 reason.or_else(|| into.contains(&paths::collision_key(&name)).then(|| t!("files go into it").into()));
