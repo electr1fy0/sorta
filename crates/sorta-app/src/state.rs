@@ -46,6 +46,31 @@ use crate::tray::HANDLE;
 use crate::tray::{self, MenuBar};
 use crate::update::Updates;
 
+/// The pattern that stands for a file or folder inside `root`, and for nothing else if it is further down.
+fn pattern_for(root: &Path, picked: &Path) -> Option<String> {
+    // The picker may spell a folder another way than the list does, such as past a link.
+    let real = |path: &Path| std::fs::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let picked = real(picked.parent()?).join(picked.file_name()?);
+    let rel = picked.strip_prefix(real(root)).ok()?;
+    let parts: Vec<String> = rel.iter().map(|part| literal(&part.to_string_lossy())).collect();
+    let pattern = parts.join("/");
+    // Spaces at either end of a pattern don't count, so one at the end of a name is any character.
+    let kept = pattern.trim_end();
+    let pattern = format!("{kept}{}", "?".repeat(pattern.chars().count() - kept.chars().count()));
+    if pattern.is_empty() {
+        None
+    } else if pattern.starts_with(char::is_whitespace) {
+        Some(format!("/{pattern}"))
+    } else {
+        Some(pattern)
+    }
+}
+
+/// A name as a pattern that means only itself.
+fn literal(name: &str) -> String {
+    name.chars().flat_map(|c| matches!(c, '*' | '?' | '[' | '\\').then_some('\\').into_iter().chain([c])).collect()
+}
+
 /// Older changes are still in the command's history.
 const SHOWN_CHANGES: usize = 2000;
 /// How often the list fills in while files are read.
@@ -237,7 +262,10 @@ pub struct RulesPage {
     /// The folder whose rules these are. There is none while the list of folders is empty.
     pub root: Option<PathBuf>,
     pub document: Option<ConfigDocument>,
+    /// What is typed under Never touch.
     pub ignore: TextEdit,
+    /// The entry of Never touch that is being changed.
+    pub editing_ignore: Option<String>,
     pub error: Option<String>,
     /// What just happened to the rules of a folder.
     pub note: Option<String>,
@@ -380,6 +408,7 @@ impl App {
                 root: None,
                 document: None,
                 ignore: TextEdit::new(""),
+                editing_ignore: None,
                 error: None,
                 note: None,
                 picker: SelectState::default(),
@@ -2028,8 +2057,8 @@ impl App {
         self.rules.root = root;
         self.rules.error = result.as_ref().and_then(|result| result.as_ref().err()).map(sentence);
         self.rules.document = result.and_then(|result| result.ok());
-        let ignore = self.rules.document.as_ref().map(|doc| doc.config.ignore.join(", "));
-        self.rules.ignore = TextEdit::new(ignore.unwrap_or_default());
+        self.rules.ignore = TextEdit::new("");
+        self.rules.editing_ignore = None;
     }
 
     /// Whose rules these are, to show to people.
@@ -2082,13 +2111,68 @@ impl App {
         }
     }
 
+    /// Adds what is typed to Never touch, in place of the entry that is being changed.
     pub fn save_ignore(&mut self) {
-        let patterns: Vec<String> = split_words(&self.rules.ignore.text).map(str::to_owned).collect();
-        if self.rules.document.as_ref().is_some_and(|document| document.config.ignore != patterns)
-            && let Err(e) = self.save_rules(|config| config.ignore = patterns)
-        {
-            self.rules.error = Some(sentence(&e));
+        let typed: Vec<String> = split_words(&self.rules.ignore.text).map(str::to_owned).collect();
+        let editing = self.rules.editing_ignore.take();
+        if typed.is_empty() && editing.is_none() {
+            return;
         }
+        if !self.change_ignore(editing.as_deref(), typed) {
+            self.rules.editing_ignore = editing;
+        }
+    }
+
+    /// Puts an entry of Never touch in the box, to be changed there.
+    pub fn edit_ignore(&mut self, pattern: String) {
+        self.rules.ignore = TextEdit::new(pattern.clone());
+        self.rules.editing_ignore = Some(pattern);
+    }
+
+    pub fn remove_ignore(&mut self, pattern: &str) {
+        self.change_ignore(Some(pattern), Vec::new());
+    }
+
+    /// Adds the files and folders that were picked for the folder at `root`.
+    pub fn leave_alone(&mut self, root: &Path, picked: &[PathBuf]) {
+        if self.rules.root.as_deref() != Some(root) {
+            return;
+        }
+        let patterns: Vec<String> = picked.iter().filter_map(|path| pattern_for(root, path)).collect();
+        let outside = patterns.len() < picked.len();
+        if !patterns.is_empty() {
+            self.change_ignore(None, patterns);
+        }
+        if outside {
+            let folder = self.rules_owner().to_owned();
+            self.rules.error = Some(t!("Only what is inside {folder} can be added here.", folder = folder));
+        }
+    }
+
+    /// Takes `old` out of Never touch and puts `new` where it was, or at the end.
+    fn change_ignore(&mut self, old: Option<&str>, new: Vec<String>) -> bool {
+        let Some(document) = &self.rules.document else { return false };
+        let mut patterns = document.config.ignore.clone();
+        let at = old.and_then(|old| patterns.iter().position(|one| one == old));
+        if let Some(at) = at {
+            patterns.remove(at);
+        }
+        let mut at = at.unwrap_or(patterns.len());
+        for one in new {
+            if !patterns.contains(&one) {
+                patterns.insert(at, one);
+                at += 1;
+            }
+        }
+        if patterns == document.config.ignore {
+            self.rules.ignore = TextEdit::new("");
+            return true;
+        }
+        let result = self.save_rules(|config| config.ignore = patterns);
+        if let Err(e) = &result {
+            self.rules.error = Some(sentence(e));
+        }
+        result.is_ok()
     }
 
     // Settings

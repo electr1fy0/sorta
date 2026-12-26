@@ -520,6 +520,18 @@ fn rules(app: &mut App) {
     app.open_rules(None);
 }
 
+/// A few things to leave alone.
+fn never_touch(app: &mut App) {
+    rules(app);
+    let root = app.rules.root.clone().expect("a folder");
+    fs::create_dir_all(root.join("Work in progress")).expect("a temporary folder");
+    for entry in ["Work in progress", "*.psd", "Projects/client"] {
+        app.rules.ignore = TextEdit::new(entry);
+        app.save_ignore();
+    }
+    app.leave_alone(&root, &[root.join("logo.sketch")]);
+}
+
 /// The menu with the folders, which all have their own rules.
 fn rules_picker(app: &mut App) {
     rules(app);
@@ -1321,6 +1333,7 @@ pub const ALL: &[Scene] = &[
     ("rules", rules),
     ("rule-also", rule_also),
     ("rules-waiting", rules_waiting),
+    ("never-touch", never_touch),
     ("rules-picker", rules_picker),
     ("results", results),
     ("templates", templates),
