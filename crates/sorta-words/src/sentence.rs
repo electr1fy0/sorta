@@ -1667,9 +1667,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                         let words = match ask {
                             // Text can have `and` in it.
                             // In quotes, it is the text to look for as it stands.
-                            Ask::Text | Ask::NotText
-                                if !matches!(pieces.get(took.start), Some(Piece::Quoted(..))) =>
-                            {
+                            Ask::Text | Ask::NotText if !matches!(pieces.get(took.start), Some(Piece::Quoted(..))) => {
                                 free.clone().map(|text| text.replace(" or ", ", "))
                             }
                             _ => words,

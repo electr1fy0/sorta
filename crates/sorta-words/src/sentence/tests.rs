@@ -930,35 +930,41 @@ fn half_is_never_six() {
 
 #[test]
 fn old_audit_leftovers_in_other_languages() {
-    check_bar(Lang::Spanish, &[
-        ("pasa los pdf a Trabajo", "Type=.pdf; to=Trabajo"),
-        ("pasa de heic a jpg", "Type=.heic; convert=jpg; ?de"),
-    ]);
-    check(Lang::Chinese, &[
-        ("将PDF移到和平", "Type=.pdf; to=和平"),
-        ("删除上个星期的文件", "?上个星期的"),
-    ]);
-    check(Lang::Japanese, &[
-        ("とまとに移動", "to=とまと"),
-        ("PDFをとまとに移動", "Type=.pdf; to=とまと"),
-        ("PDFをもやもやフォルダに移動", "Type=.pdf; to=もやもや"),
-    ]);
-    check(Lang::Hindi, &[
-        ("PDF को Work में ले जाएं।", "Type=.pdf; to=Work"),
-        ("पिछले हफ़्ते की फ़ाइलें ट्रैश में डालें", "?पिछले हफ़्ते की"),
-    ]);
+    check_bar(
+        Lang::Spanish,
+        &[("pasa los pdf a Trabajo", "Type=.pdf; to=Trabajo"), ("pasa de heic a jpg", "Type=.heic; convert=jpg; ?de")],
+    );
+    check(Lang::Chinese, &[("将PDF移到和平", "Type=.pdf; to=和平"), ("删除上个星期的文件", "?上个星期的")]);
+    check(
+        Lang::Japanese,
+        &[
+            ("とまとに移動", "to=とまと"),
+            ("PDFをとまとに移動", "Type=.pdf; to=とまと"),
+            ("PDFをもやもやフォルダに移動", "Type=.pdf; to=もやもや"),
+        ],
+    );
+    check(
+        Lang::Hindi,
+        &[("PDF को Work में ले जाएं।", "Type=.pdf; to=Work"), ("पिछले हफ़्ते की फ़ाइलें ट्रैश में डालें", "?पिछले हफ़्ते की")],
+    );
 }
 
 #[test]
 fn sizes_are_read_with_both_separators_and_as_french_writes_them() {
-    check(Lang::English, &[
-        ("PDFs over 1,234.5 MB to Big", "Type=.pdf; LargerThan=1234500 KB; to=Big"),
-        ("PDFs over 1.234,5 MB to Big", "Type=.pdf; LargerThan=1234500 KB; to=Big"),
-        ("files mentioning \"cat or dog\" to Work", "Text=cat or dog; to=Work"),
-        ("PDFs from HTTPS://github.com to Work", "Type=.pdf; From=github.com; to=Work"),
-    ]);
-    check(Lang::French, &[
-        ("les pdf de plus de 1 To vers Gros", "Type=.pdf; LargerThan=1 TB; to=Gros"),
-        ("les pdf de plus de 10 mo vers Gros", "Type=.pdf; LargerThan=10 MB; to=Gros"),
-    ]);
+    check(
+        Lang::English,
+        &[
+            ("PDFs over 1,234.5 MB to Big", "Type=.pdf; LargerThan=1234500 KB; to=Big"),
+            ("PDFs over 1.234,5 MB to Big", "Type=.pdf; LargerThan=1234500 KB; to=Big"),
+            ("files mentioning \"cat or dog\" to Work", "Text=cat or dog; to=Work"),
+            ("PDFs from HTTPS://github.com to Work", "Type=.pdf; From=github.com; to=Work"),
+        ],
+    );
+    check(
+        Lang::French,
+        &[
+            ("les pdf de plus de 1 To vers Gros", "Type=.pdf; LargerThan=1 TB; to=Gros"),
+            ("les pdf de plus de 10 mo vers Gros", "Type=.pdf; LargerThan=10 MB; to=Gros"),
+        ],
+    );
 }

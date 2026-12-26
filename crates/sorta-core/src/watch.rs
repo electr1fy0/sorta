@@ -311,7 +311,9 @@ impl Sorta {
 
         // A file that Sorta moved before and that is back was put back by the user.
         let mut moved: HashMap<(&str, u64), Vec<(&Record, &Fingerprint)>> = HashMap::new();
-        for (record, op) in history().filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Rename | Kind::Trash | Kind::Tag)) {
+        for (record, op) in
+            history().filter(|(_, op)| matches!(op.kind, Kind::Move | Kind::Rename | Kind::Trash | Kind::Tag))
+        {
             if let Some(source) = record.inside(&op.source) {
                 // Of a picture that was converted, the first one can come back too, out of the Trash.
                 for before in [Some(&op.fingerprint), op.original.as_ref()].into_iter().flatten() {

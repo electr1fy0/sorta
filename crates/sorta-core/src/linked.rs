@@ -40,7 +40,10 @@ pub(crate) fn held<'a>(root: &Path, moving: impl Iterator<Item = &'a str>) -> Ha
                 // Only in a page or a sheet do `#` and `?` end the name of a file.
                 let address = !names_a_list(&name);
                 let written = named_in(&path, &name).into_iter();
-                written.filter_map(|target| inside(&target, address)).map(|target| paths::join(folder, &target)).collect()
+                written
+                    .filter_map(|target| inside(&target, address))
+                    .map(|target| paths::join(folder, &target))
+                    .collect()
             };
             for rel in targets {
                 let own = paths::join(folder, &name);

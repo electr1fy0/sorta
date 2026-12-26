@@ -210,7 +210,7 @@ impl Across {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Request, Job};
+    use crate::{Job, Request};
 
     #[test]
     fn a_year_at_the_end_of_a_name_is_kept() {
@@ -219,7 +219,8 @@ mod tests {
         let shared = base.join("shared");
         let sorta = Sorta::new(base.join("data"));
         std::fs::create_dir(&shared).unwrap();
-        let rules = format!("rules:\n  - {{folder: {}, keywords: [.pdf]}}", serde_json::json!(shared.to_str().unwrap()));
+        let rules =
+            format!("rules:\n  - {{folder: {}, keywords: [.pdf]}}", serde_json::json!(shared.to_str().unwrap()));
         sorta.save_config(&sorta.global_config_path(), &rules).unwrap();
         let mut plans: Vec<Plan> = ["a", "b"]
             .into_iter()
