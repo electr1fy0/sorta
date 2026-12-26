@@ -195,6 +195,9 @@ fn theme(app: &App, cx: &Cx<App>) -> Kit {
         None => accent::color(app.settings.accent.as_deref(), cx.accent(), k.dark),
     };
     accent::apply(&mut k, accent);
+    // The folders are the same in the light and dark looks, so they take the color of the light one.
+    let folders = forced.map(|to| to.highlight);
+    accent::draw_in(folders.unwrap_or_else(|| accent::color(app.settings.accent.as_deref(), cx.accent(), false)));
     k.metrics.checkbox = Some(CheckboxColors {
         fill: accent,
         border: accent,

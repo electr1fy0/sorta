@@ -2616,6 +2616,20 @@ fn an_accent_color_can_be_read_in_both_looks() {
 }
 
 #[test]
+fn drawn_folders_take_the_accent_color() {
+    use crate::view::{accent, objects};
+    let usual = &objects::FOLDER;
+    accent::draw_in(rune::tok::accent(0, false));
+    assert!(std::ptr::eq(accent::tinted(usual), usual), "Sorta's blue is drawn as it always was");
+    accent::draw_in(rune::tok::accent(4, false));
+    let green = accent::tinted(usual);
+    assert!(!green.body.contains("#174a99") && !green.body.contains("#4292f5"), "{}", green.body);
+    assert!(std::ptr::eq(accent::tinted(usual), green), "a color is drawn once");
+    let [_, a, _, _] = accent::shade(0x1f6fe5).to_oklab();
+    assert!(a < -0.05, "a blue turns green");
+}
+
+#[test]
 fn folders_of_the_sidebar_change_places() {
     let mut ui = Ui::open();
     let order = |ui: &Ui| {

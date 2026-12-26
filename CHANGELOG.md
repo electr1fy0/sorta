@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+### Changed
+
+- Drawn folders, and the drawings of empty pages, take the accent color.
+
 ## 0.20.0
 
 A calmer sidebar, going back in time that stays readable with many files, long names you can still tell apart, and Sorta follows more of what Windows, Linux and Mac apps do. Many fixes make moving, undoing and recovering files safer.

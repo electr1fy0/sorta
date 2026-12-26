@@ -1,6 +1,9 @@
-//! The accent color: what ticks, switches, links and marked words are drawn in.
+//! The accent color: what ticks, switches, links, marked words and drawn folders are in.
 
-use rune::{Color, Cursor, El, row, tok};
+use std::cell::{Cell, RefCell};
+use std::collections::HashMap;
+
+use rune::{Color, Cursor, El, Icon, oklch_mapped, row, tok};
 use rune_kit::{Kit, legible};
 use sorta_core::i18n::tr;
 use sorta_core::{n, t};
@@ -51,6 +54,64 @@ pub fn apply(k: &mut Kit, accent: Color) {
 pub fn on_glass(k: &mut Kit) {
     let glass = Color::srgb(if k.dark { 0x4c4c4f } else { 0xd8d8dc });
     k.c.text_accent = legible(k.c.text_accent, glass, 4.5);
+}
+
+/// The blues of the drawings, which take the accent color.
+const BLUES: [u32; 7] = [0x174a99, 0x1f6fe5, 0x3b8bf0, 0x4292f5, 0x5aa9ff, 0x6db5ff, 0x9dc8ff];
+
+thread_local! {
+    /// The color the drawings are in, while it isn't Sorta's blue.
+    static DRAWINGS: Cell<Option<Color>> = const { Cell::new(None) };
+    /// Drawings made in another color. A drawing has to live as long as the app, and there are only a few colors.
+    static DRAWN: RefCell<HashMap<(&'static str, String), &'static Icon>> = RefCell::default();
+}
+
+/// Draws folders and the other blue drawings in this color from now on.
+pub fn draw_in(accent: Color) {
+    DRAWINGS.set((accent != tok::accent(0, false)).then_some(accent));
+}
+
+/// One of the blues of a drawing, in the accent color: as much lighter or darker than it as the blue is than
+/// Sorta's own.
+pub fn shade(blue: u32) -> Color {
+    let blue = Color::srgb(blue);
+    let Some(accent) = DRAWINGS.get() else { return blue };
+    let polar = |color: Color| {
+        let [l, a, b, _] = color.to_oklab();
+        (l, a.hypot(b), b.atan2(a).to_degrees())
+    };
+    let ((l, c, h), (to_l, to_c, to_h), (usual_l, usual_c, usual_h)) =
+        (polar(blue), polar(accent), polar(tok::accent(0, false)));
+    // A very light or dark color of the system would leave no room for the other shades.
+    let l = l + to_l.clamp(0.52, 0.7) - usual_l;
+    oklch_mapped(l, c * (to_c / usual_c).min(1.2), h + to_h - usual_h)
+}
+
+/// The drawing with its blues in the accent color.
+pub fn tinted(drawing: &'static Icon) -> &'static Icon {
+    let Some(accent) = DRAWINGS.get() else { return drawing };
+    let key = (drawing.name, accent.hex());
+    DRAWN.with_borrow_mut(|drawn| {
+        *drawn.entry(key).or_insert_with_key(|(name, color)| {
+            let mut parts = drawing.body.split('#');
+            let mut body = parts.next().unwrap_or_default().to_owned();
+            for part in parts {
+                let blue = part.get(..6).and_then(|hex| u32::from_str_radix(hex, 16).ok());
+                match blue.filter(|blue| BLUES.contains(blue)) {
+                    Some(blue) => {
+                        body += &shade(blue).hex();
+                        body += &part[6..];
+                    }
+                    None => {
+                        body.push('#');
+                        body += part;
+                    }
+                }
+            }
+            let name = format!("{name}-{color}").leak();
+            Box::leak(Box::new(Icon { name, view: drawing.view, body: body.leak() }))
+        })
+    })
 }
 
 /// The colors to pick from, for Settings.
