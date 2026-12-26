@@ -355,7 +355,7 @@ impl Sorta {
         let mut candidates = draft.sort_candidates(files, Vec::new(), &Request::default(), self, job)?;
         draft.name_candidates(&mut candidates, &BTreeMap::new(), &self.details, job)?;
         draft.add(candidates, job)?;
-        Ok((found, draft.finish()?))
+        Ok((found, draft.finish(self)?))
     }
 
     /// Hands files back to the rules that were put back, or that someone moved elsewhere in the folder: all

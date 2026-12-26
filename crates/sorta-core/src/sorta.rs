@@ -180,6 +180,8 @@ pub struct Sorta {
     pub(crate) details: Arc<Cache>,
     /// What time it is. Tests look into the future.
     pub(crate) clock: fn() -> Zoned,
+    /// The folder of made-up files to practice on. It is the one folder inside Sorta's own that may be opened.
+    practice: Option<PathBuf>,
 }
 
 /// Where the rules of a folder can be: in the folder, or in Sorta's own if they can't be there. The first one that
@@ -203,8 +205,8 @@ pub(crate) struct Root {
     pub fingerprint: crate::Fingerprint,
 }
 
-impl Root {
-    pub fn open(path: &Path) -> Result<Self> {
+impl Sorta {
+    pub(crate) fn open_root(&self, path: &Path) -> Result<Root> {
         let bad = |message: String| Error::new("invalid_root", message);
         if path.as_os_str().is_empty() {
             return Err(bad(t!("choose a folder").into()));
@@ -214,7 +216,9 @@ impl Root {
         if !found.is_dir() {
             return Err(bad(t!("{path} is not a folder", path = path.display())));
         }
-        if path.components().any(|part| part.as_os_str().to_str().is_some_and(paths::is_reserved)) {
+        if path.components().any(|part| part.as_os_str().to_str().is_some_and(paths::is_reserved))
+            && !self.practice.as_deref().is_some_and(|practice| dunce::canonicalize(practice).is_ok_and(|p| p == path))
+        {
             return Err(Error::new("reserved_root", t!("this is Sorta's own folder")));
         }
         let text =
@@ -225,7 +229,14 @@ impl Root {
 
 impl Sorta {
     pub fn new(data_dir: impl Into<PathBuf>) -> Self {
-        Sorta { data_dir: data_dir.into(), details: Arc::default(), clock: Zoned::now }
+        Sorta { data_dir: data_dir.into(), details: Arc::default(), clock: Zoned::now, practice: None }
+    }
+
+    /// One to try things on, kept apart in `place`, which may well be inside Sorta's own folder. The made-up files
+    /// go into the folder that is returned with it.
+    pub fn for_practice(place: &Path) -> (Self, PathBuf) {
+        let folder = place.join("Practice");
+        (Sorta { practice: Some(folder.clone()), ..Sorta::new(place.join("data")) }, folder)
     }
 
     /// Uses `SORTA_DIR`, or `.sorta` in the home folder.
@@ -257,7 +268,7 @@ impl Sorta {
 
     /// Writes the rules of a folder.
     fn save_own_rules(&self, root: &Path, text: &str) -> Result<ConfigDocument> {
-        let root = Root::open(root)?.path;
+        let root = self.open_root(root)?.path;
         let paths = self.rules_paths(&root);
         let saved = match paths.iter().find(|path| path.is_file()) {
             Some(path) => self.save_config(path, text),
@@ -407,7 +418,7 @@ impl Sorta {
 
     /// Why Sorta leaves a path alone: a line of the ignore list, what folder it is in, or what the file is.
     pub fn explain_ignore(&self, root: &Path, rel: &str, rules: &Rules) -> Result<Option<IgnoreRule>> {
-        let root = Root::open(root)?;
+        let root = self.open_root(root)?;
         let ignore =
             self.ignore(&root, &self.config(Some(&root.path), rules)?.config, guard::check(&root.path).is_err())?;
         let is_dir = stat(&paths::on_disk(&root.path, rel)).is_ok_and(|stat| stat.is_dir());
@@ -452,7 +463,7 @@ impl Sorta {
 
     /// Fails if Sorta leaves the files in this folder alone unless someone insists, and says why.
     pub fn check_folder(&self, root: &Path) -> Result<()> {
-        self.may_change(&Root::open(root)?, false).map(|_| ())
+        self.may_change(&self.open_root(root)?, false).map(|_| ())
     }
 
     /// Whether the folder is a project that the user wants sorted all the same. Fails if Sorta shouldn't move
@@ -493,7 +504,7 @@ impl Sorta {
         draft.folder_candidates(&mut candidates, request, self, job)?;
         draft.name_candidates(&mut candidates, &request.names, &self.details, job)?;
         draft.add(candidates, job)?;
-        draft.finish()
+        draft.finish(self)
     }
 
     /// Proposes new names for files, which stay in their folders.
@@ -537,12 +548,12 @@ impl Sorta {
         draft.unmatched.extend(staying.map(|(file, _)| file.rel));
         draft.unmatched.sort();
         draft.add(candidates, job)?;
-        draft.finish()
+        draft.finish(self)
     }
 
     /// Which of these files a rule fits, whatever the other rules say. It may read them.
     pub fn matches(&self, root: &Path, files: &[String], rule: &Rule, job: &Job) -> Result<Vec<String>> {
-        let root = Root::open(root)?;
+        let root = self.open_root(root)?;
         let config = Config { rules: vec![rule.clone()], ..Config::default() };
         let now = (self.clock)();
         let found = job.each("rules", files, |rel| {
@@ -608,7 +619,7 @@ impl Sorta {
     /// Where a rule puts these files, with the names it gives them. The path starts at `root`, and for the Trash
     /// it is only the name.
     pub fn places(&self, root: &Path, files: &[String], rule: &Rule) -> Result<Vec<String>> {
-        let root = Root::open(root)?;
+        let root = self.open_root(root)?;
         let mut found = Vec::new();
         for rel in files {
             paths::validate(rel)?;
@@ -678,7 +689,7 @@ impl Sorta {
         let rule = Rule { off: false, ..rule.clone() };
         let plan = self.plan_once(request, &rule, config, job)?;
         let only = Config { rules: vec![rule.clone()], ignore: config.ignore.clone(), warnings: Vec::new() };
-        let root = Root::open(&request.root)?;
+        let root = self.open_root(&request.root)?;
         let ignore = self.ignore(&root, &only, false)?;
         if rule.folders {
             let taken = self.folders_taken(&root, &plan, config, above, &ignore, job)?;
@@ -733,7 +744,7 @@ impl Sorta {
 
     /// The websites that these files were downloaded from, the one with the most files first.
     pub fn sites(&self, root: &Path, files: &[String], job: &Job) -> Result<Vec<String>> {
-        let root = Root::open(root)?;
+        let root = self.open_root(root)?;
         let mut count: HashMap<String, usize> = HashMap::new();
         for file in files {
             job.check()?;
@@ -789,7 +800,7 @@ impl Sorta {
             FoundFile { rel: rel.clone(), path: path.to_owned(), fingerprint: (&stat).into(), folder: None }
         };
         let now = (self.clock)();
-        let near = Root::open(root)?;
+        let near = self.open_root(root)?;
         let copies = self.copies(
             &near.path,
             "",
@@ -914,7 +925,7 @@ impl Sorta {
             });
         }
         draft.add(candidates, job)?;
-        draft.finish()
+        draft.finish(self)
     }
 
     /// Proposes setting aside all but one of each set of identical files.
@@ -928,12 +939,12 @@ impl Sorta {
         draft.folder_copies = found.folders;
         draft.optional = found.optional;
         draft.add(found.candidates, job)?;
-        draft.finish()
+        draft.finish(self)
     }
 
     /// The largest files in a folder, biggest first.
     pub fn largest(&self, request: &Request, count: usize, job: &Job) -> Result<Vec<(String, u64)>> {
-        let root = Root::open(&request.root)?;
+        let root = self.open_root(&request.root)?;
         let ignore = self.ignore(&root, &self.config(Some(&root.path), &request.rules)?.config, false)?;
         let found = scan(&root.path, request.max_depth, true, &ignore, job)?;
         let mut files: Vec<_> = found.files.into_iter().map(|file| (file.rel, file.fingerprint.size)).collect();
@@ -1022,7 +1033,7 @@ const PAGE: &str = n!("the folder next to it belongs with it");
 
 impl Draft {
     pub fn new(sorta: &Sorta, request: &Request, mode: Mode, job: &Job) -> Result<Self> {
-        let root = Root::open(&request.root)?;
+        let root = sorta.open_root(&request.root)?;
         let guarded = sorta.may_change(&root, request.anyway)?;
         let document = sorta.config(Some(&root.path), &request.rules)?;
         let ignore = sorta.ignore(&root, &document.config, guarded)?;
@@ -1684,7 +1695,7 @@ impl Draft {
         used.into_iter().map(written).collect()
     }
 
-    pub fn finish(mut self) -> Result<Plan> {
+    pub fn finish(mut self, sorta: &Sorta) -> Result<Plan> {
         self.warnings.sort();
         self.warnings.dedup();
         let going: HashSet<&str> = self.operations.iter().map(|op| op.source.as_str()).collect();
@@ -1694,7 +1705,7 @@ impl Draft {
         }
         folder_copies.retain(|copy| !copy.files.is_empty());
         let rules = self.written_rules();
-        if Root::open(&self.root.path)?.fingerprint.same_object(&self.root.fingerprint) {
+        if sorta.open_root(&self.root.path)?.fingerprint.same_object(&self.root.fingerprint) {
             Ok(Plan {
                 summary: summary(self.mode, &self.operations),
                 id: self.id,

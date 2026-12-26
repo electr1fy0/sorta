@@ -1,5 +1,11 @@
 # Changes
 
+## Unreleased
+
+### Fixed
+
+- The practice in the first-time setup opens its made-up files again, instead of saying "This is Sorta's own folder". It has done that since 0.13.0.
+
 ## 0.21.0
 
 The drawn folders take your accent color, and a folder's rules have a way back.

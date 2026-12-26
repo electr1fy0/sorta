@@ -41,7 +41,7 @@ impl Sorta {
     ///
     /// Every file that was asked for is in the plan: with where it goes, or with why it stays.
     pub fn plan_files(&self, files: &[PathBuf], into: &Path, job: &Job) -> Result<Plan> {
-        let target = Root::open(into)?;
+        let target = self.open_root(into)?;
         let guarded = self.may_change(&target, false)?;
         let device = target.fingerprint.device;
         let mut skipped = Vec::new();
@@ -74,7 +74,7 @@ impl Sorta {
         let places: Vec<&Path> = origins.keys().map(PathBuf::as_path).chain([home.as_path()]).collect();
         let root =
             common(&places).ok_or_else(|| Error::new("invalid_root", t!("these files are on different disks")))?;
-        let root = if root == target.path { target } else { Root::open(&root)? };
+        let root = if root == target.path { target } else { self.open_root(&root)? };
         let into = relative(&root.path, &home).unwrap_or_default();
         let origins: Vec<Origin> = origins
             .into_iter()
@@ -150,7 +150,7 @@ impl Sorta {
         let mut candidates = draft.sort_candidates(files, Vec::new(), &Request::default(), self, job)?;
         draft.name_candidates(&mut candidates, &BTreeMap::new(), &self.details, job)?;
         draft.add(candidates, job)?;
-        let mut plan = draft.finish()?;
+        let mut plan = draft.finish(self)?;
         let named: HashSet<&String> = plan.operations.iter().map(|op| &op.source).collect();
         let named: HashSet<&String> =
             named.into_iter().chain(plan.skipped.iter().map(|skipped| &skipped.path)).chain(&plan.unmatched).collect();

@@ -14,7 +14,7 @@ use crate::past::{nanoseconds, same_number};
 use crate::plan::Fingerprint;
 use crate::platform::{Stat, is_in_use, stat, written_now};
 use crate::scan::FoundFile;
-use crate::sorta::{Draft, Job, Request, Root, Sorta};
+use crate::sorta::{Draft, Job, Request, Sorta};
 use crate::together::Together;
 use crate::{Error, Kind, Mode, Record, Result, Status, is_elsewhere, paths};
 
@@ -178,7 +178,7 @@ impl Sorta {
 
     /// Starts watching a folder, or carries on from last time.
     pub fn watch(&self, root: &Path) -> Result<Watch> {
-        let root = Root::open(root)?.path;
+        let root = self.open_root(root)?.path;
         let saved = self.watch_path(&root);
         let known = std::fs::read(&saved).ok().and_then(|data| read_known(&data));
         let now = Instant::now();
@@ -359,7 +359,7 @@ impl Sorta {
         }
         draft.name_candidates(&mut ready, &BTreeMap::new(), &self.details, job)?;
         draft.add(ready, job)?;
-        let plan = draft.finish()?;
+        let plan = draft.finish(self)?;
         if plan.operations.is_empty() {
             return Ok(None);
         }

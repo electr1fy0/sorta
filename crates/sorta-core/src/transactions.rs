@@ -289,7 +289,7 @@ impl Sorta {
         known: Option<&[Record]>,
     ) -> Result<Record> {
         let _lock = self.lock(job)?;
-        let root = Root::open(Path::new(&plan.root))?;
+        let root = self.open_root(Path::new(&plan.root))?;
         if root.text != plan.root || !root.fingerprint.same_object(&plan.root_fingerprint) {
             return Err(
                 Error::new("stale_plan", t!("the folder was replaced after the preview")).recovery("preview_again")
@@ -644,7 +644,7 @@ impl Sorta {
 
     /// Past changes, newest first, for one folder or all of them.
     pub fn records(&self, root: Option<&Path>) -> Result<Vec<Record>> {
-        let root = root.map(Root::open).transpose()?;
+        let root = root.map(|root| self.open_root(root)).transpose()?;
         let mut records = crate::legacy::history(&self.data_dir);
         let files = self.record_files()?;
         // A long history takes a while to read, so it is read on several threads.
@@ -698,7 +698,7 @@ impl Sorta {
 
     /// All changes, newest first, and the name of a folder as they have it, for one reading of the history.
     pub(crate) fn records_for(&self, root: &Path) -> Result<(Vec<Record>, String)> {
-        let root = Root::open(root)?;
+        let root = self.open_root(root)?;
         let mut all = self.records(None)?;
         self.follow_renames(&mut all, &root)?;
         Ok((all, root.text))
@@ -772,7 +772,7 @@ impl Sorta {
 
     /// The way back for the files of `record`, on the disk as `disk` has it.
     pub(crate) fn plan_back(&self, records: &[Record], record: &Record, disk: &Disk) -> Result<Plan> {
-        let root = Root::open(Path::new(&record.root))?;
+        let root = self.open_root(Path::new(&record.root))?;
         let plan_id = Uuid::new_v4().to_string();
         let mut operations = Vec::new();
         let mut skipped = Vec::new();

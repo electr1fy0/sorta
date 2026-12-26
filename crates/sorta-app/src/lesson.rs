@@ -93,9 +93,9 @@ impl App {
             return;
         }
         let place = self.sorta.data_dir().join("practice");
-        let (folder, data) = (place.join("Practice"), place.join("data"));
+        let (practice, folder) = Sorta::for_practice(&place);
         // Only what an earlier try left there.
-        for old in [&folder, &data] {
+        for old in [folder.as_path(), practice.data_dir()] {
             fs::remove_dir_all(old).ok();
         }
         if let Err(e) = write_files(&folder) {
@@ -116,7 +116,7 @@ impl App {
             task: Task::Pick,
             moved: None,
             arrival: Arrival::Not,
-            sorta: std::mem::replace(&mut self.sorta, Sorta::new(data)),
+            sorta: std::mem::replace(&mut self.sorta, practice),
             settings: std::mem::replace(&mut self.settings, settings),
         });
         self.clear_pages();

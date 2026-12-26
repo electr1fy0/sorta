@@ -322,7 +322,11 @@ fn the_setup_can_be_run_again_and_changes_nothing() {
 
 #[test]
 fn someone_practices_on_made_up_files_and_their_own_are_left_alone() {
-    let mut ui = Ui::with(scenes::first_launch());
+    let mut app = scenes::first_launch();
+    // As installed: Sorta's own folder is `.sorta`, which otherwise can't be opened.
+    let home = app.sorta.data_dir().parent().unwrap().to_owned();
+    app.sorta = sorta_core::Sorta::new(home.join(".sorta"));
+    let mut ui = Ui::with(app);
     let data = ui.app().sorta.data_dir().to_path_buf();
     let folders = ui.app().settings.folders.clone();
     ui.click("setup-next");
@@ -359,6 +363,13 @@ fn someone_practices_on_made_up_files_and_their_own_are_left_alone() {
     ui.app_mut().start_lesson();
     ui.wait();
     assert!(ui.sees("pick:0") && practice.join("Invoice March.pdf").exists());
+
+    // The other way to sort works there too.
+    ui.click("pick:1");
+    ui.click("apply");
+    assert!(!practice.join("Invoice March.pdf").exists() && ui.app().notice.is_none());
+    ui.click("lesson-undo");
+    assert!(practice.join("Invoice March.pdf").exists());
 }
 
 #[test]

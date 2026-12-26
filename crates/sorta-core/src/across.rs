@@ -10,7 +10,7 @@ use std::path::{Path, PathBuf};
 use crate::duplicates::{self, Member};
 use crate::names::shortened;
 use crate::platform::stat;
-use crate::sorta::{Job, Root};
+use crate::sorta::Job;
 use crate::together::ending_after;
 use crate::{DuplicateGroup, Kind, Plan, Result, Rules, Sorta, is_elsewhere, paths};
 
@@ -127,7 +127,7 @@ impl Sorta {
         let mut across = Across::default();
         let mut open = Vec::new();
         for (at, path) in roots.iter().enumerate() {
-            let found = Root::open(path).and_then(|root| {
+            let found = self.open_root(path).and_then(|root| {
                 let guarded = self.may_change(&root, false)?;
                 let config = self.config(Some(&root.path), &Rules::Automatic)?.config;
                 Ok((self.ignore(&root, &config, guarded)?, root))
