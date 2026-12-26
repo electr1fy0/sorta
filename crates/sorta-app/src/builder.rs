@@ -186,6 +186,7 @@ pub struct Preview {
     pub plan: Plan,
     /// On the page with all folders, the changes of each, which `plan` has together.
     pub parts: Vec<Plan>,
+    destinations: std::collections::HashMap<String, String>,
     /// Folders that couldn't be searched, by name, and why.
     pub left_out: Vec<(String, String)>,
 }
@@ -841,6 +842,45 @@ impl RuleEditor {
         if optional { !self.ticked.contains(set) } else { self.unticked.contains(set) }
     }
 
+    /// Keep the unnumbered plans for the next selection. Only the displayed
+    /// destinations are used when applying the current one.
+    fn resolve_names(&mut self) {
+        let Some(preview) = &self.preview else { return };
+        if preview.parts.len() < 2 {
+            return;
+        }
+        let mut selected = preview.parts.clone();
+        for part in &mut selected {
+            part.operations
+                .retain(|op| !self.is_left_out(&sorta_core::full_path(&part.root, op.set(false)), op.optional));
+        }
+        let names = crate::all::resolved(&mut selected);
+        let Some(preview) = &mut self.preview else { return };
+        preview.destinations = names;
+        let mut destinations = BTreeMap::new();
+        for (op, (root, original)) in preview
+            .plan
+            .operations
+            .iter_mut()
+            .zip(preview.parts.iter().flat_map(|plan| plan.operations.iter().map(|op| (&plan.root, op))))
+        {
+            if op.kind != Change::Move {
+                continue;
+            }
+            let dest = preview.destinations.get(&original.id).unwrap_or(&original.destination);
+            op.destination =
+                if sorta_core::is_elsewhere(dest) { dest.clone() } else { sorta_core::full_path(root, dest) };
+            destinations.insert(op.source.as_str(), shown(dest));
+        }
+        for hit in &mut preview.hits {
+            if hit.to.is_some()
+                && let Some(name) = destinations.get(hit.file.as_str())
+            {
+                hit.to = Some(name.clone());
+            }
+        }
+    }
+
     /// Takes back what was ticked and unticked by hand.
     pub fn forget_picks(&mut self) {
         self.ticked.clear();
@@ -1110,7 +1150,12 @@ impl App {
         self.rule.keep_said();
         let Some(preview) = self.rule.preview.take() else { return };
         if self.rule.all {
-            let parts = preview.parts.into_iter().filter_map(|plan| {
+            let parts = preview.parts.into_iter().filter_map(|mut plan| {
+                for op in &mut plan.operations {
+                    if let Some(dest) = preview.destinations.get(&op.id) {
+                        op.destination.clone_from(dest);
+                    }
+                }
                 let picked = plan.operations.iter().filter(|op| {
                     !self.rule.is_left_out(&sorta_core::full_path(&plan.root, op.set(false)), op.optional)
                 });
@@ -1141,6 +1186,7 @@ impl App {
     pub fn tick_file(&mut self, file: &str) {
         let ticked = self.rule.is_ticked(file);
         self.set_ticked(file, !ticked);
+        self.rule.resolve_names();
     }
 
     /// The same for some files at once: all of them out if all are in.
@@ -1149,6 +1195,7 @@ impl App {
         for file in files {
             self.set_ticked(file, !all);
         }
+        self.rule.resolve_names();
     }
 
     /// The same for all that are picked without asking.
@@ -1158,6 +1205,7 @@ impl App {
         let sets: HashSet<String> = sure.map(|op| op.set(false).to_owned()).collect();
         let all = sets.is_disjoint(&self.rule.unticked);
         self.rule.unticked = if all { sets } else { HashSet::new() };
+        self.rule.resolve_names();
     }
 
     fn set_ticked(&mut self, file: &str, ticked: bool) {
@@ -1449,7 +1497,16 @@ impl App {
                 let (hits, stayed) = hits_of(trying, says, everything, first);
                 let settled = if everything { Vec::new() } else { trying.settled.clone() };
                 let plan = trying.plan.clone();
-                Preview { hits, stayed, settled, everything, plan, parts: Vec::new(), left_out: Vec::new() }
+                Preview {
+                    destinations: Default::default(),
+                    hits,
+                    stayed,
+                    settled,
+                    everything,
+                    plan,
+                    parts: Vec::new(),
+                    left_out: Vec::new(),
+                }
             });
             let result = result.map_err(sentence);
             let token = search.clone();
@@ -1502,6 +1559,7 @@ impl App {
                     rule.files = Arc::new(preview.hits.iter().map(|hit| hit.file.clone()).collect());
                 }
                 (rule.preview, rule.stuck) = (Some(preview), None);
+                rule.resolve_names();
             }
             Err(why) => (rule.preview, rule.stuck) = (None, Some(why)),
         }
@@ -1585,7 +1643,16 @@ impl App {
                 parts.push(trying.plan);
             }
             let result = match crate::all::merged(&parts) {
-                Some(plan) => Ok(Preview { hits, stayed, settled, everything, plan, parts, left_out }),
+                Some(plan) => Ok(Preview {
+                    destinations: Default::default(),
+                    hits,
+                    stayed,
+                    settled,
+                    everything,
+                    plan,
+                    parts,
+                    left_out,
+                }),
                 None => {
                     Err(left_out.into_iter().map(|(name, why)| format!("{name}: {why}")).collect::<Vec<_>>().join("\n"))
                 }

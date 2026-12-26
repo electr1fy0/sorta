@@ -15,6 +15,8 @@ export type Change = {
   optional: boolean;
   folder: boolean;
   tags: string[];
+  untag?: string[];
+  zip?: string;
 };
 
 export type Skipped = { path: string; reason: string };
