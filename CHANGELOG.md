@@ -1,8 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.20.0
 
-Sorta follows more of what Windows, Linux and Mac apps do.
+A calmer sidebar, going back in time that stays readable with many files, long names you can still tell apart, and Sorta follows more of what Windows, Linux and Mac apps do. Many fixes make moving, undoing and recovering files safer.
 
 ### Changed
 
