@@ -17,6 +17,7 @@ sorta-core.workspace = true
 sorta-update.workspace = true
 sorta-words.workspace = true
 sys-locale = "0.3"
+unicode-segmentation = "1"
 
 [target.'cfg(any(windows, target_os = "macos"))'.dependencies]
 sorta-thumbnail.workspace = true

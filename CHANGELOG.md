@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Changed
+
+- Long file names beside a group, and in the title of a History entry, are shortened in the middle, so how they start and end still shows.
+
 ### Fixed
 
 - A rule that removes a tag or converts also does so for a file that already has its new name.

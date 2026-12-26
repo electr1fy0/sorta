@@ -2537,6 +2537,7 @@ dependencies = [
  "sorta-words",
  "sys-locale",
  "tempfile",
+ "unicode-segmentation",
  "windows-registry",
 ]
 
