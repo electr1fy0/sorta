@@ -1294,5 +1294,8 @@
   "What's new": "新变化",
   "Report a problem": "报告问题",
   "Source code": "源代码",
-  "Couldn't open the page: {error}": "无法打开页面：{error}"
+  "Couldn't open the page: {error}": "无法打开页面：{error}",
+ "Back": "返回",
+ "Back to {name}": "返回{name}",
+ "Go back from Rules": "从规则返回"
 }

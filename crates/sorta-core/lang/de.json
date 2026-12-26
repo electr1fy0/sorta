@@ -1294,5 +1294,8 @@
   "What's new": "Neuigkeiten",
   "Report a problem": "Problem melden",
   "Source code": "Quellcode",
-  "Couldn't open the page: {error}": "Die Seite konnte nicht geöffnet werden: {error}"
+  "Couldn't open the page: {error}": "Die Seite konnte nicht geöffnet werden: {error}",
+ "Back": "Zurück",
+ "Back to {name}": "Zurück zu {name}",
+ "Go back from Rules": "Von den Regeln zurückgehen"
 }

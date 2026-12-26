@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+### Added
+
+- A way back from a folder's rules: an arrow at the top (⌘[ on a Mac, Alt+Left elsewhere) returns to the folder, or to where you came from, and the folder's name in the title opens it.
+
 ### Changed
 
 - Drawn folders, and the drawings of empty pages, take the accent color.
