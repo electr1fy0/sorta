@@ -72,6 +72,16 @@ fn last(path: &str) -> &str {
     path.rsplit_once('/').map_or(path, |(_, name)| name)
 }
 
+/// A name that means this folder and no other of these, as words find them: however it is written.
+pub(crate) fn only_name(roots: &[PathBuf], folder: &Path) -> String {
+    let only = |called: fn(&Path) -> String| {
+        let name = called(folder).to_lowercase();
+        let same = roots.iter().filter(|root| called(root).to_lowercase() == name).count();
+        (same < 2).then(|| called(folder))
+    };
+    only(name_of).or_else(|| only(longer_name)).unwrap_or_else(|| folder.to_string_lossy().into_owned())
+}
+
 /// The folder that a file only gets a copy in, while it stays where it is.
 fn only_copy(op: &Operation) -> Option<&str> {
     (op.kind == Change::Move && op.destination == op.source && !op.copy.is_empty()).then(|| parent(&op.copy))
@@ -255,10 +265,8 @@ impl App {
         // What is open is what is meant, most of the time. It is written there, so it can be seen and taken away.
         let here = roots.iter().filter(|_| self.page == Page::Folder).find(|root| **root == self.folder.path);
         let starts = here.map(|here| {
-            let same = roots.iter().filter(|root| name_of(root) == name_of(here)).count();
-            let name = if same > 1 { longer_name(here) } else { name_of(here) };
             // The words go on after it.
-            t!("In {folder}, ", folder = name)
+            t!("In {folder}, ", folder = only_name(&roots, here))
         });
         self.open_jump_in(roots);
         if let Some(starts) = starts {
@@ -478,5 +486,18 @@ impl App {
             .or(in_the_way)
             .or_else(|| nothing.then(|| t!("Nothing in {folder} fits.", folder = jump.place())))
             .or_else(|| jump.found().map(|_| t!("Say where they go, such as \u{201c}to Work\u{201d}.").to_owned()))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_folder_on_screen_is_named_so_that_no_other_is_meant() {
+        let paths = ["/a/Old/Work", "/b/New/work", "/c/New/Work", "/d/Inbox"].map(PathBuf::from);
+        assert_eq!(only_name(&paths, &paths[0]), "Old/Work");
+        assert_eq!(only_name(&paths, &paths[2]), "/c/New/Work");
+        assert_eq!(only_name(&paths, &paths[3]), "Inbox");
     }
 }

@@ -37,6 +37,7 @@
 - `to work/2025` goes into the `Work` inside the folder that is named, and `in Documents/Work to Work` to the `Work` of the sidebar.
 - Taking out or changing a part of typed words keeps the rest: `copy` doesn't become a move, `except` still counts for what comes after, and a chosen folder called `Trash` or `Pictures by month` stays that folder.
 - Tab in the rule builder finishes a folder called `Trash` or `Pictures by month` as that folder, in quotes, not as the Trash or a folder for each month.
+- The bar over an open folder names it so that no other folder of the sidebar is meant, also one whose name differs only in capitals.
 
 ## Unreleased
 
