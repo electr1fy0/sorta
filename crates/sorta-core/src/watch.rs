@@ -356,14 +356,31 @@ impl Sorta {
             .filter_map(|(record, op)| Some((record.inside(&op.source)?, op.fingerprint.size, op.fingerprint.mod_time)))
             .collect();
         // Two watched folders must not send a file back and forth.
-        let everywhere = match ready.iter().any(|item| is_elsewhere(&item.destination)) {
+        let leaves = ready.iter().any(|item| {
+            let rel = &item.file.rel;
+            let others = [draft.copies.get(rel), draft.zips.get(rel)];
+            is_elsewhere(&item.destination) || others.into_iter().flatten().any(|path| is_elsewhere(path))
+        });
+        let everywhere = match leaves {
             true => self.records(None)?,
             false => Vec::new(),
         };
         ready.retain(|item| {
             let print = &item.file.fingerprint;
+            let rel = &item.file.rel;
+            // Sorta may have made or put this file here itself, for another folder or for one of these.
+            let origins = came_from(&everywhere, &item.file);
+            let is_origin = |path: PathBuf| path.parent().is_some_and(|folder| origins.iter().any(|at| at == folder));
+            let goes_back = is_origin(paths::on_disk(&watch.root, &item.destination))
+                || draft.zips.get(rel).is_some_and(|zip| is_origin(paths::on_disk(&watch.root, zip)));
+            // Only the copy would go back, so the file is sorted without it.
+            let copy = draft.copies.get(rel);
+            if copy.is_some_and(|folder| is_origin(paths::on_disk(&watch.root, folder).join("copy"))) {
+                draft.copies.remove(rel);
+            }
             let returned = was_moved(&item.file.rel, print)
                 || came_back.contains(&(item.file.rel.as_str(), print.size, print.mod_time))
+                || goes_back
                 || is_elsewhere(&item.destination) && was_in(&everywhere, &item.file, &item.destination);
             if returned {
                 watch.waiting.remove(&item.file.rel);
@@ -400,6 +417,33 @@ impl Sorta {
         self.forget(&record);
         Ok((!record.operations.is_empty()).then_some(record))
     }
+}
+
+/// The folders that this file came from, if Sorta made it or put it where it is: by moving, copying, converting
+/// or compressing another one, and so on back.
+fn came_from(records: &[Record], file: &FoundFile) -> Vec<PathBuf> {
+    let mut at = file.path.clone();
+    let mut stamp = (file.fingerprint.size, file.fingerprint.mod_time);
+    let mut folders = Vec::new();
+    // Newest first, so each step back is in an older change.
+    for record in records.iter().filter(|record| record.status == Status::Done && record.undo_of.is_none()) {
+        let root = Path::new(&record.root);
+        let is_here = |rel: &str| !rel.is_empty() && paths::on_disk(root, rel) == at;
+        let made = record.operations.iter().filter(|op| !record.is_put_back(&op.destination)).find(|op| {
+            let same = (op.fingerprint.size, op.fingerprint.mod_time) == stamp;
+            // A zip changes with every file that goes into it.
+            is_here(&op.zip)
+                || same
+                    && (is_here(&op.copy) || matches!(op.kind, Kind::Move | Kind::Rename) && is_here(&op.destination))
+        });
+        if let Some(op) = made {
+            at = paths::on_disk(root, &op.source);
+            let before = op.original.as_ref().unwrap_or(&op.fingerprint);
+            stamp = (before.size, before.mod_time);
+            folders.extend(at.parent().map(Path::to_path_buf));
+        }
+    }
+    folders
 }
 
 /// Whether Sorta once moved this file out of the folder that it would go to now.
@@ -798,6 +842,37 @@ mod tests {
             assert_eq!(t.look(), 0);
         }
         assert!(other.join("new.pdf").exists() && !t.root.join("new.pdf").exists());
+    }
+
+    #[test]
+    fn two_folders_do_not_keep_copying_or_zipping_for_each_other() {
+        let slashed = |path: &Path| dunce::canonicalize(path).unwrap().to_str().unwrap().replace('\\', "/");
+        let quoted = |path: String| serde_json::json!(path).to_string();
+        let copy = |to: String| format!("{{folder: Docs, keywords: [.pdf], copy_to: {}}}", quoted(to));
+        let rename =
+            |to: String| format!("{{folder: Docs, keywords: [.pdf], rename: '{{name}} b', copy_to: {}}}", quoted(to));
+        let zip = |to: String| format!("{{folder: {}, keywords: [.pdf, .zip], compress: true}}", quoted(to + "/Z"));
+        for (there, back) in [(&copy as &dyn Fn(String) -> String, &rename as &dyn Fn(String) -> String), (&zip, &zip)]
+        {
+            let mut t = setup();
+            let other = t.root.with_file_name("other");
+            fs::create_dir(&other).unwrap();
+            for (from, rule, to) in [(&t.root, there, &other), (&other, back, &t.root)] {
+                fs::create_dir_all(from.join(".sorta")).unwrap();
+                fs::write(from.join(".sorta/config"), format!("rules:\n  - {}", rule(slashed(to)))).unwrap();
+            }
+            let mut second = t.sorta.watch(&other).unwrap();
+            second.pace = HURRY;
+            fs::write(t.root.join("new.pdf"), "new").unwrap();
+            let mut moved = 0;
+            for _ in 0..8 {
+                moved += t.look();
+                let record = t.sorta.sort_arrivals(&mut second, &Job::default()).unwrap();
+                moved += record.map_or(0, |record| record.operations.len());
+            }
+            assert!((1..=2).contains(&moved), "{moved} changes");
+            assert!(!t.root.join("Z.zip").exists());
+        }
     }
 
     #[test]

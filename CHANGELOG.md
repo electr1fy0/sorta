@@ -22,6 +22,8 @@
 - Watching no longer moves half of a video that yt-dlp still has to put together.
 - A file that a program writes in place, with its whole size reserved first, waits as long as one that grows.
 - A file that says it changed in the future can still become old enough for a rule.
+- Watched folders that copy, rename or zip into each other no longer do it over and over.
+- A rule can compress into a zip in another folder outside your home folder, such as on another disk.
 - The practice in the first-time setup opens its made-up files again, instead of saying "This is Sorta's own folder". It has done that since 0.13.0.
 - A watched folder sorts files that a crash left behind, or that Recover put back, instead of leaving them for good
   as if you had put them back yourself.

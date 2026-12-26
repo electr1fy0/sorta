@@ -1461,7 +1461,7 @@ impl Draft {
                 let into = paths::on_disk(&self.root.path, &self.into);
                 let zip = crate::actions::zip_of(&folder);
                 let allowed = crate::places::refused_folder(Some(&into), &zip).map_or(Ok(()), Err);
-                allowed.and_then(|()| self.folder_for(sorta, &template, &zip)).map(|zip| {
+                allowed.and_then(|()| self.zip_for(sorta, &template, &zip)).map(|zip| {
                     self.zips.insert(file.rel.clone(), zip.trim_end_matches('/').to_owned());
                     let reason = t!("Matches your {folder} rule", folder = folder);
                     (trash::plan_path(&file.rel, &mut trashed), Kind::Trash, reason)
@@ -1566,6 +1566,21 @@ impl Draft {
             found if found.is_empty() => into.unwrap_or_default().to_owned(),
             found => paths::join(into, &found),
         })
+    }
+
+    /// The same for a zip. It is a file, so what has to be there is the folder that it goes into.
+    fn zip_for(&self, sorta: &Sorta, template: &str, zip: &str) -> std::result::Result<String, String> {
+        match (template.rsplit_once('/'), zip.rsplit_once('/')) {
+            (Some((template, _)), Some((folder, name))) if crate::is_elsewhere(zip) => {
+                let top = |folder: &str| if folder.is_empty() { "/".to_owned() } else { folder.to_owned() };
+                let folder = self.folder_for(sorta, &top(template), &top(folder))?;
+                Ok(match folder.trim_end_matches('/') {
+                    "" if folder.is_empty() => name.to_owned(),
+                    folder => format!("{folder}/{name}"),
+                })
+            }
+            _ => self.folder_for(sorta, template, zip),
+        }
     }
 
     fn copy_folder(&self, sorta: &Sorta, rule: &Rule, date: Date) -> std::result::Result<Option<String>, String> {
