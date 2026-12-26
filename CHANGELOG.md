@@ -1,6 +1,8 @@
 # Changes
 
-## Unreleased
+## 0.21.0
+
+The drawn folders take your accent color, and a folder's rules have a way back.
 
 ### Added
 
