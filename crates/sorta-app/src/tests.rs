@@ -3512,3 +3512,36 @@ fn rules_are_reached_from_their_folder_which_stays_selected_and_leads_back() {
     ui.shortcut(Key::Text("1".into()));
     assert!(ui.app().page == Page::Folder && ui.app().folder.path == photos);
 }
+
+#[test]
+fn the_way_back_from_rules_leads_to_where_they_were_opened_from() {
+    let mut ui = with_several_folders();
+    let desktop = ui.app().settings.folders[1].path.clone();
+    let photos = ui.app().settings.folders[3].path.clone();
+
+    ui.click(&format!("folder:{}", desktop.display()));
+    ui.click("folder-rules");
+    ui.click("rules-back");
+    assert!(ui.app().page == Page::Folder && ui.app().folder.path == desktop);
+
+    // From All folders, it leads back there. The folder's name in the title leads to the folder itself.
+    ui.click("all-folders");
+    ui.click(&format!("all-rules:{}", photos.display()));
+    ui.click("rules-back");
+    assert!(ui.app().page == Page::All);
+    ui.click(&format!("all-rules:{}", photos.display()));
+    ui.click("rules-folder");
+    assert!(ui.app().page == Page::Folder && ui.app().folder.path == photos);
+
+    // The keys do the same, and keep what was being typed.
+    ui.click("folder-rules");
+    ui.type_in("ignore", "*.psd");
+    ui.rt.key(match cfg!(target_os = "macos") {
+        true => KeyEvent { key: Key::Command('['), mods: Mods { cmd: true, ..Mods::NONE } },
+        false => KeyEvent { key: Key::Left, mods: Mods { alt: true, ..Mods::NONE } },
+    });
+    ui.wait();
+    assert!(ui.app().page == Page::Folder && ui.app().folder.path == photos);
+    ui.click("folder-rules");
+    assert_eq!(ui.app().rules.document.as_ref().unwrap().config.ignore, ["*.psd"]);
+}

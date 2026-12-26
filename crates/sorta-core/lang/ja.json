@@ -1294,5 +1294,8 @@
   "What's new": "新機能",
   "Report a problem": "問題を報告",
   "Source code": "ソースコード",
-  "Couldn't open the page: {error}": "ページを開けませんでした: {error}"
+  "Couldn't open the page: {error}": "ページを開けませんでした: {error}",
+ "Back": "戻る",
+ "Back to {name}": "{name}に戻る",
+ "Go back from Rules": "ルールから戻る"
 }

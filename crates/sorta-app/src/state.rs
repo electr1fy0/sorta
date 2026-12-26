@@ -275,6 +275,8 @@ pub struct RulesPage {
     pub more: bool,
     /// The rule that is being dragged.
     pub sorting: SortableState,
+    /// The page that the rules were opened from, which the way back leads to.
+    pub from: Page,
 }
 
 pub struct App {
@@ -421,6 +423,7 @@ impl App {
                 note: None,
                 picker: SelectState::default(),
                 sorting: SortableState::default(),
+                from: Page::default(),
             },
             rule: RuleEditor::default(),
             jump: Jump::default(),
@@ -2072,11 +2075,36 @@ impl App {
 
     /// Shows the rules of a folder, or of the one that someone looked at last.
     pub fn open_rules(&mut self, root: Option<PathBuf>) {
+        if self.page != Page::Rules {
+            self.rules.from = self.page;
+        }
         self.page = Page::Rules;
         self.rules.note = None;
         self.load_rules(root.or_else(|| self.folder_for_rules()));
         self.templates.error = None;
         self.load_templates();
+    }
+
+    /// Where the way back from the rules leads: all folders, History or Settings if they were opened from there,
+    /// and otherwise the folder they are of. Without a folder there is no way back to speak of.
+    pub fn behind_rules(&self) -> Option<Page> {
+        self.rules.root.as_ref()?;
+        Some(match self.rules.from {
+            page @ (Page::All | Page::History | Page::Settings) => page,
+            _ => Page::Folder,
+        })
+    }
+
+    pub fn leave_rules(&mut self) {
+        let Some(to) = self.behind_rules() else { return };
+        // What is being typed under Never touch is kept.
+        self.save_ignore();
+        match to {
+            Page::All => self.open_all(),
+            Page::History => self.open_history(),
+            Page::Settings => self.open_settings(),
+            _ => self.open_folder(self.files_folder().to_owned()),
+        }
     }
 
     /// The folder whose files Files leads to: the one of the rules on screen, or the one that was open last.

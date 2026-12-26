@@ -21,7 +21,7 @@ use crate::rule::{also_words, exact_words, files_in_list, names_like, place_of, 
 use crate::settings::{SavedFolder, Theme};
 use crate::settings_window::Section;
 use crate::shortcuts::Command;
-use crate::state::{App, Step};
+use crate::state::{App, Page, Step};
 
 /// A page that scrolls, with a comfortable line length.
 pub fn sheet(key: &str) -> El {
@@ -86,6 +86,44 @@ fn rules_picker(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .on_choose(|app: &mut App, id, _| app.open_rules(Some(id.into())))
         .build(k, layer);
     row().gap(4.0).center_y().child(muted(k, t!("Rules for"))).child(picker)
+}
+
+static BACK: Icon = Icon {
+    name: "sorta-back",
+    view: 16.0,
+    body: r#"<path d="M13 8H3M7.5 3.5L3 8L7.5 12.5" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// Back to where the rules were opened from.
+pub fn back_button(app: &App, k: &Kit) -> Option<El> {
+    let name = match app.behind_rules()? {
+        Page::All => t!("All folders"),
+        Page::History => t!("History"),
+        Page::Settings => t!("Settings"),
+        _ => app.rules_owner(),
+    };
+    let words = t!("Back to {name}", name = name);
+    let button = IconButton::new(&BACK)
+        .variant(IconButtonVariant::GhostMuted)
+        .help(words)
+        .shortcut(Command::Back.keys())
+        .on_press(|app: &mut App| app.leave_rules());
+    Some(button.build(k).key("rules-back"))
+}
+
+/// The title of the rules: the folder, which leads to its files, and then this page.
+pub fn rules_trail(app: &App, k: &Kit) -> El {
+    let folder = Button::new(cut_middle(app.rules_owner(), 28))
+        .variant(ButtonVariant::GhostMuted)
+        .on_press(|app: &mut App| {
+            app.save_ignore();
+            app.open_folder(app.files_folder().to_owned());
+        })
+        .build(k)
+        .key("rules-folder");
+    let here = text(t!("Rules")).font(k.ty.ui_medium).color(k.c.text_base);
+    let between = icon(&glyphs::CHEVRON_RIGHT, 14.0).color(k.c.icon_muted).a11y_hidden();
+    row().key("title").gap(2.0).center_y().child(folder).child(between).child(here.pl(12.0))
 }
 
 /// The ending that stands for the kind of files a rule is about. Without one it is a plain page.

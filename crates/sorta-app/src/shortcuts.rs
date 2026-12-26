@@ -16,6 +16,7 @@ pub enum Command {
     Look,
     MoveTo,
     Files,
+    Back,
     Rules,
     History,
     GoBack,
@@ -28,7 +29,7 @@ pub enum Command {
 
 impl Command {
     /// In the order Settings lists them.
-    pub const ALL: [Command; 15] = [
+    pub const ALL: [Command; 16] = [
         Command::Jump,
         Command::Open,
         Command::Apply,
@@ -36,6 +37,7 @@ impl Command {
         Command::Look,
         Command::MoveTo,
         Command::Files,
+        Command::Back,
         Command::Rules,
         Command::History,
         Command::GoBack,
@@ -57,6 +59,9 @@ impl Command {
             Command::MoveTo => "mod+shift+m",
             Command::Files => "mod+1",
             Command::Rules => "mod+2",
+            // What each system uses for back.
+            Command::Back if cfg!(target_os = "macos") => "mod+[",
+            Command::Back => "alt+left",
             Command::History => "mod+3",
             Command::GoBack => "mod+y",
             Command::Find => "mod+f",
@@ -81,6 +86,7 @@ impl Command {
             Command::MoveTo => t!("Choose another folder for the selected file"),
             Command::Files => t!("The files of the folder"),
             Command::Rules => t!("Rules"),
+            Command::Back => t!("Go back from Rules"),
             Command::History => t!("History"),
             Command::GoBack => t!("Go back in time"),
             Command::Find => t!("Find a file in History"),
@@ -145,6 +151,7 @@ impl Command {
             Command::Look => matches!(app.page, Page::Folder | Page::All) && app.current_file().is_some(),
             Command::MoveTo => app.page == Page::Folder && app.can_choose() && app.current_file().is_some(),
             Command::Files => !in_setup && !app.files_folder().as_os_str().is_empty(),
+            Command::Back => !in_setup && app.page == Page::Rules && app.behind_rules().is_some(),
             _ => !in_setup,
         }
     }
@@ -214,6 +221,7 @@ impl Command {
             // From a folder's rules, its files are the ones of that folder.
             Command::Files => app.open_folder(app.files_folder().to_owned()),
             Command::Rules => app.open_rules(None),
+            Command::Back => app.leave_rules(),
             Command::History => app.open_history(),
             Command::GoBack => app.toggle_looking_back(tx),
             Command::Find => {
@@ -337,6 +345,7 @@ pub fn menu(full_screen: bool) -> Vec<MenuItem<App>> {
         if cfg!(target_os = "macos") { settings } else { settings.menu(t!("File")) },
         // There it takes the keys of the system's own Quit, which stays below it and really quits.
         if cfg!(target_os = "macos") { close } else { close.menu(t!("File")) },
+        item(Command::Back, t!("Back")).menu(t!("View")),
         item(Command::Files, t!("Files")).menu(t!("View")),
         item(Command::Rules, t!("Rules")).menu(t!("View")),
         item(Command::History, t!("History")).menu(t!("View")),

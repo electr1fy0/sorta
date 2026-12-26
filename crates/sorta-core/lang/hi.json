@@ -1294,5 +1294,8 @@
   "What's new": "नया क्या है",
   "Report a problem": "समस्या बताएँ",
   "Source code": "सोर्स कोड",
-  "Couldn't open the page: {error}": "पेज नहीं खुल सका: {error}"
+  "Couldn't open the page: {error}": "पेज नहीं खुल सका: {error}",
+ "Back": "वापस",
+ "Back to {name}": "{name} पर लौटें",
+ "Go back from Rules": "नियम से वापस जाएँ"
 }

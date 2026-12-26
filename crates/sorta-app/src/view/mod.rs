@@ -88,8 +88,18 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
             let path = text(title.clone()).font(k.ty.ui_medium).color(k.c.text_base).truncate_middle();
             Toolbar::new().center(path.key("title")).label(title)
         }
+        Page::Rules if !app.is_building() && app.rules.root.is_some() => {
+            Toolbar::new().center(pages::rules_trail(app, &k)).label(title)
+        }
         _ => Toolbar::new().title(title),
     };
+    if app.page == Page::Rules
+        && !app.is_building()
+        && app.lesson.is_none()
+        && let Some(back) = pages::back_button(app, &k)
+    {
+        toolbar = toolbar.leading(back);
+    }
     // While someone practices, there is nowhere else to go.
     if app.page == Page::Folder && !app.is_building() && app.lesson.is_none() {
         if app.looking_back().is_none() {
