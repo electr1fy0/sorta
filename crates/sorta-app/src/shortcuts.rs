@@ -105,6 +105,10 @@ impl Command {
         if self == Command::Close {
             return true;
         }
+        // A window of its own covers nothing, so it opens whatever Sorta's window is busy with.
+        if self == Command::Settings && crate::settings_window::offered().is_some() {
+            return !matches!(app.page, Page::Setup(_)) && app.lesson.is_none();
+        }
         // The bar is over everything else.
         if app.jump.open {
             return matches!(self, Command::Jump | Command::Apply);
@@ -140,7 +144,7 @@ impl Command {
             }
             Command::Look => matches!(app.page, Page::Folder | Page::All) && app.current_file().is_some(),
             Command::MoveTo => app.page == Page::Folder && app.can_choose() && app.current_file().is_some(),
-            Command::Files => !in_setup && !app.folder.path.as_os_str().is_empty(),
+            Command::Files => !in_setup && !app.files_folder().as_os_str().is_empty(),
             _ => !in_setup,
         }
     }
@@ -159,6 +163,14 @@ impl Command {
     pub fn run(self, app: &mut App, tx: &mut Tx) -> bool {
         if !self.is_available(app) {
             return false;
+        }
+        // A menu picked from the window with Settings is about Sorta's window, which comes forward. The keys for
+        // files stay out of it, as their list isn't there.
+        if app.settings_window.in_front && !matches!(self, Command::Settings | Command::Close) {
+            if matches!(self, Command::Apply | Command::Undo | Command::Look | Command::MoveTo) {
+                return false;
+            }
+            tray::show();
         }
         // A click elsewhere would have saved what is being typed there.
         if app.page == Page::Rules {
@@ -199,7 +211,8 @@ impl Command {
                     });
                 }
             }
-            Command::Files => app.open_folder(app.folder.path.clone()),
+            // From a folder's rules, its files are the ones of that folder.
+            Command::Files => app.open_folder(app.files_folder().to_owned()),
             Command::Rules => app.open_rules(None),
             Command::History => app.open_history(),
             Command::GoBack => app.toggle_looking_back(tx),
@@ -307,8 +320,12 @@ pub fn menu(full_screen: bool) -> Vec<MenuItem<App>> {
         // Settings says what there is, at its end.
         app.open_settings();
         app.check_for_updates();
-        tx.scroll_into_view("check-for-updates");
-        tray::show();
+        if crate::settings_window::offered().is_some() {
+            app.show_update_settings();
+        } else {
+            tx.scroll_into_view("check-for-updates");
+            tray::show();
+        }
     });
     let mut items = vec![
         updates,

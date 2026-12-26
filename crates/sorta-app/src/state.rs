@@ -37,6 +37,7 @@ use crate::lesson::Lesson;
 use crate::pictures::{self, Pictures};
 use crate::rows::{GroupIcon, Row, file_name, files, names, rows, target};
 use crate::settings::{InstalledCommand, SavedFolder, Settings, Theme};
+use crate::settings_window::SettingsWindow;
 use crate::show::{self, Content, End, Line as ShowLine, Picture, ROW_HEIGHT, Show, Ticked, Trip, Turn};
 use crate::skill;
 use crate::system::{self, Trouble, Watched};
@@ -343,6 +344,7 @@ pub struct App {
     /// The fonts of the app's own have been added.
     pub has_fonts: bool,
     pub settings_note: Option<String>,
+    pub settings_window: SettingsWindow,
     pub inbox_picker: SelectState,
     pub language_picker: SelectState,
     pub open_at_login: Option<bool>,
@@ -453,6 +455,7 @@ impl App {
             toy: Toy::default(),
             has_fonts: false,
             settings_note: None,
+            settings_window: SettingsWindow::default(),
             inbox_picker: SelectState::default(),
             language_picker: SelectState::default(),
             open_at_login: None,
@@ -602,6 +605,13 @@ impl App {
         self.settings_note = None;
         (self.shown_since, self.elapsed) = (None, 0.0);
         self.skills = skill::find(&self.home);
+        // The setup is in Sorta's window, also when it is run again from the window with Settings.
+        if self.settings_window.is_open() && !matches!(self.page, Page::Setup(_)) {
+            self.settings_window.before_setup = self.page;
+            self.page = Page::Setup(step);
+            self.close_settings_window();
+            crate::tray::show();
+        }
         self.page = Page::Setup(step);
     }
 
@@ -613,6 +623,10 @@ impl App {
     /// Never shows the first launch again. Any folder that opens ends it too.
     pub fn end_setup(&mut self) {
         if self.repeats_setup() {
+            // With Settings in a window of its own, Sorta's goes back to the page it had.
+            if crate::settings_window::offered().is_some() {
+                self.page = self.settings_window.before_setup;
+            }
             self.open_settings();
         } else if self.settings.setup_due {
             self.settings.setup_due = false;
@@ -2065,6 +2079,14 @@ impl App {
         self.load_templates();
     }
 
+    /// The folder whose files Files leads to: the one of the rules on screen, or the one that was open last.
+    pub fn files_folder(&self) -> &Path {
+        match &self.rules.root {
+            Some(root) if self.page == Page::Rules => root,
+            _ => &self.folder.path,
+        }
+    }
+
     /// The folder that someone looked at last, or the first one.
     pub fn folder_for_rules(&self) -> Option<PathBuf> {
         let listed = |path: &&PathBuf| self.settings.folder(path).is_some();
@@ -2232,7 +2254,9 @@ impl App {
     // Settings
 
     pub fn open_settings(&mut self) {
-        self.page = Page::Settings;
+        if !self.show_settings_window() {
+            self.page = Page::Settings;
+        }
         self.settings_note = None;
         self.skills = skill::find(&self.home);
         if self.open_at_login.is_none() {

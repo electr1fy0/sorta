@@ -213,6 +213,7 @@ pub fn close_windows(app: &mut App, tx: &mut Tx) {
     if let Some(window) = app.menu_bar.today.take() {
         window.close();
     }
+    app.close_settings_window();
     handle.close();
 }
 

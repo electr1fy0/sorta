@@ -65,6 +65,14 @@ pub fn toasts(app: &App, k: &Kit) -> Option<El> {
     (!toasts.is_empty()).then(|| stack.items_center().px(16.0).pb(above).gap(8.0).children(toasts))
 }
 
+/// What the window with Settings has to say.
+pub fn in_settings(app: &App, k: &Kit) -> Option<El> {
+    let words = app.settings_note.as_ref()?;
+    let toast = said(k, words, None, |app| app.settings_note = None).key("settings-note");
+    let stack = col().key("toasts").left_frac(0.0).right_frac(0.0).bottom_frac(0.0);
+    Some(stack.items_center().px(16.0).pb(14.0).child(toast))
+}
+
 /// How far a drop on this window is, if it takes a while.
 fn sorting(app: &App, k: &Kit) -> Option<El> {
     let work = app.drops.work.as_ref().filter(|work| work.is_slow())?;

@@ -516,6 +516,20 @@ the old ones, line by line. Then lines that are done fade, and the others glide 
   open get theirs back. It starts once that list has its place on the page.
 - With reduced motion there is none.
 
+## The sidebar and Settings
+
+The sidebar has **All folders**, then the folders under a **Folders** heading with a + that adds one, and at its end
+**History** and **Settings**. Someone without folders gets an **Add folder…** line in place of the heading's +.
+
+Rules belong to a folder and are reached from it: the **Rules** button above its files, or on its line in All
+folders. The folder stays selected on its rules, and pressing it leads back to its files.
+
+On a Mac, Settings open in a window of their own (`settings_window.rs`), with the usual keys, ⌘, to open and ⌘W to
+close. It looks like Sorta's window: the sections in a sidebar, one at a time beside it.
+
+The sections are General, Appearance, Integrations (the skill for agents and the `sorta` command) and About. About
+has the version, updates and the links that leave the app. Windows and Linux keep them on a page, as their own apps do. Pictures and tests draw the page everywhere.
+
 ## Things to look at
 
 Folders, files and the well-known folders in the sidebar are drawn as objects in the style of the website, in
@@ -611,7 +625,7 @@ bar, or a folder that can't be watched now. Turning it on during a pause ends th
 
 With two folders or more, **All folders** is the first item of the sidebar. It lists what is waiting in every
 folder, grouped by folder, with one button that moves it all. Every folder keeps its own plan and goes by its own
-rules. There is no **Save as rule** and no watching switch there, as both belong to one folder.
+rules, which its line leads to. There is no **Save as rule** and no watching switch there, as both belong to one folder.
 
 - A folder inside another one in the sidebar owns its files: no file is in the list twice.
 - Each folder starts with a drawn folder with its sidebar symbol on the front, gray or in the color picked for it. Blue

@@ -1,13 +1,16 @@
 use rune::{
     Cursor, El, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextEdit, Tx, col, icon, row, text,
 };
-use rune_kit::shell::{RowStatus, Sidebar, SidebarRow};
-use rune_kit::{Button, ButtonVariant, Kit, Menu, MenuItem, Popover, TextInput, glyphs};
+use rune_kit::shell::{RowStatus, Sidebar, SidebarHeader, SidebarRow};
+use rune_kit::{
+    Button, ButtonVariant, ControlSize, IconButton, IconButtonVariant, Kit, Menu, MenuItem, Popover, TextInput, glyphs,
+};
 use sorta_core::i18n::tr;
 use sorta_core::{n, t};
 
 use super::{ChildIf, Quiet, objects};
 use crate::rows::file_name;
+use crate::settings_window::Section;
 use crate::state::{App, Page};
 
 static SLIDERS: Icon = Icon {
@@ -34,6 +37,7 @@ pub fn pick_folder(_: &mut App, tx: &mut Tx) {
 pub fn view(app: &App, k: &Kit) -> El {
     let mut sidebar = Sidebar::new().label(t!("Folders"));
     let count = app.settings.folders.len();
+    // All folders isn't one of them, so it stands above their heading.
     if app.has_all() {
         let mut all = SidebarRow::new(t!("All folders"))
             .icon(&super::all::FOLDERS)
@@ -44,8 +48,24 @@ pub fn view(app: &App, k: &Kit) -> El {
         }
         sidebar = sidebar.child(all.build(k).key("all-folders"));
     }
+    if count > 0 {
+        // Adding one stays in this place, however long the list gets.
+        let add = IconButton::new(&glyphs::PLUS)
+            .variant(IconButtonVariant::GhostMuted)
+            .control_size(ControlSize::Small)
+            .help(t!("Add folder…"))
+            .on_press(pick_folder)
+            .build(k)
+            .key("add-folder");
+        sidebar = sidebar.child(SidebarHeader::new(t!("Folders")).action(add).build(k).key("folders"));
+    }
     for (at, folder) in app.settings.folders.iter().enumerate() {
-        let shown = app.page == Page::Folder && app.folder.path == folder.path;
+        // Its rules are a part of it, so it stays selected there, and pressing it leads back.
+        let shown = match app.page {
+            Page::Folder => app.folder.path == folder.path,
+            Page::Rules => app.rules.root.as_ref() == Some(&folder.path),
+            _ => false,
+        };
         let name = file_name(&folder.path.to_string_lossy()).to_owned();
         let (open, remove) = (folder.path.clone(), folder.path.clone());
         let symbol = objects::of(&name, folder.icon.as_deref());
@@ -94,8 +114,11 @@ pub fn view(app: &App, k: &Kit) -> El {
         });
         sidebar = sidebar.child(row);
     }
-    let add = SidebarRow::new(t!("Add folder…")).icon(&glyphs::PLUS).on_select(pick_folder);
-    sidebar = sidebar.child(add.build(k).key("add-folder"));
+    // Someone without folders gets a whole line that says what to do.
+    if count == 0 {
+        let add = SidebarRow::new(t!("Add folder…")).icon(&glyphs::PLUS).on_select(pick_folder);
+        sidebar = sidebar.child(add.build(k).key("add-folder"));
+    }
 
     let page =
         |name: &str, symbol, page: Page| SidebarRow::new(name.to_owned()).icon(symbol).selected(app.page == page);
@@ -109,16 +132,13 @@ pub fn view(app: &App, k: &Kit) -> El {
             Some(part) => t!("Updating… {percent}%", percent = format!("{:.0}", part * 100.0)),
             None => t!("Updating…").to_owned(),
         };
-        let row = SidebarRow::new(words).icon(&UPDATE).on_select(|app: &mut App, _| app.open_settings());
+        let row = SidebarRow::new(words).icon(&UPDATE).on_select(|app: &mut App, _| {
+            app.show_update_settings();
+            app.open_settings();
+        });
         sidebar = sidebar.footer(row.build(k).key("updating"));
     }
     sidebar
-        .footer(
-            page(t!("Rules"), &glyphs::FILE_TEXT, Page::Rules)
-                .on_select(|app: &mut App, _| app.open_rules(None))
-                .build(k)
-                .key("rules"),
-        )
         .footer(
             page(t!("History"), &glyphs::CLOCK, Page::History)
                 .on_select(|app: &mut App, _| app.open_history())
@@ -132,6 +152,50 @@ pub fn view(app: &App, k: &Kit) -> El {
                 .key("settings"),
         )
         .build(k)
+}
+
+/// A switch, for what is turned on and off. The sliders stand for all of Settings.
+static SWITCH: Icon = Icon {
+    name: "sorta-switch",
+    view: 16.0,
+    body: r#"<rect x="1.75" y="4.25" width="12.5" height="7.5" rx="3.75" stroke="currentColor" stroke-width="1.2" fill="none"/><circle cx="10.5" cy="8" r="2" fill="currentColor"/>"#,
+};
+
+static PALETTE: Icon = Icon {
+    name: "sorta-look",
+    view: 16.0,
+    body: r#"<circle cx="8" cy="8" r="5.75" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M8 2.25A5.75 5.75 0 0 1 8 13.75Z" fill="currentColor"/>"#,
+};
+
+static TERMINAL: Icon = Icon {
+    name: "sorta-terminal",
+    view: 16.0,
+    body: r#"<rect x="1.75" y="2.75" width="12.5" height="10.5" rx="2" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M4.5 6L6.5 8L4.5 10M8.5 10.25H11.5" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+static ABOUT: Icon = Icon {
+    name: "sorta-about",
+    view: 16.0,
+    body: r#"<circle cx="8" cy="8" r="5.75" stroke="currentColor" stroke-width="1.2" fill="none"/><path d="M8 7.5V11M8 5V5.1" stroke="currentColor" stroke-width="1.4" stroke-linecap="round"/>"#,
+};
+
+/// The sidebar of the window with Settings.
+pub fn sections(app: &App, k: &Kit) -> El {
+    let mut sidebar = Sidebar::new().label(t!("Settings"));
+    for section in Section::ALL {
+        let symbol = match section {
+            Section::General => &SWITCH,
+            Section::Appearance => &PALETTE,
+            Section::Integrations => &TERMINAL,
+            Section::About => &ABOUT,
+        };
+        let row = SidebarRow::new(section.name())
+            .icon(symbol)
+            .selected(app.settings_window.section == section)
+            .on_select(move |app: &mut App, _| app.settings_window.section = section);
+        sidebar = sidebar.child(row.build(k).key(format!("settings-section:{section:?}")));
+    }
+    sidebar.build(k)
 }
 
 /// What can be done with a folder of the sidebar, where someone pressed on it.
