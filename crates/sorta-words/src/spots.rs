@@ -192,7 +192,7 @@ pub fn meant(
     let mut places = reading.places.clone();
     if !reading.not_places.is_empty() {
         if places.is_empty() {
-            places = spots.saved().collect();
+            places = here.map_or_else(|| spots.saved().collect(), |at| vec![at]);
         }
         places.retain(|at| !reading.not_places.contains(at));
     }

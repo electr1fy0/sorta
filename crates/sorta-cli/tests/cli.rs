@@ -589,6 +589,24 @@ fn words_that_are_not_clear_change_nothing() {
 }
 
 #[test]
+fn what_words_leave_out_keeps_the_folder_of_in() {
+    let bench = Bench::new(&[("Inbox/a.pdf", "a"), ("Inbox/Old/o.pdf", "o"), ("Desk/b.pdf", "b")]);
+    in_the_app(&bench, &["Inbox", "Desk"]);
+    bench.ok(&["say", "pdfs except in Old to Docs", "--in", "Inbox", "--yes"]);
+    assert!(bench.has("Inbox/Docs/a.pdf") && bench.has("Inbox/Old/o.pdf") && bench.has("Desk/b.pdf"));
+}
+
+#[test]
+fn yes_with_a_dry_run_is_refused_wherever_they_are_written() {
+    let bench = Bench::new(&[("a.pdf", "a")]);
+    in_the_app(&bench, &["."]);
+    for args in [["--yes", "say", "pdfs to Docs", "--dry-run"], ["--dry-run", "say", "pdfs to Docs", "--yes"]] {
+        assert_eq!(bench.error(&args), (2, "usage".into()), "{args:?}");
+        assert!(bench.has("a.pdf"), "{args:?} moved the file");
+    }
+}
+
+#[test]
 fn dry_runs_reject_commands_that_cannot_preview() {
     let b = Bench::new(&[("a.txt", "one")]);
     let preview = b.ok(&["do", ".", "--type", "txt", "--move", "Docs"]);

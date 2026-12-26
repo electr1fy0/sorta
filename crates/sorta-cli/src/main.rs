@@ -167,6 +167,11 @@ fn main() {
         error.exit()
     });
     let output = Output { json: cli.global.json };
+    // Clap only sees this conflict when both are written on the same side of the subcommand.
+    if cli.global.yes && cli.global.dry_run {
+        output.error(&Error::new("usage", "the argument '--yes' cannot be used with '--dry-run'"));
+        std::process::exit(2);
+    }
     if let Err(error) = commands::run(cli.command, &cli.global, &output) {
         output.error(&error);
         std::process::exit(1);

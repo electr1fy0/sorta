@@ -5,6 +5,8 @@
 ### Fixed
 
 - The practice in the first-time setup opens its made-up files again, instead of saying "This is Sorta's own folder". It has done that since 0.13.0.
+- `sorta --yes … --dry-run` changes nothing and says the two don't go together, also with one before the command and one after.
+- `sorta say … --in DIR` with "except in" keeps to that folder instead of looking in every folder.
 
 ## Unreleased
 
