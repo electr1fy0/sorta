@@ -131,6 +131,28 @@ pub fn view(app: &App, cx: &mut Cx<App>) -> El {
     rune_kit::root(body, layer).on_drop_files(dropped)
 }
 
+/// The window that a Mac has for Settings.
+pub fn settings(app: &App, cx: &mut Cx<App>) -> El {
+    let k = theme(app, cx);
+    let mut layer = Vec::new();
+    let section = app.settings_window.section;
+    let page = pages::section(app, &k, cx.accent(), &mut layer, section);
+    let main = col().key("main").w_full().h_full().child(page.grow(1.0).min_h(0.0));
+    let main = main.child_if(messages::in_settings(app, &k));
+    let body = SplitView::new(main)
+        .sidebar(
+            &app.settings_window.sidebar,
+            |app: &mut App| &mut app.settings_window.sidebar,
+            sidebar::sections(app, &k),
+        )
+        .hide_sidebar_toggle()
+        .toolbar(Toolbar::new().title(section.name()))
+        .titlebar_inset(cx.titlebar_inset())
+        .reduced_motion(cx.is_reduced_motion())
+        .build(&k);
+    rune_kit::root(body, layer)
+}
+
 /// How high the bar across the top of the window is, which holds the toolbar.
 pub const TITLE_BAR: f32 = 48.0;
 

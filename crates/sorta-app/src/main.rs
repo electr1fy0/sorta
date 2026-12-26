@@ -27,6 +27,7 @@ mod rule;
 mod scenes;
 mod scrub;
 mod settings;
+mod settings_window;
 mod shortcuts;
 mod show;
 mod skill;
@@ -115,7 +116,10 @@ fn closed(app: &mut App, tx: &mut Tx) {
     if !app.menu_bar.is_shown() && app.settings.watched().is_empty() && !app.is_applying() {
         tx.quit();
     } else if let Some(handle) = HANDLE.get().filter(|_| app.menu_bar.is_shown()) {
-        handle.set_dock_icon(false);
+        // With Settings still open, the Dock and the menus stay.
+        if !app.settings_window.is_open() {
+            handle.set_dock_icon(false);
+        }
     }
 }
 

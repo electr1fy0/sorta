@@ -19,6 +19,7 @@ use crate::right_click;
 use crate::rows::file_name;
 use crate::rule::{also_words, exact_words, files_in_list, names_like, place_of, title_of};
 use crate::settings::{SavedFolder, Theme};
+use crate::settings_window::Section;
 use crate::shortcuts::Command;
 use crate::state::{App, Step};
 
@@ -523,8 +524,9 @@ fn group(k: &Kit, title: &str, lines: impl IntoIterator<Item = El>) -> El {
     for (i, line) in lines.into_iter().enumerate() {
         card = card.child_if((i > 0).then(|| divider(k))).child(line);
     }
+    let heading = title.is_empty();
     let title = text(title.to_owned()).font(k.ty.ui_medium).color(k.c.text_base).role("heading");
-    col().w_full().gap(8.0).child(title).child(card)
+    col().w_full().gap(8.0).child_if((!heading).then_some(title)).child(card)
 }
 
 fn switch(k: &Kit, name: &str, on: bool, toggle: impl Fn(&mut App) + 'static) -> El {
@@ -615,15 +617,26 @@ pub fn settings(app: &App, k: &Kit, system: Color, layer: &mut Vec<El>) -> El {
     scrolling(
         sheet("settings-page")
             .gap(24.0)
-            .child(general(app, k, layer))
-            .child(appearance(app, k, system, layer))
-            .child(agents(app, k))
-            .child(about(app, k))
-            .child(help(k)),
+            .child(general(app, k, layer, t!("General")))
+            .child(appearance(app, k, system, layer, t!("Appearance")))
+            .child(agents(app, k, t!("Integrations")))
+            .child(about(app, k, t!("About"))),
     )
 }
 
-fn agents(app: &App, k: &Kit) -> El {
+/// One section of the window with Settings, which names it in its toolbar.
+pub fn section(app: &App, k: &Kit, system: Color, layer: &mut Vec<El>, section: Section) -> El {
+    let lines = match section {
+        Section::General => general(app, k, layer, ""),
+        Section::Appearance => appearance(app, k, system, layer, ""),
+        Section::Integrations => agents(app, k, ""),
+        Section::About => about(app, k, ""),
+    };
+    // Each keeps its own place when it is scrolled.
+    scrolling(sheet("settings-page").child(lines)).key(format!("settings:{section:?}"))
+}
+
+fn agents(app: &App, k: &Kit, heading: &str) -> El {
     let copy = Button::new(t!("Copy setup prompt"))
         .disabled(app.changing_skill)
         .on_press(App::copy_skill_prompt)
@@ -646,7 +659,7 @@ fn agents(app: &App, k: &Kit) -> El {
         .build(k)
         .key("install-command");
     lines.push(setting(k, t!("The sorta command"), t!("Sorta in a terminal or a script."), install));
-    group(k, t!("AI agents and terminal"), lines)
+    group(k, heading, lines)
 }
 
 /// The system's language, or one that someone picks.
@@ -662,12 +675,18 @@ fn language_setting(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
         .current_label(Some(shown.to_owned()))
         .current(Some(&chosen))
         .open_state(&app.language_picker, |app: &mut App| &mut app.language_picker)
-        .on_choose(|app: &mut App, id, _| app.set_app_language(id.to_string()))
+        .on_choose(|app: &mut App, id, tx| {
+            app.set_app_language(id.to_string());
+            // The name of the window with Settings is worded in it too.
+            if app.settings_window.is_open() {
+                tx.set_title(t!("Settings"));
+            }
+        })
         .build(k, layer);
     setting(k, t!("Language"), t!("Menus outside the window change when Sorta next starts."), picker)
 }
 
-fn appearance(app: &App, k: &Kit, system: Color, layer: &mut Vec<El>) -> El {
+fn appearance(app: &App, k: &Kit, system: Color, layer: &mut Vec<El>, heading: &str) -> El {
     let names = [t!("System"), t!("Light"), t!("Dark")];
     let chosen = Theme::ALL.iter().position(|theme| *theme == app.settings.theme);
     let theme = SegmentedControl::new(&names, chosen)
@@ -682,7 +701,7 @@ fn appearance(app: &App, k: &Kit, system: Color, layer: &mut Vec<El>) -> El {
     let accent = setting(k, t!("Accent color"), "", accent::picker(app, k, system));
     let icon = app_icon::is_offered().then(|| icon_setting(app, k));
     let lines = [Some(setting(k, t!("Theme"), "", theme)), Some(accent), icon, Some(language_setting(app, k, layer))];
-    group(k, t!("Appearance"), lines.into_iter().flatten())
+    group(k, heading, lines.into_iter().flatten())
 }
 
 /// Sorta's own icons, to pick one.
@@ -711,7 +730,7 @@ fn icon_setting(app: &App, k: &Kit) -> El {
     setting(k, t!("App icon"), detail, line)
 }
 
-fn general(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
+fn general(app: &App, k: &Kit, layer: &mut Vec<El>, heading: &str) -> El {
     let login = app.open_at_login == Some(true);
     let open_at_login = switch(k, t!("Open at login"), login, move |app| app.set_open_at_login(!login));
     let mut lines = vec![setting(k, t!("Open at login"), stays(), open_at_login.key("open-at-login"))];
@@ -731,16 +750,10 @@ fn general(app: &App, k: &Kit, layer: &mut Vec<El>) -> El {
     let again = Button::new(t!("Run again")).on_press(|app: &mut App| app.set_step(Step::Hello));
     let detail = t!("Your folders, rules and history stay as they are.");
     lines.push(setting(k, t!("Setup"), detail, again.build(k).key("setup-again")));
-    group(k, t!("General"), lines)
+    group(k, heading, lines)
 }
 
-fn help(k: &Kit) -> El {
-    let open = Button::new(t!("Open help")).on_press(|_: &mut App, tx: &mut Tx| crate::shortcuts::open_help(tx));
-    let detail = t!("How everything works, on trysorta.app.");
-    group(k, t!("Help"), [setting(k, t!("Guide"), detail, open.build(k).key("open-help"))])
-}
-
-fn about(app: &App, k: &Kit) -> El {
+fn about(app: &App, k: &Kit, heading: &str) -> El {
     let automatic = !app.settings.no_updates;
     let updates = switch(k, t!("Update automatically"), automatic, move |app| app.set_updates(!automatic));
     let check = if app.updates.is_ready() {
@@ -748,16 +761,61 @@ fn about(app: &App, k: &Kit) -> El {
     } else {
         Button::new(t!("Check now")).disabled(app.updates.is_busy()).on_press(|app: &mut App| app.check_for_updates())
     };
-    let version = setting(
-        k,
-        &format!("Sorta {}", env!("CARGO_PKG_VERSION")),
-        &app.updates.describe(),
-        check.build(k).key("check-for-updates"),
-    );
+    let mark = app_icon::of(app.settings.app_icon.as_deref());
+    let words = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .gap(2.0)
+        .child(text(format!("Sorta {}", env!("CARGO_PKG_VERSION"))).font(k.ty.ui_medium).color(k.c.text_base))
+        .child(small(k, app.updates.describe()).wrap());
+    let version = row()
+        .w_full()
+        .min_h(64.0)
+        .px(16.0)
+        .py(10.0)
+        .gap(12.0)
+        .center_y()
+        .child(icon(&mark.drawing, 40.0).a11y_hidden())
+        .child(words)
+        .child(check.build(k).key("check-for-updates"));
     let bar = app.updates.progress().map(|part| {
         let bar = Progress::new(part).build(k).label(app.updates.describe()).w_full();
         col().key("update-progress").w_full().px(16.0).pb(14.0).child(bar)
     });
     let version = col().w_full().child(version).child_if(bar);
-    group(k, t!("Updates"), [setting(k, t!("Update automatically"), "", updates.key("update-automatically")), version])
+    let automatic = setting(k, t!("Update automatically"), "", updates.key("update-automatically"));
+    let links = [
+        ("help", t!("Help"), "https://trysorta.app/help"),
+        ("whats-new", t!("What's new"), "https://trysorta.app/new"),
+        ("report", t!("Report a problem"), "https://github.com/electr1fy0/sorta/issues/new"),
+        ("website", t!("Website"), "https://trysorta.app"),
+        ("source", t!("Source code"), "https://github.com/electr1fy0/sorta"),
+    ];
+    let links = links.map(|(key, name, url)| link(k, key, name, url));
+    col().w_full().gap(16.0).child(group(k, heading, [version, automatic])).child(group(k, "", links))
+}
+
+/// Drawn like the glyphs of the kit: the arrow of a link that leaves the app.
+static OUT: Icon = Icon {
+    name: "sorta-out",
+    view: 16.0,
+    body: r#"<path d="M5 11L11 5M6 5H11V10" stroke="currentColor" stroke-width="1.2" fill="none" stroke-linecap="round" stroke-linejoin="round"/>"#,
+};
+
+/// A whole line that opens a page in the browser.
+fn link(k: &Kit, key: &str, name: &str, url: &'static str) -> El {
+    let line = row().w_full().min_h(40.0).px(16.0).gap(16.0).center_y().radius(k.radius.lg);
+    line.hover_fill(k.c.hover)
+        .cursor(Cursor::Pointer)
+        .role("link")
+        .label(name.to_owned())
+        .focusable(true)
+        .on_press(move |app: &mut App, tx: &mut Tx| {
+            if let Err(e) = tx.open_url(url) {
+                app.settings_note = Some(t!("Couldn't open the page: {error}", error = e));
+            }
+        })
+        .child(row().grow(1.0).min_w(0.0).child(label(k, name).truncate()))
+        .child(icon(&OUT, 16.0).color(k.c.icon_muted).a11y_hidden())
+        .key(format!("link:{key}"))
 }

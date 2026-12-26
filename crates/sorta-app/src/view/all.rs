@@ -133,7 +133,17 @@ fn head(app: &App, at: usize, k: &Kit) -> El {
         // Only the question needs to be seen all the time.
         if part.found == Found::Asks { button } else { button.group_opacity(0.0, 1.0) }
     });
-    base(k).hover_group().hover_fill(k.c.hover).child(check).child(title).child_if(button)
+    // There is no toolbar button for them here, so each folder's line has its own.
+    let go = path.clone();
+    let rules = Button::new(t!("Rules"))
+        .variant(ButtonVariant::GhostMuted)
+        .disabled(app.is_applying())
+        .on_press(move |app: &mut App| app.open_rules(Some(go.clone())))
+        .build(k)
+        .key(format!("all-rules:{}", path.display()))
+        .label(format!("{}: {name}", t!("Rules")))
+        .group_opacity(0.0, 1.0);
+    base(k).hover_group().hover_fill(k.c.hover).child(check).child(title).child(rules).child_if(button)
 }
 
 /// A line of one folder's list, set in below its name.

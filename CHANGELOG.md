@@ -6,12 +6,15 @@ Sorta follows more of what Windows, Linux and Mac apps do.
 
 ### Changed
 
+- The sidebar is calmer. A + beside **Folders** adds one, and rules are reached from their folder, which stays selected while you look at them. All folders has a Rules button on each folder's line.
+- On a Mac, Settings open in a window of their own.
+- Settings has an About section with the version, updates, help, what's new, a way to report a problem, the website and the source code. "AI agents and terminal" is now "Integrations".
 - On Windows, one bar in Sorta's own color, with its icon and name, replaces the system's title bar and the File and View menus. The bar follows the dark theme.
 - On Windows, right-clicking the tray icon opens a menu with **Open Sorta** and **Quit Sorta**.
 - Right-clicking a folder in the sidebar opens a menu: **Change icon**, show the folder, or **Remove** it.
 - **Ctrl+W** closes the window on Windows and Linux. **Ctrl+Q** still does.
 - Sorta follows the system's contrast setting, including Windows contrast themes, and its text size on Windows and Linux.
-- **Settings** links to the guide, and **F1** opens it on Windows and Linux. A Mac has a Help menu, and **Enter Full Screen** in View.
+- **Settings > About** links to the guide, and **F1** opens it on Windows and Linux. A Mac has a Help menu, and **Enter Full Screen** in View.
 - Long file names beside a group, and in the title of a History entry, are shortened in the middle, so how they start and end still shows.
 - Going back in time draws only the files that go back and those that can't, with the reason once above them, and counts the rest in one line. "N more" opens every file below the folder it comes from.
 

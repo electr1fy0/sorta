@@ -1250,6 +1250,22 @@ fn settings(app: &mut App) {
     app.page = Page::Settings;
 }
 
+/// The window that a Mac has for them. Draw it with `--window settings`.
+fn settings_in_window(app: &mut App) {
+    *app = demo();
+    rune::scene_window(crate::settings_window::window());
+}
+
+fn settings_about(app: &mut App) {
+    settings_in_window(app);
+    app.settings_window.section = crate::settings_window::Section::About;
+}
+
+fn settings_look(app: &mut App) {
+    settings_in_window(app);
+    app.settings_window.section = crate::settings_window::Section::Appearance;
+}
+
 fn green(app: &mut App) {
     sort(app);
     app.settings.accent = Some("green".into());
@@ -1486,6 +1502,9 @@ pub const ALL: &[Scene] = &[
     ("not-watching", not_watching),
     ("today-not-watching", today_not_watching),
     ("settings", settings),
+    ("settings-window", settings_in_window),
+    ("settings-window-appearance", settings_look),
+    ("settings-window-about", settings_about),
     ("green", green),
     ("update-ready", update_ready),
 ];

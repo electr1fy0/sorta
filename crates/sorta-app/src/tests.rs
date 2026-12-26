@@ -69,6 +69,12 @@ impl Ui {
         self.rt.find(key).is_some()
     }
 
+    /// The rules of the folder that was looked at last, as the menu opens them.
+    fn open_rules(&mut self) {
+        self.rt.update(|app, _| app.open_rules(None));
+        self.wait();
+    }
+
     fn click(&mut self, key: &str) {
         let (x, y) = self.rt.find(key).unwrap_or_else(|| panic!("{key} is not on screen"));
         self.rt.pointer_down(x, y);
@@ -1247,7 +1253,7 @@ fn one_name_can_be_typed() {
 #[test]
 fn a_rule_names_its_files_and_its_editor_fits_a_small_window() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.ask("Name", "invoice");
     ui.type_in("rule-folder", "Bills");
@@ -1319,7 +1325,7 @@ fn a_search_on_the_page_of_a_folder_is_for_once() {
     assert!(ui.sees("rule-once"), "Return in a field keeps no rule");
     ui.shortcut(Key::Enter);
     assert!(ui.has("Bills/Invoice March.pdf") && ui.has("beach.jpg"));
-    ui.click("rules");
+    ui.open_rules();
     assert!(ui.app().rules.document.as_ref().unwrap().config.rules.iter().all(|rule| rule.folder != "Bills"));
 
     ui.click("add-rule");
@@ -1329,7 +1335,7 @@ fn a_search_on_the_page_of_a_folder_is_for_once() {
 #[test]
 fn a_rule_asks_for_more_than_a_name() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.ask("Size", "huge");
     ui.click("add-act-trigger");
@@ -1388,7 +1394,7 @@ fn a_file_without_a_rule_gets_one() {
     ui.click("apply");
     assert!(ui.has("Design/poster-draft.psd"));
 
-    ui.click("rules");
+    ui.open_rules();
     ui.click("delete-rule:0");
     assert_eq!(ui.app().rules.document.as_ref().unwrap().config.rules.len(), 6);
 }
@@ -1401,7 +1407,7 @@ fn a_name_can_need_several_words() {
     }
     ui.rt.update(|app, _| app.preview());
     ui.wait();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.wait_for("rule-matches");
     assert!(ui.app().rule.preview.as_ref().unwrap().everything, "nothing says yet what it is for");
@@ -1428,13 +1434,13 @@ fn a_rule_can_be_switched_off_and_on() {
         let rules = &ui.app().rules.document.as_ref().unwrap().config.rules;
         rules.iter().position(|rule| rule.folder == "Images").unwrap()
     };
-    ui.click("rules");
+    ui.open_rules();
     let place = images(&ui);
     ui.click(&format!("switch-rule:{place}"));
     assert_eq!(images(&ui), place, "it stays where it is");
     ui.click(&format!("folder:{}", ui.downloads.display()));
     assert_eq!(ui.goes_to("beach.jpg"), None);
-    ui.click("rules");
+    ui.open_rules();
     ui.click(&format!("switch-rule:{place}"));
     ui.click(&format!("folder:{}", ui.downloads.display()));
     assert_eq!(ui.goes_to("beach.jpg"), Some("Images"));
@@ -1444,7 +1450,7 @@ fn a_rule_can_be_switched_off_and_on() {
     let text =
         "top_rule_wins: true\nrules:\n  - {folder: Big, larger_than: huge}\n  - {folder: Papers, keywords: [.pdf]}";
     std::fs::write(&path, text).unwrap();
-    ui.click("rules");
+    ui.open_rules();
     assert!(ui.sees("warnings"));
     ui.click("switch-rule:0");
     assert!(!ui.sees("warnings"));
@@ -1456,7 +1462,7 @@ fn a_rule_can_send_files_to_a_folder_somewhere_else() {
     let mut ui = Ui::open();
     let other = ui.app().settings.folders[1].path.clone();
     let downloads = ui.downloads.clone();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.ask("Name", "beach");
     ui.rt.update(move |app, _| app.choose_place(&downloads.join("Trips/Goa")));
@@ -1474,7 +1480,7 @@ fn a_rule_can_send_files_to_a_folder_somewhere_else() {
 #[test]
 fn a_rule_cannot_send_files_where_they_would_run() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     let before = rule_folders(&ui);
     ui.click("add-rule");
     ui.ask("Name", "key");
@@ -1489,7 +1495,7 @@ fn a_rule_cannot_send_files_where_they_would_run() {
 fn templates_are_copied_into_folders() {
     let mut ui = Ui::open();
     let folders: Vec<_> = ui.app().settings.folders.iter().map(|folder| folder.path.clone()).collect();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.ask("Name", "invoice");
     ui.type_in("rule-folder", "Invoices");
@@ -1539,7 +1545,7 @@ fn templates_are_copied_into_folders() {
 #[test]
 fn a_template_holds_several_rules() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     let names = |ui: &Ui| ui.app().templates.list.iter().map(|one| one.title().to_owned()).collect::<Vec<_>>();
     let sizes = |ui: &Ui| ui.app().templates.list.iter().map(|one| one.rules.len()).collect::<Vec<_>>();
     let rules = rule_folders(&ui);
@@ -1593,7 +1599,7 @@ fn a_template_holds_several_rules() {
 #[test]
 fn a_template_can_be_made_next_to_the_rules() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     let (templates, rules) = (ui.app().templates.list.len(), rule_folders(&ui));
     ui.click("new-template");
     ui.ask("Name", "invoice");
@@ -1610,7 +1616,7 @@ fn a_template_can_be_made_next_to_the_rules() {
 fn a_rule_can_have_a_name() {
     let mut ui = Ui::open();
     let name = |ui: &Ui| ui.app().rules.document.as_ref().unwrap().config.rules[0].name.clone();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.type_keys("pdf");
     assert_eq!(ui.app().rule.query.text, "pdf", "the files come first");
@@ -1639,7 +1645,7 @@ fn a_rule_can_have_a_name() {
 #[test]
 fn searching_builds_a_rule_that_can_be_done_once() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     let before = rule_folders(&ui);
     ui.click("add-rule");
     ui.type_keys("invoice");
@@ -1666,14 +1672,14 @@ fn searching_builds_a_rule_that_can_be_done_once() {
     assert!(!ui.sees("rule-save") && ui.app().page == Page::Folder);
     ui.shortcut(Key::Command('z'));
     assert!(ui.has("Invoice April.pdf"));
-    ui.click("rules");
+    ui.open_rules();
     assert_eq!(rule_folders(&ui), before, "no rule stays behind");
 }
 
 #[test]
 fn a_rule_can_rename_files_where_they_are() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.ask("Name", "IMG_");
     ui.compare("starts with");
@@ -1693,7 +1699,7 @@ fn a_rule_can_rename_files_where_they_are() {
 fn a_file_dropped_on_the_rules_is_sorted_and_one_on_the_builder_stays() {
     let mut ui = Ui::open();
     let file = ui.downloads.join("beach.jpg");
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.rt.drop_files(vec![file.clone()], Some((500.0, 300.0)));
     ui.wait();
@@ -1725,7 +1731,7 @@ fn rules_are_dragged_into_order() {
     let rules = "rules:\n  - {folder: Papers, keywords: [.pdf]}\n  - {folder: Bills, keywords: [invoice]}\n  \
                  - {folder: 'A/B', keywords: [.md]}\n  - {folder: Rest, catch_all: true}";
     ui.app().sorta.save_config(&ui.downloads.join(".sorta/config"), rules).unwrap();
-    ui.click("rules");
+    ui.open_rules();
     assert_eq!(rule_folders(&ui), ["A/B", "Bills", "Papers", "Rest"], "the lower one won in this file");
 
     let (from, to) = (ui.rt.find(&handle(&ui, 2)).unwrap(), ui.rt.find(&handle(&ui, 0)).unwrap());
@@ -1747,7 +1753,7 @@ fn rules_are_dragged_into_order() {
 #[test]
 fn rules_change_places_from_the_keyboard() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     let before = rule_folders(&ui);
     let first = handle(&ui, 0);
     ui.rt.update(move |_, tx| tx.focus(first, true));
@@ -1973,6 +1979,9 @@ fn every_control_has_a_name_for_screen_readers() {
 fn a_new_version_offers_a_restart() {
     let mut ui = Ui::new();
     ui.click("settings");
+    // It is below the version, at the end of the page.
+    ui.rt.update(|_, tx| tx.scroll_into_view("update-automatically"));
+    ui.wait();
     ui.click("update-automatically");
     assert!(ui.app().settings.no_updates);
     ui.click("update-automatically");
@@ -2453,7 +2462,7 @@ fn each_rule_says_whether_it_includes_subfolders() {
     ui.wait();
     assert_eq!(ui.goes_to("Trip/lamp.jpg"), None);
 
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.ask("Name", "lamp");
     ui.type_in("rule-folder", "Lamps");
@@ -2943,7 +2952,7 @@ fn wait_until(ui: &mut Ui, what: &str, done: impl Fn(&Ui) -> bool) {
 #[test]
 fn a_sentence_fills_in_the_rule_while_it_is_typed() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.type_keys("pdfs with invoice in the name to Bills");
     assert!(!ui.app().rule.query.text.is_empty(), "it stays in the box while it is typed");
@@ -2970,7 +2979,7 @@ fn a_sentence_fills_in_the_rule_while_it_is_typed() {
 #[test]
 fn a_sentence_with_a_word_that_isnt_known_keeps_nothing_by_itself() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     let before = rule_folders(&ui);
     ui.click("add-rule");
     ui.type_keys("old pdfs to Art");
@@ -2997,7 +3006,7 @@ fn a_sentence_with_a_word_that_isnt_known_keeps_nothing_by_itself() {
 #[test]
 fn a_sentence_can_be_done_once() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     let before = rule_folders(&ui);
     ui.click("add-rule");
     ui.type_keys("move pdfs with invoice in the name to Bills");
@@ -3010,7 +3019,7 @@ fn a_sentence_can_be_done_once() {
 #[test]
 fn a_change_by_hand_keeps_what_the_sentence_said() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.type_keys("pdfs to Bills");
     ui.type_in("rule-folder", " 2026");
@@ -3022,7 +3031,7 @@ fn a_change_by_hand_keeps_what_the_sentence_said() {
 #[test]
 fn the_number_of_a_condition_can_be_dragged() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.type_keys("pdfs older than 30 days to Bills");
     let line = |ui: &Ui| ui.app().rule.lines.iter().position(|line| line.ask == Ask::OlderThan).unwrap();
@@ -3049,7 +3058,7 @@ fn the_number_of_a_condition_can_be_dragged() {
 #[test]
 fn a_folder_that_is_there_is_finished_with_tab() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.type_keys("pdfs to ima");
     let offered: Vec<_> = ui.app().rule.completions.iter().map(|one| one.word.clone()).collect();
@@ -3066,7 +3075,7 @@ fn a_sentence_stays_in_the_box_whatever_its_files_are() {
         ["pdfs to Bills", "images older than a week to Old", "music rename to date name", "empty folders to Trash"]
     {
         let mut ui = Ui::open();
-        ui.click("rules");
+        ui.open_rules();
         ui.click("add-rule");
         ui.type_keys(words);
         assert_eq!(ui.app().rule.query.text, words);
@@ -3077,7 +3086,7 @@ fn a_sentence_stays_in_the_box_whatever_its_files_are() {
 #[test]
 fn a_rule_can_name_the_folder_that_it_is_for() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.type_keys("pdfs in Downloads to Bills");
     assert_eq!(ui.app().rule.folder.text, "Bills");
@@ -3373,7 +3382,7 @@ fn the_bar_stays_shut_while_looking_back() {
 #[test]
 fn a_part_of_a_sentence_is_changed_where_it_is_shown() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.type_keys("pdfs older than 30 days to Bills");
     assert!(ui.sees("part-rule:0") && ui.sees("part-rule:2"));
@@ -3396,7 +3405,7 @@ fn a_part_of_a_sentence_is_changed_where_it_is_shown() {
 #[test]
 fn a_rule_and_the_bar_read_the_same_words() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.type_keys("invoices to Bills");
     assert_eq!(said(&ui), [(Ask::Name, "invoices, invoice".to_owned())]);
@@ -3406,7 +3415,7 @@ fn a_rule_and_the_bar_read_the_same_words() {
 #[test]
 fn a_rule_says_that_it_cannot_look_in_another_folder() {
     let mut ui = Ui::open();
-    ui.click("rules");
+    ui.open_rules();
     ui.click("add-rule");
     ui.type_keys("pdfs on my Desktop to Bills");
     assert!(ui.sees("said-elsewhere"));
@@ -3468,4 +3477,24 @@ fn never_touch_is_a_tag_for_each_entry() {
     assert_eq!(kept(&ui), ["Work in progress", "Work \\[1], final.pdf", "Old/a\\*.txt"]);
     assert!(ui.app().rules.error.is_some());
     assert!(ui.sees("ignore-remove:Work \\[1], final.pdf"));
+}
+
+#[test]
+fn rules_are_reached_from_their_folder_which_stays_selected_and_leads_back() {
+    let mut ui = with_several_folders();
+    let desktop = ui.app().settings.folders[1].path.clone();
+    assert!(ui.sees("folders") && ui.sees("add-folder") && !ui.sees("rules"));
+    ui.click(&format!("folder:{}", desktop.display()));
+    ui.click("folder-rules");
+    assert!(ui.app().page == Page::Rules && ui.app().rules.root.as_ref() == Some(&desktop));
+    ui.click(&format!("folder:{}", desktop.display()));
+    assert!(ui.app().page == Page::Folder && ui.app().folder.path == desktop);
+
+    // From All folders, each line leads to its own rules, and Files leads to that folder's files.
+    ui.click("all-folders");
+    let photos = ui.app().settings.folders[3].path.clone();
+    ui.click(&format!("all-rules:{}", photos.display()));
+    assert!(ui.app().page == Page::Rules && ui.app().rules.root.as_ref() == Some(&photos));
+    ui.shortcut(Key::Text("1".into()));
+    assert!(ui.app().page == Page::Folder && ui.app().folder.path == photos);
 }
