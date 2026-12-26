@@ -196,8 +196,13 @@ pub fn title_of(rule: &Rule) -> String {
     let also = &rule.also;
     rule.name.clone().unwrap_or_else(|| match rule.stay {
         true if rule.leaves() => t!("Leave alone").to_owned(),
-        true if rule.names.changes_nothing() && also.convert.is_none() => tag_words(&also.tags, &also.untags),
-        true => t!("New names").to_owned(),
+        true if rule.names.changes_nothing() && !(also.tags.is_empty() && also.untags.is_empty()) => {
+            tag_words(&also.tags, &also.untags)
+        }
+        true => match also.convert {
+            Some(format) if rule.names.changes_nothing() => t!("Convert to {format}", format = format.name()),
+            _ => t!("New names").to_owned(),
+        },
         false => place_of(rule),
     })
 }
@@ -294,7 +299,13 @@ pub fn rule_sentence(rule: &Rule) -> String {
     let untag = if untags.is_empty() { String::new() } else { t!(", without the tag {tags}", tags = untags) };
     let extras = format!("{each}{convert}{names}{copy}{tag}{untag}{then}");
     if rule.compress {
-        return t!("Compress {files}{comma} into {to}{extras}.", files = files, comma = comma, to = to, extras = extras);
+        return t!(
+            "Compress {files}{comma} into {to}{extras}.",
+            files = files,
+            comma = comma,
+            to = to,
+            extras = extras
+        );
     }
     t!("Move {files}{comma} to {to}{extras}.", files = files, comma = comma, to = to, extras = extras)
 }

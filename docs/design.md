@@ -261,6 +261,20 @@ the Trash and sends the new one there, unless someone changed it, in which case 
 - What is see-through turns white in a JPEG (on a Mac this is up to `sips`).
 - The date a photo was taken, its camera, place and colors go along. Redo after an undo doesn't convert again.
 
+## Leaving alone, compressing and taking tags off
+
+- A rule with `stay: true` and nothing else leaves its files as they are, and the rules below don't get them.
+  The preview lists them with that as the reason. A folder rule like that keeps what is in the folder from
+  file rules, and a folder with a file that a higher rule leaves alone stays too. A watched file that was
+  left for being new is looked at again when it no longer is.
+- `compress: true` puts the files into a zip with the folder's name, so `Archive/{year}` makes one zip a
+  year, and then moves them to the Trash. No rule takes such a zip. A zip is never changed in place: a new
+  one is written next to it, read back, and renamed over it. A name that is taken in it gets a number.
+- Undo takes the files out of the Trash, or out of the zip if the Trash was emptied, and removes them from
+  the zip. A zip with nothing left goes. An interrupted change removes what it added, unless the file is
+  already in the Trash.
+- `remove_tag` takes Finder tags off (only on a Mac), and Undo puts back what was there.
+
 ## Files that people move themselves
 
 People win: Sorta doesn't follow a file to undo its move. `sorta-core/src/past.rs` looks at where the files of

@@ -152,7 +152,8 @@ fn a_name_of_several_words_still_gets_the_parts_of_a_rule() {
 #[test]
 fn a_rule_can_leave_files_alone() {
     let bench = Bench::new(&["new.pdf", "keep.pdf", "photo.jpg", "Old/keep-me.pdf", "Old/b.txt"]);
-    let rules = "top_rule_wins: true\nrules:\n  - {stay: true, keywords: [keep]}\n  - {folder: Papers, keywords: [.pdf]}";
+    let rules =
+        "top_rule_wins: true\nrules:\n  - {stay: true, keywords: [keep]}\n  - {folder: Papers, keywords: [.pdf]}";
     assert_eq!(bench.plan(rules), ["new.pdf > Papers/new.pdf"]);
     let plan = bench.sorta().plan_sort(&bench.request(rules), &Job::default()).unwrap();
     assert!(plan.skipped.iter().any(|skipped| skipped.path == "keep.pdf" && skipped.reason.contains("leaves")));
@@ -161,7 +162,8 @@ fn a_rule_can_leave_files_alone() {
     assert!(config.rules[0].leaves() && config.warnings.is_empty(), "{:?}", config.warnings);
     assert!(Config::parse(&config.to_yaml()).unwrap().rules[0].leaves());
     // Lower down it takes nothing that a rule above already has.
-    let below = "top_rule_wins: true\nrules:\n  - {folder: Papers, keywords: [.pdf]}\n  - {stay: true, keywords: [keep]}";
+    let below =
+        "top_rule_wins: true\nrules:\n  - {folder: Papers, keywords: [.pdf]}\n  - {stay: true, keywords: [keep]}";
     assert_eq!(bench.plan(below).len(), 2);
 }
 

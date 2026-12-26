@@ -678,7 +678,7 @@ impl Sorta {
         record.operations.retain(|op| op.kind != Kind::Trash);
         for op in &mut record.operations {
             (op.converted, op.original) = (None, None);
-            (op.copied, op.untag, op.tags) = (None, std::mem::take(&mut op.tags), std::mem::take(&mut op.untag));
+            op.copied = None;
         }
         record.undo_of = None;
         let mut plan = self.plan_back(records, &record, &Disk::default())?;
@@ -1054,7 +1054,8 @@ fn take_back_converted(root: &Path, op: &Operation, temp: &str, since: i64) {
     let made = paths::on_disk(root, &op.destination);
     let _ = std::fs::remove_file(made.with_file_name(format!("{temp}.{}", op.convert)));
     let first = stat(&paths::on_disk(root, &op.source));
-    let newer = stat(&made).is_ok_and(|found| found.created.max(found.change_time) >= since);
+    // Linux stamps files with a clock that can be a few milliseconds behind.
+    let newer = stat(&made).is_ok_and(|found| found.created.max(found.change_time) >= since - 50_000_000);
     if first.is_ok() && newer {
         let _ = trash::put(&made);
     }
@@ -1939,7 +1940,8 @@ mod tests {
 
     #[test]
     fn undo_takes_files_out_of_the_zip_if_the_trash_was_emptied() {
-        let (bench, plan) = compressing(&[("a.txt", "one")], "{folder: 'Archive/{year}', compress: true, keywords: [.txt]}");
+        let (bench, plan) =
+            compressing(&[("a.txt", "one")], "{folder: 'Archive/{year}', compress: true, keywords: [.txt]}");
         let record = bench.apply(&plan).unwrap();
         let zip = there(&bench).remove(0);
         assert!(zip.starts_with("Archive/20") && zip.ends_with(".zip"), "{zip}");

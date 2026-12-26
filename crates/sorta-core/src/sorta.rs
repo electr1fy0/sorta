@@ -1132,7 +1132,10 @@ impl Draft {
             let Some(folder) = paths::parent(&file.rel) else { return false };
             // On most disks `papers` is the folder of the Papers rule.
             let is_same = |rule: &Rule, folder: &str| {
-                !rule.trash && !rule.compress && !rule.stay && paths::collision_key(&rule.folder) == paths::collision_key(folder)
+                !rule.trash
+                    && !rule.compress
+                    && !rule.stay
+                    && paths::collision_key(&rule.folder) == paths::collision_key(folder)
             };
             // Copies that a rule made must not be copied again.
             let fills = |folder: &str| {

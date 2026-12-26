@@ -1028,9 +1028,8 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
                 .key("choose-place");
             // Next to the folder there would be no room for a longer path.
             let refused = app.rule.refused().map(|why| warning(k, why));
-            let zipped = (act == Act::Compress).then(|| {
-                note(t!("A zip with this name. The files go to the Trash, so Undo can bring them back."))
-            });
+            let zipped = (act == Act::Compress)
+                .then(|| note(t!("A zip with this name. The files go to the Trash, so Undo can bring them back.")));
             let split = row().child(split_select(app).build_trigger(k));
             below = Some(col().w_full().child(split).child_if(refused).child_if(zipped));
             let words = if act == Act::Compress { t!("Compress into") } else { t!("Move to") };
@@ -1080,9 +1079,8 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
         }
         Act::Untag => {
             let empty = TextEdit::default();
-            let tags = TextInput::new(rule.untags.as_ref().unwrap_or(&empty))
-                .label(t!("Tag"))
-                .placeholder(t!("Red, Work"));
+            let tags =
+                TextInput::new(rule.untags.as_ref().unwrap_or(&empty)).label(t!("Tag")).placeholder(t!("Red, Work"));
             let tags = tags.on_edit(|app: &mut App| app.rule.untags.get_or_insert_default());
             content.child(verb(t!("Remove the tag"))).child(part(k, tags, "rule-untag"))
         }

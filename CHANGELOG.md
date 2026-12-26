@@ -5,6 +5,9 @@
 ### Added
 
 - A rule can convert HEIC, PNG, JPG, TIFF, BMP and WebP pictures to JPG or PNG. The first picture goes to the Trash, and **Undo** brings it back. You can also type it, as in "convert heic to jpg", or use `--convert jpg`.
+- A rule can **leave files alone**: what fits stays as it is, and the rules below don't get it, as in "leave pdfs newer than 3 days alone". Use `--leave` on the command line.
+- A rule can **compress** files into a zip, such as one a year for everything older than that: "compress files older than a year into Archive/{year}". The files go to the Trash, and **Undo** brings them back and takes them out of the zip. Use `--compress`.
+- A rule can **remove a Finder tag**, as in "remove the tag Urgent from pdfs". Use `--remove-tag`.
 
 ## 0.18.0
 

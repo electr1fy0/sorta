@@ -183,10 +183,19 @@ const ENGLISH: Lexicon = Lexicon {
             "convert to {}|convert them to {}|convert it to {}|and convert to {}|and convert them to {}|convert into {}|convert them into {}|turn into {}|turn them into {}|and turn them into {}|converted to {}",
         ),
         (Tag::Convert, "convert|turn"),
-        (Tag::CompressTo, "compress into {}|compress to {}|compress them into {}|compress them to {}|compressed into {}|zip into {}|zip to {}|zip them into {}|zip up into {}"),
+        (
+            Tag::CompressTo,
+            "compress into {}|compress to {}|compress them into {}|compress them to {}|compressed into {}|zip into {}|zip to {}|zip them into {}|zip up into {}",
+        ),
         (Tag::Compress, "compress|compress them|compressed|zip up|zip them up|zip them"),
-        (Tag::Leave, "leave|leave alone|alone|leave them alone|leave it alone|stay|stays|stay put|stays put|where they are|where it is|don't touch|do not touch"),
-        (Tag::Untag, "remove the tag {} from|remove tag {} from|remove the {} tag from|untag {} from|remove the tag {}|remove tag {}|remove the {} tag|untag {}|take off the tag {}|take off the {} tag"),
+        (
+            Tag::Leave,
+            "leave|leave alone|alone|leave them alone|leave it alone|stay|stays|stay put|stays put|where they are|where it is|don't touch|do not touch",
+        ),
+        (
+            Tag::Untag,
+            "remove the tag {} from|remove tag {} from|remove the {} tag from|untag {} from|remove the tag {}|remove tag {}|remove the {} tag|untag {}|take off the tag {}|take off the {} tag",
+        ),
         (
             Tag::Label,
             "tag {}|tag as {}|tag them {}|tag them as {}|tag it {}|add tag {}|add the tag {}|add a tag {}|\

@@ -331,7 +331,9 @@ impl Said {
         let tags = self.tags.is_some() || self.untags.is_some();
         // Files that stay as they are have nothing else happen to them.
         let others = Said { leave: false, ..self.clone() };
-        if self.leave && others.acts() || self.compress && (self.trash || self.folders || self.convert.is_some() || renames || tags) {
+        if self.leave && others.acts()
+            || self.compress && (self.trash || self.folders || self.convert.is_some() || renames || tags)
+        {
             return false;
         }
         self.lines.iter().all(|(ask, _)| ask.fits(self.folders) || matches!(ask, Ask::Tagged | Ask::NotTagged))

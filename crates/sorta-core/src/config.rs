@@ -331,7 +331,9 @@ impl Rule {
             let clean = |tag: &String| tag.split_whitespace().collect::<Vec<_>>().join(" ");
             *tags = tags.iter().map(clean).filter(|tag| !tag.is_empty()).collect();
         };
-        [&mut self.only_if.tags, &mut self.only_if.not_tags, &mut self.also.tags, &mut self.also.untags].into_iter().for_each(tidy);
+        [&mut self.only_if.tags, &mut self.only_if.not_tags, &mut self.also.tags, &mut self.also.untags]
+            .into_iter()
+            .for_each(tidy);
         if self.trash {
             self.also.tags.clear();
             self.also.convert = None;

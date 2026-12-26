@@ -61,6 +61,10 @@ What happens
   --move FOLDER                Inside the sorted folder, or a full path such as "~/Archive" (quoted).
                                {year}, {month}, {day} and {date} make folders by the file's date.
   --trash                      To the system's Trash.
+  --compress FOLDER            Into a zip with this name, such as "Old" or "Archive/{year}" for one zip a
+                               year. A zip that is there gets the files too. The files go to the Trash,
+                               and "undo" brings them back and takes them out of the zip.
+  --leave                      Stay as they are. The rules below don't get these files.
   --clean                      Remove "(1)", "copy" and "final_v3" from names. Write dates as 2026-12-22.
   --find TEXT --replace TEXT   Ignores case. With --regex, --replace may use ${1}.
   --rename "{date} {name}"     Build names from blocks. See below.
@@ -71,8 +75,9 @@ What happens
   --copy-to FOLDER             Also put a copy there.
   --run 'COMMAND'              Then run it on each file. See below.
   --add-tag Red,Work           Put these Finder tags on it. Mac only.
+  --remove-tag Red             Take these Finder tags off. Mac only.
 
-With new names, tags or --convert and no --move or --trash, files stay where they are. A file's
+With new names, tags or --convert and nowhere to go, files stay where they are. A file's
 ending only changes with --convert.
 
 In words

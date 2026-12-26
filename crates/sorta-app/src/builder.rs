@@ -71,8 +71,7 @@ impl Act {
     ];
     /// What most rules do. The others are at the end of the menu.
     pub const USUAL: [Act; 3] = [Act::Move, Act::Rename, Act::Trash];
-    pub const RARE: [Act; 7] =
-        [Act::Leave, Act::Compress, Act::Convert, Act::Tag, Act::Untag, Act::Copy, Act::Run];
+    pub const RARE: [Act; 7] = [Act::Leave, Act::Compress, Act::Convert, Act::Tag, Act::Untag, Act::Copy, Act::Run];
     /// The ways to rename. They are one entry in the menu, and each line says which way it is.
     pub const NAMING: [Act; 4] = [Act::Rename, Act::CleanUp, Act::Replace, Act::Case];
 

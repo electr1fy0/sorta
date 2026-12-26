@@ -80,8 +80,8 @@ fn digest(mut from: impl Read, mut to: impl Write) -> io::Result<String> {
 /// How to store a file. What is compressed already only takes longer to compress again.
 fn options(name: &str, size: u64, mod_time: i64) -> SimpleFileOptions {
     const PACKED: [&str; 18] = [
-        ".zip", ".gz", ".xz", ".zst", ".7z", ".rar", ".bz2", ".jpg", ".jpeg", ".heic", ".webp", ".mp4", ".mov",
-        ".mkv", ".mp3", ".m4a", ".dmg", ".docx",
+        ".zip", ".gz", ".xz", ".zst", ".7z", ".rar", ".bz2", ".jpg", ".jpeg", ".heic", ".webp", ".mp4", ".mov", ".mkv",
+        ".mp3", ".m4a", ".dmg", ".docx",
     ];
     let lower = name.to_lowercase();
     let method = match PACKED.iter().any(|ending| lower.ends_with(ending)) {
