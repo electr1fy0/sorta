@@ -85,7 +85,7 @@ pub struct Record {
     /// What didn't work of what rules do besides moving, such as a command that failed.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub notes: Vec<Skipped>,
-    /// Where files were that were put back since. Until that is all of them, the rest can still be undone.
+    /// Where files were that were put back since, in order. Until that is all of them, the rest can still be undone.
     #[serde(default, skip_deserializing, skip_serializing_if = "Vec::is_empty")]
     pub put_back: Vec<String>,
     /// Shared by the changes that one press made in several folders, which each have a record of their own.
@@ -110,7 +110,7 @@ impl Record {
 
     /// Whether a file that this moved was put back. `destination` is where it had moved it.
     pub fn is_put_back(&self, destination: &str) -> bool {
-        self.undone_by.is_some() || self.put_back.iter().any(|rel| rel == destination)
+        self.undone_by.is_some() || self.put_back.binary_search_by(|rel| rel.as_str().cmp(destination)).is_ok()
     }
 
     /// Whether this is an undo whose files can go where they were sent before. See [`Sorta::redo_plan`].
@@ -782,7 +782,7 @@ impl Sorta {
             op.copied = None;
         }
         record.undo_of = None;
-        let mut plan = self.plan_back(records, &record, &Disk::default())?;
+        let mut plan = self.plan_back(&past::Checks::new(records), &record, &Disk::default())?;
         plan.skipped.extend(omitted);
         plan.undo_of = Some(record.id);
         Ok(plan)
@@ -795,11 +795,11 @@ impl Sorta {
                 if record.undone_by.is_some() { t!("it was already undone") } else { t!("it changed nothing") };
             return Err(Error::new("not_undoable", t!("cannot undo {id}: {reason}", id = id, reason = reason)));
         }
-        self.plan_back(records, record, &Disk::default())
+        self.plan_back(&past::Checks::new(records), record, &Disk::default())
     }
 
     /// The way back for the files of `record`, on the disk as `disk` has it.
-    pub(crate) fn plan_back(&self, records: &[Record], record: &Record, disk: &Disk) -> Result<Plan> {
+    pub(crate) fn plan_back(&self, checks: &past::Checks, record: &Record, disk: &Disk) -> Result<Plan> {
         let root = self.open_root(Path::new(&record.root))?;
         let plan_id = Uuid::new_v4().to_string();
         let mut operations = Vec::new();
@@ -841,7 +841,7 @@ impl Sorta {
             let other = found
                 .as_ref()
                 .zip(real.as_ref())
-                .is_some_and(|(found, path)| !past::is_still(records, record, op, path, found));
+                .is_some_and(|(found, path)| !checks.is_still(record, op, path, found));
             let taken = op.kind != Kind::Tag
                 && !leaving.contains(&paths::collision_key(&op.source))
                 && disk.real(&paths::on_disk(&root.path, &op.source)).is_some_and(|path| stat(&path).is_ok());
@@ -967,6 +967,7 @@ pub(crate) fn note_undo(records: &mut [Record], undo: &Record) {
     let back: HashSet<&String> = target.put_back.iter().collect();
     let all = target.operations.iter().all(|op| back.contains(&op.destination));
     target.undone_by = all.then(|| undo.id.clone());
+    target.put_back.sort_unstable();
 }
 
 /// Notes on each record what later undos put back. An undo that was itself undone takes that back.
@@ -994,6 +995,7 @@ fn mark_undone(records: &mut [Record]) {
         let is_back = |op: &Operation| known.contains(&op.destination);
         record.undone_by = record.operations.iter().all(is_back).then_some(by);
         record.put_back = put_back;
+        record.put_back.sort_unstable();
     }
 }
 

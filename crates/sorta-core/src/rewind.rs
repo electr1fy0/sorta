@@ -10,6 +10,7 @@ use std::path::{Path, PathBuf};
 use jiff::Timestamp;
 use jiff::tz::TimeZone;
 
+use crate::past::Checks;
 use crate::sorta::{Job, Sorta};
 use crate::transactions::note_undo;
 use crate::{Error, Kind, Mode, Operation, Plan, Progress, Record, Result, paths, t};
@@ -262,12 +263,13 @@ impl Sorta {
         }
 
         let mut disk = Disk::default();
+        let checks = Checks::new(&all);
         let mut files: Vec<Trace> = Vec::new();
         // Which file the next older change means by a path.
         let mut known: HashMap<PathBuf, usize> = HashMap::new();
         for (record, &stop) in mine.iter().zip(&stop_of) {
             // A change whose disk or folder is gone can't be looked at. Its files stay.
-            let plan = self.plan_back(&all, record, &disk);
+            let plan = self.plan_back(&checks, record, &disk);
             let base = Path::new(&record.root);
             let on_disk = |rel: &str| paths::on_disk(base, rel);
             let (mut goes, mut why): (HashSet<&str>, HashMap<&str, &str>) = Default::default();

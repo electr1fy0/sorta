@@ -64,7 +64,7 @@ pub(crate) fn by_inode(root: &Path, inode: u64) -> io::Result<Option<Stat>> {
     Ok(imp::by_inode(root, inode))
 }
 #[cfg(all(unix, not(target_os = "macos")))]
-pub(crate) use imp::by_inode;
+pub(crate) use imp::numbers_below;
 pub(crate) use imp::{downloaded_from, is_in_use, stat, stat_open, unsupported};
 
 /// Which of these files a program has open to write. Linux can tell, for the programs of this user. Windows says so
@@ -381,29 +381,32 @@ mod imp {
         stat(Path::new(&format!("/.vol/{device}/{inode}"))).ok()
     }
 
-    /// Finds a file by its number. Linux can't look one up, so this looks through `root`, but not for long.
+    /// The files and folders below `root`, by number, and whether that is all of them. Linux can't look one up by its
+    /// number, so this looks through `root`, but not for long.
     #[cfg(not(target_os = "macos"))]
-    pub fn by_inode(root: &Path, inode: u64) -> io::Result<Option<Stat>> {
+    pub fn numbers_below(root: &Path) -> (std::collections::HashMap<u64, PathBuf>, bool) {
+        use std::collections::HashMap;
         use std::os::unix::fs::DirEntryExt;
 
+        let mut numbers = HashMap::new();
         let mut folders = vec![root.to_owned()];
         let mut left = 50_000;
         while let Some(folder) = folders.pop() {
-            for entry in std::fs::read_dir(folder)? {
-                let entry = entry?;
+            let Ok(entries) = std::fs::read_dir(folder) else { return (numbers, false) };
+            for entry in entries {
+                let Ok(entry) = entry else { return (numbers, false) };
                 left -= 1;
                 if left == 0 {
-                    return Err(io::ErrorKind::TimedOut.into());
+                    return (numbers, false);
                 }
-                if entry.ino() == inode {
-                    return stat(&entry.path()).map(Some);
-                }
-                if entry.file_type()?.is_dir() {
+                let Ok(kind) = entry.file_type() else { return (numbers, false) };
+                numbers.entry(entry.ino()).or_insert_with(|| entry.path());
+                if kind.is_dir() {
                     folders.push(entry.path());
                 }
             }
         }
-        Ok(None)
+        (numbers, true)
     }
 
     #[cfg(any(target_os = "macos", target_os = "linux"))]

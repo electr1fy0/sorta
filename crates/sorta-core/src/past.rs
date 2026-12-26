@@ -3,12 +3,17 @@
 
 use crate::t;
 use std::borrow::Cow;
+use std::cell::{OnceCell, RefCell};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 
-use crate::platform::{Stat, by_inode, stat};
+#[cfg(any(windows, target_os = "macos"))]
+use crate::platform::by_inode;
+#[cfg(all(unix, not(target_os = "macos")))]
+use crate::platform::numbers_below;
+use crate::platform::{Stat, stat};
 use crate::scan::FoundFile;
 use crate::sorta::{Draft, Job, Request, Sorta};
 use crate::transactions::find_in;
@@ -101,63 +106,122 @@ pub(crate) fn same_number(before: &Fingerprint, moved: i64, now: &Fingerprint) -
     before.inode != 0 && before.inode == now.inode && now.created <= youngest
 }
 
-/// Whether the file at `path`, where a change put one, is still that file.
-///
-/// Many apps save a file by putting a new one in its place. That is still the file, unless there are signs
-/// that someone put another one there.
-pub(crate) fn is_still(records: &[Record], record: &Record, op: &Operation, path: &Path, found: &Stat) -> bool {
-    let (before, now, moved) = (&op.fingerprint, Fingerprint::from(found), nanoseconds(record));
-    // What is in a folder changes all the time, so only its number and age say which one it is.
-    if op.folder {
-        return same_number(before, moved, &now);
-    }
-    // v0.7.0 noted next to nothing.
-    let unknown = before.inode == 0 && before.mod_time == 0;
-    if unknown || same_number(before, moved, &now) {
-        return true;
-    }
-    // Nobody edits a file in the Trash.
-    if op.kind == Kind::Trash {
-        return same_stamp(before, &now);
-    }
-    let is_other = |other: &Record| {
-        other.id != record.id
-            && other.folder() == record.folder()
-            && other.mode != Mode::Undo
-            && other.operations.iter().any(|op| same_number(&op.fingerprint, nanoseconds(other), &now))
-    };
-    if records.iter().any(is_other) {
-        return false;
-    }
-    let root = Path::new(&record.root);
-    let elsewhere = || {
-        // An incomplete search cannot rule out a replacement.
-        let Ok(found) = by_inode(root, before.inode) else { return true };
-        found.is_some_and(|other| {
-            let other = Fingerprint::from(&other);
-            let known = before.created == 0 || before.created == other.created || same_stamp(before, &other);
-            known && same_number(before, moved, &other)
-        })
-    };
-    if !is_backed_up(path, before.inode) && elsewhere() {
-        return false;
-    }
-    // A Mac and Windows keep the first date when an app saves a file. This comes last, because Windows also gives
-    // it to any new file that takes the name of one that left within seconds.
-    // Matching timestamps can survive a copy. Only trust them after looking for the original.
-    same_stamp(before, &now) || before.created != 0 && before.created == now.created || now.mod_time >= moved
+/// What is below a folder, by number, and whether that is all of it.
+#[cfg(all(unix, not(target_os = "macos")))]
+type Below = (HashMap<u64, PathBuf>, bool);
+
+/// Says whether files are still the ones that changes moved. It keeps what it had to look for on the disk and in
+/// the history, so that asking about thousands of files doesn't look thousands of times. Use it for one look only:
+/// it doesn't see what changes afterwards.
+pub(crate) struct Checks<'a> {
+    pub records: &'a [Record],
+    /// The files of all changes but undos, by number.
+    numbers: OnceCell<HashMap<u64, Vec<At>>>,
+    #[cfg(all(unix, not(target_os = "macos")))]
+    below: RefCell<HashMap<PathBuf, Below>>,
+    /// The names in a folder, in order.
+    names: RefCell<HashMap<PathBuf, Vec<String>>>,
 }
 
-/// Whether the old file is next to the new one as `name~` or `name.bak`, which is how some editors save.
-fn is_backed_up(path: &Path, inode: u64) -> bool {
-    let (Some(folder), Some(name)) = (path.parent(), path.file_name().and_then(|name| name.to_str())) else {
-        return false;
-    };
-    let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
-    let mut longer = entries.filter(|entry| {
-        entry.file_name().to_str().and_then(|other| other.strip_prefix(name)).is_some_and(|rest| !rest.is_empty())
-    });
-    longer.any(|entry| stat(&entry.path()).is_ok_and(|found| found.inode == inode))
+impl<'a> Checks<'a> {
+    pub(crate) fn new(records: &'a [Record]) -> Self {
+        Checks {
+            records,
+            numbers: OnceCell::new(),
+            #[cfg(all(unix, not(target_os = "macos")))]
+            below: RefCell::default(),
+            names: RefCell::default(),
+        }
+    }
+
+    /// Whether the file at `path`, where a change put one, is still that file.
+    ///
+    /// Many apps save a file by putting a new one in its place. That is still the file, unless there are signs
+    /// that someone put another one there.
+    pub(crate) fn is_still(&self, record: &Record, op: &Operation, path: &Path, found: &Stat) -> bool {
+        let (before, now, moved) = (&op.fingerprint, Fingerprint::from(found), nanoseconds(record));
+        // What is in a folder changes all the time, so only its number and age say which one it is.
+        if op.folder {
+            return same_number(before, moved, &now);
+        }
+        // v0.7.0 noted next to nothing.
+        let unknown = before.inode == 0 && before.mod_time == 0;
+        if unknown || same_number(before, moved, &now) {
+            return true;
+        }
+        // Nobody edits a file in the Trash.
+        if op.kind == Kind::Trash {
+            return same_stamp(before, &now);
+        }
+        let numbers = self.numbers.get_or_init(|| {
+            let mut numbers: HashMap<u64, Vec<At>> = HashMap::new();
+            for (r, other) in self.records.iter().enumerate().filter(|(_, other)| other.mode != Mode::Undo) {
+                for (o, op) in other.operations.iter().enumerate() {
+                    numbers.entry(op.fingerprint.inode).or_default().push((r, o));
+                }
+            }
+            numbers
+        });
+        let is_other = |&(r, o): &At| {
+            let (other, op) = (&self.records[r], &self.records[r].operations[o]);
+            other.id != record.id
+                && same_number(&op.fingerprint, nanoseconds(other), &now)
+                && other.folder() == record.folder()
+        };
+        if numbers.get(&now.inode).is_some_and(|all| all.iter().any(is_other)) {
+            return false;
+        }
+        let root = Path::new(&record.root);
+        let elsewhere = || {
+            // An incomplete search cannot rule out a replacement.
+            let Ok(found) = self.find_number(root, before.inode) else { return true };
+            found.is_some_and(|other| {
+                let other = Fingerprint::from(&other);
+                let known = before.created == 0 || before.created == other.created || same_stamp(before, &other);
+                known && same_number(before, moved, &other)
+            })
+        };
+        if !self.is_backed_up(path, before.inode) && elsewhere() {
+            return false;
+        }
+        // A Mac and Windows keep the first date when an app saves a file. This comes last, because Windows also gives
+        // it to any new file that takes the name of one that left within seconds.
+        // Matching timestamps can survive a copy. Only trust them after looking for the original.
+        same_stamp(before, &now) || before.created != 0 && before.created == now.created || now.mod_time >= moved
+    }
+
+    #[cfg(any(windows, target_os = "macos"))]
+    fn find_number(&self, root: &Path, inode: u64) -> io::Result<Option<Stat>> {
+        by_inode(root, inode)
+    }
+
+    #[cfg(all(unix, not(target_os = "macos")))]
+    fn find_number(&self, root: &Path, inode: u64) -> io::Result<Option<Stat>> {
+        let mut below = self.below.borrow_mut();
+        let (found, all) = below.entry(root.to_owned()).or_insert_with(|| numbers_below(root));
+        match found.get(&inode) {
+            Some(path) => stat(path).map(Some),
+            None if *all => Ok(None),
+            None => Err(io::ErrorKind::TimedOut.into()),
+        }
+    }
+
+    /// Whether the old file is next to the new one as `name~` or `name.bak`, which is how some editors save.
+    fn is_backed_up(&self, path: &Path, inode: u64) -> bool {
+        let (Some(folder), Some(name)) = (path.parent(), path.file_name().and_then(|name| name.to_str())) else {
+            return false;
+        };
+        let mut names = self.names.borrow_mut();
+        let names = names.entry(folder.to_owned()).or_insert_with(|| {
+            let entries = std::fs::read_dir(folder).into_iter().flatten().flatten();
+            let mut names: Vec<String> = entries.filter_map(|entry| entry.file_name().into_string().ok()).collect();
+            names.sort_unstable();
+            names
+        });
+        let after = names.partition_point(|other| other.as_str() <= name);
+        let mut longer = names[after..].iter().take_while(|other| other.starts_with(name));
+        longer.any(|other| stat(&folder.join(other)).is_ok_and(|found| found.inode == inode))
+    }
 }
 
 /// A file of a past change: which record, and which of its operations.
@@ -166,13 +230,16 @@ type At = (usize, usize);
 /// Every file of past changes, to find the later ones with the same file.
 struct Index<'a> {
     records: &'a [Record],
+    checks: Checks<'a>,
     numbers: HashMap<(Cow<'a, str>, u64), Vec<At>>,
-    stamps: HashMap<(Cow<'a, str>, u64, i64), Vec<At>>,
+    /// Also by name, as a folder can be full of files with one size and time.
+    stamps: HashMap<(Cow<'a, str>, u64, i64, String), Vec<At>>,
 }
 
 impl<'a> Index<'a> {
     fn new(records: &'a [Record]) -> Self {
-        let mut index = Index { records, numbers: HashMap::new(), stamps: HashMap::new() };
+        let mut index =
+            Index { records, checks: Checks::new(records), numbers: HashMap::new(), stamps: HashMap::new() };
         for (r, record) in records.iter().enumerate() {
             if record.status != Status::Done || record.undo_of.is_some() {
                 continue;
@@ -180,7 +247,8 @@ impl<'a> Index<'a> {
             for (o, op) in record.operations.iter().enumerate() {
                 let (root, print) = (record.folder(), &op.fingerprint);
                 index.numbers.entry((root.clone(), print.inode)).or_default().push((r, o));
-                index.stamps.entry((root, print.size, print.mod_time)).or_default().push((r, o));
+                let name = paths::name(&op.source).to_owned();
+                index.stamps.entry((root, print.size, print.mod_time, name)).or_default().push((r, o));
             }
         }
         index
@@ -191,20 +259,20 @@ impl<'a> Index<'a> {
         let (record, before) = (&self.records[r], &op.fingerprint);
         let root = record.folder();
         let numbers = self.numbers.get(&(root.clone(), before.inode)).into_iter().flatten();
-        let stamps = self.stamps.get(&(root, before.size, before.mod_time)).into_iter().flatten();
+        let mut names = vec![paths::name(&op.source).to_owned(), paths::name(&op.destination).to_owned()];
+        names.dedup();
+        // Copies often have the same time, but not the same name.
+        let stamps: Vec<&Vec<At>> = names
+            .into_iter()
+            .filter(|_| before.mod_time != 0)
+            .filter_map(|name| self.stamps.get(&(root.clone(), before.size, before.mod_time, name)))
+            .collect();
+        let stamps = stamps.into_iter().flatten();
         let all = numbers.map(|at| (at, false)).chain(stamps.map(|at| (at, true)));
-        let names = [paths::name(&op.source).to_owned(), paths::name(&op.destination).to_owned()];
         let (before, moved) = (before.clone(), nanoseconds(record));
         all.filter(move |((other, _), _)| *other < r)
             .map(|((r, o), by_stamp)| (&self.records[*r], &self.records[*r].operations[*o], by_stamp))
-            .filter(move |(_, other, by_stamp)| match by_stamp {
-                // Copies often have the same time, but not the same name.
-                true => {
-                    same_stamp(&before, &other.fingerprint)
-                        && names.iter().any(|name| name == paths::name(&other.source))
-                }
-                false => same_number(&before, moved, &other.fingerprint),
-            })
+            .filter(move |(_, other, by_stamp)| *by_stamp || same_number(&before, moved, &other.fingerprint))
             .map(|(record, op, _)| (record, op))
     }
 
@@ -227,7 +295,7 @@ impl<'a> Index<'a> {
         match stat(&path) {
             Ok(found)
                 if (found.is_file() || op.folder && found.is_dir())
-                    && is_still(self.records, record, op, &path, &found) =>
+                    && self.checks.is_still(record, op, &path, &found) =>
             {
                 file(Place::Here, Some(path))
             }
@@ -248,6 +316,7 @@ struct Away<'a> {
 
 /// Finds these files among the ones in their folder. The answers are in the same order.
 fn find_again(records: &[Record], away: &[Away], files: &[FoundFile]) -> Vec<Option<usize>> {
+    let checks = Checks::new(records);
     let mut numbers = HashMap::new();
     let mut stamps = HashMap::new();
     let mut names = HashMap::new();
@@ -268,7 +337,7 @@ fn find_again(records: &[Record], away: &[Away], files: &[FoundFile]) -> Vec<Opt
         let put_back = || {
             let i = *names.get(op.source.as_str()).filter(|_| away.record.is_put_back(&op.destination))?;
             let found = stat(&files[i].path).ok()?;
-            is_still(records, away.record, op, &files[i].path, &found).then_some(i)
+            checks.is_still(away.record, op, &files[i].path, &found).then_some(i)
         };
         let by_number = numbers.get(&before.inode).copied().filter(same);
         by_number.or_else(|| by_stamp(&op.destination)).or_else(|| by_stamp(&op.source)).or_else(put_back)
