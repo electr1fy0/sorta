@@ -106,15 +106,15 @@ fn rewrite(
     temp: &Path,
     added: &[Packing],
     before_publish: impl FnOnce(&Path) -> io::Result<()>,
-    fill: impl FnOnce(&mut ZipWriter<zip::write::StreamWriter<File>>) -> io::Result<()>,
+    fill: impl FnOnce(&mut ZipWriter<File>) -> io::Result<()>,
     check: impl FnOnce(&mut ZipArchive<File>) -> io::Result<()>,
 ) -> io::Result<()> {
     let before = zip.metadata().ok().map(|found| (found.len(), found.modified().ok()));
     let output = super::create_private(temp)?;
     let written = (|| {
-        let mut writer = ZipWriter::new_stream(output);
+        let mut writer = ZipWriter::new(output);
         fill(&mut writer)?;
-        let output = writer.finish()?.into_inner();
+        let output = writer.finish()?;
         check(&mut ZipArchive::new(File::open(temp)?)?)?;
         // Keep the temporary archive private until it has been checked. Appending
         // private files to a shared archive must not make them shared as well.
@@ -158,7 +158,7 @@ pub(crate) fn add(
     if old.is_none() != created {
         return Err(io::Error::other("the archive changed after preview"));
     }
-    let fill = |writer: &mut ZipWriter<zip::write::StreamWriter<File>>| {
+    let fill = |writer: &mut ZipWriter<File>| {
         if let Some(old) = &mut old {
             writer.set_raw_comment(old.comment().into())?;
             // As they are: copying them one by one would lose that some are encrypted or links.
@@ -218,7 +218,7 @@ pub(crate) fn remove(zip: &Path, files: &[(&str, &str, u64)], temp: &Path, creat
             return Ok(());
         }
     }
-    let fill = |writer: &mut ZipWriter<zip::write::StreamWriter<File>>| {
+    let fill = |writer: &mut ZipWriter<File>| {
         writer.set_raw_comment(old.comment().into())?;
         for i in 0..old.len() {
             let file = old.by_index_raw(i)?;
@@ -274,6 +274,26 @@ pub(crate) fn is_fine(zip: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    /// Some programs read a zip from its start, by what it says before each entry.
+    #[test]
+    fn a_zip_that_lost_an_entry_still_says_how_long_the_others_are() {
+        let dir = tempfile::tempdir().unwrap();
+        let zip = dir.path().join("a.zip");
+        let mut writer = ZipWriter::new(File::create(&zip).unwrap());
+        for name in ["a", "b"] {
+            writer.start_file(name, SimpleFileOptions::default()).unwrap();
+            writer.write_all(name.repeat(1000).as_bytes()).unwrap();
+        }
+        writer.finish().unwrap();
+        let gone = digest("a".repeat(1000).as_bytes(), io::sink()).unwrap();
+        remove(&zip, &[("a", &gone, 1000)], &dir.path().join("temp"), false).unwrap();
+        let data = fs::read(&zip).unwrap();
+        let number = |at: usize| u32::from_le_bytes(data[at..at + 4].try_into().unwrap());
+        assert_eq!(number(0), 0x0403_4b50);
+        assert_eq!(data[6] & 8, 0, "it promises the length after the entry, where there is none");
+        assert_eq!(number(22), 1000);
+    }
 
     #[test]
     fn an_entry_that_grew_is_not_unpacked_past_the_size_of_the_file() {
