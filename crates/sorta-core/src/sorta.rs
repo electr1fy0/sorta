@@ -656,7 +656,14 @@ impl Sorta {
         let names = name_files(&root.path, &rule.names, &wishes, &BTreeMap::new(), &self.details, &job)?;
         let places = found.iter().zip(&folders).zip(names).map(|((file, folder), name)| {
             // A file that can't have the new name still moves.
-            let name = name.and_then(|name| name.ok()).unwrap_or_else(|| paths::name(&file.rel).to_owned());
+            let mut name = name.and_then(|name| name.ok()).unwrap_or_else(|| paths::name(&file.rel).to_owned());
+            if let Some(format) = rule.also.convert.filter(|format| {
+                file.folder.is_none()
+                    && sorta_convert::applies(&file.rel, *format)
+                    && !sorta_convert::has_frames(&file.path)
+            }) {
+                name = format!("{}.{}", paths::split_extension(&name).0, format.ending());
+            }
             if folder.is_empty() { name } else { format!("{folder}/{name}") }
         });
         Ok(places.collect())
@@ -842,10 +849,13 @@ impl Sorta {
             .folder
             .as_ref()
             .and_then(|inside| self.folder_stays(path, name, &near.path, config).or_else(|| inside.stays.clone()));
-        let ignored = match ignore.explain(name, folders) {
-            Some(rule) => Some(rule.pattern.clone()),
-            None => name.starts_with('.').then(|| ".*".to_owned()),
-        };
+        // Sorting looks at each folder on the way first, and then at the path of the file.
+        let rel = rel_of(name);
+        let ignored = paths::ancestors(&rel).find_map(|part| {
+            let rule = ignore.explain(part, folders || part != rel);
+            let hidden = || paths::name(part).starts_with('.').then(|| ".*".to_owned());
+            rule.map(|rule| rule.pattern.clone()).or_else(hidden)
+        });
         let place = match takes.map(|i| &config.rules[i]) {
             Some(rule) if ignored.is_none() && (rule.trash || rule.stay || !rule.folder.is_empty()) => {
                 self.places(root, std::slice::from_ref(&rel), rule)?.pop()
@@ -1771,5 +1781,26 @@ pub(crate) fn summary(mode: Mode, operations: &[Operation]) -> String {
         Mode::Duplicates => t!("Set aside {files}", files = files),
         Mode::Custom => t!("Change {files}", files = files),
         Mode::Undo => t!("Put back {files}", files = files),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn why_answers_as_sorting_does_about_ignored_paths_and_converting() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dunce::canonicalize(dir.path()).unwrap().join("inbox");
+        std::fs::create_dir_all(root.join("sub")).unwrap();
+        std::fs::write(root.join("sub/a.png"), "a").unwrap();
+        let sorta = Sorta::new(dir.path().join("data"));
+        let rules = "rules:\n  - {folder: Pictures, keywords: [.png], subfolders: true, convert: jpg}";
+        let config = Config::parse(rules).unwrap();
+        let trial = sorta.try_rules(&root, &root.join("sub/a.png"), &config).unwrap();
+        assert_eq!(trial.place.as_deref(), Some("Pictures/a.jpg"));
+        let config = Config::parse(&format!("{rules}\nignore: [sub/*.png]")).unwrap();
+        let trial = sorta.try_rules(&root, &root.join("sub/a.png"), &config).unwrap();
+        assert_eq!(trial.ignored.as_deref(), Some("sub/*.png"));
     }
 }
