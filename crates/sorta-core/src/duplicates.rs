@@ -212,7 +212,9 @@ impl Originals {
 fn extras(members: &[FoundFile], keeper: &str, originals: &Originals) -> HashMap<String, bool> {
     let same: HashSet<&str> = members.iter().map(|file| file.rel.as_str()).collect();
     let mut ranked: Vec<&FoundFile> = members.iter().collect();
-    ranked.sort_by_key(|file| (file.rel != keeper, rank(members, file)));
+    // Asked once, as there can be thousands of members.
+    let all_say_created = all_say_created(members);
+    ranked.sort_by_cached_key(|file| (file.rel != keeper, rank_of(file, all_say_created)));
     // What the files before this one are called with `#` for each number, by folder.
     let mut folders: HashMap<Option<&str>, Series> = HashMap::new();
     let mut extras = HashMap::new();
@@ -419,14 +421,13 @@ impl Copies {
             }
         }
         // A file whose size nobody asked about wasn't read, so nothing can be said about it.
+        let size_of: HashMap<&str, u64> = all.iter().map(|file| (file.rel.as_str(), file.fingerprint.size)).collect();
         let known: Vec<FoundFile> = all
             .iter()
             .filter(|file| {
+                let size = file.fingerprint.size;
                 let other = originals.counterpart(&file.rel).map(|(_, _, other)| other);
-                sizes.contains(&file.fingerprint.size)
-                    || other.is_some_and(|other| {
-                        all.iter().all(|one| one.rel != other || one.fingerprint.size != file.fingerprint.size)
-                    })
+                sizes.contains(&size) || other.is_some_and(|other| size_of.get(other.as_str()) != Some(&size))
             })
             .cloned()
             .collect();
@@ -466,13 +467,13 @@ fn group_of(id: String, keeper: String, members: &[FoundFile]) -> DuplicateGroup
 /// The file that the others were most likely copied from: the one with the fewest marks of a copy in
 /// its name and its folders' names, and then the oldest.
 fn original(members: &[FoundFile]) -> Option<&FoundFile> {
-    // Some disks don't note when a file was created. Then only the changes can be compared.
-    let all_say_created = members.iter().all(|file| file.fingerprint.created > 0);
+    let all_say_created = all_say_created(members);
     members.iter().min_by_key(|file| rank_of(file, all_say_created))
 }
 
-fn rank<'a>(members: &[FoundFile], file: &'a FoundFile) -> (usize, i64, i64, usize, &'a String) {
-    rank_of(file, members.iter().all(|file| file.fingerprint.created > 0))
+/// Some disks don't note when a file was created. Then only the changes can be compared.
+fn all_say_created(members: &[FoundFile]) -> bool {
+    members.iter().all(|file| file.fingerprint.created > 0)
 }
 
 fn rank_of(file: &FoundFile, all_say_created: bool) -> (usize, i64, i64, usize, &String) {

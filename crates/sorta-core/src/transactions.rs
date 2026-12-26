@@ -1022,6 +1022,7 @@ fn keep_verified_duplicates(
             Err(_) => Ok(false),
         }
     };
+    let groups: HashMap<&str, _> = plan.duplicate_groups.iter().map(|group| (group.id.as_str(), group)).collect();
     let mut keepers: HashMap<&str, bool> = HashMap::new();
     let mut kept = Vec::with_capacity(operations.len());
     let mut done = 0;
@@ -1030,7 +1031,7 @@ fn keep_verified_duplicates(
             kept.push(op);
             continue;
         }
-        let group = plan.duplicate_groups.iter().find(|group| group.id == op.group_id);
+        let group = groups.get(op.group_id.as_str());
         let keeper_ok = match group {
             None => false,
             Some(group) => match keepers.get(group.id.as_str()) {
