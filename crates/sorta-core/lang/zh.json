@@ -1,4 +1,5 @@
 {
+  "couldn't read the text": "无法读取文本",
   "Moved {files} to {folder}": "已将{files}移到{folder}",
   "Move {files} to {folder}": "将{files}移到{folder}",
   "Copy {files} to {folder}": "将{files}复制到{folder}",

@@ -1,4 +1,5 @@
 {
+  "couldn't read the text": "टेक्स्ट पढ़ा नहीं जा सका",
   "Moved {files} to {folder}": "{files} को {folder} में ले जाया गया",
   "Move {files} to {folder}": "{files} को {folder} में ले जाएँ",
   "Copy {files} to {folder}": "{files} को {folder} में कॉपी करें",
