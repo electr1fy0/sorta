@@ -988,3 +988,24 @@ fn everything_keeps_what_narrows_it() {
         assert!(narrowed, "{text}: {rule:?}");
     }
 }
+
+#[test]
+fn quotes_and_lists_inside_a_phrase() {
+    // The quotes once stayed in the word, and `or` in it, so that nothing was left out and all went.
+    check(
+        Lang::English,
+        &[
+            ("trash pdfs without \u{201c}invoice\u{201d} in the name", "Type=.pdf; NotName=invoice; trash"),
+            ("trash pdfs without invoice or receipt in the name", "Type=.pdf; NotName=invoice, receipt; trash"),
+            ("trash pdfs without 'invoice' or 'tax' in the name", "Type=.pdf; NotName=invoice, tax; trash"),
+            ("trash pdfs with \"invoice\" in the name", "Type=.pdf; Name=invoice; trash"),
+            ("trash pdfs without \"paid\" or \"open\" inside", "Type=.pdf; NotText=paid, open; trash"),
+            ("trash pdfs with salt and pepper inside", "Type=.pdf; Text=salt and pepper; trash"),
+            ("move pdfs into the \"Old\" folder", "Type=.pdf; to=Old"),
+        ],
+    );
+    // Words about names are not the folder that `except Work` leaves out.
+    let named = [("trash pdfs not named work", "Type=.pdf; NotName=work; trash")];
+    check_bar(Lang::English, &named);
+    check_bar(Lang::English, &[("trash pdfs without work in the name", "Type=.pdf; NotName=work; trash")]);
+}

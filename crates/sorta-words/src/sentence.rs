@@ -1189,6 +1189,22 @@ fn text_of<'a>(text: &'a str, pieces: &[Piece], range: &Range<usize>) -> Option<
     Some(text[start..end].trim())
 }
 
+/// What a `{}` in the middle of a phrase holds, as it stands and as words with commas between them.
+fn held_words(value: &str, tag: Tag, known: &Known) -> (Option<String>, Option<String>) {
+    let inner = pieces(value, known);
+    let all = 0..inner.len();
+    let free = text_of(value, &inner, &all).map(str::to_owned);
+    let quoted = inner.iter().any(|piece| matches!(piece, Piece::Quoted(..)));
+    let words = match tag {
+        Tag::Name | Tag::NotName => Some(list(value, &inner, &all)),
+        Tag::Text | Tag::NotText if quoted && inner.len() > 1 => Some(list(value, &inner, &all)),
+        // A single one in quotes is the text as it stands.
+        Tag::Text | Tag::NotText if !quoted => free.as_ref().map(|free| free.replace(" or ", ", ")),
+        _ => free.clone(),
+    };
+    (free, words.filter(|words| !words.is_empty()))
+}
+
 /// Words with commas between them, from `invoice or receipt`.
 fn list(text: &str, pieces: &[Piece], range: &Range<usize>) -> String {
     let mut out: Vec<String> = Vec::new();
@@ -1548,10 +1564,16 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     }
                     None => (value.clone(), here..here),
                 };
-                let words = if found.takes.is_some() {
-                    Some(list(text, &pieces, &took)).filter(|words| !words.is_empty())
-                } else {
-                    value.clone()
+                // Words between the two ends of a phrase can be in quotes, or a list: `with “a” or b in the name`.
+                let held = found.value.clone().filter(|_| found.takes.is_none() && found.tag.value() == Value::Free);
+                let held = held.map(|range| held_words(&text[range], found.tag, known));
+                let between = held.is_some();
+                let (free, words) = match held {
+                    Some((free, words)) => (free, words),
+                    None if found.takes.is_some() => {
+                        (free, Some(list(text, &pieces, &took)).filter(|words| !words.is_empty()))
+                    }
+                    None => (free, value.clone()),
                 };
                 // In Spanish, `pasa` converts and also moves: without a kind of picture, it moves.
                 if found.tag == Tag::To
@@ -1671,7 +1693,9 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                         let words = match ask {
                             // Text can have `and` in it.
                             // In quotes, it is the text to look for as it stands.
-                            Ask::Text | Ask::NotText if !matches!(pieces.get(took.start), Some(Piece::Quoted(..))) => {
+                            Ask::Text | Ask::NotText
+                                if !between && !matches!(pieces.get(took.start), Some(Piece::Quoted(..))) =>
+                            {
                                 free.clone().map(|text| text.replace(" or ", ", "))
                             }
                             _ => words,
@@ -1682,7 +1706,8 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                             Piece::Phrase(Found { tag: Tag::Kind(kind), .. }) => Some(kind_word(kind)),
                             _ => None,
                         });
-                        let place = words.as_ref().filter(|_| ask == Ask::NotName);
+                        // `not named Work` is about names, and not about the folder that `except Work` means.
+                        let place = words.as_ref().filter(|_| ask == Ask::NotName && found.takes == Some(Side::Before));
                         if ask == Ask::NotName && found.takes == Some(Side::Before) && took.len() > 1 {
                             // `画像とPDF以外` leaves out both.
                             for item in pieces[took.clone()].split(|piece| piece.is(&[Tag::And, Tag::Or])) {
