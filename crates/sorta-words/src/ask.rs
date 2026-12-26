@@ -238,6 +238,7 @@ pub fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Ve
     }
     let mut words = Vec::new();
     let mut only_if = Conditions { any, ..Conditions::default() };
+    let mut ruled_out = 0;
     for (ask, text) in asks {
         let (ask, text) = (*ask, text.trim());
         if ask == Ask::Every {
@@ -252,7 +253,8 @@ pub fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Ve
             only_if.empty = true;
             continue;
         }
-        if text.is_empty() {
+        // Only commas are no words, and without them the line would ask nothing.
+        if text.is_empty() || ask.takes_words() && split_words(text).next().is_none() {
             if finished {
                 let name = format!("{} {}", tr(ask.field()), tr(ask.words()));
                 return Err(bad(t!("fill in \u{201c}{name}\u{201d}, or remove it", name = name)));
@@ -267,6 +269,12 @@ pub fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Ve
                 let not = if ask == Ask::NotName { Matcher::list(text)? } else { Matcher::types(text)? };
                 if any && not.len() > 1 {
                     let message = t!("with \u{201c}Any of them\u{201d}, a line can only rule out one word or type");
+                    return Err(bad(message.to_owned()));
+                }
+                // On two lines too: one of the two fits every file.
+                ruled_out += not.len();
+                if any && ruled_out > 1 {
+                    let message = t!("with \u{201c}Any of them\u{201d}, only one word or type can be ruled out");
                     return Err(bad(message.to_owned()));
                 }
                 words.extend(not.into_iter().map(|word| vec![Matcher { negate: true, ..word }]));
@@ -310,4 +318,18 @@ pub fn question(asks: &[(Ask, String)], any: bool, finished: bool) -> Result<(Ve
         }
     }
     Ok((words, only_if))
+}
+#[cfg(test)]
+mod leftover_tests {
+    use super::*;
+
+    #[test]
+    fn a_line_of_commas_is_empty_and_two_exclusions_dont_take_everything() {
+        for ask in [Ask::Name, Ask::Type, Ask::From, Ask::Text] {
+            assert!(question(&[(ask, ", ,".to_owned())], false, true).is_err(), "{ask:?}");
+        }
+        let not = |word: &str| (Ask::NotName, word.to_owned());
+        assert!(question(&[not("a"), not("b")], true, true).is_err());
+        assert!(question(&[not("a"), not("b")], false, true).is_ok());
+    }
 }

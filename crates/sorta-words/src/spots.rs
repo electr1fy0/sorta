@@ -150,7 +150,7 @@ impl Spots {
 
 pub fn name_of(path: &Path) -> String {
     let path = path.to_string_lossy();
-    path.rsplit(['/', '\\']).next().unwrap_or(&path).to_owned()
+    path.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next().unwrap_or(&path).to_owned()
 }
 
 /// Its name with that of the folder that it is in, which tells two of the same name apart.

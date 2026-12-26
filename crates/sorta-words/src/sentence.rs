@@ -193,6 +193,13 @@ impl Known<'_> {
     }
 
     /// `Downloads and Desktop`. A comma doesn't join, because what comes after it can be about the files.
+    /// Whether this word is also one of those that say nothing but that files move.
+    fn also_moves(&self, word: &str) -> bool {
+        let word = word.to_lowercase();
+        let fillers = self.langs.iter().flat_map(|lang| lang.phrases).filter(|(tag, _)| *tag == Tag::Filler);
+        fillers.into_iter().any(|(_, all)| all.split('|').any(|one| one == word))
+    }
+
     fn places_at(&self, text: &str, at: usize, saved: bool) -> Option<(usize, Vec<usize>)> {
         let (mut end, mut found) = self.place(text, at, saved)?;
         let joins = |at: usize| {
@@ -586,6 +593,11 @@ fn age(text: &str, at: usize, lang: &words::Lexicon) -> Option<(usize, String)> 
 
 /// `1,000` and `1.000` are a thousand, and `1,5` is one and a half.
 fn plain_number(text: &str) -> String {
+    // With both, the last one is before the decimals, as in `1,234.5` and `1.234,5`.
+    if let (Some(comma), Some(dot)) = (text.rfind(','), text.rfind('.')) {
+        let (thousands, decimal) = if comma > dot { ('.', ",") } else { (',', ".") };
+        return text.replace(thousands, "").replace(decimal, ".");
+    }
     let mut groups = text.split([',', '.']);
     let first = groups.next().unwrap_or_default();
     let thousands = (1..=3).contains(&first.len()) && !first.starts_with('0');
@@ -611,7 +623,8 @@ fn size(text: &str, at: usize) -> Option<(usize, String)> {
     let number = plain_number(&rest[..number]);
     let unit = match &text[start..end] {
         // As French writes them.
-        unit @ ("Ko" | "Mo" | "Go") => format!("{}B", &unit[..1]),
+        unit @ ("Ko" | "Mo" | "Go" | "To") => format!("{}B", &unit[..1]),
+        unit @ ("ko" | "mo") => format!("{}B", &unit[..1]),
         unit => unit.to_owned(),
     };
     let size: Size = format!("{number} {unit}").parse().ok()?;
@@ -623,7 +636,8 @@ fn site(text: &str, at: usize, bare: bool) -> Option<(usize, String)> {
     let rest = &text[at..];
     let end = rest.find(|c: char| !(c.is_ascii_alphanumeric() || ".-/:".contains(c))).unwrap_or(rest.len());
     let found = rest[..end].trim_end_matches(['.', '-', ':']);
-    let host = found.trim_start_matches("https://").trim_start_matches("http://");
+    let address = found.to_ascii_lowercase();
+    let host = address.trim_start_matches("https://").trim_start_matches("http://");
     let name = host.split('/').next().unwrap_or_default();
     let ending = name.rsplit_once('.').map(|(_, ending)| ending);
     const ENDS: [&str; 24] = [
@@ -958,6 +972,40 @@ fn trim_joins(pieces: &[Piece], mut range: Range<usize>) -> Range<usize> {
     }
     while range.start < range.end && pieces[range.start].is(&[Tag::And, Tag::Or]) {
         range.start += 1;
+    }
+    range
+}
+
+/// A folder's name can have `和` or `と` in it, which join nothing there. Takes in the rest of a name that was cut
+/// at one of them, without going back past `floor`.
+fn whole_name(text: &str, pieces: &[Piece], mut range: Range<usize>, floor: usize) -> Range<usize> {
+    let join = |j: usize| {
+        let mut found = text[pieces[j].at()].chars();
+        let one = found.next().is_some_and(|c| unspaced(c) && !matches!(c, '、' | '，')) && found.next().is_none();
+        one && pieces[j].is(&[Tag::And, Tag::Or])
+    };
+    let other = |j: usize| matches!(pieces[j], Piece::Other(_));
+    let glued = |j: usize| pieces[j].at().end == pieces[j + 1].at().start;
+    if range.is_empty() {
+        return range;
+    }
+    while range.start > floor && glued(range.start - 1) {
+        let before = range.start - 1;
+        // After `PDF`, as in `PDFと写真`, it joins two things.
+        let lists = join(before)
+            && before > 0
+            && glued(before - 1)
+            && matches!(&pieces[before - 1], Piece::Ending(..) | Piece::Phrase(Found { tag: Tag::Kind(_), .. }));
+        if !(join(before) && !lists || other(before) && join(range.start)) {
+            break;
+        }
+        range.start = before;
+    }
+    while range.end < pieces.len() && glued(range.end - 1) {
+        if !(join(range.end) || other(range.end) && join(range.end - 1)) {
+            break;
+        }
+        range.end += 1;
     }
     range
 }
@@ -1326,6 +1374,9 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
             if matches!(piece, Piece::Phrase(found) if found.tag == Tag::NotName) {
                 held[i] = with_list_before(text, &pieces, &claimed, held[i].clone());
             }
+            if matches!(piece, Piece::Phrase(found) if matches!(found.tag, Tag::To | Tag::CopyTo | Tag::CompressTo)) {
+                held[i] = whole_name(text, &pieces, held[i].clone(), 0);
+            }
             claimed[held[i].clone()].fill(true);
         }
     }
@@ -1479,7 +1530,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                                 | Tag::Untag
                                 | Tag::Mostly => words_after(&pieces, here),
                                 Tag::To | Tag::CopyTo => {
-                                    let mut range = taken_after(&pieces, here);
+                                    let mut range = whole_name(text, &pieces, taken_after(&pieces, here), here + 1);
                                     // `to Work please` goes to Work.
                                     while range.len() > 1 && is_politeness(text, &pieces[range.end - 1]) {
                                         range.end -= 1;
@@ -1498,6 +1549,15 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                 } else {
                     value.clone()
                 };
+                // In Spanish, `pasa` converts and also moves: without a kind of picture, it moves.
+                if found.tag == Tag::To
+                    && let Some(verb) = converting
+                    && free.as_deref().and_then(format_named).is_none()
+                    && known.also_moves(&text[pieces[verb].at()])
+                {
+                    converting = None;
+                    used[verb] = true;
+                }
                 let mut understood = true;
                 let ruled = not.is_some() && !matches!(found.tag, Tag::Filler | Tag::And | Tag::Or | Tag::Not);
                 // `not everything` or `not to Work` can't be said by a rule.
@@ -1606,7 +1666,12 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                         };
                         let words = match ask {
                             // Text can have `and` in it.
-                            Ask::Text | Ask::NotText => free.clone().map(|text| text.replace(" or ", ", ")),
+                            // In quotes, it is the text to look for as it stands.
+                            Ask::Text | Ask::NotText
+                                if !matches!(pieces.get(took.start), Some(Piece::Quoted(..))) =>
+                            {
+                                free.clone().map(|text| text.replace(" or ", ", "))
+                            }
                             _ => words,
                         };
                         // `except gif`, said after the word, can mean a type.
@@ -1677,7 +1742,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     Tag::CompressTo => match free.clone().filter(|_| said.folder.is_none() && !said.trash) {
                         Some(folder) => {
                             said.compress = true;
-                            said.folder = Some(folder.trim_end_matches(['.', '。']).to_owned());
+                            said.folder = Some(folder.trim_end_matches(['.', '。', '।']).to_owned());
                             to_ends = Some(took.end.max(here + 1));
                         }
                         None => understood = false,
@@ -1749,7 +1814,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                             used[held].fill(false);
                             said.folder = None;
                         }
-                        let free = free.map(|free| free.trim_end_matches(['.', '。']).to_owned());
+                        let free = free.map(|free| free.trim_end_matches(['.', '。', '।']).to_owned());
                         let free = free.filter(|free| !free.is_empty());
                         let trash = said.trash;
                         let target = match tag {
@@ -1891,7 +1956,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
             places.push((found, false));
             reading.pieces += 1;
             used[i] = true;
-        } else if words.chars().all(|c| ".:;!?\u{2026}。！？".contains(c)) {
+        } else if words.chars().all(|c| ".:;!?\u{2026}。！？।".contains(c)) {
             used[i] = true;
         } else if ![i.wrapping_sub(1), i + 1].iter().any(|j| pieces.get(*j).is_some_and(|piece| piece.is(&[Tag::Or])))
             // With `or`, they would have to add files.
@@ -1965,7 +2030,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
 
 /// The kind of picture that someone means by the words where one goes, such as `JPG files`.
 fn format_named(words: &str) -> Option<Format> {
-    let words = words.trim().trim_end_matches(['.', '。']).to_lowercase();
+    let words = words.trim().trim_end_matches(['.', '。', '।']).to_lowercase();
     // What can be around it: `jpg files`, `jpg format`, German's `um`, and the word for a format elsewhere.
     let around = [" files", " images", " format", " um", "格式", "形式", " फ़ाइल"];
     let words = around.iter().fold(words.as_str(), |words, end| words.strip_suffix(end).unwrap_or(words).trim_end());
