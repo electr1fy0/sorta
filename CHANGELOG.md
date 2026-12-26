@@ -4,6 +4,7 @@
 
 ### Fixed
 
+- "from PDFs" and "from photos" are no longer read as a website called `pdfs` or `photos`.
 - Typed words such as `borrar todo excepto pdfs y lo de hoy` keep today's files too, instead of trashing them.
 - Of two ages or sizes, the narrower one counts. "older than a year but not from last month" trashed files that were only a month old.
 - Typed words such as `mover a Trabajo todas las fotos`, `nach Archiv alle PDFs` or `a Trabajo por favor` name the folder `Trabajo` or `Archiv`, and keep the kind of file. Before, the rest was part of the folder's name, and every file of that age went there.

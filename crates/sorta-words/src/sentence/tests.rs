@@ -1259,3 +1259,15 @@ fn of_two_ages_or_sizes_the_narrower_counts() {
         ],
     );
 }
+
+#[test]
+fn a_kind_of_file_is_not_a_website() {
+    check(
+        Lang::English,
+        &[
+            ("trash pdfs not from photos", "Type=.pdf, images; trash; ?from"),
+            ("remove red from pdfs", "Type=.pdf; trash; ?red from"),
+            ("move pdfs from github to Old", "Type=.pdf; From=github; to=Old"),
+        ],
+    );
+}

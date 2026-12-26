@@ -776,6 +776,16 @@ fn separator_chars(c: char) -> bool {
     matches!(c, ',' | '、' | '，' | '；' | '。')
 }
 
+/// Whether the word is what files are called, such as `photos` or `PDFs`.
+fn names_a_kind(text: &str, at: usize, end: usize, known: &Known) -> bool {
+    let word = &text[at..end];
+    ending_at(word, 0).is_some_and(|(stop, _)| stop == word.len())
+        || known.langs.iter().flat_map(|lang| lang.phrases).any(|(tag, all)| {
+            matches!(tag, Tag::Kind(_) | Tag::Types(_) | Tag::Screenshots | Tag::Copies)
+                && all.split('|').any(|one| literal(word, 0, one) == Some(word.len()))
+        })
+}
+
 /// The longest phrase at this place.
 fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found> {
     let mut best: Option<Found> = None;
@@ -966,8 +976,10 @@ fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found
                     Value::Size => size(text, start),
                     // A bare `de {}` is also in names, as in `Contas de Casa`, so it takes a whole address.
                     Value::Site => site(text, start, !matches!(before, "" | "de") || !after.is_empty())
-                        // `from March` isn't about a website.
-                        .filter(|(_, name)| !known.is_small(name)),
+                        // `from March` isn't about a website, and neither is `from PDFs`.
+                        .filter(|(end, name)| {
+                            !known.is_small(name) && (name.contains('.') || !names_a_kind(text, start, *end, known))
+                        }),
                     Value::Place | Value::Free => None,
                 };
                 let Some((value_end, read)) = value else { continue };
