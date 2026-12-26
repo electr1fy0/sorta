@@ -1,6 +1,6 @@
 //! Windows reads HEIC with its HEIF and HEVC codecs. Sorta saves the pixels, with the details from the file.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use image::metadata::Orientation;
 use image::{DynamicImage, RgbaImage};
@@ -36,6 +36,8 @@ pub fn convert(from: &Path, to: &Path, format: Format) -> std::result::Result<()
 
 /// The pixels, turned the right way up and in the usual colors.
 fn read(path: &Path) -> Result<DynamicImage> {
+    // Windows doesn't take `/` here, which a file in a folder has. Putting the parts together again gives `\`.
+    let path: PathBuf = path.components().collect();
     let file = StorageFile::GetFileFromPathAsync(&HSTRING::from(path.as_os_str()))?.join()?;
     let stream = file.OpenAsync(FileAccessMode::Read)?.join()?;
     let decoder = BitmapDecoder::CreateAsync(&stream)?.join()?;
