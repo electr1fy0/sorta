@@ -467,7 +467,8 @@ impl Sorta {
                     continue;
                 }
                 let stage = stage_path(&record.id, n);
-                if op.goes_elsewhere() {
+                // One that only has its copy elsewhere was moved inside the folder, like any other.
+                if moves_elsewhere(op) {
                     if let Err(e) = elsewhere::recover_source(
                         &paths::on_disk(&root, &op.source),
                         &paths::on_disk(&root, &op.destination),
@@ -479,12 +480,13 @@ impl Sorta {
                     match locate(&root, op, &stage) {
                         Place::Source => {}
                         // Straight back, without a stop in between that would copy it twice.
-                        Place::Destination | Place::Stage => {
-                            if let Err(e) = move_file(&root, &op.destination, &op.source) {
+                        place @ (Place::Destination | Place::Stage) => {
+                            let at = if place == Place::Stage { &stage } else { &op.destination };
+                            if let Err(e) = move_file(&root, at, &op.source) {
                                 record.warnings.push(t!(
                                     "{file} is still at {place}: {error}",
                                     file = op.source,
-                                    place = op.destination,
+                                    place = at,
                                     error = e
                                 ));
                             }
@@ -1023,6 +1025,11 @@ enum Place {
     Lost,
 }
 
+/// Whether the file itself leaves the sorted folder, or comes back into it.
+fn moves_elsewhere(op: &Operation) -> bool {
+    is_elsewhere(&op.source) || is_elsewhere(&op.destination)
+}
+
 /// Finds a file that was being moved.
 fn locate(root: &Path, op: &Operation, stage: &str) -> Place {
     let is_it = |s: &crate::platform::Stat| if op.folder { s.is_dir() } else { s.is_file() };
@@ -1040,7 +1047,7 @@ fn locate(root: &Path, op: &Operation, stage: &str) -> Place {
         // A copy on another disk can have its time rounded, down to two seconds.
         .or_else(|| {
             let near = |found: &Fingerprint| op.fingerprint.mod_time.abs_diff(found.mod_time) <= 2_000_000_000;
-            find(&|found| op.goes_elsewhere() && op.fingerprint.size == found.size && near(found))
+            find(&|found| moves_elsewhere(op) && op.fingerprint.size == found.size && near(found))
         })
         .unwrap_or(Place::Lost)
 }
@@ -1475,6 +1482,12 @@ impl<'a> Mover<'a> {
         (self.step)("after convert").map_err(Failure::Stop)?;
         if !output.untouched(&to).unwrap_or(false) {
             return Err(failed(t!("it changed, so it stays").into()));
+        }
+        // A large picture takes a while, and someone may have saved over the first one in the meantime. The new
+        // one is then of the old content, so it goes and the first one stays.
+        if let Err(changed) = self.check(n) {
+            let _ = std::fs::remove_file(&to);
+            return Err(changed);
         }
         let made = stat(&to).map(|found| (output, found));
         // The first picture only leaves once the new one is there, and only to where it can come back from.
@@ -2325,6 +2338,22 @@ mod tests {
     }
 
     #[test]
+    fn a_picture_that_is_saved_over_while_it_is_converted_stays() {
+        let (bench, plan) = pictures(&["a.png"], "{folder: Pics, keywords: [.png], convert: jpg}");
+        let save = |name: &str| {
+            if name == "after convert" {
+                std::fs::write(bench.root.join("a.png"), "saved again").unwrap();
+            }
+            Ok(())
+        };
+        let record = bench.sorta.apply_with(&plan, None, false, None, &Job::default(), &save, None).unwrap();
+        assert!(record.operations.is_empty(), "{:?}", record.operations);
+        assert_eq!(record.skipped.len(), 1);
+        assert_eq!(there(&bench), ["a.png"]);
+        assert_eq!(std::fs::read(bench.root.join("a.png")).unwrap(), b"saved again");
+    }
+
+    #[test]
     fn an_interrupted_conversion_loses_no_picture() {
         for stop in ["before convert", "after convert", "after trash", "before commit"] {
             let (bench, plan) = pictures(&["a.png"], "{folder: Pics, keywords: [.png], convert: jpg}");
@@ -2891,15 +2920,22 @@ mod tests {
     /// Stops the work at every step in turn, as if the power went out.
     #[test]
     fn a_crash_at_any_step_can_be_recovered() {
-        for scenario in 0..3 {
+        for scenario in 0..5 {
             for crash_at in 0.. {
+                let away = tempfile::tempdir().unwrap();
                 let bench = Bench::new(&[("a.txt", "1"), ("b.txt", "2"), ("c.png", "3"), ("Docs/Text/z.txt", "4")]);
                 let before = bench.tree();
-                let plan = match scenario {
+                let mut plan = match scenario {
                     0 => bench.sort(),
-                    1 => swap(&bench, &[("a.txt", "b.txt"), ("b.txt", "a.txt"), ("c.png", "new/C.png")]),
+                    1 | 3 => swap(&bench, &[("a.txt", "b.txt"), ("b.txt", "a.txt"), ("c.png", "new/C.png")]),
                     _ => swap(&bench, &[("a.txt", "A.txt"), ("b.txt", "c.png"), ("c.png", "q/w/e.png")]),
                 };
+                // A copy elsewhere doesn't change how the files themselves go back.
+                if scenario > 2 {
+                    for (n, op) in plan.operations.iter_mut().enumerate() {
+                        op.copy = format!("{}/{n}", slashed(&dunce::canonicalize(away.path()).unwrap()));
+                    }
+                }
                 let count = Cell::new(0);
                 let step = |_: &str| {
                     count.set(count.get() + 1);
