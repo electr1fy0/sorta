@@ -1294,5 +1294,8 @@
   "What's new": "Novidades",
   "Report a problem": "Relatar um problema",
   "Source code": "Código-fonte",
-  "Couldn't open the page: {error}": "Não foi possível abrir a página: {error}"
+  "Couldn't open the page: {error}": "Não foi possível abrir a página: {error}",
+ "Back": "Voltar",
+ "Back to {name}": "Voltar para {name}",
+ "Go back from Rules": "Voltar das Regras"
 }
