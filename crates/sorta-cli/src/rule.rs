@@ -431,17 +431,18 @@ impl Flags {
         if what.trash {
             // Nothing else makes sense for files that are on their way out.
             (rule.folder, rule.trash, rule.also.run) = (String::new(), true, None);
+            rule.also.convert = None;
             rule.also.tags.clear();
             rule.names = Default::default();
         }
-        let in_place = !rule.names.changes_nothing() || !rule.also.tags.is_empty();
+        let in_place = !rule.names.changes_nothing() || !rule.also.tags.is_empty() || rule.also.convert.is_some();
         rule.stay = !rule.trash && rule.folder.trim().is_empty() && in_place;
 
         if rule.words.is_empty() && rule.only_if.is_empty() {
             return Err(usage("say which files, such as --type pdf, --name invoice or --every"));
         }
         if !rule.trash && !rule.stay && rule.folder.trim().is_empty() {
-            return Err(usage("say what happens to them: --move FOLDER, --trash, a new name or --add-tag"));
+            return Err(usage("say what happens to them: --move FOLDER, --trash, a new name, --convert or --add-tag"));
         }
         rule.checked()
     }
