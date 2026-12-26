@@ -348,6 +348,8 @@ pub struct App {
     /// The list in Settings is long, so it is closed until asked for.
     pub shortcuts_shown: bool,
     pub home: PathBuf,
+    #[cfg(test)]
+    pub scene_home: Option<tempfile::TempDir>,
     pub watched: Watched,
     /// Watched folders whose new files aren't sorted now, and why.
     pub troubles: BTreeMap<PathBuf, Trouble>,
@@ -452,6 +454,8 @@ impl App {
             changing_skill: false,
             shortcuts_shown: false,
             home,
+            #[cfg(test)]
+            scene_home: None,
             watched,
             troubles: BTreeMap::new(),
             menu_bar: MenuBar::default(),

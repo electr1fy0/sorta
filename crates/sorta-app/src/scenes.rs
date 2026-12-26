@@ -42,6 +42,7 @@ const FILES: [(&str, usize); 20] = [
     ("Notes", 300),
 ];
 
+#[cfg(not(test))]
 fn scratch() -> PathBuf {
     static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
     let number = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
@@ -69,7 +70,12 @@ pub fn give_usual_rules(app: &App, folder: &Path) {
 
 /// The same, before the user has seen anything.
 pub fn first_launch() -> App {
+    #[cfg(not(test))]
     let home = scratch();
+    #[cfg(test)]
+    let scene = tempfile::Builder::new().prefix("sorta-scene-").tempdir().unwrap();
+    #[cfg(test)]
+    let home = scene.path().to_owned();
     let downloads = home.join("Downloads");
     for folder in ["Downloads/Documents", "Desktop"] {
         fs::create_dir_all(home.join(folder)).expect("a temporary folder");
@@ -99,7 +105,15 @@ pub fn first_launch() -> App {
     let bin = home.join(if cfg!(windows) { "AppData/Local/Microsoft/WindowsApps" } else { ".local/bin" });
     fs::create_dir_all(&bin).expect("a temporary folder");
     fs::write(bin.join(if cfg!(windows) { "sorta.exe" } else { "sorta" }), "").expect("a temporary file");
-    App::new(Sorta::new(home.join("data")), Some(home))
+    let app = App::new(Sorta::new(home.join("data")), Some(home));
+    // A scene can replace the entire app in place. Its home lives exactly as long as that app.
+    #[cfg(test)]
+    let app = {
+        let mut app = app;
+        app.scene_home = Some(scene);
+        app
+    };
+    app
 }
 
 pub fn open(app: &mut App) {
