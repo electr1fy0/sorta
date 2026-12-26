@@ -11,6 +11,14 @@ use crate::run::{apply, apply_together, review};
 use crate::{Command, Global, rules, say, update, watch};
 
 pub fn run(command: Command, global: &Global, output: &Output) -> Result<()> {
+    if global.dry_run
+        && matches!(
+            command,
+            Command::Apply { .. } | Command::Recover { .. } | Command::Update | Command::FinishUpdate { .. }
+        )
+    {
+        return Err(Error::new("usage", "this command cannot be run with --dry-run"));
+    }
     let sorta = Sorta::from_env()?;
     let job = Job::default();
     let request = |dir: PathBuf| Request { root: dir, anyway: global.anyway, ..Request::default() };
@@ -163,17 +171,26 @@ fn recover(sorta: &Sorta, dismiss: bool, output: &Output) -> Result<()> {
         let result = if dismiss { sorta.dismiss(&record.id, &job) } else { sorta.recover(&record.id, &job) };
         match result {
             Ok(done) => {
-                let warnings = if dismiss { Vec::new() } else { done.warnings };
+                let mut warnings = done.warnings.clone();
+                if !dismiss {
+                    warnings.extend(
+                        done.skipped.iter().map(|item| format!("{}: {}", visible(&item.path), visible(&item.reason))),
+                    );
+                }
                 text += &match (dismiss, warnings.is_empty()) {
                     (true, _) => format!("{}: left as it is\n", done.root),
                     (false, true) => format!("{}: every file is back\n", done.root),
                     (false, false) => {
                         let lines: String = warnings.iter().map(|warning| format!("  {warning}\n")).collect();
-                        let accept = "Once they are fine as they are: sorta recover --dismiss";
-                        format!("{}: some files need a look\n{lines}{accept}\n", done.root)
+                        let accept = if done.is_pending() {
+                            "Once they are fine as they are: sorta recover --dismiss\n"
+                        } else {
+                            ""
+                        };
+                        format!("{}: some files need a look\n{lines}{accept}", done.root)
                     }
                 };
-                results.push(json!({"id": done.id, "root": done.root, "status": done.status, "warnings": warnings}));
+                results.push(json!({"id": done.id, "root": done.root, "status": done.status, "warnings": done.warnings, "skipped": done.skipped}));
             }
             // One missing disk shouldn't stop the others.
             Err(error) => {

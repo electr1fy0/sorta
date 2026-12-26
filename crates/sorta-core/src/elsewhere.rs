@@ -173,16 +173,56 @@ fn part(to: &Path) -> PathBuf {
 
 /// Moves a file to another disk. The original goes only when the copy is complete.
 pub(crate) fn move_across(from: &Path, to: &Path) -> io::Result<()> {
+    let original = crate::Fingerprint::from(&stat(from)?);
     copy_new(from, to)?;
+    let published = crate::Fingerprint::from(&stat(to)?);
     // The new name has to be on disk before the original goes, and so do the folders that were made for it.
     let disk = stat(to)?.device;
     to.ancestors()
         .skip(1)
         .take_while(|folder| stat(folder).is_ok_and(|found| found.device == disk))
         .for_each(sync_folder);
-    // Two copies would be left if the original can't go, so the new one does.
-    std::fs::remove_file(from).inspect_err(|_| {
-        let _ = std::fs::remove_file(to);
+    finish_move(from, to, &original, &published)
+}
+
+// Claim the old name before checking its contents. A replacement at the original
+// path after this point belongs to someone else and must never be unlinked.
+fn holding(from: &Path, to: &Path) -> PathBuf {
+    let name = sha256(format!("{}\0{}", from.display(), to.display()).as_bytes());
+    from.with_file_name(format!(".sorta-source-{}", &name[..24]))
+}
+
+fn finish_move(
+    from: &Path,
+    to: &Path,
+    original: &crate::Fingerprint,
+    published: &crate::Fingerprint,
+) -> io::Result<()> {
+    let held = holding(from, to);
+    let unchanged = |path: &Path, expected: &crate::Fingerprint| {
+        stat(path).is_ok_and(|s| s.is_file() && expected.same_metadata(&(&s).into()))
+    };
+    let changed = || io::Error::other(t!("it changed while it was being copied"));
+    if !unchanged(from, original) || !unchanged(to, published) {
+        return Err(changed());
+    }
+    rename_new(from, &held)?;
+    let remove = || {
+        if !unchanged(&held, original)
+            || !same_content(&held, to)?
+            || !unchanged(&held, original)
+            || !unchanged(to, published)
+        {
+            return Err(changed());
+        }
+        std::fs::remove_file(&held)
+    };
+    remove().map_err(|error| {
+        // Keep the published copy even if restoration fails.
+        match rename_new(&held, from) {
+            Ok(()) => error,
+            Err(e) => io::Error::other(format!("{error} ({}: {e})", held.display())),
+        }
     })
 }
 
@@ -240,16 +280,22 @@ pub(crate) fn leave_half_copy(to: &Path) {
     std::fs::write(part(to), "half").expect("write");
 }
 
-/// Clears what an interrupted move to another disk left behind: a half-written copy, or a whole one whose
-/// original is still there.
-pub(crate) fn clear_copy(from: &Path, to: &Path) {
+/// Restore a source caught between its final verification and removal.
+/// A second copy without proof of ownership is safer left for review.
+pub(crate) fn recover_source(from: &Path, to: &Path, original: &crate::Fingerprint) -> io::Result<()> {
     clear_part(to);
-    let (Ok(original), Ok(copy)) = (stat(from), stat(to)) else { return };
-    // Never the same file seen twice.
-    let two = original.is_file() && copy.is_file() && original.device != copy.device;
-    if two && original.size == copy.size && same_content(from, to).unwrap_or(false) {
-        let _ = std::fs::remove_file(to);
+    let held = holding(from, to);
+    if let Ok(found) = stat(&held)
+        && original.same_object(&(&found).into())
+    {
+        rename_new(&held, from)?;
     }
+    if let (Ok(a), Ok(b)) = (stat(from), stat(to))
+        && a.device != b.device
+    {
+        return Err(io::Error::other(format!("{}: {}", to.display(), t!("it changed, so it stays"))));
+    }
+    Ok(())
 }
 
 pub(crate) fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
@@ -271,6 +317,34 @@ pub(crate) fn same_content(a: &Path, b: &Path) -> io::Result<bool> {
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
+
+    #[test]
+    fn changed_files_survive_cross_device_cleanup() {
+        for change in ["replace", "write", "remove", "destination", "none"] {
+            let temp = tempfile::tempdir().unwrap();
+            let from = temp.path().join("a");
+            let to = temp.path().join("b");
+            std::fs::write(&from, "one").unwrap();
+            let original = crate::Fingerprint::from(&super::stat(&from).unwrap());
+            super::copy_new(&from, &to).unwrap();
+            let published = crate::Fingerprint::from(&super::stat(&to).unwrap());
+            match change {
+                "replace" => {
+                    std::fs::rename(&from, temp.path().join("saved")).unwrap();
+                    std::fs::write(&from, "two").unwrap();
+                }
+                "write" => std::fs::write(&from, "two").unwrap(),
+                "remove" => std::fs::remove_file(&from).unwrap(),
+                "destination" => std::fs::write(&to, "two").unwrap(),
+                _ => {}
+            }
+            let done = super::finish_move(&from, &to, &original, &published);
+            assert_eq!(done.is_ok(), change == "none");
+            assert_eq!(from.exists(), !matches!(change, "none" | "remove"));
+            assert!(to.exists());
+            assert!(!super::holding(&from, &to).exists());
+        }
+    }
 
     #[test]
     fn folders_elsewhere_are_tidied() {

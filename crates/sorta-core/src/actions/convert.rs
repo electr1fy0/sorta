@@ -46,11 +46,19 @@ fn applies(item: &Candidate) -> bool {
 
 /// Writes the picture at `from` as a new file at `to`, which must be free. It keeps the time that the picture was
 /// last changed, and what the system noted about it, such as where it was downloaded from.
-pub(crate) fn write(from: &Path, to: &Path, format: Format, temp_name: &str) -> Result<(), Error> {
+pub(crate) fn write(
+    from: &Path,
+    to: &Path,
+    format: Format,
+    temp_name: &str,
+    before_publish: impl FnOnce(&Path) -> io::Result<super::Made>,
+) -> Result<super::Made, Error> {
     let temp = to.with_file_name(format!("{temp_name}.{}", format.ending()));
     let written = sorta_convert::convert(from, &temp, format).map_err(Error::Unreadable).and_then(|()| {
         keep_details(from, &temp);
-        rename_new(&temp, to).map_err(Error::Disk)
+        let made = before_publish(&temp).map_err(Error::Disk)?;
+        rename_new(&temp, to).map_err(Error::Disk)?;
+        Ok(made)
     });
     if written.is_err() {
         let _ = fs::remove_file(&temp);

@@ -580,3 +580,20 @@ fn words_that_are_not_clear_change_nothing() {
     bench.ok(&["say", "pdfs in Desk to Work", "--yes"]);
     assert!(bench.has("Desk/Work/c.pdf") && bench.has("Inbox/a.pdf"));
 }
+
+#[test]
+fn dry_runs_reject_commands_that_cannot_preview() {
+    let b = Bench::new(&[("a.txt", "one")]);
+    let preview = b.ok(&["do", ".", "--type", "txt", "--move", "Docs"]);
+    let token = preview["token"].as_str().unwrap();
+    for args in [
+        vec!["apply", token, "--dry-run"],
+        vec!["--dry-run", "apply", token, token],
+        vec!["recover", "--dry-run"],
+        vec!["recover", "--dismiss", "--dry-run"],
+    ] {
+        assert_eq!(b.error(&args).1, "usage");
+    }
+    assert!(b.dir.join("a.txt").exists(), "dry run moved the file");
+    assert!(!b.dir.join("Docs/a.txt").exists());
+}

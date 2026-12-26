@@ -7,9 +7,22 @@ use crate::hash::sha256;
 ///
 /// Two plans for an unchanged folder have different ids and times but the same token.
 pub fn review_token(plan: &Plan) -> String {
-    let operations: Vec<_> =
-        plan.operations.iter().map(|op| json!([op.kind, op.source, op.destination, op.fingerprint])).collect();
+    let mut operations = plan.operations.clone();
+    for op in &mut operations {
+        op.id.clear();
+    }
     let root = [plan.root_fingerprint.device, plan.root_fingerprint.inode];
-    let reviewed = json!([1, plan.root, plan.mode, plan.undo_of, root, operations]);
+    let reviewed = json!([
+        2,
+        plan.root,
+        plan.mode,
+        plan.undo_of,
+        root,
+        operations,
+        plan.into,
+        plan.dropped,
+        plan.duplicate_groups,
+        plan.folder_copies
+    ]);
     sha256(reviewed.to_string())[..16].to_owned()
 }
