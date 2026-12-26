@@ -47,12 +47,18 @@ export function outcome(done: Applied[], failed: Failed[] = []): { title: string
   const verb = verbs.size === 1 ? [...verbs][0] : undefined;
   const title =
     done.length === 1 ? done[0].summary : `${verb ?? "Changed"} ${counted(files)} in ${done.length} folders`;
-  // A folder that failed says more than a file that stayed.
-  if (failed.length) {
-    return { title, message: `${name(failed[0].root)}: ${failed[0].error.message}` };
-  }
+  const notes = done.flatMap((one) => one.notes ?? []);
   const stayed = done.flatMap((one) => one.skipped);
-  return stayed.length ? { title, message: `${count(stayed.length)} stayed: ${stayed[0].reason}` } : { title };
+  const messages: string[] = [];
+  if (notes.length) {
+    messages.push(`${notes[0].path}: ${notes[0].reason}` + (notes.length > 1 ? ` (+${notes.length - 1})` : ""));
+  }
+  if (failed.length) {
+    messages.push(`${name(failed[0].root)}: ${failed[0].error.message}`);
+  } else if (stayed.length) {
+    messages.push(`${count(stayed.length)} stayed: ${stayed[0].reason}`);
+  }
+  return messages.length ? { title, message: messages.join(" · ") } : { title };
 }
 
 export function name(path: string): string {
@@ -109,4 +115,28 @@ export function together(records: Past[]): Past[][] {
     groups.set(key, [...(groups.get(key) ?? []), record]);
   }
   return [...groups.values()];
+}
+
+/** Empty results have no saved history entry. */
+export function undoable(folders: Applied[]) {
+  return folders.filter((folder) => folder.changes.length > 0).reverse();
+}
+
+/** Each folder has its own history. A failed undo must not block the others. */
+export async function undoFolders(folders: Pick<Applied, "id" | "root">[], undoOne: (id: string) => Promise<Applied>) {
+  const done: Applied[] = [];
+  const failed: Failed[] = [];
+  for (const { id, root } of folders) {
+    try {
+      done.push(await undoOne(id));
+    } catch (error) {
+      failed.push({
+        root,
+        error: { code: "undo_failed", message: error instanceof Error ? error.message : String(error) },
+      });
+    }
+  }
+  const result = outcome(done, failed);
+  if (!done.length) result.title = "Couldn’t undo that";
+  return { ...result, failed: failed.length > 0 };
 }

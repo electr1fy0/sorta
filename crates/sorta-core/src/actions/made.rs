@@ -31,6 +31,13 @@ impl Made {
         Ok(Made { identity, path, folders: Vec::new(), bytes: meta.len(), changed })
     }
 
+    /// Only discard a backup during recovery if the original is back with the recorded content.
+    pub(crate) fn original_matches(&self, at: &Path, op: &crate::Operation) -> bool {
+        !self.identity.sha256.is_empty()
+            && crate::hash::hash_unchanged(at, &op.source, &op.fingerprint, u64::MAX, &crate::Job::default())
+                .is_ok_and(|hash| hash == self.identity.sha256)
+    }
+
     /// Whether what is at `at` now is as it was made.
     pub(crate) fn untouched(&self, at: &Path) -> io::Result<bool> {
         let found = crate::platform::stat(at)?;

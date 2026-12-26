@@ -104,15 +104,32 @@ fn options(name: &str, size: u64, mod_time: i64) -> SimpleFileOptions {
 fn rewrite(
     zip: &Path,
     temp: &Path,
+    added: &[Packing],
     fill: impl FnOnce(&mut ZipWriter<File>) -> io::Result<()>,
     check: impl FnOnce(&mut ZipArchive<File>) -> io::Result<()>,
 ) -> io::Result<()> {
     let before = zip.metadata().ok().map(|found| (found.len(), found.modified().ok()));
+    let output = super::create_private(temp)?;
     let written = (|| {
-        let mut writer = ZipWriter::new(File::options().write(true).create_new(true).open(temp)?);
+        let mut writer = ZipWriter::new(output);
         fill(&mut writer)?;
-        writer.finish()?.sync_all()?;
+        let output = writer.finish()?;
         check(&mut ZipArchive::new(File::open(temp)?)?)?;
+        // Keep the temporary archive private until it has been checked. Appending
+        // private files to a shared archive must not make them shared as well.
+        #[cfg(unix)]
+        if before.is_some() {
+            use std::os::unix::fs::PermissionsExt;
+            let mut mode = zip.metadata()?.permissions().mode() & 0o666;
+            for file in added {
+                mode &= file.from.metadata()?.permissions().mode();
+            }
+            output.set_permissions(fs::Permissions::from_mode(mode))?;
+        }
+        #[cfg(not(unix))]
+        let _ = added;
+        output.sync_all()?;
+        drop(output);
         // Someone else may have changed it while this was written.
         if zip.metadata().ok().map(|found| (found.len(), found.modified().ok())) != before {
             return Err(io::Error::other("it changed"));
@@ -143,7 +160,13 @@ pub(crate) fn add(zip: &Path, files: &[Packing], temp: &Path, created: bool) -> 
         for file in files {
             let from = File::open(&file.from)?;
             let size = from.metadata()?.len();
-            writer.start_file(file.entry.as_str(), options(&file.entry, size, file.mod_time))?;
+            let options = options(&file.entry, size, file.mod_time);
+            #[cfg(unix)]
+            let options = {
+                use std::os::unix::fs::PermissionsExt;
+                options.unix_permissions(from.metadata()?.permissions().mode() & 0o777)
+            };
+            writer.start_file(file.entry.as_str(), options)?;
             if digest(from, &mut *writer)? != file.sha256 {
                 return Err(io::Error::other("a file changed"));
             }
@@ -158,7 +181,7 @@ pub(crate) fn add(zip: &Path, files: &[Packing], temp: &Path, created: bool) -> 
         }
         Ok(())
     };
-    rewrite(zip, temp, fill, check)
+    rewrite(zip, temp, files, fill, check)
 }
 
 /// Whether the zip has this very file under this name.
@@ -186,20 +209,29 @@ pub(crate) fn remove(zip: &Path, files: &[(&str, &str)], temp: &Path, created: b
         }
         Ok(())
     };
-    rewrite(zip, temp, fill, |_| Ok(()))
+    rewrite(zip, temp, &[], fill, |_| Ok(()))
 }
 
 /// Writes a file of the zip back to `to`, where nothing may be.
 pub(crate) fn extract(zip: &Path, entry: &str, to: &Path, sha256: &str, mod_time: i64) -> io::Result<()> {
     let mut archive = open(zip)?.ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
     let file = archive.by_name(entry)?;
-    let mut new = File::options().write(true).create_new(true).open(to)?;
+    // Older archives contain default permissions. Never grant wider access
+    // or execution rights based on archive metadata alone.
+    #[cfg(unix)]
+    let mode = file.unix_mode();
+    let mut new = super::create_private(to)?;
     let written = digest(file, &mut new).and_then(|found| {
         if found != sha256 {
             return Err(io::Error::other("the zip doesn't read back"));
         }
         let nanos = u64::try_from(mod_time).unwrap_or_default();
         new.set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_nanos(nanos))?;
+        #[cfg(unix)]
+        if let Some(mode) = mode {
+            use std::os::unix::fs::PermissionsExt;
+            new.set_permissions(fs::Permissions::from_mode(mode & 0o600))?;
+        }
         new.sync_all()
     });
     if written.is_err() {

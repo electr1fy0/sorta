@@ -535,8 +535,20 @@ impl Sorta {
             if !op.copy.is_empty() {
                 elsewhere::clear_part(&paths::on_disk(&root, &op.copy));
                 if let Some(made) = recorded::<Made>(&receipts, &format!("{n}.copy")) {
-                    take_back_output(&root, &made, &mut record.warnings);
-                    copy_folders.extend(made.folders);
+                    // Trash may already have taken the source. Never roll back the last accessible copy.
+                    let source = paths::on_disk(&root, &op.source);
+                    let backup = paths::on_disk(&root, &made.path);
+                    if stat(&backup).is_err_and(|e| e.kind() == io::ErrorKind::NotFound) {
+                        copy_folders.extend(made.folders);
+                    } else if made.original_matches(&source, op) {
+                        take_back_output(&root, &made, &mut record.warnings);
+                        copy_folders.extend(made.folders);
+                    } else {
+                        record.warnings.push(t!(
+                            "kept the copy at {path} because the original could not be verified",
+                            path = made.path
+                        ));
+                    }
                 }
             }
             if !op.convert.is_empty() && record.undo_of.is_none() {
@@ -1114,7 +1126,12 @@ fn convert_temp(id: &str, n: usize) -> String {
 
 /// Copies the file at `from` to `to`, or to a free name next to it. Nothing is copied if the same file is
 /// already there.
-fn copy_file(root: &Path, from: &str, to: &str) -> std::result::Result<Option<Made>, String> {
+fn copy_file(
+    root: &Path,
+    from: &str,
+    to: &str,
+    leaving: &HashSet<String>,
+) -> std::result::Result<Option<Made>, String> {
     let failed = |e: io::Error| t!("couldn't copy it: {error}", error = describe(&e));
     let source = paths::on_disk(root, from);
     let blocked =
@@ -1139,7 +1156,15 @@ fn copy_file(root: &Path, from: &str, to: &str) -> std::result::Result<Option<Ma
                 return Ok(Some(made));
             }
             Err(e) if e.kind() == io::ErrorKind::AlreadyExists => {
-                if elsewhere::same_content(&source, &path).unwrap_or(false) {
+                // A backup must survive this batch. Do not count a link, the source
+                // itself, or another file about to be trashed as a successful copy.
+                if !leaving.contains(&paths::collision_key(&rel))
+                    && stat(&path).is_ok_and(|other| {
+                        other.is_file()
+                            && stat(&source).is_ok_and(|src| (src.device, src.inode) != (other.device, other.inode))
+                    })
+                    && elsewhere::same_content(&source, &path).unwrap_or(false)
+                {
                     return Ok(None);
                 }
             }
@@ -1225,6 +1250,7 @@ fn out_of_zip(plan_id: &str, op: &Operation) -> Operation {
         reason: t!("Back to where it was").into(),
         tags: Vec::new(),
         untag: Vec::new(),
+        copy: String::new(),
         ..op.clone()
     }
 }
@@ -1724,13 +1750,23 @@ impl<'a> Mover<'a> {
 
     /// Makes the copies that rules ask for. A file for the Trash stays if that fails.
     fn copy(&mut self, job: &Job) {
+        if self.record.undo_of.is_some() || self.record.operations.iter().all(|op| op.copy.is_empty()) {
+            return;
+        }
+        let leaving = self
+            .record
+            .operations
+            .iter()
+            .filter(|op| op.kind == Kind::Trash)
+            .map(|op| paths::collision_key(&op.source))
+            .collect();
         for (n, op) in self.record.operations.iter().enumerate().filter(|(_, op)| !op.copy.is_empty()) {
             if !self.turn[n] || self.failures[n].is_some() || job.check().is_err() {
                 continue;
             }
             job.report(Progress { stage: "copying", completed: 0, total: 0 });
             let at = if op.kind == Kind::Trash { &op.source } else { &op.destination };
-            match copy_file(&self.root, at, &op.copy) {
+            match copy_file(&self.root, at, &op.copy, &leaving) {
                 Ok(Some(made)) => {
                     if let Err(e) = receipt(&self.receipts, &format!("{n}.copy"), &made) {
                         self.notes.push(Skipped { path: made.path.clone(), reason: describe(&e) });
@@ -2039,6 +2075,85 @@ mod tests {
 
     fn pair(name: &str, text: &str) -> (String, String) {
         (name.to_owned(), text.to_owned())
+    }
+
+    #[test]
+    fn undo_leaves_a_replacement_with_the_same_stamp_when_the_original_is_elsewhere() {
+        let b = Bench::new(&[("a.txt", "one")]);
+        let r = b.apply(&replan(&b, "{folder: Docs, keywords: [.txt]}")).unwrap();
+        let dest = b.root.join("Docs/a.txt");
+        let stamp = dest.metadata().unwrap().modified().unwrap();
+        std::fs::rename(&dest, b.root.join("saved.txt")).unwrap();
+        std::fs::write(&dest, "two").unwrap();
+        std::fs::File::options().write(true).open(&dest).unwrap().set_modified(stamp).unwrap();
+        let back = b.sorta.undo_plan(&r.id).unwrap();
+        assert!(back.operations.is_empty());
+        assert_eq!(back.skipped.len(), 1);
+    }
+
+    #[test]
+    fn undo_extracts_from_zip_without_replaying_the_copy() {
+        let (b, p) =
+            compressing(&[("a.txt", "one")], "{folder: Old, compress: true, keywords: [.txt], copy_to: Backup}");
+        let r = b.apply(&p).unwrap();
+        assert!(b.root.join("Backup/a.txt").exists());
+        std::fs::remove_file(&r.operations[0].trashed).unwrap();
+        let back = undo(&b, &r.id);
+        assert!(back.skipped.is_empty(), "{:?}", back.skipped);
+        assert_eq!(std::fs::read_to_string(b.root.join("a.txt")).unwrap(), "one");
+        assert!(!b.root.join("Backup/a.txt").exists());
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn private_files_stay_private_after_compression_extraction_and_conversion() {
+        use std::os::unix::fs::PermissionsExt;
+        let restrict = |path: &Path| std::fs::set_permissions(path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        let mode = |path: &Path| path.metadata().unwrap().permissions().mode() & 0o777;
+        let b = Bench::new(&[("a.txt", "one")]);
+        let file = b.root.join("a.txt");
+        restrict(&file);
+        let first = b.apply(&replan(&b, PACK)).unwrap();
+        let zip = b.root.join("Old.zip");
+        assert_eq!(mode(&zip), 0o600);
+        std::fs::write(b.root.join("b.txt"), "two").unwrap();
+        b.apply(&replan(&b, PACK)).unwrap();
+        assert_eq!(mode(&zip), 0o600);
+        std::fs::remove_file(&first.operations[0].trashed).unwrap();
+        undo(&b, &first.id);
+        assert_eq!(mode(&file), 0o600);
+        assert_eq!(mode(&zip), 0o600);
+        let (b, p) = pictures(&["a.png"], "{folder: Pics, keywords: [.png], convert: jpg}");
+        restrict(&b.root.join("a.png"));
+        b.apply(&p).unwrap();
+        assert_eq!(mode(&b.root.join("Pics/a.jpg")), 0o600);
+    }
+
+    #[test]
+    fn recovery_keeps_the_backup_after_the_original_went_to_trash() {
+        let b = Bench::new(&[("a.txt", "one")]);
+        let p = replan(&b, "{trash: true, keywords: [.txt], copy_to: Backup}");
+        let crash = |s: &str| if s == "after trash" { Err(Error::new("crash", "")) } else { Ok(()) };
+        b.sorta.apply_with(&p, None, false, None, &Job::default(), &crash, None).unwrap_err();
+        assert!(b.root.join("Backup/a.txt").exists());
+        let id = b.sorta.interrupted().unwrap()[0].id.clone();
+        let r = b.sorta.recover(&id, &Job::default()).unwrap();
+        assert_eq!(r.status, Status::NeedsAttention);
+        assert!(r.warnings[0].contains("Backup/a.txt"));
+        assert_eq!(std::fs::read_to_string(b.root.join("Backup/a.txt")).unwrap(), "one");
+    }
+
+    #[test]
+    fn a_file_cannot_be_its_own_backup() {
+        let b = Bench::new(&[("a.txt", "one")]);
+        let p = replan(&b, &format!("{{trash: true, keywords: [.txt], copy_to: '{}'}}", slashed(&b.root)));
+        assert!(p.operations.is_empty());
+        assert_eq!(p.skipped.len(), 1);
+        // Older previews still have to produce a distinct copy at apply time.
+        let mut old = replan(&b, "{trash: true, keywords: [.txt], copy_to: Backup}");
+        old.operations[0].copy = "a.txt".into();
+        b.apply(&old).unwrap();
+        assert_eq!(std::fs::read_to_string(b.root.join("a 2.txt")).unwrap(), "one");
     }
 
     const PACK: &str = "{folder: Old, compress: true, catch_all: true}";

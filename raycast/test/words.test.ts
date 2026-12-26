@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { Applied, Change, Past, Preview } from "../src/sorta.ts";
-import { count, full, goes, label, outcome, picked, short, together } from "../src/words.ts";
+import { count, full, goes, label, outcome, picked, short, together, undoable, undoFolders } from "../src/words.ts";
 
 const change = (from: string, to: string, more: Partial<Change> = {}): Change => ({
   id: from,
@@ -78,4 +78,32 @@ test("the outcome names what stayed", () => {
   assert.deepEqual(outcome([done("/a")]), { title: "Moved 1 file" });
   assert.equal(outcome([done("/a"), done("/b")]).title, "Moved 2 files in 2 folders");
   assert.equal(outcome([done("/a", [{ path: "x", reason: "it changed" }])]).message, "1 file stayed: it changed");
+});
+
+test("a successful move still reports a failed backup", () => {
+  const notes = [{ path: "Out/a.txt", reason: "couldn't copy it" }];
+  const result = outcome([
+    { id: "a", root: "/a", summary: "Moved 1 file", changes: [change("a", "b")], skipped: [], notes },
+  ]);
+  assert.equal(result.message, "Out/a.txt: couldn't copy it");
+});
+
+test("undo skips missing history entries and continues after a failed folder", async () => {
+  const done = (id: string): Applied => ({
+    id,
+    root: "/" + id,
+    summary: "Put back 1 file",
+    changes: [change("a", "b")],
+    skipped: [],
+  });
+  const empty = { ...done("empty"), changes: [] };
+  assert.deepEqual(undoable([empty]), []);
+  const calls: string[] = [];
+  const result = await undoFolders(undoable([empty, done("a"), done("b")]), async (id) => {
+    calls.push(id);
+    if (id === "b") throw new Error("gone");
+    return done(id);
+  });
+  assert.deepEqual(calls, ["b", "a"]);
+  assert.deepEqual(result, { title: "Put back 1 file", message: "b: gone", failed: true });
 });

@@ -1471,7 +1471,17 @@ impl Draft {
                     continue;
                 }
             }
-            let placed = placed.and_then(|placed| Ok((placed, self.copy_folder(sorta, rule, date)?)));
+            let placed = placed.and_then(|placed| {
+                let copy = self.copy_folder(sorta, rule, date)?;
+                if placed.1 == Kind::Trash
+                    && let Some(folder) = &copy
+                    && paths::collision_key(folder)
+                        == paths::collision_key(paths::parent(&file.rel).unwrap_or_default())
+                {
+                    return Err(t!("the copy needs a different folder").into());
+                }
+                Ok((placed, copy))
+            });
             match placed {
                 Ok(((destination, kind, reason), copy)) => {
                     self.copies.extend(copy.map(|copy| (file.rel.clone(), copy)));

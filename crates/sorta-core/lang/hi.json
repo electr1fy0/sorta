@@ -1,4 +1,6 @@
 {
+  "the copy needs a different folder": "कॉपी के लिए दूसरा फ़ोल्डर चाहिए",
+  "kept the copy at {path} because the original could not be verified": "मूल फ़ाइल की पुष्टि नहीं हो सकी, इसलिए कॉपी {path} में रखी गई",
   "couldn't read the text": "टेक्स्ट पढ़ा नहीं जा सका",
   "Moved {files} to {folder}": "{files} को {folder} में ले जाया गया",
   "Move {files} to {folder}": "{files} को {folder} में ले जाएँ",

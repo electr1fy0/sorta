@@ -1,4 +1,6 @@
 {
+  "the copy needs a different folder": "コピー先には別のフォルダが必要です",
+  "kept the copy at {path} because the original could not be verified": "元のファイルを確認できなかったため、{path} にコピーを残しました",
   "couldn't read the text": "テキストを読み取れませんでした",
   "Moved {files} to {folder}": "{files}を{folder}に移動しました",
   "Move {files} to {folder}": "{files}を{folder}に移動",

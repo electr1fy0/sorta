@@ -1,4 +1,6 @@
 {
+  "the copy needs a different folder": "la copia necesita otra carpeta",
+  "kept the copy at {path} because the original could not be verified": "se conservó la copia en {path} porque no se pudo verificar el original",
   "couldn't read the text": "no se pudo leer el texto",
   "Moved {files} to {folder}": "Se movieron {files} a {folder}",
   "Move {files} to {folder}": "Mover {files} a {folder}",

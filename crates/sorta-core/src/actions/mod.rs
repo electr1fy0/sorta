@@ -13,6 +13,14 @@ pub(crate) use pack::zip_of;
 
 use crate::{Error, Result, Sorta, write_atomic};
 
+/// New outputs start private, including while they are still being written.
+pub(super) fn create_private(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+    let mut options = std::fs::File::options();
+    #[cfg(unix)]
+    std::os::unix::fs::OpenOptionsExt::mode(&mut options, 0o600);
+    options.write(true).create_new(true).open(path)
+}
+
 /// What a rule does with a file besides moving it.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Extras {

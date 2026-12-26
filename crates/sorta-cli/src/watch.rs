@@ -43,7 +43,11 @@ impl Settings {
     }
 
     fn watches(&self, path: &Path) -> bool {
-        !self.paused && self.folders.iter().any(|(folder, automatic)| *automatic && folder == path)
+        !self.paused && self.automatic(path)
+    }
+
+    fn automatic(&self, path: &Path) -> bool {
+        self.folders.iter().any(|(folder, automatic)| *automatic && folder == path)
     }
 }
 
@@ -103,10 +107,13 @@ pub fn set(dir: &Path, on: bool, sorta: &Sorta, global: &Global, output: &Output
             result => result?,
         }
     }
-    if !global.dry_run && settings.watches(&path) != on {
+    // A pause hides activity without disabling individual folders.
+    let needs_change = |settings: &Settings| if on { !settings.watches(&path) } else { settings.automatic(&path) };
+    let changed = !global.dry_run && needs_change(&settings);
+    if changed {
         start(&settings, &path, if on { WATCH } else { UNWATCH })?;
         let asked = Instant::now();
-        while Settings::read(sorta).watches(&path) != on {
+        while needs_change(&Settings::read(sorta)) {
             if asked.elapsed() > PATIENCE {
                 let message = "the Sorta app didn't answer. Open it and switch watching on there";
                 return Err(Error::new("app_not_responding", message));
@@ -114,7 +121,7 @@ pub fn set(dir: &Path, on: bool, sorta: &Sorta, global: &Global, output: &Output
             std::thread::sleep(Duration::from_millis(200));
         }
     }
-    let value = json!({"path": path, "watching": on, "changed": !global.dry_run});
+    let value = json!({"path": path, "watching": on, "changed": changed});
     output.result(value, || {
         let shown = path.display();
         match (global.dry_run, on) {

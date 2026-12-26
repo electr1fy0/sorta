@@ -3,7 +3,7 @@ import { showFailureToast, usePromise } from "@raycast/utils";
 import { homedir } from "node:os";
 import { Past, sorta, undo } from "./sorta";
 import { Trouble } from "./trouble";
-import { count, name, outcome, short, together } from "./words";
+import { count, name, short, together, undoFolders } from "./words";
 
 export default function Command() {
   const { data, error, isLoading, revalidate } = usePromise(() => sorta<Past[]>(["history"]), [], {
@@ -13,8 +13,8 @@ export default function Command() {
   const takeBack = async (changes: Past[]) => {
     const toast = await showToast({ style: Toast.Style.Animated, title: "Putting files back" });
     try {
-      const { title, message } = outcome(await undo(changes.map((change) => change.id)));
-      toast.style = Toast.Style.Success;
+      const { title, message, failed } = await undoFolders(changes, undo);
+      toast.style = failed ? Toast.Style.Failure : Toast.Style.Success;
       toast.title = title;
       toast.message = message;
     } catch (error) {

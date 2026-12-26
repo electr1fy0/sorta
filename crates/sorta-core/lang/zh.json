@@ -1,4 +1,6 @@
 {
+  "the copy needs a different folder": "副本需要放在其他文件夹中",
+  "kept the copy at {path} because the original could not be verified": "无法验证原文件，已保留 {path} 中的副本",
   "couldn't read the text": "无法读取文本",
   "Moved {files} to {folder}": "已将{files}移到{folder}",
   "Move {files} to {folder}": "将{files}移到{folder}",
