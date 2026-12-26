@@ -304,15 +304,18 @@ fn compile(source: &str) -> std::result::Result<Regex, String> {
 /// Whether `folder` is what `template`, such as `Archive/{year}`, comes to for some date.
 fn is_dated(template: &str, folder: &str) -> bool {
     let clean = paths::clean(template);
+    // Most disks on a Mac and on Windows take `archive` and `Archive` for one folder.
+    let any_case = cfg!(any(windows, target_os = "macos"));
     if !clean.contains('{') {
-        return clean == folder;
+        return clean == folder || any_case && paths::collision_key(&clean) == paths::collision_key(folder);
     }
     let source = regex::escape(&clean)
         .replace(r"\{date\}", r"\d{4}-\d\d-\d\d")
         .replace(r"\{year\}", r"\d{4}")
         .replace(r"\{month\}", r"\d\d")
         .replace(r"\{day\}", r"\d\d");
-    Regex::new(&format!("^{source}$")).is_ok_and(|regex| regex.is_match(folder))
+    let case = if any_case { "(?i)" } else { "" };
+    Regex::new(&format!("{case}^{source}$")).is_ok_and(|regex| regex.is_match(folder))
 }
 
 impl Rule {

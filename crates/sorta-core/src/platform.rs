@@ -659,8 +659,9 @@ mod imp {
     /// The `\\?\` prefix lets paths be longer than 260 characters.
     fn wide(path: &Path) -> Vec<u16> {
         let text = path.as_os_str();
-        let start = text.to_string_lossy();
-        let (prefix, skip) = match start.as_ref() {
+        // A rule can write a network folder as `//server/share`.
+        let start = text.to_string_lossy().replace('/', "\\");
+        let (prefix, skip) = match start.as_str() {
             _ if text.len() <= 240 || !path.is_absolute() => ("", 0),
             start if start.starts_with(r"\\?\") || start.starts_with(r"\\.\") => ("", 0),
             // A network drive.

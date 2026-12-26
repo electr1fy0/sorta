@@ -322,7 +322,9 @@ pub(crate) fn whole(path: &Path, names: &Names, certain: bool) -> Option<&'stati
     }
     if PERSONAL.contains(&name.as_str()) {
         // A project can be called `music` too. One in the home folder is the folder that the name says.
-        let inside_home = std::env::home_dir().is_some_and(|home| path.parent() == Some(home.as_path()));
+        // The home folder can be behind a link, and `path` has the links followed.
+        let home = std::env::home_dir().map(|home| dunce::canonicalize(&home).unwrap_or(home));
+        let inside_home = home.is_some_and(|home| path.parent() == Some(home.as_path()));
         let under = path.parent().and_then(Path::file_name).map(|name| name.to_string_lossy().to_lowercase());
         let among_code = under.is_some_and(|under| CODE_HOMES.contains(&under.as_str()));
         let project = !inside_home && names.any(&MANIFESTS) && (among_code || names.any(&["src"]));
