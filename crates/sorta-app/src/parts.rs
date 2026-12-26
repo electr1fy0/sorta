@@ -68,6 +68,22 @@ pub fn swappable(part: &Part) -> bool {
     part.value.is_some() || age
 }
 
+/// The text with this part saying `new` instead. A folder that is there keeps its name as it is, so it goes in quotes
+/// if the words would otherwise say something else, as with one called `Trash` or `Pictures by month`.
+pub fn changed_to_folder(text: &str, part: &Part, new: &str) -> Option<String> {
+    let plain = changed(text, part, new)?;
+    let says = |text: &str| {
+        let reading = sentence::read_with(text, &[]);
+        reading.parts.iter().any(|part| matches!(&part.what, What::MoveTo(f) | What::CopyTo(f) if f == new.trim()))
+    };
+    if says(&plain) {
+        return Some(plain);
+    }
+    let quotes = [('"', '"'), ('\u{201c}', '\u{201d}'), ('\'', '\'')];
+    let (open, close) = quotes.into_iter().find(|(open, close)| !new.contains([*open, *close]))?;
+    changed(text, part, &format!("{open}{}{close}", new.trim()))
+}
+
 /// The text with this part saying `new` instead.
 pub fn changed(text: &str, part: &Part, new: &str) -> Option<String> {
     let new = new.trim();
@@ -82,9 +98,46 @@ pub fn changed(text: &str, part: &Part, new: &str) -> Option<String> {
     Some(splice(text, at, &words))
 }
 
-/// The text without this part.
-pub fn removed(text: &str, part: &Part) -> String {
-    splice(text, part.at.clone(), "")
+/// Whether it leaves files or folders out.
+fn rules_out(what: &What) -> bool {
+    matches!(
+        what,
+        What::Files(Ask::NotName | Ask::NotType | Ask::NotFrom | Ask::NotText | Ask::NotTagged, _)
+            | What::Places(_, true)
+    )
+}
+
+/// Where the words after the first of a part start. One of these is after its `except`.
+fn inner_words(text: &str, at: &Range<usize>) -> impl Iterator<Item = usize> {
+    let words = text.get(at.clone()).unwrap_or_default();
+    let starts = words.char_indices().zip(words.chars().skip(1));
+    starts
+        .filter(|((_, c), next)| c.is_whitespace() && !next.is_whitespace())
+        .map(move |((i, c), _)| at.start + i + c.len_utf8())
+}
+
+/// What the words say, part by part.
+fn said(text: &str) -> Vec<What> {
+    sentence::read_with(text, &[]).parts.into_iter().map(|part| part.what).collect()
+}
+
+/// The text without this part, one of `parts`.
+pub fn removed(text: &str, part: &Part, parts: &[Part]) -> String {
+    let whole = splice(text, part.at.clone(), "");
+    if !rules_out(&part.what) {
+        return whole;
+    }
+    let Some(next) = parts.iter().find(|next| next.at.start >= part.at.end && rules_out(&next.what)) else {
+        return whole;
+    };
+    // In `except PDFs and images` the `except` also counts for what comes next, so it stays.
+    let kept = |new: &str| said(new).iter().all(|what| parts.iter().any(|old| old != part && old.what == *what));
+    if kept(&whole) {
+        return whole;
+    }
+    let without = inner_words(text, &part.at)
+        .filter_map(|from| Some(format!("{}{}", text.get(..from)?, text.get(next.at.start..)?)));
+    without.into_iter().find(|new| kept(new)).unwrap_or(whole)
 }
 
 /// Whether the part could also be words to look for in names.
@@ -98,8 +151,18 @@ fn quoted(part: &Part) -> bool {
 
 /// The text with the words of this part in quotes, which are looked for in names as they are.
 pub fn plain(text: &str, part: &Part) -> String {
-    let words = text.get(part.at.clone()).unwrap_or_default().replace('"', "");
-    splice(text, part.at.clone(), &format!("\"{words}\""))
+    let quote = |at: Range<usize>| {
+        let words = text.get(at.clone()).unwrap_or_default().replace('"', "");
+        splice(text, at, &format!("\"{words}\""))
+    };
+    if rules_out(&part.what) {
+        // What is left out stays left out: the `except` isn't one of the words.
+        let left_out = |new: &String| !said(new).iter().any(|what| matches!(what, What::Files(Ask::Name, _)));
+        if let Some(new) = inner_words(text, &part.at).map(|from| quote(from..part.at.end)).find(left_out) {
+            return new;
+        }
+    }
+    quote(part.at.clone())
 }
 
 /// Puts other words in the place of some, and leaves one space where there were two.
@@ -182,12 +245,18 @@ impl App {
     }
 
     pub fn change_part(&mut self, host: Host, index: usize, new: &str) {
-        let text = self.part_at(host, index).and_then(|(text, part)| changed(&text, &part, new));
+        let folders = match host {
+            Host::Rule => &self.rule.known_folders,
+            Host::Bar => &self.jump.folders,
+        };
+        let there = folders.iter().any(|folder| folder == new);
+        let change = if there { changed_to_folder } else { changed };
+        let text = self.part_at(host, index).and_then(|(text, part)| change(&text, &part, new));
         self.retype(host, text);
     }
 
     pub fn remove_part(&mut self, host: Host, index: usize) {
-        let text = self.part_at(host, index).map(|(text, part)| removed(&text, &part));
+        let text = self.part_at(host, index).map(|(text, part)| removed(&text, &part, self.parts_of(host)));
         self.retype(host, text);
     }
 
@@ -205,15 +274,41 @@ mod tests {
         sentence::read_with(text, &[]).parts.into_iter().find(|part| of(&part.what)).expect("such a part")
     }
 
+    fn without(text: &str, of: impl Fn(&What) -> bool) -> String {
+        removed(text, &first(text, of), &sentence::read_with(text, &[]).parts)
+    }
+
+    #[test]
+    fn a_part_is_taken_out_and_the_rest_says_the_same() {
+        let not_pdf = |what: &What| matches!(what, What::Files(Ask::NotType, kind) if kind == ".pdf");
+        let except = "everything except pdfs and images to Trash";
+        assert_eq!(without(except, not_pdf), "everything except images to Trash");
+        assert_eq!(plain(except, &first(except, not_pdf)), "everything except \"pdfs\" and images to Trash");
+        let kind = |what: &What| matches!(what, What::Files(Ask::Type, _));
+        assert_eq!(without("copy pdfs to Backup", kind), "copy to Backup");
+    }
+
+    #[test]
+    fn a_folder_that_is_chosen_keeps_its_name() {
+        let text = "pdfs to Work";
+        let to = first(text, |what| matches!(what, What::MoveTo(_)));
+        for name in ["Trash", "Pictures by month", "Not for me", "my files", "Say \"hi\"", "Old"] {
+            let new = changed_to_folder(text, &to, name).unwrap();
+            let parts = sentence::read_with(&new, &[]).parts;
+            assert!(parts.iter().any(|part| part.what == What::MoveTo(name.to_owned())), "{name}: {new}");
+        }
+        assert_eq!(changed_to_folder(text, &to, "Old").as_deref(), Some("pdfs to Old"));
+    }
+
     #[test]
     fn a_part_is_changed_in_the_words() {
         let text = "pdfs older than 30 days to Work";
         let age = |what: &What| matches!(what, What::Files(Ask::OlderThan, _));
         assert_eq!(changed(text, &first(text, age), "1 week").as_deref(), Some("pdfs older than 1 week to Work"));
-        assert_eq!(removed(text, &first(text, age)), "pdfs to Work");
+        assert_eq!(without(text, age), "pdfs to Work");
         let to = |what: &What| matches!(what, What::MoveTo(_));
         assert_eq!(changed(text, &first(text, to), "Old").as_deref(), Some("pdfs older than 30 days to Old"));
-        assert_eq!(removed(text, &first(text, to)), "pdfs older than 30 days");
+        assert_eq!(without(text, to), "pdfs older than 30 days");
         let kind = |what: &What| matches!(what, What::Files(Ask::Type, _));
         assert_eq!(plain(text, &first(text, kind)), "\"pdfs\" older than 30 days to Work");
     }

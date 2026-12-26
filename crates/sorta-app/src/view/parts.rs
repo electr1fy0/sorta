@@ -125,7 +125,16 @@ pub fn overlay(app: &App, k: &Kit, host: Host, frosted: bool, layer: &mut Vec<El
     };
     let Some((index, part)) = picked.part.and_then(|at| Some((at, app.parts_of(host).get(at)?))) else { return };
     let spots = places(app, host);
-    let near: Vec<String> = spots.saved().filter_map(|at| spots.all.get(at)).map(|spot| name_of(&spot.path)).collect();
+    let saved: Vec<&std::path::Path> =
+        spots.saved().filter_map(|at| spots.all.get(at)).map(|s| s.path.as_path()).collect();
+    // Two folders of one name are told apart by the folder that each is in.
+    let near: Vec<String> = saved
+        .iter()
+        .map(|path| {
+            let same = saved.iter().filter(|other| name_of(other).eq_ignore_ascii_case(&name_of(path))).count();
+            if same > 1 { sorta_words::longer_name(path) } else { name_of(path) }
+        })
+        .collect();
     let (before, value) = says(app, host, &part.what);
     // As near to the system's glass as a card inside a window gets: clear, rounder, with a light edge.
     let mut glass = k.clone();

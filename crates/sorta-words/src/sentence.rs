@@ -1766,7 +1766,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
     let span = |range: &Range<usize>| {
         (!range.is_empty()).then(|| pieces[range.start].at().start..pieces[range.end - 1].at().end)
     };
-    // Where the `not` or the `rename` that a part began with is.
+    // Where the `not` that a part began with is. A verb such as `copy` is no part of the files after it.
     let mut lead: Option<usize> = None;
     let mut i = 0;
     while i < pieces.len() {
@@ -2169,17 +2169,14 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     },
                     Tag::Rename => {
                         renaming = Some(here);
-                        lead = Some(found.at.start);
                         continue;
                     }
                     Tag::Copy => {
                         copying = Some(here);
-                        lead = Some(found.at.start);
                         continue;
                     }
                     Tag::Convert => {
                         converting = Some(here);
-                        lead = Some(found.at.start);
                         continue;
                     }
                     // `convert heic to jpg`, or a phrase that says it in one.
