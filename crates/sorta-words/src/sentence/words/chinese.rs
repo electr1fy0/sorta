@@ -97,7 +97,6 @@ pub(super) const LEXICON: Lexicon = Lexicon {
     small: "最新|最旧|最大|最小|今天|昨天|旧|旧的|新|新的|大|大的|小|小的|最近|最近的|以后|之前|之后",
     loose: "",
     numbers: &[
-        ("半", 6),
         ("一", 1),
         ("两", 2),
         ("二", 2),

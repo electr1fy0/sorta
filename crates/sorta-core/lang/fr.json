@@ -890,23 +890,23 @@
   "Aucune règle ne convient à {names}, qui sont donc restés."
  ],
  "{n} will move": [
-  "1 sera déplacé",
+  "{n} sera déplacé",
   "{n} seront déplacés"
  ],
  "{n} will be renamed": [
-  "1 sera renommé",
+  "{n} sera renommé",
   "{n} seront renommés"
  ],
  "{n} will go to the Trash": [
-  "1 ira à la corbeille",
+  "{n} ira à la corbeille",
   "{n} iront à la corbeille"
  ],
  "{n} will get a tag": [
-  "1 recevra un tag",
+  "{n} recevra un tag",
   "{n} recevront un tag"
  ],
  "{n} stay": [
-  "1 reste",
+  "{n} reste",
   "{n} restent"
  ],
  "Nothing will change.": "Rien ne changera.",
@@ -1068,19 +1068,19 @@
  "{name}, arrived later": "{name}, arrivé plus tard",
  "{n} more": "{n} de plus",
  "Put {n} files back": [
-  "Remettre 1 fichier",
+  "Remettre {n} fichier",
   "Remettre {n} fichiers"
  ],
  "{n} files can't, and are dashed.": [
-  "1 fichier ne peut pas, il est en pointillés.",
+  "{n} fichier ne peut pas, il est en pointillés.",
   "{n} fichiers ne peuvent pas, ils sont en pointillés."
  ],
  "{n} files go back.": [
-  "1 fichier revient.",
+  "{n} fichier revient.",
   "{n} fichiers reviennent."
  ],
  "{n} more folders": [
-  "1 dossier de plus",
+  "{n} dossier de plus",
   "{n} dossiers de plus"
  ],
   "Not used: {words}": "Non utilisé : {words}",
@@ -1201,7 +1201,7 @@
   "not for files in subfolders": "pas pour les fichiers des sous-dossiers",
   "with “Any of them”, only one word or type can be ruled out": "avec « Une », on ne peut exclure qu’un seul mot ou type",
  "{n} will be compressed": [
-  "1 sera compressé",
+  "{n} sera compressé",
   "{n} seront compressés"
  ],
   "a rule for folders can't convert them": "une règle pour les dossiers ne peut pas les convertir",

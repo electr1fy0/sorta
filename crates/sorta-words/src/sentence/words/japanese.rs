@@ -111,7 +111,6 @@ pub(super) const LEXICON: Lexicon = Lexicon {
         ("八", 8),
         ("九", 9),
         ("十", 10),
-        ("半", 6),
     ],
     units: &[
         ("分", "minutes"),

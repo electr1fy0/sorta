@@ -561,6 +561,11 @@ fn literal(text: &str, at: usize, words: &str) -> Option<usize> {
 /// A number, also written as a word, then a unit: `30 days`, `a month`, `two weeks`, `30日`.
 fn age(text: &str, at: usize, lang: &words::Lexicon) -> Option<(usize, String)> {
     let rest = &text[at..];
+    // Half a year is a whole number of months. Other halves aren't said by any age.
+    if rest.starts_with("半年") {
+        let age: Age = "6 months".parse().ok()?;
+        return Some((at + "半年".len(), age.words()));
+    }
     let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
     let (number, after) = if digits > 0 {
         (rest[..digits].to_owned(), at + digits)
@@ -1503,15 +1508,12 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                         | Tag::Screenshots
                         | Tag::Older
                         | Tag::Newer
-                        | Tag::Unused
                         | Tag::Larger
                         | Tag::Smaller
                         | Tag::From
                         | Tag::NotFrom
                         | Tag::Name
-                        | Tag::NotName
                         | Tag::Text
-                        | Tag::NotText
                         | Tag::Tagged
                         | Tag::NotTagged
                         | Tag::In
