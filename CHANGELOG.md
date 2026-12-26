@@ -1,5 +1,16 @@
 # Changes
 
+## Unreleased
+
+### Fixed
+
+- A saved preview keeps its actions and selection IDs for a day, even if you preview the same files again. Create a fresh preview after upgrading from 0.19.0 or earlier.
+- The command line rejects `--dry-run` for apply, recover and update. Recovery lists files that still need attention.
+- Recovery verifies folders, generated files and Finder tag changes before reversing them. Undo keeps replacement backups and pre-existing archives. Copies and conversions from older versions stay when Sorta cannot verify them.
+- When moving between disks, Sorta checks the original and the new copy again before removing the original. If they disagree, both are kept.
+- All folders shows numbered names before you confirm. Changing your selection updates the names. Raycast distinguishes ZIP files, tag removal and mixed actions.
+- On Mac, text recognition has a time limit. If Vision stalls, Sorta can use local Tesseract and, for PDFs, Poppler when installed. Files whose text could not be read stay out of automatic text-based changes.
+
 ## 0.19.0
 
 Rules can leave files alone, compress them, convert pictures and remove Finder tags.

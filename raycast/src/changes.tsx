@@ -92,7 +92,13 @@ export function Changes(props: {
                   quickLook={{ path }}
                   accessories={
                     isIn
-                      ? [{ icon: Icon.ArrowRight, text: goes(change, homedir()), tooltip: change.to }]
+                      ? [
+                          {
+                            icon: Icon.ArrowRight,
+                            text: goes(change, homedir()),
+                            tooltip: change.zip || (change.kind === "tag" ? goes(change, homedir()) : change.to),
+                          },
+                        ]
                       : [
                           {
                             tag: { value: change.optional ? "Extra copy, stays" : "Stays", color: Color.SecondaryText },

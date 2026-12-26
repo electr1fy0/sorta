@@ -3,7 +3,7 @@
 //! Every folder keeps its own plan and goes by its own rules. A file of one is never in the plan of another, also
 //! when folders are inside each other.
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use sorta_core::{Job, Plan, Request, Result, Rules, Sorta, full_path, own, t};
@@ -45,12 +45,27 @@ pub enum AllRow {
 #[derive(Default)]
 pub struct All {
     pub parts: Vec<Part>,
+    // Restore the individual plans' names before resolving a new selection.
+    original_names: HashMap<String, String>,
     pub rows: Vec<AllRow>,
     /// Changes whenever the list has to be drawn again.
     pub version: u64,
     /// The key of the line that has the keyboard's attention, and the file of it.
     pub current: Option<String>,
     pub current_path: Option<String>,
+}
+
+pub(crate) fn resolved(plans: &mut [Plan]) -> HashMap<String, String> {
+    if plans.len() < 2 {
+        return HashMap::new();
+    }
+    sorta_core::apart(plans);
+    plans
+        .iter()
+        .flat_map(|plan| &plan.operations)
+        .filter(|op| op.kind == sorta_core::Kind::Move)
+        .map(|op| (op.id.clone(), op.destination.clone()))
+        .collect()
 }
 
 impl All {
@@ -84,6 +99,35 @@ impl All {
             (self.current, self.current_path) = (None, None);
         }
         self.version += 1;
+    }
+
+    fn resolve_names(&mut self) {
+        for part in &mut self.parts {
+            for op in part.list.plan.iter_mut().flat_map(|plan| &mut plan.operations) {
+                if let Some(name) = self.original_names.remove(&op.id) {
+                    op.destination = name;
+                }
+            }
+        }
+        self.original_names.clear();
+        let mut plans: Vec<_> = self
+            .picked()
+            .into_iter()
+            .map(|(mut plan, ids)| {
+                plan.operations.retain(|op| ids.contains(&op.id));
+                plan
+            })
+            .collect();
+        let mut names = resolved(&mut plans);
+        for part in &mut self.parts {
+            for op in part.list.plan.iter_mut().flat_map(|plan| &mut plan.operations) {
+                if let Some(name) = names.remove(&op.id)
+                    && name != op.destination
+                {
+                    self.original_names.insert(op.id.clone(), std::mem::replace(&mut op.destination, name));
+                }
+            }
+        }
     }
 
     pub fn redraw(&mut self) {
@@ -275,6 +319,7 @@ impl App {
         list.plan = plan;
         list.ruleless = ruleless;
         part.found = found;
+        self.all.resolve_names();
         self.pictures.look_again();
         self.all.redraw();
     }
@@ -283,7 +328,8 @@ impl App {
     pub fn check_part(&mut self, at: usize, operations: &[usize]) {
         let Some(part) = self.all.parts.get_mut(at) else { return };
         part.list.check(operations);
-        self.all.version += 1;
+        self.all.resolve_names();
+        self.all.redraw();
     }
 
     pub fn toggle_part(&mut self, at: usize) {
@@ -320,10 +366,8 @@ impl App {
         let batch = format!("{}-{}", jiff::Timestamp::now().as_nanosecond(), std::process::id());
         self.change_many(t!("Moving…"), move |sorta, job| {
             let mut outcome = Outcome::default();
-            let (mut plans, picked): (Vec<Plan>, Vec<HashSet<String>>) = plans.into_iter().unzip();
-            // Two folders can send files with one name to the same place.
-            sorta_core::apart(&mut plans);
-            for (plan, ids) in plans.iter().zip(&picked) {
+            // Apply exactly the destinations displayed for this selection.
+            for (plan, ids) in &plans {
                 let result = sorta.apply_in_batch(plan, ids, &batch, job);
                 outcome.add(file_name(&plan.root), result);
                 if outcome.cancelled {

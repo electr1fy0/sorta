@@ -24,7 +24,13 @@ test("counts files and folders", () => {
 
 test("the main action says what it does", () => {
   assert.equal(label([change("a", "Work/a")]), "Move 1 File");
-  assert.equal(label([change("a", "a", { kind: "trash" }), change("b", "b")]), "Move 2 Files to Trash");
+  assert.equal(label([change("a", "a", { kind: "trash" }), change("b", "b")]), "Change 2 Files");
+  const zip = change("a", "Trash/a", { kind: "trash", zip: "Old.zip" });
+  assert.equal(label([zip]), "Compress 1 File");
+  assert.equal(goes(zip, "/home"), "Old.zip");
+  const remove = change("a", "a", { kind: "tag", untag: ["Work"] });
+  assert.equal(label([remove]), "Remove Tags from 1 File");
+  assert.equal(goes(remove, "/home"), "Remove Work");
   assert.equal(label([change("a", "Old/a", { folder: true })]), "Move 1 Folder");
 });
 

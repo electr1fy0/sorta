@@ -17,7 +17,17 @@ function counted(changes: { folder: boolean }[]): string {
 /** What the main action does, such as `Move 3 Files to Trash`. */
 export function label(changes: Change[]): string {
   const what = counted(changes).replace(/file|folder/g, (word) => word[0].toUpperCase() + word.slice(1));
-  switch (changes[0]?.kind) {
+  const action = (c: Change) =>
+    c.zip ? "zip" : c.kind === "tag" && c.untag?.length ? (c.tags.length ? "edit" : "remove") : c.kind;
+  const actions = new Set(changes.map(action));
+  if (actions.size > 1) return `Change ${what}`;
+  switch (actions.values().next().value) {
+    case "zip":
+      return `Compress ${what}`;
+    case "remove":
+      return `Remove Tags from ${what}`;
+    case "edit":
+      return `Edit Tags on ${what}`;
     case "trash":
       return `Move ${what} to Trash`;
     case "rename":
@@ -67,11 +77,14 @@ export function full(root: string, path: string): string {
 
 /** Where a change puts the file, in a few words. */
 export function goes(change: Change, home: string): string {
+  if (change.zip) return short(change.zip, home);
   if (change.kind === "trash") {
     return "Trash";
   }
   if (change.kind === "tag") {
-    return change.tags.join(", ");
+    return [change.tags.join(", "), change.untag?.length && `Remove ${change.untag.join(", ")}`]
+      .filter(Boolean)
+      .join(" · ");
   }
   const renamed = name(change.from) !== name(change.to);
   const folder = parent(change.to);

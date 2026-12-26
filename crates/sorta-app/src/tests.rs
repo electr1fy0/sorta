@@ -2669,6 +2669,39 @@ fn with_several_folders() -> Ui {
 }
 
 #[test]
+fn all_folders_show_the_names_that_will_be_applied() {
+    let mut ui = with_several_folders();
+    let out = ui.app().home.join("Shared");
+    std::fs::create_dir_all(&out).unwrap();
+    let path = out.to_string_lossy().replace('\\', "/");
+    for folder in &ui.app().settings.folders {
+        let rules = folder.path.join(".sorta/config");
+        std::fs::create_dir_all(rules.parent().unwrap()).unwrap();
+        std::fs::write(rules, format!("rules: [{{folder: '{path}', keywords: [.report]}}]")).unwrap();
+        std::fs::write(folder.path.join("one.report"), "test").unwrap();
+    }
+    ui.click("all-folders");
+    let destinations = |ui: &Ui| {
+        ui.app()
+            .all
+            .parts
+            .iter()
+            .filter_map(|part| part.list.plan.as_ref()?.operations.first())
+            .map(|op| op.destination.clone())
+            .collect::<Vec<_>>()
+    };
+    assert!(destinations(&ui)[1].ends_with("/Shared/one 2.report"));
+    ui.rt.update(|app, _| app.check_part(0, &[0]));
+    assert!(destinations(&ui)[1].ends_with("/Shared/one.report"));
+    let expected = destinations(&ui).into_iter().skip(1).collect::<Vec<_>>();
+    ui.click("apply");
+    assert_eq!(std::fs::read_dir(&out).unwrap().count(), expected.len());
+    for name in expected {
+        assert!(std::path::Path::new(&name).exists(), "{name}");
+    }
+}
+
+#[test]
 fn all_folders_are_sorted_with_one_press_and_put_back() {
     let mut ui = with_several_folders();
     let home = ui.app().home.clone();
