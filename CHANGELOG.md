@@ -4,6 +4,11 @@
 
 ### Fixed
 
+- "Install the command" on a Mac adds its line to `~/.zprofile` without rewriting the rest of the file.
+- `sorta templates use` no longer allows a template's commands by itself.
+- A HEIC picture that Windows reads as empty is not converted, so the original stays.
+- Updating from the command line leaves other apps alone when `sorta` is inside one.
+- Reading a scan stops if Poppler or Tesseract prints far more than any page takes.
 - Typed rules: "except not opened for…" and "except not named…" are no longer read the other way round. In Chinese and Japanese, half no longer counts as six.
 - French, Portuguese and Hindi say 0, not 1, when nothing is picked.
 - Saving rules keeps "remove a tag".

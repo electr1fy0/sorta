@@ -22,6 +22,10 @@ pub fn missing() -> Option<&'static str> {
 
 pub fn convert(from: &Path, to: &Path, format: Format) -> std::result::Result<(), String> {
     let picture = read(from).map_err(|e| format!("{MISSING} ({})", e.message()))?;
+    // The first picture goes to the Trash once this one is saved, so an empty one must not count.
+    if picture.width() == 0 || picture.height() == 0 {
+        return Err("it couldn't be read".into());
+    }
     let data = std::fs::read(from).map_err(|e| e.to_string())?;
     let mut details = crate::heif::exif(&data);
     if let Some(details) = &mut details {

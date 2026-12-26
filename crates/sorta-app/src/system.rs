@@ -2,6 +2,7 @@
 //! the `sorta` command and the threads that look after folders.
 
 use sorta_core::t;
+use std::io::Write as _;
 use std::io::ErrorKind;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::{Path, PathBuf};
@@ -75,17 +76,30 @@ pub fn install_command(home: &Path) -> Result<(InstalledCommand, String), String
     if cfg!(target_os = "macos") {
         // A Mac doesn't look in this folder until the shell is told to.
         let profile = home.join(".zprofile");
-        let text = std::fs::read_to_string(&profile).unwrap_or_default();
-        if !text.contains(".local/bin") {
-            let gap = if text.is_empty() || text.ends_with('\n') { "" } else { "\n" };
-            let line = format!("{text}{gap}export PATH=\"$HOME/.local/bin:$PATH\"\n");
-            std::fs::write(&profile, line)
-                .map_err(|e| t!("Couldn't change {path}: {error}", path = profile.display(), error = e))?;
+        if add_to_path(&profile)
+            .map_err(|e| t!("Couldn't change {path}: {error}", path = profile.display(), error = e))?
+        {
             note.push('\n');
             note += t!("Added that folder to your PATH in ~/.zprofile.");
         }
     }
     Ok((command, note))
+}
+
+/// Adds a line for `~/.local/bin` to the end of a shell's profile, and says whether it did. What is in the file
+/// stays as it is, and a file that can't be read is left alone.
+fn add_to_path(profile: &Path) -> std::io::Result<bool> {
+    let text = match std::fs::read(profile) {
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Vec::new(),
+        read => read?,
+    };
+    if text.windows(10).any(|part| part == b".local/bin") {
+        return Ok(false);
+    }
+    let gap = if text.is_empty() || text.ends_with(b"\n") { "" } else { "\n" };
+    let mut file = std::fs::File::options().append(true).create(true).open(profile)?;
+    writeln!(file, "{gap}export PATH=\"$HOME/.local/bin:$PATH\"")?;
+    Ok(true)
 }
 
 fn copy_command(source: &Path, dir: &Path) -> Result<InstalledCommand, String> {

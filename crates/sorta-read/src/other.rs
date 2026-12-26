@@ -8,6 +8,9 @@ use std::time::{Duration, Instant};
 /// Longer than any page takes. A broken file must not hold up a sort for ever.
 const PATIENCE: Duration = Duration::from_secs(60);
 
+/// More than any page takes, as text or drawn as a picture.
+const MOST_OUTPUT: u64 = 256 * 1024 * 1024;
+
 pub fn picture(path: &Path) -> Option<String> {
     let text = output(tesseract().arg(path).arg("stdout"), None)?;
     Some(String::from_utf8_lossy(&text).into_owned())
@@ -48,10 +51,10 @@ fn output(command: &mut Command, input: Option<Vec<u8>>) -> Option<Vec<u8>> {
     let mut child = command.stdin(stdin).stdout(Stdio::piped()).stderr(Stdio::null()).spawn().ok()?;
     let writer = child.stdin.take().zip(input);
     let writer = writer.map(|(mut to, data)| std::thread::spawn(move || std::io::Write::write_all(&mut to, &data)));
-    let mut from = child.stdout.take()?;
+    let from = child.stdout.take()?;
     let reader = std::thread::spawn(move || {
         let mut out = Vec::new();
-        from.read_to_end(&mut out).map(|_| out)
+        from.take(MOST_OUTPUT + 1).read_to_end(&mut out).map(|_| out)
     });
     let start = Instant::now();
     let status = loop {
@@ -69,5 +72,5 @@ fn output(command: &mut Command, input: Option<Vec<u8>>) -> Option<Vec<u8>> {
         _ = writer.join();
     }
     let out = reader.join().ok()?.ok()?;
-    status.success().then_some(out)
+    (status.success() && out.len() as u64 <= MOST_OUTPUT).then_some(out)
 }
