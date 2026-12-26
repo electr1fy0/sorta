@@ -14,7 +14,11 @@ use crate::{guard, paths};
 
 /// Whether a rule's folder, or a path in an operation, is written in full instead of from the sorted folder.
 pub fn is_elsewhere(folder: &str) -> bool {
-    folder == "~" || folder.starts_with("~/") || folder.starts_with('/') || Path::new(folder).is_absolute()
+    folder == "~"
+        || folder.starts_with("~/")
+        || cfg!(windows) && folder.starts_with("~\\")
+        || folder.starts_with('/')
+        || Path::new(folder).is_absolute()
 }
 
 /// The tidy form of a folder somewhere else, or nothing if it can't be one.

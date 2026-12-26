@@ -939,6 +939,7 @@ fn old_audit_leftovers_in_other_languages() {
         Lang::Japanese,
         &[
             ("とまとに移動", "to=とまと"),
+            ("かぞくに移動", "to=かぞく"),
             ("PDFをとまとに移動", "Type=.pdf; to=とまと"),
             ("PDFをもやもやフォルダに移動", "Type=.pdf; to=もやもや"),
         ],
