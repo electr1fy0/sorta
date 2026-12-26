@@ -8,9 +8,9 @@ use std::io::{self, BufRead, BufReader};
 use std::path::{Component, Path, PathBuf};
 
 use crate::hash::{sha256, sync_folder};
+use crate::platform::{canonical, rename_new, stat};
 #[cfg(unix)]
-use crate::platform::copy_notes;
-use crate::platform::{rename_new, stat};
+use crate::platform::{copy_notes, is_locked, unlock};
 use crate::{guard, paths};
 
 /// Whether a rule's folder, or a path in an operation, is written in full instead of from the sorted folder.
@@ -83,7 +83,7 @@ pub(crate) fn from_inside(sorted: &Path, template: &str) -> Option<String> {
             !dated
         })
     };
-    let real = dunce::canonicalize(expand(&fixed.join("/"))?).ok()?;
+    let real = canonical(&expand(&fixed.join("/"))?).ok()?;
     let inside = written(real.strip_prefix(sorted).ok()?)?;
     let folder = std::iter::once(inside.as_str()).chain(dated).filter(|part| !part.is_empty()).collect::<Vec<_>>();
     let folder = folder.join("/");
@@ -117,7 +117,7 @@ pub(crate) fn find(sorted: &Path, data_dir: &Path, template: &str, folder: &str)
     let mut missing = Vec::new();
     let mut there = wanted.as_path();
     let real = loop {
-        match dunce::canonicalize(there) {
+        match canonical(there) {
             Ok(real) => break real,
             Err(e) if e.kind() == io::ErrorKind::NotFound => {
                 let (Some(parent), Some(name)) = (there.parent(), there.file_name()) else {
@@ -225,6 +225,11 @@ pub(crate) fn move_across(
     before_publish: impl FnOnce(&Path) -> io::Result<()>,
 ) -> io::Result<()> {
     let original = crate::Fingerprint::from(&stat(from)?);
+    // A locked file can be read, but not taken away, so a copy of it would only be left over.
+    #[cfg(unix)]
+    if is_locked(from) {
+        return Err(io::ErrorKind::PermissionDenied.into());
+    }
     copy_new(from, to, before_publish)?;
     let published = crate::Fingerprint::from(&stat(to)?);
     // The new name has to be on disk before the original goes, and so do the folders that were made for it.
@@ -293,9 +298,11 @@ pub(crate) fn copy_new<T>(
         return Err(io::ErrorKind::AlreadyExists.into());
     }
     let part = part(to);
-    let _ = std::fs::remove_file(&part);
+    remove_part(&part);
     let copy = || {
         std::fs::copy(from, &part)?;
+        #[cfg(unix)]
+        unlock(&part);
         keep_times(from, &part)?;
         let now = stat(from)?;
         if (now.size, now.mod_time) != (before.size, before.mod_time) || stat(&part)?.size != before.size {
@@ -305,9 +312,7 @@ pub(crate) fn copy_new<T>(
         rename_new(&part, to)?;
         Ok(result)
     };
-    copy().inspect_err(|_| {
-        let _ = std::fs::remove_file(&part);
-    })
+    copy().inspect_err(|_| remove_part(&part))
 }
 
 /// A copy of a file also keeps when it was changed, and what browsers noted on it.
@@ -331,7 +336,14 @@ fn keep_times(_: &Path, to: &Path) -> io::Result<()> {
 
 /// Clears a half-written copy.
 pub(crate) fn clear_part(to: &Path) {
-    let _ = std::fs::remove_file(part(to));
+    remove_part(&part(to));
+}
+
+fn remove_part(part: &Path) {
+    // One that an earlier version left may be locked.
+    #[cfg(unix)]
+    unlock(part);
+    let _ = std::fs::remove_file(part);
 }
 
 #[cfg(test)]
@@ -419,6 +431,29 @@ mod tests {
             assert!(to.exists());
             assert!(!super::holding(&from, &to).exists());
         }
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_locked_file_leaves_nothing_on_the_other_disk() {
+        let temp = tempfile::tempdir().unwrap();
+        let (from, to, copy) = (temp.path().join("a"), temp.path().join("b"), temp.path().join("c"));
+        std::fs::write(&from, "one").unwrap();
+        let lock = |how: &str| {
+            assert!(std::process::Command::new("chflags").arg(how).arg(&from).status().unwrap().success());
+        };
+        lock("uchg");
+        assert_eq!(
+            super::move_across(&from, &to, |_| Ok(())).unwrap_err().kind(),
+            std::io::ErrorKind::PermissionDenied
+        );
+        // A copy of it is fine, and isn't locked.
+        super::copy_new(&from, &copy, |_| Ok(())).unwrap();
+        assert!(!super::is_locked(&copy));
+        lock("nouchg");
+        let mut left: Vec<_> = std::fs::read_dir(temp.path()).unwrap().map(|one| one.unwrap().file_name()).collect();
+        left.sort();
+        assert_eq!(left, ["a", "c"]);
     }
 
     #[test]

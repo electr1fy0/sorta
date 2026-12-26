@@ -25,7 +25,7 @@ use crate::ignore::{Ignore, IgnoreRule};
 use crate::names::Block;
 use crate::names::details::Cache;
 use crate::names::{self, Recipe, Wish, name_files};
-use crate::platform::{self, stat, unsupported};
+use crate::platform::{self, canonical, stat, unsupported};
 use crate::scan::{FoundFile, Scan, scan, scan_folder};
 use crate::together::{self, Together, follow};
 use crate::{
@@ -187,7 +187,7 @@ pub struct Sorta {
 /// Where the rules of a folder can be: in the folder, or in Sorta's own if they can't be there. The first one that
 /// exists counts.
 pub(crate) fn rules_paths(data_dir: &Path, root: &Path) -> Vec<PathBuf> {
-    let real = |path: &Path| dunce::canonicalize(path).unwrap_or_else(|_| path.to_owned());
+    let real = |path: &Path| canonical(path).unwrap_or_else(|_| path.to_owned());
     let root = real(root);
     let id = sha256(root.to_string_lossy().as_bytes());
     let name = root.file_name().map(|name| name.to_string_lossy()).unwrap_or_default();
@@ -211,7 +211,7 @@ impl Sorta {
         if path.as_os_str().is_empty() {
             return Err(bad(t!("choose a folder").into()));
         }
-        let path = dunce::canonicalize(path).map_err(|e| bad(format!("{}: {e}", path.display())))?;
+        let path = canonical(path).map_err(|e| bad(format!("{}: {e}", path.display())))?;
         let found = stat(&path).map_err(|e| Error::io(&path, &e))?;
         if !found.is_dir() {
             return Err(bad(t!("{path} is not a folder", path = path.display())));
@@ -352,7 +352,7 @@ impl Sorta {
             }
             if let Some(text) = read(&path)? {
                 // Rules inside a folder that arrived with it are someone else's, until this user saves them.
-                let inside = root.is_some_and(|root| path.starts_with(dunce::canonicalize(root).unwrap_or_default()));
+                let inside = root.is_some_and(|root| path.starts_with(canonical(root).unwrap_or_default()));
                 found = document(Some(path.clone()), text).map(|mut document| {
                     if inside && !document.config.rules.is_empty() && crate::platform::is_download(&path) {
                         document.config.rules.iter_mut().for_each(|rule| rule.off = true);
@@ -465,7 +465,7 @@ impl Sorta {
 
     /// Remembers that the user wants to tidy this project or app, or forgets it again.
     pub fn allow(&self, root: &Path, yes: bool) -> Result<()> {
-        let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_owned()).to_string_lossy().into_owned();
+        let root = canonical(root).unwrap_or_else(|_| root.to_owned()).to_string_lossy().into_owned();
         let _lock = self.lock_list("allowed");
         let mut allowed = self.allowed();
         if yes && allowed.insert(root.clone()) || !yes && allowed.remove(&root) {
@@ -891,7 +891,8 @@ impl Sorta {
         let blocked = blocked.or(refused);
         // Sorting leaves a file that another one points at, so this says so too.
         let moves = takes.is_some_and(|i| !config.rules[i].trash);
-        let linked = moves.then(|| crate::linked::held(root, std::iter::once(name)).remove(&name.to_lowercase()));
+        let linked =
+            moves.then(|| crate::linked::held(root, std::iter::once(name)).remove(&paths::collision_key(name)));
         let blocked = blocked.or(linked.flatten());
         let place = place.filter(|_| blocked.is_none());
         // It keeps its own ending, under the leader's new name.

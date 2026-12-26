@@ -215,11 +215,41 @@ fn recently_used(list: &str) -> std::collections::HashMap<std::path::PathBuf, i6
 /// Whether this system has Finder tags. Tests give Linux a stand-in, so that they run everywhere.
 pub const HAS_TAGS: bool = cfg!(any(target_os = "macos", all(test, target_os = "linux")));
 
+/// A Mac shows the disk that people's files are on in two places: at the top, and again below this.
+const DATA_VOLUME: &str = "/System/Volumes/Data";
+
+/// The usual spelling of a path below [`DATA_VOLUME`], going by its text. Other paths stay as they are.
+pub(crate) fn usual_spelling(path: &Path) -> PathBuf {
+    match path.strip_prefix(DATA_VOLUME) {
+        Ok(rest) if cfg!(target_os = "macos") => Path::new("/").join(rest),
+        _ => path.to_owned(),
+    }
+}
+
+/// The one spelling of a path that is there: links are followed, and on a Mac a path through [`DATA_VOLUME`] is
+/// written the usual way. So rules, history and the checks of what is protected see one folder, not two.
+pub(crate) fn canonical(path: &Path) -> io::Result<PathBuf> {
+    let real = dunce::canonicalize(path)?;
+    let usual = usual_spelling(&real);
+    let same = |a: &Stat, b: &Stat| (a.device, a.inode) == (b.device, b.inode);
+    let is_same = usual != real && matches!((stat(&real), stat(&usual)), (Ok(a), Ok(b)) if same(&a, &b));
+    Ok(if is_same { usual } else { real })
+}
+
+/// Whether the file is locked, which keeps it from being moved, renamed or removed. Only a Mac says so here.
+#[cfg(unix)]
+pub(crate) use imp::{is_locked, unlock};
+
 /// The names of the Finder tags on a file or folder.
 pub(crate) fn tags(path: &Path) -> Vec<String> {
-    let noted = imp::noted_tags(path).and_then(|data| texts_in_plist(&data)).unwrap_or_default();
+    let noted = imp::noted_tags(path).ok().flatten().and_then(|data| texts_in_plist(&data)).unwrap_or_default();
     // A color can follow the name, on a line of its own.
     noted.iter().filter_map(|tag| tag.split('\n').next()).filter(|name| !name.is_empty()).map(str::to_owned).collect()
+}
+
+/// Tags with the same key are the same tag, whatever the case and however an accented letter is written.
+pub(crate) fn tag_key(name: &str) -> String {
+    crate::paths::collision_key(name)
 }
 
 /// Puts tags on a file, or takes them off. The others stay, with their colors. Returns those that changed.
@@ -227,15 +257,16 @@ pub(crate) fn change_tags(path: &Path, names: &[String], add: bool) -> io::Resul
     if !HAS_TAGS {
         return Err(io::Error::other(t!("only a Mac has Finder tags")));
     }
-    let data = imp::noted_tags(path);
+    // Tags that can't be read must not be taken for none, as new ones would be written over them.
+    let data = imp::noted_tags(path)?;
     let mut noted = match &data {
         Some(data) => texts_in_plist(data).ok_or_else(|| io::Error::other(t!("its tags can't be read")))?,
         None => Vec::new(),
     };
-    let name_of = |tag: &str| tag.split('\n').next().unwrap_or_default().to_lowercase();
+    let name_of = |tag: &str| tag_key(tag.split('\n').next().unwrap_or_default());
     let mut changed = Vec::new();
     for name in names {
-        let has = noted.iter().any(|tag| name_of(tag) == name.to_lowercase());
+        let has = noted.iter().any(|tag| name_of(tag) == tag_key(name));
         if has != add {
             if add {
                 // Finder's own colors go by these names.
@@ -243,7 +274,7 @@ pub(crate) fn change_tags(path: &Path, names: &[String], add: bool) -> io::Resul
                 let color = COLORS.iter().position(|color| *color == name.to_lowercase());
                 noted.push(color.map_or_else(|| name.clone(), |color| format!("{name}\n{}", color + 1)));
             } else {
-                noted.retain(|tag| name_of(tag) != name.to_lowercase());
+                noted.retain(|tag| name_of(tag) != tag_key(name));
             }
             changed.push(name.clone());
         }
@@ -369,6 +400,38 @@ mod imp {
         false
     }
 
+    /// The flags of a locked file: it can't be changed, or only added to.
+    #[cfg(target_os = "macos")]
+    const LOCKS: u32 = libc::UF_IMMUTABLE | libc::UF_APPEND | libc::SF_IMMUTABLE | libc::SF_APPEND;
+
+    #[cfg(target_os = "macos")]
+    pub fn is_locked(path: &Path) -> bool {
+        use std::os::macos::fs::MetadataExt;
+        path.symlink_metadata().is_ok_and(|meta| meta.st_flags() & LOCKS != 0)
+    }
+
+    /// Takes the lock off a copy that Sorta made, which the system copied along with the rest.
+    #[cfg(target_os = "macos")]
+    pub fn unlock(path: &Path) {
+        use std::os::macos::fs::MetadataExt;
+        use std::os::unix::ffi::OsStrExt;
+
+        let Ok(flags) = path.symlink_metadata().map(|meta| meta.st_flags()) else { return };
+        let Ok(path) = std::ffi::CString::new(path.as_os_str().as_bytes()) else { return };
+        if flags & LOCKS != 0 {
+            // SAFETY: the path ends with a zero and lives until the call returns.
+            unsafe { libc::lchflags(path.as_ptr(), flags & !LOCKS) };
+        }
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn is_locked(_: &Path) -> bool {
+        false
+    }
+
+    #[cfg(not(target_os = "macos"))]
+    pub fn unlock(_: &Path) {}
+
     /// Only Windows says so. Elsewhere a file can move while a program writes it, and stays whole.
     pub fn is_in_use(_: &Path) -> bool {
         false
@@ -426,12 +489,32 @@ mod imp {
         Err(io::ErrorKind::Unsupported.into())
     }
 
-    /// Something that a program noted on a file, if it isn't unusually long.
+    /// Something that a program noted on a file. Nothing if there is none, or the disk keeps none.
+    fn read_attribute(path: &Path, name: &str) -> io::Result<Option<Vec<u8>>> {
+        use rustix::io::Errno;
+
+        #[cfg(target_os = "macos")]
+        const MISSING: Errno = Errno::NOATTR;
+        #[cfg(not(target_os = "macos"))]
+        const MISSING: Errno = Errno::NODATA;
+
+        // Most are short. A longer one is asked for its length first.
+        let mut data = vec![0; 1 << 12];
+        loop {
+            match rustix::fs::lgetxattr(path, name, &mut data) {
+                Ok(size) => {
+                    data.truncate(size);
+                    return Ok(Some(data));
+                }
+                Err(Errno::RANGE) => data.resize(rustix::fs::lgetxattr(path, name, &mut [0u8; 0])? + 1, 0),
+                Err(e) if e == MISSING || e == Errno::NOTSUP => return Ok(None),
+                Err(e) => return Err(e.into()),
+            }
+        }
+    }
+
     fn attribute(path: &Path, name: &str) -> Option<Vec<u8>> {
-        let mut data = vec![0; 1 << 16];
-        let size = rustix::fs::lgetxattr(path, name, &mut data).ok()?;
-        data.truncate(size);
-        Some(data)
+        read_attribute(path, name).ok().flatten()
     }
 
     /// The addresses that a browser noted when it downloaded this file. Mail and AirDrop note the sender.
@@ -454,8 +537,8 @@ mod imp {
     const TAGS: &str = "user.sorta.test.tags";
 
     #[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
-    pub fn noted_tags(path: &Path) -> Option<Vec<u8>> {
-        attribute(path, TAGS)
+    pub fn noted_tags(path: &Path) -> io::Result<Option<Vec<u8>>> {
+        read_attribute(path, TAGS)
     }
 
     #[cfg(any(target_os = "macos", all(test, target_os = "linux")))]
@@ -464,8 +547,8 @@ mod imp {
     }
 
     #[cfg(not(any(target_os = "macos", all(test, target_os = "linux"))))]
-    pub fn noted_tags(_: &Path) -> Option<Vec<u8>> {
-        None
+    pub fn noted_tags(_: &Path) -> io::Result<Option<Vec<u8>>> {
+        Ok(None)
     }
 
     #[cfg(not(any(target_os = "macos", all(test, target_os = "linux"))))]
@@ -548,8 +631,8 @@ mod imp {
 
 #[cfg(windows)]
 mod imp {
-    pub fn noted_tags(_: &Path) -> Option<Vec<u8>> {
-        None
+    pub fn noted_tags(_: &Path) -> io::Result<Option<Vec<u8>>> {
+        Ok(None)
     }
 
     pub fn note_tags(_: &Path, _: &[u8]) -> io::Result<()> {
@@ -707,7 +790,8 @@ fn texts_in_plist(data: &[u8]) -> Option<Vec<String>> {
     let end = data.len().checked_sub(32)?;
     let (offset_size, count, table) = (usize::from(data[end + 6]), number(end + 8, 8)?, number(end + 24, 8)?);
     let mut texts = Vec::new();
-    for n in 0..count.min(1000) {
+    // Every object takes at least a byte, so a broken file can't ask for more than that.
+    for n in 0..count.min(data.len()) {
         let at = number(table.checked_add(n * offset_size)?, offset_size)?;
         let kind = *data.get(at)?;
         // A length of 15 or more is in a number of its own.
@@ -813,6 +897,27 @@ pub(crate) mod tests {
             let _ = texts_in_plist(&broken);
         }
         assert_eq!(texts_in_plist(b"bplist00"), None);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_path_through_the_data_volume_is_the_usual_one() {
+        let dir = tempfile::tempdir().unwrap();
+        let real = canonical(dir.path()).unwrap();
+        let below = Path::new("/System/Volumes/Data").join(real.strip_prefix("/").unwrap());
+        assert_eq!(canonical(&below).unwrap(), real);
+    }
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn more_tags_than_usual_are_all_kept() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("a");
+        std::fs::write(&path, "a").unwrap();
+        let many: Vec<String> = (0..1500).map(|n| format!("tag {n} {}", "x".repeat(50))).collect();
+        assert_eq!(change_tags(&path, &many, true).unwrap().len(), many.len());
+        change_tags(&path, &["Red".into()], true).unwrap();
+        assert_eq!(tags(&path).len(), many.len() + 1);
     }
 
     #[cfg(target_os = "macos")]

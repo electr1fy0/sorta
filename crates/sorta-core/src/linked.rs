@@ -17,7 +17,8 @@ static QUOTED: LazyLock<Regex> = LazyLock::new(|| {
 /// Longer files aren't pages or playlists that someone would miss.
 const READ_AT_MOST: u64 = 1 << 20;
 
-/// Why each file that is held has to stay, by path in lower case.
+/// Why each file that is held has to stay, by [`paths::collision_key`]. A page or a playlist can write a name with
+/// other letter case or another form of an accented letter than the file has.
 pub(crate) fn held<'a>(root: &Path, moving: impl Iterator<Item = &'a str>) -> HashMap<String, String> {
     let folders: HashSet<Option<&str>> =
         moving.flat_map(|rel| [paths::parent(rel), None].into_iter().chain(paths::ancestors(rel).map(Some))).collect();
@@ -47,12 +48,15 @@ pub(crate) fn held<'a>(root: &Path, moving: impl Iterator<Item = &'a str>) -> Ha
             };
             for rel in targets {
                 let own = paths::join(folder, &name);
-                if rel.eq_ignore_ascii_case(&own) || paths::on_disk(root, &rel).symlink_metadata().is_err() {
+                if paths::collision_key(&rel) == paths::collision_key(&own)
+                    || paths::on_disk(root, &rel).symlink_metadata().is_err()
+                {
                     continue;
                 }
-                held.insert(rel.to_lowercase(), t!("{file} links to it", file = name));
+                held.insert(paths::collision_key(&rel), t!("{file} links to it", file = name));
                 if !link {
-                    held.entry(own.to_lowercase()).or_insert_with(|| t!("it links to files next to it").to_owned());
+                    held.entry(paths::collision_key(&own))
+                        .or_insert_with(|| t!("it links to files next to it").to_owned());
                 }
             }
         }
@@ -115,6 +119,16 @@ fn inside(written: &str, address: bool) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(target_os = "macos")]
+    #[test]
+    fn a_song_is_held_however_the_list_writes_its_accents() {
+        let dir = tempfile::tempdir().unwrap();
+        std::fs::write(dir.path().join("Cafe\u{301}.mp3"), "a").unwrap();
+        std::fs::write(dir.path().join("list.m3u"), "caf\u{e9}.mp3\n").unwrap();
+        let held = held(dir.path(), ["Cafe\u{301}.mp3"].into_iter());
+        assert!(held.contains_key(&crate::paths::collision_key("Cafe\u{301}.mp3")), "{held:?}");
+    }
 
     #[test]
     fn a_name_with_a_number_sign_is_held() {

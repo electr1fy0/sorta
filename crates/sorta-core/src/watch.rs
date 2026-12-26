@@ -222,7 +222,7 @@ impl Sorta {
 
     /// Forgets which files were there, so watching again starts fresh.
     pub fn stop_watching(&self, root: &Path) {
-        let root = dunce::canonicalize(root).unwrap_or_else(|_| root.to_owned());
+        let root = crate::platform::canonical(root).unwrap_or_else(|_| root.to_owned());
         std::fs::remove_file(self.watch_path(&root)).ok();
     }
 

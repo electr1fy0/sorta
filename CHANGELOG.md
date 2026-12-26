@@ -5,6 +5,11 @@
 ### Fixed
 
 - "keep PDFs and trash the rest" leaves the PDFs, instead of trashing them with everything else.
+- On a Mac, system folders reached as `/System/Volumes/Data/…` are refused like the usual spelling, and so is
+  `/private/var/db`.
+- On a Mac, a file with very many Finder tags keeps them when a rule adds one.
+- **Never touch** and playlists work for names with accents, however a file's name writes them.
+- On a Mac, moving a locked file to another disk no longer leaves a hidden, locked copy there.
 - The practice in the first-time setup opens its made-up files again, instead of saying "This is Sorta's own folder". It has done that since 0.13.0.
 - `sorta --yes … --dry-run` changes nothing and says the two don't go together, also with one before the command and one after.
 - `sorta say … --in DIR` with "except in" keeps to that folder instead of looking in every folder.

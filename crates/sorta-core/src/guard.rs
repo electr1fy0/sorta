@@ -6,7 +6,7 @@ use std::collections::HashSet;
 use std::path::{Component, Path, PathBuf};
 
 use crate::ignore::UNFINISHED;
-use crate::platform::stat;
+use crate::platform::{stat, usual_spelling};
 use crate::{Error, Result};
 
 /// Only a project has these. Someone who made one of these folders in Documents has a project there.
@@ -429,6 +429,7 @@ fn check_from(root: &Path, home: Option<&Path>) -> Result<()> {
 
 /// Whether the system or its programs keep their files here.
 pub(crate) fn is_system(path: &Path, home: Option<&Path>) -> bool {
+    let path = &usual_spelling(path);
     if let Some(inside) = home.and_then(|home| path.strip_prefix(home).ok()) {
         return is_library(inside);
     }
@@ -436,7 +437,9 @@ pub(crate) fn is_system(path: &Path, home: Option<&Path>) -> bool {
         let names = ["SystemRoot", "ProgramFiles", "ProgramFiles(x86)", "ProgramW6432", "ProgramData"];
         names.iter().filter_map(std::env::var_os).map(PathBuf::from).filter(|path| path.is_absolute()).collect()
     } else if cfg!(target_os = "macos") {
-        ["/System", "/Library", "/usr", "/bin", "/sbin", "/dev", "/private/etc"].map(PathBuf::from).into()
+        ["/System", "/Library", "/usr", "/bin", "/sbin", "/dev", "/private/etc", "/private/var/db"]
+            .map(PathBuf::from)
+            .into()
     } else {
         let folders = [
             "/usr",
@@ -458,8 +461,7 @@ pub(crate) fn is_system(path: &Path, home: Option<&Path>) -> bool {
         ];
         folders.map(PathBuf::from).into()
     };
-    // The files of every user are also below this.
-    !path.starts_with("/System/Volumes") && system.iter().any(|folder| starts_with(path, folder))
+    system.iter().any(|folder| starts_with(path, folder))
 }
 
 /// Where a Mac's apps keep their files. Cloud disks are in there too, and the files that chat apps got.
@@ -611,6 +613,16 @@ mod tests {
             assert!(is_system(Path::new(path), Some(&home)), "{path}");
         }
         assert!(!is_system(Path::new(open), Some(&home)) && !is_system(&home.join("Downloads"), Some(&home)));
+        #[cfg(target_os = "macos")]
+        {
+            for path in ["/System/Volumes/Data/private/etc", "/System/Volumes/Data/Library/Fonts", "/private/var/db"] {
+                assert!(is_system(Path::new(path), Some(&home)), "{path}");
+            }
+            let below = Path::new("/System/Volumes/Data").join(home.strip_prefix("/").unwrap());
+            assert!(is_system(&below.join("Library/Preferences"), Some(&home)));
+            assert!(!is_system(&below.join("Downloads"), Some(&home)));
+            assert!(crate::places::is_trusted(&below.join(".ssh")));
+        }
         assert_eq!(is_system(&home.join("Library/Preferences"), Some(&home)), cfg!(target_os = "macos"));
         assert!(!is_system(&home.join("Library/CloudStorage/Dropbox"), Some(&home)));
     }

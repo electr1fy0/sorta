@@ -165,7 +165,7 @@ impl Sorta {
     /// The real path of a folder, if files may be taken out of it, or why not.
     fn may_leave(&self, folder: &Path, target: &Root, device: u64) -> std::result::Result<PathBuf, String> {
         let gone = |_| t!("it is no longer there").to_owned();
-        let folder = dunce::canonicalize(folder).map_err(gone)?;
+        let folder = crate::platform::canonical(folder).map_err(gone)?;
         if stat(&folder).map_err(gone)?.device != device {
             return Err(t!("it is on another disk").into());
         }

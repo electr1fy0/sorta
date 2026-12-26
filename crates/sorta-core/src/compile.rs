@@ -154,7 +154,7 @@ pub(crate) fn compile(
             // A file that only gets a new name stays where it is.
             let moves = paths::parent(&item.destination) != paths::parent(&item.file.rel);
             let to = || paths::on_disk(root, &item.destination);
-            let linked = (!held.is_empty()).then(|| held.get(&item.file.rel.to_lowercase())).flatten();
+            let linked = (!held.is_empty()).then(|| held.get(&paths::collision_key(&item.file.rel))).flatten();
             let reason = if let Some(why) = linked {
                 Some(why.clone())
             } else if moves && item.kind != Kind::Dedupe && trusted.holds(&to()) {

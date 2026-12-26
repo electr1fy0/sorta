@@ -6,6 +6,7 @@ use std::collections::HashMap;
 use std::path::{Component, Path, PathBuf};
 
 use crate::config::Rule;
+use crate::platform::usual_spelling;
 use crate::{paths, t};
 
 /// From the home folder.
@@ -38,6 +39,7 @@ fn home() -> Option<PathBuf> {
 }
 
 fn parts(path: &Path) -> Vec<String> {
+    let path = usual_spelling(path);
     let names = path.components().filter_map(|part| match part {
         Component::Normal(name) => Some(paths::collision_key(&name.to_string_lossy())),
         _ => None,

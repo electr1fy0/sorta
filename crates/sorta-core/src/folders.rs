@@ -511,8 +511,8 @@ pub(crate) fn present_tags(path: &Path, tags: &[String]) -> Vec<String> {
     if !platform::HAS_TAGS || tags.is_empty() {
         return Vec::new();
     }
-    let has: Vec<String> = platform::tags(path).iter().map(|tag| tag.to_lowercase()).collect();
-    tags.iter().filter(|tag| has.contains(&tag.to_lowercase())).cloned().collect()
+    let has: Vec<String> = platform::tags(path).iter().map(|tag| platform::tag_key(tag)).collect();
+    tags.iter().filter(|tag| has.contains(&platform::tag_key(tag))).cloned().collect()
 }
 
 /// Whether a rule would add or take off a tag.
@@ -525,8 +525,8 @@ pub(crate) fn missing_tags(path: &Path, tags: &[String]) -> Vec<String> {
     if !platform::HAS_TAGS || tags.is_empty() {
         return Vec::new();
     }
-    let has: Vec<String> = platform::tags(path).iter().map(|tag| tag.to_lowercase()).collect();
-    tags.iter().filter(|tag| !has.contains(&tag.to_lowercase())).cloned().collect()
+    let has: Vec<String> = platform::tags(path).iter().map(|tag| platform::tag_key(tag)).collect();
+    tags.iter().filter(|tag| !has.contains(&platform::tag_key(tag))).cloned().collect()
 }
 
 fn same_disk(destination: &Path, device: u64) -> bool {

@@ -1,10 +1,13 @@
 //! Which files to leave alone, from `.gitignore`, `.sortaignore`, the rules file and built-in
 //! names, such as `node_modules` and those of unfinished downloads.
 
+use std::borrow::Cow;
 use std::io;
 use std::path::Path;
 use std::path::PathBuf;
 use std::sync::LazyLock;
+
+use unicode_normalization::{UnicodeNormalization, is_nfc};
 
 use crate::{Error, Result, n};
 
@@ -74,7 +77,7 @@ impl Ignore {
     /// `extra` holds the patterns from the rules file. `data_dir` is where global settings live.
     pub fn load(root: &Path, extra: &[String], data_dir: &Path, in_project: bool) -> Result<Self> {
         let rule = |pattern: &str, source: &str| IgnoreRule {
-            pattern: pattern.trim().strip_suffix('/').unwrap_or(pattern.trim()).to_owned(),
+            pattern: composed(pattern.trim().strip_suffix('/').unwrap_or(pattern.trim())).into_owned(),
             source: source.to_owned(),
         };
         let more: &[&str] = if in_project { &IN_PROJECTS } else { &[] };
@@ -113,9 +116,15 @@ impl Ignore {
 
     /// The first rule that ignores `rel`, a path inside the folder.
     pub fn explain(&self, rel: &str, is_dir: bool) -> Option<&IgnoreRule> {
+        let rel = &*composed(rel);
         let never = (!is_dir).then(|| never_touch(crate::paths::name(rel))).flatten();
         never.or_else(|| self.rules.iter().find(|rule| matches(&rule.pattern, rel, is_dir)))
     }
+}
+
+/// A Mac and some zip files write `ë` as two characters, which look the same as the one that people type.
+fn composed(text: &str) -> Cow<'_, str> {
+    if text.is_ascii() || is_nfc(text) { Cow::Borrowed(text) } else { Cow::Owned(text.nfc().collect()) }
 }
 
 fn matches(pattern: &str, rel: &str, is_dir: bool) -> bool {
@@ -229,6 +238,17 @@ fn class_char(pattern: &str, p: usize) -> Option<(char, usize)> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_name_is_left_alone_however_its_accents_are_written() {
+        let dir = tempfile::tempdir().unwrap();
+        let (one, two) = ("r\u{e9}sum\u{e9}", "re\u{301}sume\u{301}");
+        for (pattern, name) in [(one, two), (two, one)] {
+            let patterns = [format!("{pattern}*")];
+            let ignore = Ignore::load(dir.path(), &patterns, &dir.path().join("data"), false).unwrap();
+            assert!(ignore.explain(&format!("{name}.txt"), false).is_some(), "{pattern:?}");
+        }
+    }
 
     #[cfg(unix)]
     #[test]
