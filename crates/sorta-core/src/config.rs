@@ -1329,7 +1329,10 @@ fn is_comment(line: &str) -> bool {
 
 fn is_shorthand(text: &str) -> bool {
     let is_yaml = |line: &str| line.starts_with("rules:") || line.starts_with("ignore:");
-    !text.lines().any(is_yaml) && text.lines().any(|line| !is_comment(line) && line.contains('='))
+    // JSON is YAML too, and can have `=` in a word.
+    !text.trim_start().starts_with('{')
+        && !text.lines().any(is_yaml)
+        && text.lines().any(|line| !is_comment(line) && line.contains('='))
 }
 
 /// Reads `Documents = .pdf, invoice` and `!ignored`, with the meaning they had in v0.7.0:
@@ -1353,7 +1356,18 @@ fn parse_shorthand(text: &str) -> Config {
         }
         let rule = |words| Rule { folder: folder.to_owned(), words: vec![words], ..Rule::default() };
         let mut matchers = Vec::new();
-        for word in words.split(',').map(str::trim) {
+        let mut parts = words.split(',');
+        let words = std::iter::from_fn(|| {
+            let mut word = parts.next()?.to_owned();
+            // A regex can have commas, as in `regex(a{1,2})`. It ends with its bracket.
+            while word.trim_start().starts_with("regex(") && !word.trim_end().ends_with(')') {
+                let Some(more) = parts.next() else { break };
+                word = format!("{word},{more}");
+            }
+            Some(word)
+        });
+        for word in words {
+            let word = word.trim();
             if word.is_empty() {
                 config.warnings.push(format!("line {n}: empty matcher in folder {folder:?}"));
             } else if word == "*" {
@@ -1757,5 +1771,19 @@ nonsense
     fn an_empty_list_of_ages_does_not_send_every_age_to_the_trash() {
         let config = Config::parse("rules:\n  - {trash: true, keywords: [.pdf], older_than: []}").unwrap();
         assert!(config.rules.is_empty(), "{:?}", config.rules);
+    }
+
+    #[test]
+    fn an_old_style_line_keeps_a_regex_with_a_comma_whole() {
+        let config = Config::parse("Docs = regex(^a{1,2}b), note").unwrap();
+        assert!(config.warnings.is_empty(), "{:?}", config.warnings);
+        assert_eq!(config.rules[0].words[0].len(), 2);
+    }
+
+    #[test]
+    fn rules_written_as_json_are_not_taken_for_the_old_style() {
+        let config = Config::parse(r#"{"rules": [{"folder": "Sums", "keywords": ["a=b"]}]}"#).unwrap();
+        assert_eq!(config.rules.len(), 1, "{:?}", config.warnings);
+        assert_eq!(config.rules[0].folder, "Sums");
     }
 }
