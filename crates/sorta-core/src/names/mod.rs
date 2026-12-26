@@ -429,7 +429,8 @@ impl<'a> Maker<'a> {
                     Ok(stem) => stem,
                     Err(missing) => break Err(missing),
                 };
-                let mut name = format!("{stem}{}", item.ending);
+                // Words from inside a file can be more than a name has room for.
+                let mut name = format!("{}{}", shortened(&stem, item.ending), item.ending);
                 if !numbered && !taken.insert(paths::collision_key(&name)) {
                     // Going on from the last one keeps this quick for thousands of files.
                     let n = suffixes.entry(paths::collision_key(&name)).or_insert(1);

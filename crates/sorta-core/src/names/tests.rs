@@ -272,3 +272,21 @@ fn a_letter_keeps_its_accent_when_another_is_replaced() {
     let finder = replace.finder().unwrap().unwrap();
     assert_eq!(finder.find("Rene\u{301}.txt"), vec![1..2]);
 }
+
+#[test]
+fn a_name_longer_than_a_disk_takes_is_shortened() {
+    let recipe = Recipe {
+        pattern: Some(Pattern::parse(&format!("{} {{name}}", "क".repeat(90))).unwrap()),
+        ..Recipe::default()
+    };
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("a.txt");
+    fs::write(&path, "a").unwrap();
+    let fingerprint = (&crate::platform::stat(&path).unwrap()).into();
+    let file = crate::scan::FoundFile { rel: "a.txt".into(), path, fingerprint, folder: None };
+    let cache = crate::names::details::Cache::default();
+    let wish = [Wish { file: &file, folder: None }];
+    let names = name_files(dir.path(), &recipe, &wish, &BTreeMap::new(), &cache, &crate::Job::default()).unwrap();
+    let name = names[0].clone().unwrap().unwrap();
+    assert!(name.ends_with(".txt") && name.len() <= 255, "{name}");
+}
