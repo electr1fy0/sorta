@@ -4,6 +4,10 @@
 
 ### Fixed
 
+- Saving rules keeps "remove a tag".
+- A rule with a broken pattern that narrowed what it took is skipped, so it no longer takes more files. A rule for the Trash is also skipped when the fields of the file can't be checked.
+- A rule that compresses can't write its zip into a folder that runs or trusts what is in it.
+- Trying a rule with "any of them" says the same as sorting does.
 - A rule that only leaves files alone, only removes a tag, or only converts can be saved in the rule builder again.
 - A saved preview keeps its actions and selection IDs for a day, even if you preview the same files again. Create a fresh preview after upgrading from 0.19.0 or earlier.
 - The command line rejects `--dry-run` for apply, recover and update. Recovery lists files that still need attention.

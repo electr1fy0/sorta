@@ -816,9 +816,8 @@ impl Sorta {
             } else if !below.is_empty() && !rule.subfolders {
                 Some(t!("not for files in subfolders").to_owned())
             } else {
-                rule.why_not(name)
+                rule.why_not_file(&file, name, &look)
             };
-            let why = why.or_else(|| rule.only_if.why_not(&file, rule.subfolders, &look).map(str::to_owned));
             verdicts.push(match why {
                 Some(why) => Verdict::No(why),
                 None if takes.is_some() => Verdict::TooLate,
@@ -1420,7 +1419,10 @@ impl Draft {
                 let folder = if rule.has_dates() { rule.folder_on(date) } else { rule.folder.clone() };
                 let folder = rule_folder(&folder)?;
                 let template = crate::actions::zip_of(&rule.folder);
-                self.folder_for(sorta, &template, &crate::actions::zip_of(&folder)).map(|zip| {
+                let into = paths::on_disk(&self.root.path, &self.into);
+                let zip = crate::actions::zip_of(&folder);
+                let allowed = crate::places::refused_folder(Some(&into), &zip).map_or(Ok(()), Err);
+                allowed.and_then(|()| self.folder_for(sorta, &template, &zip)).map(|zip| {
                     self.zips.insert(file.rel.clone(), zip.trim_end_matches('/').to_owned());
                     let reason = t!("Matches your {folder} rule", folder = folder);
                     (trash::plan_path(&file.rel, &mut trashed), Kind::Trash, reason)
