@@ -8,6 +8,8 @@ use std::path::Path;
 
 /// PDFs are read whole, and larger ones are seldom worth the wait.
 const MAX_PDF_BYTES: u64 = 100_000_000;
+/// Even a one-pixel GIF needs a header, an image descriptor and pixel data.
+const MIN_PICTURE_BYTES: u64 = 26;
 const MAX_PICTURE_BYTES: u64 = 40_000_000;
 
 /// What a document is about is said near its start.
@@ -41,8 +43,7 @@ const PLAIN: [&str; 4] = ["txt", "md", "csv", "tsv"];
 pub(crate) fn text_of(path: &Path, ending: &str, size: u64) -> Option<String> {
     let text = match ending {
         "pdf" if size <= MAX_PDF_BYTES => Some(pdf(path)?),
-        // Even the shortest supported picture needs at least an eight-byte header.
-        ending if PICTURES.contains(&ending) && (8..=MAX_PICTURE_BYTES).contains(&size) => {
+        ending if PICTURES.contains(&ending) && (MIN_PICTURE_BYTES..=MAX_PICTURE_BYTES).contains(&size) => {
             Some(sorta_read::picture(path)?)
         }
         ending if PLAIN.contains(&ending) => plain(path),

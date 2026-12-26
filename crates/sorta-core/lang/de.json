@@ -1,4 +1,5 @@
 {
+  "couldn't read the text": "der Text konnte nicht gelesen werden",
   "Moved {files} to {folder}": "{files} nach {folder} bewegt",
   "Move {files} to {folder}": "{files} nach {folder} bewegen",
   "Copy {files} to {folder}": "{files} nach {folder} kopieren",
