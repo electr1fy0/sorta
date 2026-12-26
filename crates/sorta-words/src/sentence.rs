@@ -187,6 +187,14 @@ impl Known<'_> {
         best
     }
 
+    /// Where the name of a folder that is there ends, if one starts here. Only for names in the scripts whose words
+    /// can be cut apart.
+    fn folder_at(&self, text: &str, at: usize) -> Option<usize> {
+        let names = self.places.iter().flat_map(|place| &place.names);
+        let names = names.filter(|name| name.chars().any(|c| unspaced(c) || matches!(c, '\u{0900}'..='\u{097f}')));
+        names.filter_map(|name| literal(text, at, name)).max()
+    }
+
     /// The folder that these words are the whole name of.
     fn place_called(&self, words: &str, saved: bool) -> Option<Vec<usize>> {
         self.place(words, 0, saved).filter(|(end, _)| *end == words.len()).map(|(_, found)| found)
@@ -565,6 +573,54 @@ fn literal(text: &str, at: usize, words: &str) -> Option<usize> {
     edge(text, here).then_some(here)
 }
 
+/// The plain form of a full-width letter or sign, and of a Devanagari digit.
+fn plain(c: char) -> char {
+    let moved = |from: char, to: char| char::from_u32(c as u32 - from as u32 + to as u32).unwrap_or(c);
+    match c {
+        '\u{ff01}'..='\u{ff5e}' => moved('\u{ff01}', '!'),
+        '\u{0966}'..='\u{096f}' => moved('\u{0966}', '0'),
+        c => c,
+    }
+}
+
+/// The number that the text starts with, in digits, as a rule writes it, and how much of the text it is.
+fn digits(text: &str, more: &[char]) -> (String, usize) {
+    let found = text.chars().take_while(|c| plain(*c).is_ascii_digit() || more.contains(&plain(*c)));
+    let len = found.clone().map(char::len_utf8).sum();
+    (found.map(plain).collect(), len)
+}
+
+/// A number as Chinese and Japanese write it, such as `三十` or `一百二十`, and how much of the text it is.
+fn numeral(text: &str) -> Option<(u32, usize)> {
+    let (mut total, mut digit, mut len) = (0u32, 0u32, 0);
+    for c in text.chars() {
+        let unit = match c {
+            '十' => 10,
+            '百' => 100,
+            '千' => 1000,
+            _ => {
+                let next = match c {
+                    '零' | '〇' if len > 0 => 0,
+                    '两' => 2,
+                    _ => match "一二三四五六七八九".chars().position(|one| one == c) {
+                        Some(at) => at as u32 + 1,
+                        None => break,
+                    },
+                };
+                // `二三天` is two or three.
+                if digit > 0 {
+                    return None;
+                }
+                (digit, len) = (next, len + c.len_utf8());
+                continue;
+            }
+        };
+        total = total.saturating_add(digit.max(1) * unit);
+        (digit, len) = (0, len + c.len_utf8());
+    }
+    (len > 0).then(|| (total.saturating_add(digit), len))
+}
+
 /// A number, also written as a word, then a unit: `30 days`, `a month`, `two weeks`, `30日`.
 fn age(text: &str, at: usize, lang: &words::Lexicon) -> Option<(usize, String)> {
     let rest = &text[at..];
@@ -573,9 +629,13 @@ fn age(text: &str, at: usize, lang: &words::Lexicon) -> Option<(usize, String)> 
         let age: Age = "6 months".parse().ok()?;
         return Some((at + "半年".len(), age.words()));
     }
-    let digits = rest.len() - rest.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    let (number, after) = if digits > 0 {
-        (rest[..digits].to_owned(), at + digits)
+    let (number, len) = digits(rest, &[]);
+    // Only Chinese and Japanese write numbers so.
+    let numeral = numeral(rest).filter(|_| lang.numbers.iter().any(|(word, _)| *word == "十"));
+    let (number, after) = if len > 0 {
+        (number, at + len)
+    } else if let Some((number, len)) = numeral {
+        (number.to_string(), at + len)
     } else {
         let found = lang.numbers.iter().find_map(|(word, number)| {
             let end = literal(text, at, word)?;
@@ -609,33 +669,55 @@ fn plain_number(text: &str) -> String {
 
 fn size(text: &str, at: usize) -> Option<(usize, String)> {
     let rest = &text[at..];
-    let digits = |text: &str| text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit()).len();
-    let marked =
-        |text: &str| text.len() - text.trim_start_matches(|c: char| c.is_ascii_digit() || c == '.' || c == ',').len();
-    let mut number = marked(rest);
+    // Also as Chinese, Japanese and Hindi write digits.
+    let marked = |text: &str| digits(text, &['.', ',']).1;
+    let mut len = marked(rest);
     // French writes a thousand as `1 000`, with a space of any width.
-    if (1..=3).contains(&number) && digits(rest) == number {
-        while let Some(group) = rest[number..].strip_prefix([' ', '\u{a0}', '\u{202f}'])
-            && digits(group) == 3
+    let whole = |text: &str| digits(text, &[]).1;
+    if (1..=3).contains(&len) && whole(rest) == len {
+        let mut grouped = false;
+        while let Some(group) = rest[len..].strip_prefix([' ', '\u{a0}', '\u{202f}'])
+            && whole(group) == 3
         {
-            number = rest.len() - group.len() + 3;
+            (len, grouped) = (rest.len() - group.len() + 3, true);
         }
-        if number > 3 {
-            number += marked(&rest[number..]);
+        if grouped {
+            len += marked(&rest[len..]);
         }
     }
-    if number == 0 {
+    let mut number: String = rest[..len].chars().map(plain).filter(|c| !c.is_whitespace()).collect();
+    if len == 0
+        && let Some((value, taken)) = numeral(rest)
+    {
+        (number, len) = (value.to_string(), taken);
+    }
+    if len == 0 {
         return None;
     }
-    let start = skip_spaces(text, at + number);
-    let letters = &text[start..];
-    let letters = letters.len() - letters.trim_start_matches(|c: char| c.is_ascii_alphabetic()).len();
-    let end = start + letters;
+    let start = skip_spaces(text, at + len);
+    /// Units in other letters.
+    const UNITS: [(&str, &str); 11] = [
+        ("メガバイト", "MB"),
+        ("ギガバイト", "GB"),
+        ("キロバイト", "KB"),
+        ("メガ", "MB"),
+        ("ギガ", "GB"),
+        ("兆", "MB"),
+        ("एमबी", "MB"),
+        ("जीबी", "GB"),
+        ("केबी", "KB"),
+        ("एम बी", "MB"),
+        ("जी बी", "GB"),
+    ];
+    let own = UNITS.iter().find(|(own, _)| text[start..].starts_with(own));
+    let letters = text[start..].chars().take_while(|c| plain(*c).is_ascii_alphabetic()).map(char::len_utf8).sum();
+    let end = start + own.map_or(letters, |(own, _)| own.len());
     if !edge(text, end) {
         return None;
     }
-    let number = plain_number(&rest[..number].replace([' ', '\u{a0}', '\u{202f}'], ""));
-    let unit = match &text[start..end] {
+    let number = plain_number(&number);
+    let written: String = text[start..end].chars().map(plain).collect();
+    let unit = match own.map_or(written.as_str(), |(_, unit)| unit) {
         // As French writes them.
         unit @ ("Ko" | "Mo" | "Go" | "To") => format!("{}B", &unit[..1]),
         unit @ ("ko" | "mo") => format!("{}B", &unit[..1]),
@@ -684,6 +766,14 @@ struct Found {
 enum Side {
     After,
     Before,
+}
+
+fn is_target(tag: Tag) -> bool {
+    matches!(tag, Tag::To | Tag::CopyTo | Tag::CompressTo)
+}
+
+fn separator_chars(c: char) -> bool {
+    matches!(c, ',' | '、' | '，' | '；' | '。')
 }
 
 /// The longest phrase at this place.
@@ -742,6 +832,17 @@ fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found
                 if tag.value() == Value::Free {
                     match (before.is_empty(), after.is_empty()) {
                         (false, true) => {
+                            // A folder that is there is meant whole, whatever words are in its name.
+                            if let Some(stop) = known.folder_at(text, start).filter(|_| is_target(tag)) {
+                                offer(Found {
+                                    tag,
+                                    at: at..stop,
+                                    value: Some(start..stop),
+                                    read: None,
+                                    takes: None,
+                                    places: Vec::new(),
+                                });
+                            }
                             let end = literal(text, at, before).unwrap_or(start);
                             offer(Found {
                                 tag,
@@ -769,10 +870,35 @@ fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found
                         _ if inside => {}
                         _ => {
                             let closes = text[start..].char_indices().map(|(i, _)| start + i).skip(1);
-                            let mut closes = closes.filter(|i| edge(text, *i));
-                            let found = closes.find_map(|i| Some((i, literal(text, i, after)?)));
-                            if let Some((close, end)) = found {
-                                let value = start..start + text[start..close].trim_end().len();
+                            let closes = closes.filter(|i| edge(text, *i));
+                            let mut found = closes.filter_map(|i| Some((i, literal(text, i, after)?)));
+                            let mut first = found.next();
+                            // In `名称包含目的的`, the first `的` is a part of the word.
+                            if after.chars().count() == 1 && after.starts_with(unspaced) {
+                                let ends = |(_, end): &(usize, usize)| {
+                                    let next = skip_spaces(text, *end);
+                                    next == text.len()
+                                        || separates(text, next)
+                                        || !text[next..].starts_with(after)
+                                            && phrase_at(text, next, known, true).is_some()
+                                        || ending_at(text, next).is_some()
+                                };
+                                if first.as_ref().is_some_and(|first| !ends(first)) {
+                                    let later = found.find(|one| one.0 - start <= 80 && ends(one));
+                                    let here = first.map_or(0, |(close, _)| close);
+                                    // Only past what goes on the same word, as `目的` and `目的地`.
+                                    first = later
+                                        .filter(|(close, _)| !text[here..*close].contains(separator_chars))
+                                        .or(first);
+                                }
+                            }
+                            if let Some((close, end)) = first {
+                                let mut value = start..start + text[start..close].trim_end().len();
+                                if let Some((inside, stop)) = quoted_at(text, value.start)
+                                    && stop == value.end
+                                {
+                                    value = inside;
+                                }
                                 let held = text[value.clone()].char_indices().map(|(i, _)| value.start + i);
                                 // What is in quotes breaks nothing.
                                 let quotes: Vec<Range<usize>> =
@@ -789,7 +915,13 @@ fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found
                                         found.tag.breaks() && !past && !bin
                                     })
                                 };
-                                if value.len() <= 80 && !held.any(breaks) {
+                                // `移到高中` is no `移到…中`.
+                                let cut = after == "中"
+                                    && text[value.clone()].chars().count() == 1
+                                    && text[value.clone()].starts_with(unspaced);
+                                let longer = is_target(tag)
+                                    && known.folder_at(text, value.start).is_some_and(|stop| stop > value.end);
+                                if value.len() <= 80 && !cut && !longer && !held.any(breaks) {
                                     offer(Found {
                                         tag,
                                         at: at..end,
@@ -848,6 +980,28 @@ fn phrase_at(text: &str, at: usize, known: &Known, inside: bool) -> Option<Found
             }
         }
     }
+    // `除了发票外`. A bare `外` is a part of many words, as of `户外`, so it takes `除` before it.
+    if text[at..].starts_with('外') && known.langs.iter().any(|lang| lang.numbers.iter().any(|(word, _)| *word == "两"))
+    {
+        let next = at + '外'.len_utf8();
+        let ends = next == text.len()
+            || separates(text, next)
+            || ["的", "删", "移", "把", "所有", "全部", "其"].iter().any(|word| text[next..].starts_with(word));
+        let clause = text[..at].rsplit(separator_chars).next().unwrap_or_default();
+        if ends && clause.contains('除') {
+            let found = Found {
+                tag: Tag::NotName,
+                at: at..next,
+                value: None,
+                read: None,
+                takes: Some(Side::Before),
+                places: Vec::new(),
+            };
+            if best.as_ref().is_none_or(|best| best.at.end < next) {
+                best = Some(found);
+            }
+        }
+    }
     best
 }
 
@@ -856,8 +1010,8 @@ fn ending_at(text: &str, at: usize) -> Option<(usize, String)> {
     let dot = text[at..].starts_with('.') || text[at..].starts_with("*.");
     let start = at + text[at..].find(|c: char| c != '.' && c != '*').unwrap_or(0);
     let rest = &text[start..];
-    let end = start + rest.find(|c: char| !c.is_ascii_alphanumeric()).unwrap_or(rest.len());
-    let word = text[start..end].to_ascii_lowercase();
+    let end = start + rest.find(|c: char| !plain(c).is_ascii_alphanumeric()).unwrap_or(rest.len());
+    let word: String = text[start..end].chars().map(plain).collect::<String>().to_ascii_lowercase();
     if word.is_empty() || !edge(text, end) {
         return None;
     }
@@ -891,6 +1045,9 @@ fn quoted_at(text: &str, at: usize) -> Option<(Range<usize>, usize)> {
         // German turns them around.
         '\u{bb}' => '\u{ab}',
         '\u{300c}' => '\u{300d}',
+        '『' => '』',
+        '《' => '》',
+        '【' => '】',
         _ => return None,
     };
     let start = at + open.len_utf8();
@@ -933,17 +1090,44 @@ impl Piece {
     }
 }
 
+/// Commas, and the marks of Chinese and Japanese that end a part of a sentence. What a name takes stops at them.
+fn separates(text: &str, at: usize) -> bool {
+    let Some(c) = text[at..].chars().next() else { return false };
+    let beside = || {
+        let next = text[at + c.len_utf8()..].chars().next();
+        text[..at].chars().next_back().is_some_and(unspaced) || next.is_some_and(unspaced)
+    };
+    matches!(c, ',' | '、' | '，' | '；' | '。' | '：' | '！' | '？' | '（' | '）')
+        || matches!(c, ';' | '(' | ')') && beside()
+}
+
+/// Whether a piece is one of those.
+fn is_comma(text: &str, at: &Range<usize>) -> bool {
+    separates(text, at.start)
+}
+
 fn pieces(text: &str, known: &Known) -> Vec<Piece> {
     let mut pieces: Vec<Piece> = Vec::new();
     let mut other: Option<usize> = None;
     let mut at = 0;
+    // The folders that are there and are named where files go, as in `旅行の写真に移動`.
+    let folders: Vec<(usize, usize)> = text
+        .char_indices()
+        .filter(|_| !text.is_ascii())
+        .filter_map(|(start, _)| Some((start, known.folder_at(text, start)?)))
+        .filter(|(start, end)| {
+            edge(text, *start)
+                && phrase_at(text, *end, known, false)
+                    .is_some_and(|found| found.takes == Some(Side::Before) && is_target(found.tag))
+        })
+        .collect();
     while at < text.len() {
         let c = text[at..].chars().next().unwrap_or(' ');
         let here = if c.is_whitespace() || !edge(text, at) {
             None
         } else if let Some((inside, end)) = quoted_at(text, at) {
             Some(Piece::Quoted(at..end, inside))
-        } else if matches!(c, ',' | '、' | '，') {
+        } else if separates(text, at) {
             Some(Piece::Phrase(Found {
                 tag: Tag::And,
                 at: at..at + c.len_utf8(),
@@ -952,8 +1136,17 @@ fn pieces(text: &str, known: &Known) -> Vec<Piece> {
                 takes: None,
                 places: Vec::new(),
             }))
+        } else if let Some(&(_, end)) = folders.iter().find(|(start, _)| *start == at) {
+            other.get_or_insert(at);
+            at = end;
+            continue;
         } else {
-            let phrase = phrase_at(text, at, known, false);
+            // Right after `を` there is nothing for `に` to take, as in `をにもつに移動`.
+            let bare =
+                |found: &Found| found.takes == Some(Side::Before) && other.is_none() && text[..at].ends_with('を');
+            // `を削除` isn't in `を削除済みに移動`, with a folder called `削除済み`.
+            let limit = folders.iter().map(|(start, _)| *start).find(|start| *start > at).unwrap_or(text.len());
+            let phrase = phrase_at(&text[..limit], at, known, false).filter(|found| !bare(found));
             let ending = ending_at(text, at);
             match (phrase, ending) {
                 (Some(found), Some((end, ending))) if end > found.at.end => Some(Piece::Ending(at..end, ending)),
@@ -1061,6 +1254,8 @@ fn words_after(pieces: &[Piece], i: usize) -> Range<usize> {
 /// The pieces that a `{}` takes before the phrase at `i`, without what was used already.
 fn taken_before(text: &str, pieces: &[Piece], used: &[bool], i: usize) -> Range<usize> {
     let mut start = i;
+    let target =
+        matches!(&pieces[i], Piece::Phrase(found) if matches!(found.tag, Tag::To | Tag::CopyTo | Tag::CompressTo));
     let other = |j: usize| matches!(pieces[j], Piece::Other(_) | Piece::Quoted(..));
     // A name in Japanese or Chinese can have a particle such as `の` in the middle.
     let particle = |j: usize| {
@@ -1074,24 +1269,73 @@ fn taken_before(text: &str, pieces: &[Piece], used: &[bool], i: usize) -> Range<
         let weak = matches!(&pieces[j], Piece::Phrase(found) if !found.tag.breaks() && found.tag != Tag::Filler);
         weak && at.end == next.start && text[at].ends_with(unspaced) && text[next].starts_with(unspaced)
     };
-    while start > 0
-        && !used[start - 1]
-        && (other(start - 1)
-            || (start < i && joined(start - 1))
-            || (start > 1
-                && (start < i || &text[pieces[start - 1].at()] == "の")
-                && particle(start - 1)
-                && other(start - 2)))
-    {
-        start -= 1;
-        // `"a" or "b"`.
-        if start > 1 && pieces[start - 1].is(&[Tag::Or]) && !used[start - 2] {
-            start -= 1;
+    // Japanese particles are also just syllables, as `の` and `り` in `のりもの`.
+    let kana = |j: usize| {
+        !used[j]
+            && pieces[j].is(&[Tag::Filler, Tag::And, Tag::Or])
+            && text[pieces[j].at()].chars().all(|c| matches!(c, '\u{3041}'..='\u{309f}'))
+            && &text[pieces[j].at()] != "を"
+    };
+    let glued = |j: usize| pieces[j].at().end == pieces[j + 1].at().start;
+    // Where the word starts that these particles are the start of, if they are one.
+    let word_start = |start: usize| {
+        let mut run = start;
+        while run > 0 && glued(run - 1) && kana(run - 1) {
+            run -= 1;
         }
-    }
-    // A folder can be called `PDFs`.
-    if start == i && i > 0 && !used[i - 1] && !pieces[i - 1].breaks() && !pieces[i - 1].is(&[Tag::Filler]) {
-        start -= 1;
+        if run == start {
+            return None;
+        }
+        let Some(before) = run.checked_sub(1).filter(|before| glued(*before)) else { return Some(run) };
+        let at = pieces[before].at();
+        if other(before) || &text[at.clone()] == "を" || is_comma(text, &at) {
+            return Some(run);
+        }
+        // In `PDFはのりもの`, the first one only ends what is before it.
+        (run + 1 < start).then_some(run + 1)
+    };
+    loop {
+        while start > 0
+            && !used[start - 1]
+            && (other(start - 1)
+                || (start < i && joined(start - 1))
+                || (start > 1
+                    && (start < i || &text[pieces[start - 1].at()] == "の")
+                    && particle(start - 1)
+                    && other(start - 2)))
+        {
+            start -= 1;
+            // `"a" or "b"`.
+            if start > 1 && pieces[start - 1].is(&[Tag::Or]) && !used[start - 2] {
+                start -= 1;
+            }
+        }
+        // A folder can be called `PDFs`, and a name can end in such a word, as `家族写真` does.
+        if start == i && i > 0 && !used[i - 1] && !pieces[i - 1].breaks() && !pieces[i - 1].is(&[Tag::Filler]) {
+            start -= 1;
+            let compound = start > 0 && glued(start - 1) && text[pieces[start].at()].starts_with(unspaced);
+            // `旅行の写真に移動` goes to one folder.
+            if compound && (other(start - 1) && !used[start - 1] || target && particle(start - 1)) {
+                continue;
+            }
+        }
+        // In `を音楽の思い出に`, nothing before `の` says which files.
+        if target
+            && start > 2
+            && start < i
+            && &text[pieces[start - 1].at()] == "の"
+            && matches!(&pieces[start - 2], Piece::Phrase(Found { tag: Tag::Kind(_), .. }))
+            && &text[pieces[start - 3].at()] == "を"
+            && !used[start - 2]
+            && glued(start - 2)
+            && glued(start - 1)
+        {
+            start -= 2;
+        }
+        match word_start(start) {
+            Some(first) if start > 0 => start = first,
+            _ => break,
+        }
     }
     start..i
 }
@@ -1102,7 +1346,7 @@ fn with_list_before(text: &str, pieces: &[Piece], used: &[bool], mut range: Rang
     let ending = |piece: &Piece| matches!(piece, Piece::Ending(..));
     while !range.is_empty() && range.start > 1 && !used[range.start - 1] && !used[range.start - 2] {
         let (item, join, next) = (&pieces[range.start - 2], &pieces[range.start - 1], &pieces[range.start]);
-        let comma = text[join.at()].starts_with([',', '、', '，']);
+        let comma = is_comma(text, &join.at());
         // `画像、PNG以外` can be about the PNGs among the images, and `画像、PDF以外` can't.
         let within = match (item, next) {
             (Piece::Phrase(Found { tag: Tag::Kind(kind), .. }), Piece::Ending(_, ending)) => {
@@ -1397,8 +1641,12 @@ fn leave_kept(text: &str, pieces: &mut [Piece], known: &Known) {
         }
         let word = text[found.at.clone()].to_lowercase();
         let among = |all: &str| all.split('|').any(|one| one == word);
+        // In Chinese, `把PDF留下` keeps what was said before it, and `保留PDF` what comes after.
+        let looks_back = word.starts_with(unspaced)
+            && pieces.get(i + 1).is_none_or(|next| next.is(&[Tag::And, Tag::Every, Tag::Trash]));
+        let Piece::Phrase(found) = &mut pieces[i] else { continue };
         if known.langs.iter().any(|lang| among(lang.keeps)) {
-            found.tag = Tag::Not;
+            found.tag = if looks_back { Tag::Refuse } else { Tag::Not };
         } else if known.langs.iter().any(|lang| among(lang.kept_after)) {
             found.tag = Tag::Refuse;
         }
@@ -1498,7 +1746,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
         }
         match &pieces[here] {
             Piece::Phrase(found) if matches!(found.tag, Tag::And | Tag::Or) => {
-                let comma = text[found.at.clone()].starts_with([',', '、', '，']);
+                let comma = is_comma(text, &found.at);
                 // In `not drafts, invoices to Bills` nothing else says which files.
                 // `screenshots and PDFs` are both, though the first are known by their names.
                 let beside = |tag: fn(&Piece) -> bool| (tag(&pieces[here - 1]), pieces.get(here + 1).is_some_and(tag));
@@ -1573,8 +1821,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                     let mut range = words_after(&pieces, here - 1);
                     if said.lines.is_empty() && !said.acts() {
                         // `not drafts, invoices to Bills` wants the invoices.
-                        let comma =
-                            (range.start..range.end).find(|j| text[pieces[*j].at()].starts_with([',', '、', '，']));
+                        let comma = (range.start..range.end).find(|j| is_comma(text, &pieces[*j].at()));
                         range.end = comma.unwrap_or(range.end);
                     }
                     let words = list(text, &pieces, &range);
@@ -1663,6 +1910,11 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                 {
                     converting = None;
                     used[verb] = true;
+                }
+                // `除了发票以外` says it twice.
+                if found.tag == Tag::NotName && not.is_some_and(|j| matches!(&text[pieces[j].at()], "除" | "除了")) {
+                    not = None;
+                    lead = None;
                 }
                 let mut understood = true;
                 let ruled = not.is_some() && !matches!(found.tag, Tag::Filler | Tag::And | Tag::Or | Tag::Not);
@@ -1820,6 +2072,13 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                                     match left_out(&words, known) {
                                         Some(words) => add(said, ask, words),
                                         None => understood = false,
+                                    }
+                                }
+                                // `名称不含发票和合同的` leaves out both. Each on its own only leaves out more.
+                                (None, Some(words)) if ask == Ask::NotName && words.starts_with(unspaced) => {
+                                    let joins = ['和', '与', '及', '或', '、', '，', ',', 'と', 'や'];
+                                    for word in words.split(joins).filter(|word| !word.trim().is_empty()) {
+                                        add(said, ask, word.trim().to_owned());
                                     }
                                 }
                                 // `not named invoices`.

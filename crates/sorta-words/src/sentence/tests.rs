@@ -1077,3 +1077,110 @@ fn a_count_is_not_a_name() {
     );
     check_bar(Lang::English, &[("trash all but one pdf", "Type=.pdf; trash; ?one")]);
 }
+
+#[test]
+fn a_name_is_not_cut_at_a_particle() {
+    // Each of these lost the start of the name, and `はがき` became every file with `き` in its name.
+    check(
+        Lang::Japanese,
+        &[
+            ("PDFをのりものに移動", "Type=.pdf; to=のりもの"),
+            ("PDFをはがきに移動", "Type=.pdf; to=はがき"),
+            ("PDFをがっこうに移動", "Type=.pdf; to=がっこう"),
+            ("PDFをえいがに移動", "Type=.pdf; to=えいが"),
+            ("PDFはのりものに移動", "Type=.pdf; to=のりもの"),
+            ("PDFを家族写真に移動", "Type=.pdf; to=家族写真"),
+            ("PDFを旅行の写真に移動", "Type=.pdf; to=旅行の写真"),
+            ("PDFを音楽の思い出に移動", "Type=.pdf; to=音楽の思い出"),
+            ("はがきを含むPDFを削除", "Name=はがき; Type=.pdf; trash"),
+            ("がっこう以外のPDFを削除", "NotName=がっこう; Type=.pdf; trash"),
+            ("はがきという名前のファイルを削除", "Name=はがき; trash"),
+            ("画像とPDF以外を削除", "NotType=images, .pdf; trash"),
+        ],
+    );
+    // The first of two closing words can be a part of the name.
+    check(
+        Lang::Chinese,
+        &[
+            ("删除名称包含目的的PDF", "Name=目的; Type=.pdf; trash"),
+            ("删除名称包含目的地的PDF", "Name=目的地; Type=.pdf; trash"),
+            ("把PDF移到高中", "Type=.pdf; to=高中"),
+            ("把PDF移到账单中", "Type=.pdf; to=账单"),
+        ],
+    );
+    // A folder that is there is meant whole.
+    let place = |name: &str| Place { names: vec![name.to_owned()], saved: false };
+    let places = [place("邻里"), place("公司别墅"), place("削除済み")];
+    for (lang, text, wanted) in [
+        (Lang::Chinese, "把PDF移到邻里", "Type=.pdf; to=邻里"),
+        (Lang::Chinese, "把PDF移到公司别墅", "Type=.pdf; to=公司别墅"),
+        (Lang::Japanese, "PDFを削除済みに移動", "Type=.pdf; to=削除済み"),
+    ] {
+        assert_eq!(say(&read_in(text, lang, true, &places), text), wanted, "{text}");
+    }
+}
+
+#[test]
+fn what_is_kept_or_left_out_never_goes_to_the_trash() {
+    // `把PDF留下，其他删掉` trashed the PDFs.
+    for text in ["把PDF留下，其他删掉", "PDF保留，其他删除", "把PDF留下其他全部删掉"] {
+        let reading = read_in(text, Lang::Chinese, true, &[]);
+        assert!(!reading.unknown.is_empty(), "{text}: {}", say(&reading, text));
+    }
+    check(
+        Lang::Chinese,
+        &[
+            ("保留PDF，删除其他", "NotType=.pdf; Every=; trash"),
+            ("除了发票外删除所有PDF", "NotName=发票; Type=.pdf; trash"),
+            ("除了发票以外删除所有PDF", "NotName=发票; Type=.pdf; trash"),
+            ("删除超过30天的PDF；发票除外", "OlderThan=30 days; Type=.pdf; NotName=发票; trash"),
+            ("删除PDF（发票除外）", "Type=.pdf; NotName=发票; trash"),
+            ("删除名称不含发票和合同的PDF", "NotName=发票; NotName=合同; Type=.pdf; trash"),
+        ],
+    );
+    check(
+        Lang::Japanese,
+        &[
+            ("PDFを削除。請求書は除く", "Type=.pdf; NotName=請求書; trash"),
+            ("請求書ではないPDFを削除", "NotName=請求書; Type=.pdf; trash"),
+        ],
+    );
+    check(
+        Lang::Hindi,
+        &[
+            ("बिल छोड़कर सभी PDF हटाएँ", "NotName=बिल; Type=.pdf; trash"),
+            ("बिल के सिवा सभी PDF हटाएँ", "NotName=बिल; Type=.pdf; trash"),
+        ],
+    );
+    let text = "PDF ना हटाओ";
+    assert!(!read_in(text, Lang::Hindi, true, &[]).unknown.is_empty(), "{text}");
+}
+
+#[test]
+fn numbers_in_other_scripts_are_read_whole() {
+    check(
+        Lang::Chinese,
+        &[
+            ("删除超过三十天的PDF", "OlderThan=30 days; Type=.pdf; trash"),
+            ("删除一百天前的PDF", "OlderThan=100 days; Type=.pdf; trash"),
+            ("删除超过３０天的ＰＤＦ", "OlderThan=30 days; Type=.pdf; trash"),
+            ("删除大于一百MB的PDF", "LargerThan=100 MB; Type=.pdf; trash"),
+            ("删除大于100兆的视频", "LargerThan=100 MB; Type=videos; trash"),
+        ],
+    );
+    check(
+        Lang::Japanese,
+        &[
+            ("十五日より古いPDFを削除", "OlderThan=15 days; Type=.pdf; trash"),
+            ("１．５ＧＢより大きい動画を削除", "LargerThan=1500 MB; Type=videos; trash"),
+        ],
+    );
+    check(
+        Lang::Hindi,
+        &[
+            ("३० दिन से पुरानी PDF हटाएँ", "OlderThan=30 days; Type=.pdf; trash"),
+            ("तीस दिन से पुरानी PDF हटाएँ", "OlderThan=30 days; Type=.pdf; trash"),
+            ("१०० एमबी से बड़े वीडियो हटाएँ", "LargerThan=100 MB; Type=videos; trash"),
+        ],
+    );
+}
