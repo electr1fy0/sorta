@@ -225,14 +225,6 @@ impl Ui {
     }
 }
 
-impl Drop for Ui {
-    fn drop(&mut self) {
-        let home = self.downloads.parent().map(Path::to_path_buf).unwrap_or_default();
-        assert!(home.starts_with(std::env::temp_dir()));
-        std::fs::remove_dir_all(home).ok();
-    }
-}
-
 #[test]
 fn nothing_is_read_before_a_folder_is_chosen() {
     let ui = Ui::new();
@@ -467,9 +459,7 @@ fn a_folder_is_sorted_and_put_back() {
 #[test]
 fn a_result_says_what_stayed_and_what_was_unticked_stays_unticked() {
     let mut ui = Ui::new();
-    let home = ui.downloads.parent().unwrap().to_path_buf();
     ui.rt.update(|app, _| scenes::ALL.iter().find(|scene| scene.0 == "some-stayed").unwrap().1(app));
-    std::fs::remove_dir_all(home).unwrap();
     ui.downloads = ui.app().folder.path.clone();
     ui.wait();
     let said = ui.app().folder.finished.as_ref().unwrap().sentence();
@@ -842,7 +832,6 @@ fn watching_carries_on_when_a_folder_comes_back() {
     std::fs::write(folder.join("later.pdf"), "later").unwrap();
     std::thread::sleep(Duration::from_secs(2));
     assert!(folder.join("later.pdf").exists());
-    std::fs::remove_dir_all(folder.parent().unwrap()).ok();
 }
 
 #[test]
@@ -1953,6 +1942,16 @@ fn a_project_opens_only_on_purpose() {
 }
 
 #[test]
+fn replacing_a_demo_removes_its_temporary_home() {
+    let mut app = scenes::demo();
+    let home = app.scene_home.as_ref().unwrap().path().to_owned();
+    assert!(home.exists());
+    scenes::open(&mut app);
+    assert!(!home.exists());
+    assert!(app.home.exists());
+}
+
+#[test]
 fn every_control_has_a_name_for_screen_readers() {
     use rune::a11y::Role;
     let windows = scenes::ALL.iter().flat_map(|scene| [(scene, view as fn(&_, &mut _) -> _), (scene, arrivals::view)]);
@@ -1960,11 +1959,6 @@ fn every_control_has_a_name_for_screen_readers() {
         let mut ui = Ui::showing(scenes::demo(), view);
         ui.rt.update(|app, _| prepare(app));
         ui.wait();
-        // A scene may bring its own folders, which are removed at the end. The practice folder lies
-        // inside the data of the folders that were there before.
-        if ui.app().lesson.is_none() {
-            ui.downloads = ui.app().settings.folders[0].path.clone();
-        }
         for (_, node) in &ui.rt.accessibility_tree().nodes {
             if matches!(node.role(), Role::Button | Role::CheckBox | Role::TextInput) {
                 let named = node.label().is_some_and(|label| !label.is_empty()) || !node.labelled_by().is_empty();
@@ -2660,9 +2654,7 @@ fn renamed_files_are_sorted_again_only_if_someone_switches_it_on() {
 /// The window with Downloads, Desktop, Documents and Photos in the sidebar. Photos has no rules yet.
 fn with_several_folders() -> Ui {
     let mut ui = Ui::new();
-    let unused = ui.downloads.parent().unwrap().to_path_buf();
     ui.rt.update(|app, _| scenes::three_folders(app));
-    std::fs::remove_dir_all(unused).unwrap();
     ui.downloads = ui.app().settings.folders[0].path.clone();
     ui.wait();
     ui
