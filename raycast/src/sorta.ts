@@ -41,7 +41,14 @@ export type Said =
     }
   | { status: "preview"; folders: Preview[]; failed: Failed[]; rule: { name?: string[][] } };
 
-export type Applied = { id: string; root: string; summary: string; changes: Change[]; skipped: Skipped[] };
+export type Applied = {
+  id: string;
+  root: string;
+  summary: string;
+  changes: Change[];
+  skipped: Skipped[];
+  notes?: Skipped[];
+};
 
 export type Past = {
   id: string;
@@ -147,11 +154,11 @@ export async function apply(tokens: string[], only?: string[]): Promise<{ folder
   return "folders" in done ? done : { folders: [done], failed: [] };
 }
 
-/** Takes changes back, the last one first. */
-export async function undo(ids: string[]): Promise<Applied[]> {
-  const done: Applied[] = [];
-  for (const id of ids) {
-    done.push(await sorta<Applied>(["undo", "--id", id, "--yes"]));
+/** A fully skipped undo returns a preview instead of an applied record. */
+export async function undo(id: string): Promise<Applied> {
+  const result = await sorta<Applied | Preview>(["undo", "--id", id, "--yes"]);
+  if ("token" in result) {
+    throw new Error(result.skipped[0]?.reason ?? "Nothing to undo");
   }
-  return done;
+  return result;
 }

@@ -3,7 +3,7 @@ import { showFailureToast } from "@raycast/utils";
 import { homedir } from "node:os";
 import { useState } from "react";
 import { Change, Failed, Preview, apply, undo } from "./sorta";
-import { count, full, goes, label, name, outcome, parent, picked } from "./words";
+import { count, full, goes, label, name, outcome, parent, picked, undoable, undoFolders } from "./words";
 
 /** More lines than this make the list slow, and nobody reads them. */
 const SHOWN = 300;
@@ -19,19 +19,25 @@ async function go(previews: Preview[], toggled: ReadonlySet<string>, done: () =>
     toast.style = Toast.Style.Success;
     toast.title = title;
     toast.message = message;
-    toast.primaryAction = {
-      title: "Undo",
-      shortcut: { macOS: { modifiers: ["cmd"], key: "z" }, Windows: { modifiers: ["ctrl"], key: "z" } },
-      onAction: async () => {
-        try {
-          const back = outcome(await undo(folders.map((folder) => folder.id)));
-          // No `done` here: it ran after sorting, and can pop the screen a second time.
-          await showToast({ style: Toast.Style.Success, ...back });
-        } catch (error) {
-          await showFailureToast(error, { title: "Couldn’t undo that" });
-        }
-      },
-    };
+    const records = undoable(folders);
+    if (records.length)
+      toast.primaryAction = {
+        title: "Undo",
+        shortcut: { macOS: { modifiers: ["cmd"], key: "z" }, Windows: { modifiers: ["ctrl"], key: "z" } },
+        onAction: async () => {
+          try {
+            const back = await undoFolders(records, undo);
+            // No `done` here: it ran after sorting, and can pop the screen a second time.
+            await showToast({
+              style: back.failed ? Toast.Style.Failure : Toast.Style.Success,
+              title: back.title,
+              message: back.message,
+            });
+          } catch (error) {
+            await showFailureToast(error, { title: "Couldn’t undo that" });
+          }
+        },
+      };
     done();
   } catch (error) {
     await showFailureToast(error, { title: "Nothing was sorted" });

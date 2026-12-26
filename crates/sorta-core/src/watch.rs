@@ -496,7 +496,9 @@ impl Watch {
         self.known.retain(|name| {
             // The rules may say to ignore it now, or it may be in the cloud.
             let here = present.contains(name.as_str()) || stat(&paths::on_disk(root, name)).is_ok();
-            let long = gone.get(name).is_some_and(|since| now - *since >= settle);
+            // A delayed scan after an editor swapped in a replacement cannot prove
+            // the name stayed absent. Require another observation of absence.
+            let long = !here && gone.get(name).is_some_and(|since| now - *since >= settle);
             if long || here {
                 gone.remove(name);
             } else {
@@ -1063,23 +1065,28 @@ mod tests {
         // Many apps write a new file and then swap it in. Some take the old one away first.
         fs::remove_file(t.root.join("old.pdf")).unwrap();
         fs::write(t.root.join("no rule wants.this"), "other").unwrap();
+        t.watch.look_now();
         t.look();
         fs::write(t.root.join("old.pdf"), "old, but edited").unwrap();
-        for _ in 0..3 {
-            assert_eq!(t.look(), 0);
-            sleep(60);
-        }
+        // Simulate a delayed next scan without slowing down the save itself.
+        *t.watch.gone.get_mut("old.pdf").unwrap() -= Duration::from_secs(1);
+        t.watch.look_now();
+        assert_eq!(t.look(), 0);
+        assert!(t.watch.known.contains("old.pdf"));
         assert!(t.root.join("old.pdf").exists());
 
         // Once it is really gone, a file with its name is a new one.
         fs::remove_file(t.root.join("old.pdf")).unwrap();
+        t.watch.look_now();
         t.look();
-        sleep(60);
+        *t.watch.gone.get_mut("old.pdf").unwrap() -= Duration::from_secs(1);
+        t.watch.look_now();
         t.look();
+        assert!(!t.watch.known.contains("old.pdf"));
+        t.watch.pace = HURRY;
         fs::write(t.root.join("old.pdf"), "new").unwrap();
-        t.look();
-        sleep(60);
-        assert_eq!(t.look(), 1);
+        t.watch.look_now();
+        assert_eq!(t.look() + t.look(), 1);
     }
 
     #[test]

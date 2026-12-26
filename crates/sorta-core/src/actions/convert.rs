@@ -54,8 +54,17 @@ pub(crate) fn write(
     before_publish: impl FnOnce(&Path) -> io::Result<super::Made>,
 ) -> Result<super::Made, Error> {
     let temp = to.with_file_name(format!("{temp_name}.{}", format.ending()));
+    #[cfg(unix)]
+    drop(super::create_private(&temp).map_err(Error::Disk)?);
     let written = sorta_convert::convert(from, &temp, format).map_err(Error::Unreadable).and_then(|()| {
         keep_details(from, &temp);
+        #[cfg(unix)]
+        {
+            use std::os::unix::fs::PermissionsExt;
+            // External encoders can replace the temporary file.
+            let mode = from.metadata().map_err(Error::Disk)?.permissions().mode() & 0o600;
+            fs::set_permissions(&temp, fs::Permissions::from_mode(mode)).map_err(Error::Disk)?;
+        }
         let made = before_publish(&temp).map_err(Error::Disk)?;
         rename_new(&temp, to).map_err(Error::Disk)?;
         Ok(made)

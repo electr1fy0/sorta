@@ -113,12 +113,12 @@ pub(crate) fn is_still(records: &[Record], record: &Record, op: &Operation, path
     }
     // v0.7.0 noted next to nothing.
     let unknown = before.inode == 0 && before.mod_time == 0;
-    if unknown || same_number(before, moved, &now) || same_stamp(before, &now) {
+    if unknown || same_number(before, moved, &now) {
         return true;
     }
     // Nobody edits a file in the Trash.
     if op.kind == Kind::Trash {
-        return false;
+        return same_stamp(before, &now);
     }
     let is_other = |other: &Record| {
         other.id != record.id
@@ -142,7 +142,8 @@ pub(crate) fn is_still(records: &[Record], record: &Record, op: &Operation, path
     }
     // A Mac and Windows keep the first date when an app saves a file. This comes last, because Windows also gives
     // it to any new file that takes the name of one that left within seconds.
-    before.created != 0 && before.created == now.created || now.mod_time >= moved
+    // Matching timestamps can survive a copy. Only trust them after looking for the original.
+    same_stamp(before, &now) || before.created != 0 && before.created == now.created || now.mod_time >= moved
 }
 
 /// Whether the old file is next to the new one as `name~` or `name.bak`, which is how some editors save.

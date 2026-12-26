@@ -409,7 +409,14 @@ fn watching_is_up_to_the_app() {
 
     assert_eq!(bench.ok(&["watch", "."])["watching"], true);
     assert_eq!(bench.ok(&["watch"])["folders"][0]["watching"], true);
-    bench.ok(&["unwatch", "."]);
+    let mut paused: Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    paused["paused"] = true.into();
+    std::fs::write(&settings, paused.to_string()).unwrap();
+    assert_eq!(bench.ok(&["unwatch", ".", "--dry-run"])["changed"], false);
+    assert_eq!(bench.ok(&["unwatch", "."])["changed"], true);
+    let saved: Value = serde_json::from_slice(&std::fs::read(&settings).unwrap()).unwrap();
+    assert_eq!(saved["folders"][0]["automatic"], false);
+    assert_eq!(bench.ok(&["unwatch", "."])["changed"], false);
     assert_eq!(bench.ok(&["watch"])["folders"][0]["watching"], false);
 }
 
