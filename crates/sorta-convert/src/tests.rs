@@ -46,8 +46,9 @@ fn a_heic_becomes_a_jpeg_and_a_png() {
     let (dir, png) = folder("half.png");
     std::fs::write(&png, PICTURE).unwrap();
     let heic = dir.path().join("half.heic");
-    let made = std::process::Command::new("sips").args(["-s", "format", "heic"]).arg(&png).arg("--out").arg(&heic);
-    assert!(made.output().unwrap().status.success() && heic.exists());
+    let mut sips = std::process::Command::new("sips");
+    let made = sips.args(["-s", "format", "heic"]).arg(&png).arg("--out").arg(&heic).output().unwrap();
+    assert!(made.status.success() && heic.exists());
     for format in Format::ALL {
         let out = dir.path().join(format!("out.{}", format.ending()));
         convert(&heic, &out, format).unwrap();

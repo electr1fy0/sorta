@@ -757,6 +757,17 @@ fn rule_sentence(app: &mut App) {
     say(app, "screenshots older than a week to Trash");
 }
 
+fn rule_convert(app: &mut App) {
+    say(app, "convert heic to jpg and move to Pictures");
+    // The first answer is the one from before these words.
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    while !app.rule.is_fresh && std::time::Instant::now() < deadline {
+        app.receive();
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    draw_pictures(app);
+}
+
 fn rule_sentence_unsure(app: &mut App) {
     say(app, "old pdfs and images to Ima");
 }
@@ -1309,6 +1320,7 @@ pub const ALL: &[Scene] = &[
     ("jump-panel-empty", panel_empty),
     ("jump-panel", panel),
     ("rule-sentence", rule_sentence),
+    ("rule-convert", rule_convert),
     ("rule-sentence-unsure", rule_sentence_unsure),
     ("switched-off", switched_off),
     ("back-now", back_now),
