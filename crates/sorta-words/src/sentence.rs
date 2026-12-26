@@ -67,7 +67,14 @@ pub(crate) enum Tag {
     ConvertTo,
     /// `convert`, which needs a `to` after the files.
     Convert,
+    /// `compress`, with or without a folder for the zip.
+    Compress,
+    CompressTo,
+    /// Files that stay as they are.
+    Leave,
     Label,
+    /// A tag to take off.
+    Untag,
     RenameTo,
     /// `rename`, which needs a `to` after the files.
     Rename,
@@ -223,6 +230,11 @@ pub struct Said {
     /// What pictures are turned into.
     pub convert: Option<Format>,
     pub tags: Option<String>,
+    /// Finder tags to take off.
+    pub untags: Option<String>,
+    pub compress: bool,
+    /// The files stay as they are, and no rule below gets them.
+    pub leave: bool,
     pub rename: Option<String>,
     pub replace: Option<(String, String)>,
     pub clean: bool,
@@ -237,6 +249,9 @@ impl Said {
             || self.copy_to.is_some()
             || self.convert.is_some()
             || self.tags.is_some()
+            || self.untags.is_some()
+            || self.compress
+            || self.leave
             || self.rename.is_some()
             || self.replace.is_some()
             || self.clean
@@ -276,25 +291,28 @@ impl Said {
         });
         let folder = folder.filter(|_| !self.trash).unwrap_or_default();
         let mut names = Recipe::default();
-        if !self.trash {
+        if !self.trash && !self.compress {
             let replace = self.replace.clone().map(|(find, with)| Replace { find, with, regex: false });
             let pattern = self.rename.as_deref().map(Pattern::parse).transpose()?;
             names = Recipe { clean: self.clean, replace, pattern, case: self.case, files: None };
         }
         let tags = self.tags.iter().flat_map(|tags| split_words(tags)).map(str::to_owned);
         let tags: Vec<String> = tags.filter(|_| HAS_TAGS && !self.trash).collect();
+        let untags = self.untags.iter().flat_map(|tags| split_words(tags)).map(str::to_owned);
+        let untags: Vec<String> = untags.filter(|_| HAS_TAGS && !self.trash).collect();
         let copy_to = self.copy_to.clone().filter(|_| !self.folders);
         let convert = self.convert.filter(|_| !self.folders && !self.trash);
         // New names, tags and new kinds alone leave files where they are.
-        let changes = !names.changes_nothing() || !tags.is_empty() || convert.is_some();
-        let stay = !self.trash && folder.is_empty() && copy_to.is_none() && changes;
+        let changes = !names.changes_nothing() || !tags.is_empty() || !untags.is_empty() || convert.is_some();
+        let stay = self.leave || !self.trash && !self.compress && folder.is_empty() && copy_to.is_none() && changes;
         if !stay && !self.trash && folder.is_empty() {
             return Err(Error::new("invalid_config", t!("choose a folder for these files")));
         }
-        let also = Extras { convert, copy_to, run: None, tags };
+        let also = Extras { convert, copy_to, run: None, tags, untags };
         Rule {
             folder,
             trash: self.trash,
+            compress: self.compress,
             stay,
             subfolders: self.subfolders.unwrap_or(true) && !self.folders,
             folders: self.folders,
@@ -310,9 +328,15 @@ impl Said {
     /// Whether a rule can have all of it.
     fn fits_together(&self) -> bool {
         let renames = self.rename.is_some() || self.replace.is_some() || self.clean || self.case.is_some();
+        let tags = self.tags.is_some() || self.untags.is_some();
+        // Files that stay as they are have nothing else happen to them.
+        let others = Said { leave: false, ..self.clone() };
+        if self.leave && others.acts() || self.compress && (self.trash || self.folders || self.convert.is_some() || renames || tags) {
+            return false;
+        }
         self.lines.iter().all(|(ask, _)| ask.fits(self.folders) || matches!(ask, Ask::Tagged | Ask::NotTagged))
             && !(self.folders && (self.copy_to.is_some() || self.convert.is_some()))
-            && !(self.trash && (renames || self.convert.is_some() || self.tags.is_some() || self.split.is_some()))
+            && !(self.trash && (renames || self.convert.is_some() || tags || self.split.is_some()))
     }
 }
 
@@ -327,7 +351,10 @@ pub enum What {
     CopyTo(String),
     ConvertTo(Format),
     Trash,
+    Compress,
+    Leave,
     TagWith(String),
+    Untag(String),
     RenameTo(String),
     Replace(String, String),
     Clean,
@@ -1331,6 +1358,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                                 | Tag::Tagged
                                 | Tag::NotTagged
                                 | Tag::Label
+                                | Tag::Untag
                                 | Tag::Mostly => words_after(&pieces, here),
                                 _ => taken_after(&pieces, here),
                             },
@@ -1347,7 +1375,7 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                 let mut understood = true;
                 let ruled = not.is_some() && !matches!(found.tag, Tag::Filler | Tag::And | Tag::Or | Tag::Not);
                 match found.tag {
-                    Tag::Label | Tag::Tagged | Tag::NotTagged if !tags => understood = false,
+                    Tag::Label | Tag::Untag | Tag::Tagged | Tag::NotTagged if !tags => understood = false,
                     Tag::Filler => {
                         reading.talks = true;
                         used[here] = true;
@@ -1475,6 +1503,20 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                         None => understood = false,
                     },
                     Tag::Trash if said.folder.is_none() => said.trash = true,
+                    Tag::Compress => said.compress = true,
+                    Tag::Leave => said.leave = true,
+                    Tag::Untag => match free.clone().filter(|_| said.untags.is_none()) {
+                        Some(tag) => said.untags = Some(tag),
+                        None => understood = false,
+                    },
+                    Tag::CompressTo => match free.clone().filter(|_| said.folder.is_none() && !said.trash) {
+                        Some(folder) => {
+                            said.compress = true;
+                            said.folder = Some(folder.trim_end_matches(['.', '。']).to_owned());
+                            to_ends = Some(took.end.max(here + 1));
+                        }
+                        None => understood = false,
+                    },
                     Tag::Rename => {
                         renaming = Some(here);
                         lead = Some(found.at.start);
@@ -1602,6 +1644,13 @@ fn read_once(text: &str, lang: Lang, tags: bool, known: &Known) -> Reading {
                         whats.push(What::Trash);
                     }
                     let new = |now: &Option<String>, was: &Option<String>| now.clone().filter(|_| now != was);
+                    if said.compress && !before.compress {
+                        whats.push(What::Compress);
+                    }
+                    if said.leave && !before.leave {
+                        whats.push(What::Leave);
+                    }
+                    whats.extend(new(&said.untags, &before.untags).map(What::Untag));
                     whats.extend(new(&said.folder, &before.folder).map(What::MoveTo));
                     whats.extend(new(&said.copy_to, &before.copy_to).map(What::CopyTo));
                     if said.convert != before.convert {
@@ -1762,9 +1811,9 @@ fn screenshot_names(lang: Lang) -> String {
 pub fn unfinished(text: &str) -> Option<(Slot, usize)> {
     let langs = Known::new(language(), &[]).langs;
     let slot = |tag: Tag| match tag {
-        Tag::To | Tag::CopyTo => Some(Slot::Folder),
+        Tag::To | Tag::CopyTo | Tag::CompressTo => Some(Slot::Folder),
         Tag::From | Tag::NotFrom => Some(Slot::Site),
-        Tag::Label | Tag::Tagged | Tag::NotTagged => Some(Slot::Tag),
+        Tag::Label | Tag::Untag | Tag::Tagged | Tag::NotTagged => Some(Slot::Tag),
         _ => None,
     };
     let mut found = None;

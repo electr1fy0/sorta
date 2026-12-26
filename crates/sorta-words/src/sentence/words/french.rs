@@ -86,6 +86,10 @@ pub(super) const LEXICON: Lexicon = Lexicon {
             "convertir en {}|convertis en {}|convertissez en {}|les convertir en {}|et convertir en {}|et les convertir en {}|en {}",
         ),
         (Tag::Convert, "convertir|convertis|convertissez|transforme|transformer"),
+        (Tag::CompressTo, "compresser dans {}|compresse dans {}|compressez dans {}|zipper dans {}"),
+        (Tag::Compress, "compresser|compresse|compressez|zipper"),
+        (Tag::Leave, "laisser|laisse|laissez|ne pas déplacer|ne pas toucher|en place|sur place"),
+        (Tag::Untag, "retirer le tag {}|retire le tag {}|enlever l’étiquette {}|enlever l'étiquette {}|supprimer le tag {}"),
         (Tag::Label, "taguer comme {}|étiqueter {}|ajouter le tag {}|ajouter l’étiquette {}"),
         (
             Tag::To,
