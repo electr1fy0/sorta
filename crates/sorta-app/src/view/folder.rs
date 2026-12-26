@@ -313,10 +313,18 @@ fn line(app: &App, i: usize, k: &Kit) -> El {
             }
         }
         Row::Change(op) if plan.mode == Mode::Rename => {
-            let op = &plan.operations[*op];
-            let check = Checkbox::new(!folder.unchecked.contains(&op.id)).label(describe(op)).hide_label().build(k);
+            let i = *op;
+            let op = &plan.operations[i];
+            let check = Checkbox::new(!folder.unchecked.contains(&op.id))
+                .label(describe(op))
+                .hide_label()
+                .on_toggle(move |app: &mut App| app.check(&[i]))
+                .build(k)
+                .key(format!("check:{}", op.source))
+                .tab_index(-1);
             let picture = files::thumbnail(app, k, &op.source);
             files::line(app, k, &line.key(plan), &op.source, base().child(rename::line(k, op, picture, check)))
+                .on_key(files::on_return(move |app: &mut App| app.check(&[i])))
         }
         Row::Change(op) => {
             let i = *op;

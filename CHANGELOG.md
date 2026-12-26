@@ -4,6 +4,9 @@
 
 ### Fixed
 
+- A file that stays open for a while no longer makes watching wait longer and longer for it.
+- Reading a renamed folder's history can't overwrite a change that is being made at that moment.
+- Turning off or deleting a rule that is already gone no longer crashes the app, and new names can be unticked one by one.
 - "Install the command" on a Mac adds its line to `~/.zprofile` without rewriting the rest of the file.
 - `sorta templates use` no longer allows a template's commands by itself.
 - A HEIC picture that Windows reads as empty is not converted, so the original stays.

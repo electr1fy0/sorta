@@ -2104,14 +2104,22 @@ impl App {
     }
 
     pub fn switch_rule(&mut self, index: usize, on: bool) {
-        if let Err(e) = self.save_rules(|config| config.rules[index].off = !on) {
+        // The list on screen can be older than the file, which something else may have changed.
+        let result = self.save_rules(|config| {
+            if let Some(rule) = config.rules.get_mut(index) {
+                rule.off = !on;
+            }
+        });
+        if let Err(e) = result {
             self.rules.error = Some(sentence(&e));
         }
     }
 
     pub fn delete_rule(&mut self, index: usize) {
         let result = self.save_rules(|config| {
-            config.rules.remove(index);
+            if index < config.rules.len() {
+                config.rules.remove(index);
+            }
         });
         if let Err(e) = result {
             self.rules.error = Some(sentence(&e));

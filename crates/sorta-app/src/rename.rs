@@ -169,7 +169,9 @@ impl NameField {
                 && let Some(label) = piece_label(&block, self.kind)
             {
                 self.edit.replace_with_pill(start..end, block, &label);
-                from = start + label.len();
+                // The editor can change what it was given, so the piece says where it ends.
+                let piece = self.edit.pills().find(|(range, _)| range.contains(&start)).map(|(range, _)| range.end);
+                from = piece.unwrap_or(self.edit.text.len());
                 self.typed.clone_from(&before);
             }
         }
