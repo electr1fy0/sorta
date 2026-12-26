@@ -1,6 +1,24 @@
 # Changes
 
-## Unreleased
+## 0.19.0
+
+Rules can leave files alone, compress them, convert pictures and remove Finder tags.
+
+### Added
+
+- A rule can **leave files alone**: what fits stays as it is, and the rules below don't get it, as in "leave pdfs newer than 3 days alone". Use `--leave` on the command line.
+- A rule can **compress** files into a zip, such as one a year for everything older than that: "compress files older than a year into Archive/{year}". The files go to the Trash, and **Undo** brings them back and takes them out of the zip. Use `--compress`.
+- A rule can **convert** HEIC, PNG, JPG, TIFF, BMP and WebP pictures to JPG or PNG. The first picture goes to the Trash, and **Undo** brings it back. You can also type it, as in "convert heic to jpg", or use `--convert jpg`. HEIC needs extra software on Windows and Linux.
+- A rule can **remove a Finder tag**, as in "remove the tag Urgent from pdfs". Use `--remove-tag`.
+- **History** names the rule that moved each file, and a click opens it. When one rule moved all the files of a folder, the folder's line names it once. Changes made before this don't say which rule it was.
+
+### Changed
+
+- **Never touch** shows each entry as a tag you can remove, with **Choose files…** and **Choose folder…** beside typing. It sits above the rules.
+- An opened change in **History** shows the folders that files went to, closed, with the same blue folders as the rest of the app. Open one to see its files. A change across several folders lists them under each folder's name.
+- Going back in time has its own icon, and **All folders** shows an arrow where files go.
+- **New rule** on a folder without rules stands out more.
+- **General** is at the top of **Settings**.
 
 ### Fixed
 
@@ -20,6 +38,7 @@
 - **Stopping…** after **Cancel** is in your language.
 - `sorta why` answers as `sort` does about files in subfolders, files that go with another one, and hidden files.
 - `sorta move`, `say` and `apply` say which files and folders they left out, `apply --only` refuses an unknown ID, and `sorta rules list` quotes flags so a shell takes them as they are.
+- **Redo** puts tags back on files.
 
 ## 0.18.0
 
