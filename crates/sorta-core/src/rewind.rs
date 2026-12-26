@@ -4,7 +4,7 @@
 //! moving anything: each undo is planned on a [`Disk`] on which the later ones have happened already, with
 //! the same checks. So looking at another moment is only reading the answer.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
 use std::path::{Path, PathBuf};
 
 use jiff::Timestamp;
@@ -21,7 +21,8 @@ const LOOSE: usize = 20_000;
 #[derive(Debug, Default)]
 pub(crate) struct Disk {
     /// What is at a path: the file or folder that is at another one now, or nothing.
-    moved: HashMap<PathBuf, Option<PathBuf>>,
+    /// In the order of their parts, so what is in a folder comes right after it.
+    moved: BTreeMap<PathBuf, Option<PathBuf>>,
 }
 
 impl Disk {
@@ -47,6 +48,19 @@ impl Disk {
             .iter()
             .map(|(trashed, from, _)| trashed.clone().or_else(|| from.as_ref().and_then(|from| self.real(from))))
             .collect();
+        // What was moved inside a folder before goes along with it.
+        let mut carried = Vec::new();
+        for (_, from, to) in &moves {
+            let Some(from) = from else { continue };
+            let inside = self.moved.range(from.clone()..).take_while(|(path, _)| path.starts_with(from));
+            for (path, real) in inside.filter(|(path, _)| *path != from) {
+                let rest = path.strip_prefix(from).unwrap_or(path);
+                carried.push((path.clone(), to.join(rest), real.clone()));
+            }
+        }
+        for (path, ..) in &carried {
+            self.moved.remove(path);
+        }
         for (_, from, _) in &moves {
             if let Some(from) = from {
                 self.moved.insert(from.clone(), None);
@@ -55,6 +69,7 @@ impl Disk {
         for ((_, _, to), real) in moves.into_iter().zip(found) {
             self.moved.insert(to, real);
         }
+        self.moved.extend(carried.into_iter().map(|(_, path, real)| (path, real)));
     }
 }
 
@@ -518,5 +533,32 @@ mod tests {
         }
         let past = t.look();
         assert_eq!((past.stops.len(), past.stops[0].moved, past.stops[0].ids.len()), (1, 3, 3));
+    }
+
+    #[test]
+    fn a_new_folder_under_the_name_of_a_moved_one_stays() {
+        let t = setup();
+        let rules = "rules:\n  - {folder: Old, fit: folders, keywords: [trip]}";
+        t.sorta.save_config(&t.sorta.global_config_path(), rules).unwrap();
+        t.write("trip/a.txt", "a");
+        let request = Request { root: t.root.clone(), ..Request::default() };
+        let plan = t.sorta.plan_sort(&request, &Job::default()).unwrap();
+        let record = t.sorta.apply(&plan, None, &Job::default()).unwrap();
+        std::thread::sleep(std::time::Duration::from_millis(30));
+        fs::remove_dir_all(t.root.join("Old/trip")).unwrap();
+        t.write("Old/trip/other.txt", "someone else's");
+        let undo = t.sorta.undo_plan(&record.id).unwrap();
+        assert!(undo.operations.is_empty(), "{:?}", undo.operations);
+    }
+
+    #[test]
+    fn what_moved_inside_a_folder_goes_along_with_it() {
+        let mut disk = Disk::default();
+        let path = |text: &str| Some(PathBuf::from(text));
+        disk.apply(vec![(None, path("/r/a/new"), PathBuf::from("/r/a/old"))]);
+        disk.apply(vec![(None, path("/r/a"), PathBuf::from("/r/b"))]);
+        assert_eq!(disk.real(Path::new("/r/b/old")), path("/r/a/new"));
+        assert_eq!(disk.real(Path::new("/r/b/new")), None);
+        assert_eq!(disk.real(Path::new("/r/a/old")), None);
     }
 }

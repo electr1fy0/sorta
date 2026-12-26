@@ -107,9 +107,9 @@ pub(crate) fn same_number(before: &Fingerprint, moved: i64, now: &Fingerprint) -
 /// that someone put another one there.
 pub(crate) fn is_still(records: &[Record], record: &Record, op: &Operation, path: &Path, found: &Stat) -> bool {
     let (before, now, moved) = (&op.fingerprint, Fingerprint::from(found), nanoseconds(record));
-    // What is in a folder changes all the time, so only its number says which one it is.
+    // What is in a folder changes all the time, so only its number and age say which one it is.
     if op.folder {
-        return before.inode == now.inode;
+        return same_number(before, moved, &now);
     }
     // v0.7.0 noted next to nothing.
     let unknown = before.inode == 0 && before.mod_time == 0;
