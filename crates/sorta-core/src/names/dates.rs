@@ -31,8 +31,9 @@ fn regex(source: &str) -> Regex {
     Regex::new(source).expect("a valid regex")
 }
 
-const MONTH: &str =
-    "(?<month>jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)(?:uary|ruary|ch|il|e|y|ust|tember|t|ober|ember)?";
+/// A month, in full or cut short. Its first three letters tell which.
+const MONTH: &str = "(?<month>jan(?:uary)?|feb(?:ruary)?|mar(?:ch)?|apr(?:il)?|may|june?|july?|aug(?:ust)?|\
+                     sep(?:t(?:ember)?)?|oct(?:ober)?|nov(?:ember)?|dec(?:ember)?)";
 
 static DATES: LazyLock<[Regex; 5]> = LazyLock::new(|| {
     [
@@ -57,7 +58,8 @@ static TIME: LazyLock<Regex> = LazyLock::new(|| {
         r"(?<h>\d\d?)[-_.:](?<min>\d\d)[-_.:](?<s>\d\d)|",
         r"(?<h2>\d\d?)[.:](?<min2>\d\d)|",
         r"(?<h3>\d\d)(?<min3>\d\d)(?<s3>\d\d))",
-        r"(?: ?(?<half>[ap])m)?"
+        // Macs put a narrow space before AM and PM.
+        r"(?:[ \x{a0}\x{202f}]?(?<half>[ap])m)?"
     ))
 });
 
@@ -67,7 +69,7 @@ fn number(captures: &Captures, names: &[&str]) -> Option<i8> {
 
 fn month(name: &str) -> Option<i8> {
     const NAMES: &str = "janfebmaraprmayjunjulaugsepoctnovdec";
-    NAMES.find(&name.to_lowercase()).map(|at| (at / 3 + 1) as i8)
+    NAMES.find(&name.get(..3)?.to_lowercase()).map(|at| (at / 3 + 1) as i8)
 }
 
 fn is_word_edge(text: &str, range: &Range<usize>, inside: fn(char) -> bool) -> bool {
@@ -97,12 +99,20 @@ fn read_date(captures: &Captures) -> Option<Date> {
 
 fn read_time(rest: &str) -> Option<(usize, Time, bool)> {
     let found = TIME.captures(rest)?;
-    let end = found.get(0)?.end();
+    let mut end = found.get(0)?.end();
+    let mut half = found.name("half");
+    // The `am` of `amount` is not a time of day.
+    if half.is_some() && rest[end..].starts_with(char::is_alphabetic) {
+        let digits =
+            found.iter().skip(1).flatten().filter(|one| one.as_str().starts_with(|c: char| c.is_ascii_digit()));
+        end = digits.map(|one| one.end()).max()?;
+        half = None;
+    }
     if rest[end..].starts_with(|c: char| c.is_ascii_digit()) {
         return None;
     }
     let mut hour = number(&found, &["h", "h2", "h3"])?;
-    match found.name("half").map(|half| half.as_str().to_lowercase()) {
+    match half.map(|half| half.as_str().to_lowercase()) {
         Some(half) if (1..=12).contains(&hour) => hour = hour % 12 + if half == "p" { 12 } else { 0 },
         Some(_) => return None,
         None => {}
@@ -189,5 +199,16 @@ mod tests {
         }
         assert_eq!(dates("2026-12-22 1030 units"), ["2026-12-22"]);
         assert_eq!(dates("2026-01-02 to 2026-01-05"), ["2026-01-02", "2026-01-05"]);
+    }
+
+    #[test]
+    fn am_and_pm_are_read_only_as_themselves() {
+        assert_eq!(dates("Screenshot 2026-12-02 at 5.40.12\u{202f}PM"), ["2026-12-02 17.40.12"]);
+        let text = "2026-12-02 12.30 amount";
+        assert_eq!(&text[find(text)[0].range.clone()], "2026-12-02 12.30");
+        assert_eq!(dates(text), ["2026-12-02 12.30"]);
+        assert_eq!(dates("mare 22 2026"), [""; 0]);
+        assert_eq!(dates("22 Janust 2026"), [""; 0]);
+        assert_eq!(dates("Sept 3 2026 and 4 january 2026"), ["2026-09-03", "2026-01-04"]);
     }
 }
