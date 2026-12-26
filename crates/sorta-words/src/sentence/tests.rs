@@ -969,3 +969,22 @@ fn sizes_are_read_with_both_separators_and_as_french_writes_them() {
         ],
     );
 }
+
+#[test]
+fn everything_keeps_what_narrows_it() {
+    // `the rest`, said after what is kept, once trashed the kept files too.
+    for text in [
+        "keep PDFs and trash the rest",
+        "keep the PDFs, trash everything else",
+        "trash everything else but keep PDFs",
+        "trash everything except PDFs",
+        "trash PDFs older than a year, everything",
+        "older than a year, trash everything",
+        "keep invoices and trash everything",
+    ] {
+        let rule = read_in(text, Lang::English, true, &[]).said.rule().unwrap();
+        let catch_all = format!("{:?}", rule.words).contains("CatchAll");
+        let narrowed = !rule.words.is_empty() && !catch_all || rule.only_if != Default::default();
+        assert!(narrowed, "{text}: {rule:?}");
+    }
+}

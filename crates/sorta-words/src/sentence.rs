@@ -286,12 +286,12 @@ impl Said {
     /// The rule that says this, as the rule builder makes it from the same words.
     pub fn rule(&self) -> Result<Rule> {
         let mut asks: Vec<(Ask, String)> = Vec::new();
+        // `everything` says nothing next to what narrows it, as in `keep PDFs and trash the rest`.
+        let narrowed = self.lines.iter().any(|(ask, _)| *ask != Ask::Every);
         for (ask, text) in &self.lines {
             let ask = *ask;
-            if ask == Ask::Every {
-                asks.clear();
-            } else {
-                asks.retain(|(other, _)| *other != Ask::Every);
+            if ask == Ask::Every && narrowed {
+                continue;
             }
             let joins = matches!(ask, Ask::Type | Ask::NotType | Ask::From | Ask::NotFrom | Ask::Mostly);
             match asks.iter_mut().find(|(other, _)| *other == ask) {

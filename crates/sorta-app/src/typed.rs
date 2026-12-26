@@ -138,13 +138,17 @@ impl RuleEditor {
             }
             self.turn_to(true);
         }
+        // `everything` takes the place of what was there, but not of what the sentence narrows it with.
+        if said.lines.iter().any(|(ask, _)| *ask == Ask::Every) {
+            self.lines.clear();
+        }
+        let narrowed = said.lines.iter().any(|(ask, _)| *ask != Ask::Every);
         for (ask, text) in &said.lines {
             let ask = *ask;
-            if ask == Ask::Every {
-                self.lines.clear();
-            } else {
-                self.lines.retain(|line| line.ask != Ask::Every);
+            if ask == Ask::Every && narrowed {
+                continue;
             }
+            self.lines.retain(|line| line.ask != Ask::Every);
             let joins = matches!(ask, Ask::Type | Ask::NotType | Ask::From | Ask::NotFrom | Ask::Mostly);
             let once = !ask.takes_words();
             match self.lines.iter_mut().find(|line| line.ask == ask) {
@@ -427,6 +431,8 @@ mod tests {
             "invoices smaller than 2 MB",
             "pdfs",
             "to Trash",
+            "keep pdfs and trash the rest",
+            "everything older than a year to Old",
         ];
         for text in sentences {
             let mut reading = sentence::read_with(text, &[]);
