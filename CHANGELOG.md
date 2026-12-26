@@ -2,8 +2,16 @@
 
 ## Unreleased
 
+Sorta follows more of what Windows, Linux and Mac apps do.
+
 ### Changed
 
+- On Windows, one bar in Sorta's own color, with its icon and name, replaces the system's title bar and the File and View menus. The bar follows the dark theme.
+- On Windows, right-clicking the tray icon opens a menu with **Open Sorta** and **Quit Sorta**.
+- Right-clicking a folder in the sidebar opens a menu: **Change icon**, show the folder, or **Remove** it.
+- **Ctrl+W** closes the window on Windows and Linux. **Ctrl+Q** still does.
+- Sorta follows the system's contrast setting, including Windows contrast themes, and its text size on Windows and Linux.
+- **Settings** links to the guide, and **F1** opens it on Windows and Linux. A Mac has a Help menu, and **Enter Full Screen** in View.
 - Long file names beside a group, and in the title of a History entry, are shortened in the middle, so how they start and end still shows.
 
 ### Fixed

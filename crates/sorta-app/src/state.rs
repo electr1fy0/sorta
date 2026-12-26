@@ -332,6 +332,10 @@ pub struct App {
     pub sidebar_order: Reorder,
     /// The folder of the sidebar whose icon is being picked, and where its row was pressed.
     pub icon_picker: Option<(PathBuf, PointerPress)>,
+    /// The menu of a folder in the sidebar, and where it was asked for.
+    pub folder_menu: Option<(PathBuf, PointerPress)>,
+    /// Whether the window fills the screen, as last drawn.
+    pub full_screen: Cell<bool>,
     /// What is typed to find an icon there.
     pub icon_search: TextEdit,
     /// The papers of "All sorted".
@@ -443,6 +447,8 @@ impl App {
             shown_since: None,
             elapsed: 0.0,
             icon_picker: None,
+            folder_menu: None,
+            full_screen: Cell::new(false),
             icon_search: TextEdit::default(),
             toy: Toy::default(),
             has_fonts: false,
@@ -741,6 +747,15 @@ impl App {
         self.settings.app_icon = Some(key).filter(|key| *key != app_icon::CHOICES[0].key).map(str::to_owned);
         self.save_settings();
         app_icon::show(Some(key));
+    }
+
+    /// Writes the menus again, for what they now say about full screen.
+    pub fn name_full_screen(&mut self) {
+        if let Some(handle) = crate::tray::HANDLE.get()
+            && let Err(e) = handle.set_menu(crate::shortcuts::menu(self.full_screen.get()))
+        {
+            eprintln!("Couldn't change the menus: {e}");
+        }
     }
 
     /// Takes back what was picked for a folder's icon.

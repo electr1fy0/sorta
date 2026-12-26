@@ -1,6 +1,6 @@
 //! The icon in the menu bar or system tray. It keeps Sorta within reach after its window is closed.
-//! A click with either button opens a window with today's files and a switch for watching. On a Mac, files that
-//! are dropped on it are sorted.
+//! A click opens a window with today's files and a switch for watching. On a Mac either button does, and files that
+//! are dropped on it are sorted. On Windows and Linux the other button opens a menu.
 
 use sorta_core::t;
 use std::sync::OnceLock;
@@ -13,6 +13,7 @@ use rune::{
 };
 
 use crate::rows::{file_name, folders};
+use crate::shortcuts;
 use crate::state::App;
 use crate::system::APP_ID;
 use crate::view::arrivals;
@@ -59,18 +60,19 @@ impl MenuBar {
     }
 }
 
-/// Only for Linux, where some desktops open nothing but a menu. Elsewhere either click opens the window.
+/// The menu of the other mouse button, which Windows and Linux have for every icon there. On a Mac either click opens
+/// the window.
 fn menu() -> Vec<TrayItem> {
-    if !cfg!(target_os = "linux") {
+    if cfg!(target_os = "macos") {
         return Vec::new();
     }
     let action = |id: &str, label: &str| TrayItem::Action { id: id.into(), label: label.into(), enabled: true };
-    vec![
-        action(TODAY, t!("Today's Files")),
-        action(OPEN, t!("Open Sorta")),
-        TrayItem::Separator,
-        action(QUIT, t!("Quit Sorta")),
-    ]
+    let mut items = vec![action(OPEN, t!("Open Sorta")), TrayItem::Separator, action(QUIT, t!("Quit Sorta"))];
+    // Some Linux desktops open nothing but the menu, so the list has to be in it.
+    if cfg!(target_os = "linux") {
+        items.insert(0, action(TODAY, t!("Today's Files")));
+    }
+    items
 }
 
 fn tooltip(app: &App) -> String {
@@ -121,8 +123,8 @@ fn answer(event: TrayEvent) {
         TrayEvent::Menu(id) if id == TODAY => handle.update(|app, _| toggle_today(app)),
         TrayEvent::Menu(id) if id == OPEN => show(),
         TrayEvent::Menu(id) if id == QUIT => handle.quit(),
-        // The other mouse button. On Linux it has just opened the menu.
-        TrayEvent::MenuOpened if !cfg!(target_os = "linux") => handle.update(|app, _| toggle_today(app)),
+        // The other mouse button. Elsewhere it has just opened the menu.
+        TrayEvent::MenuOpened if cfg!(target_os = "macos") => handle.update(|app, _| toggle_today(app)),
         _ => {}
     }
 }
@@ -253,10 +255,12 @@ pub fn today(size: (f32, f32), position: Option<(i32, i32)>) -> SharedWindowSpec
         .on_key(|app: &mut App, key: &KeyEvent, tx: &mut Tx| {
             // With the menu open, it closes first.
             let escape = key.key == Key::Escape && !app.menu_bar.more;
-            if escape {
+            // As any window on Windows and Linux closes.
+            let closes = escape || cfg!(not(target_os = "macos")) && shortcuts::closes(key, tx);
+            if closes {
                 tx.close_window();
             }
-            escape
+            closes
         })
         .on_close(|app, _| {
             app.menu_bar.today = None;

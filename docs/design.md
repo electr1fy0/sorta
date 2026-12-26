@@ -419,14 +419,15 @@ is off, new files are left alone too.
 Every ten minutes it also looks for files that became old enough for a rule. In the folders that rules
 fill, it only touches files that Sorta put there.
 
-A click on the menu bar icon, with either button, opens a window with today's arrivals, one line each,
+A click on the menu bar icon (with either button on a Mac) opens a window with today's arrivals, one line each,
 and one switch for watching. A line says where the file is. Pointing at it, or reaching it with the keyboard,
 shows the time and Undo instead. Quit is in the ⋯ menu. Each folder has its own switch on its page.
 On a Mac the ⋯ menu is the system's own and the buttons are a light tint, so
 nothing solid sits on the glass. The arrivals come from the history: records of watched files
 say `arrivals`. On a Mac the window is Liquid Glass, or the older see-through material before macOS
 26. It is solid on Windows and Linux. Linux doesn't tell an app where its icon is, so there it is a
-normal window, and the icon also has a short menu.
+normal window, and the icon's menu also lists it. On Windows and Linux the right button opens a short menu with Open and
+Quit, as other icons there do.
 
 A known file that gets a new name stays known, so it isn't sorted. **Sort renamed files** in Settings turns that off.
 It is the one choice from the edge-case audit that two people could want either way.
@@ -518,7 +519,7 @@ Folders, files and the well-known folders in the sidebar are drawn as objects in
 layout stays as calm as it was: buttons, settings and the rule builder are plain.
 
 - A folder of the sidebar starts with the object that its name suggests, as an outline like the other icons there. A
-  right-click on it offers others and a line color, and both are saved with the folder. Without a color an icon is
+  right-click on it opens a menu, whose **Change icon** offers others and a line color, saved with the folder. Without a color an icon is
   neutral. **Appearance** in Settings chooses light or dark instead of the system's. The picker is
   searched by each icon's name and words (`objects::CHOICES`), in the app's language or in English.
 - The accent color, also in **Appearance**, is Sorta's blue, one of five others or the system's (`view/accent.rs`). It
@@ -653,7 +654,18 @@ and ⇧⌘M opens the menu of the file.
 
 ⌘Q belongs to **Close to Menu Bar**, because quitting would also stop the watching. On a Mac that leaves
 the system's **Quit Sorta** without keys, but it still quits, as do logging out, the Dock and the **Quit**
-at the menu bar icon. If there is no icon to come back from, ⌘Q quits too.
+at the menu bar icon. If there is no icon to come back from, ⌘Q quits too. On Windows and Linux the keys are Ctrl+W,
+and Ctrl+Q does the same.
+
+## What each system expects
+
+On Windows the window has one bar in the app's color (`rune::Titlebar`), with Sorta's icon and name and the buttons Rune
+draws, instead of the system's title bar and a menu strip that stays white in the dark. The menus' commands keep their
+keys. A Mac keeps its menu bar, with Help and Enter Full Screen in it. Linux puts the menus in the desktop's panel where
+there is one.
+
+`theme()` follows the system: stronger lines and text for more contrast, the colors of a Windows contrast theme, and the
+system's text size (`Kit::with_text_scale`; a Mac reports none). F1 opens the help page on Windows and Linux.
 
 ## Sorting by typing
 

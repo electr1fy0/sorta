@@ -351,7 +351,7 @@ header nav a { white-space: nowrap; }
   </article>
   <article class="fold" id="looks">
     <h3>Make it yours</h3>
-    <p>Right-click a folder in the sidebar to pick its icon and a color for its lines. There are many icons, so there is a search, in your language or in English. In <b class="ui">Settings</b>, under <b class="ui">Appearance</b>, <b class="ui">Theme</b> is <b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</p>
+    <p>Right-click a folder in the sidebar and choose <b class="ui">Change icon</b> to pick its icon and a color for its lines. The same menu shows the folder or removes it from the list. There are many icons, so there is a search, in your language or in English. In <b class="ui">Settings</b>, under <b class="ui">Appearance</b>, <b class="ui">Theme</b> is <b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</p>
     <p><b class="ui">Accent color</b> changes ticks, switches and marked words. <b class="ui">System</b> follows your computer’s own color. <b class="ui">App icon</b> has five versions of Sorta’s icon. The one you pick shows in the Dock while Sorta is open, or on the Windows taskbar from the next window you open. In Finder and Explorer it stays blue. Linux doesn’t have this choice.</p>
     <p>Drag the folders in the sidebar into the order you want, or move the one in focus with <kbd>⌥ ↑</kbd> and <kbd>⌥ ↓</kbd>, or Alt with the arrows on Windows and Linux. A folder’s page has its path as the title, such as <code>~/Downloads</code>.</p>
   </article>
@@ -377,6 +377,7 @@ header nav a { white-space: nowrap; }
       <div><dt><b class="ui">Theme</b></dt><dd><b class="ui">System</b>, <b class="ui">Light</b> or <b class="ui">Dark</b>.</dd></div>
       <div><dt><b class="ui">Language</b></dt><dd>The computer’s, or <a href="#language">one you pick</a>.</dd></div>
       <div><dt><b class="ui">Keyboard shortcuts</b></dt><dd><b class="ui">Show</b> lists them.</dd></div>
+      <div><dt><b class="ui">Guide</b></dt><dd><b class="ui">Open help</b> opens this page. So does <kbd>F1</kbd> on Windows and Linux.</dd></div>
       <div><dt><b class="ui">Skill for AI agents</b></dt><dd><a href="#agents">A prompt for your agent.</a></dd></div>
       <div><dt><b class="ui">The sorta command</b></dt><dd><b class="ui">Install</b> puts it in your terminal.</dd></div>
       <div><dt><b class="ui">Update automatically</b></dt><dd>Below it are your version and <b class="ui">Check now</b>.</dd></div>
@@ -917,7 +918,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
   </article>
   <article class="fold" id="menu-bar">
     <h3>See what arrived today</h3>
-    <p>Click Sorta’s icon in the menu bar or tray. On Linux, choose <b class="ui">Today’s Files</b> in its menu. You see each new file on one line, with where it went. Point at a line, or reach it with the keyboard, for the time and <b class="ui">Undo</b>. Click a file to show it in its folder. Ten or more files that were sorted together are one line, with one <b class="ui">Undo</b>.</p>
+    <p>Click Sorta’s icon in the menu bar or tray. On Linux, choose <b class="ui">Today’s Files</b> in its menu. On Windows and Linux, right-click the icon to open or quit Sorta. You see each new file on one line, with where it went. Point at a line, or reach it with the keyboard, for the time and <b class="ui">Undo</b>. Click a file to show it in its folder. Ten or more files that were sorted together are one line, with one <b class="ui">Undo</b>.</p>
     <p>If you moved a file yourself, it says so, and <b class="ui">Sort again</b> hands the file back to your rules.</p>
     <p>The switch below turns watching on or off for all your folders. Each folder has its own switch on its page. <b class="ui">Quit</b> is in the <b>⋯</b> menu next to <b class="ui">Open Sorta</b>.</p>
   </article>
@@ -1028,7 +1029,7 @@ sorta do ~/Downloads --every --find "IMG_(\d+)" --replace 'Photo ${1}' --regex -
         <tr><td>Move the focused folder or rule up or down</td><td><kbd>⌥ ↑</kbd> <kbd>⌥ ↓</kbd></td><td><kbd>Alt ↑</kbd> <kbd>Alt ↓</kbd></td></tr>
         <tr><td>Show or hide the sidebar</td><td><kbd>⌘ Shift B</kbd></td><td><kbd>Ctrl Shift B</kbd></td></tr>
         <tr><td>Close the search list, then the rule you are making</td><td><kbd>Esc</kbd></td><td><kbd>Esc</kbd></td></tr>
-        <tr><td>Close the window and keep running</td><td><kbd>⌘ Q</kbd></td><td><kbd>Ctrl Q</kbd></td></tr>
+        <tr><td>Close the window and keep running</td><td><kbd>⌘ Q</kbd> <kbd>⌘ W</kbd></td><td><kbd>Ctrl W</kbd> <kbd>Ctrl Q</kbd></td></tr>
       </tbody>
     </table>
   </article>

@@ -36,15 +36,27 @@ $undo = Find "Undo Bill.pdf"
 if (-not $undo) { throw "the list of today's files didn't open" }
 Click $undo
 if (-not (Test-Path "$downloads/Bill.pdf")) { throw "the system tray didn't put the file back" }
+# The other button opens a menu, as it does on other icons there.
 Click (Find "Show Hidden Icons*")
 Click (Find "Sorta is watching*") (8, 16)
+Picture "menu"
+if (-not (Find "Quit Sorta")) { throw "a right click didn't open the menu" }
+[Windows.Forms.SendKeys]::SendWait("{ESC}")
+Start-Sleep 1
+# The icons that were hidden may still be out. A click in an empty corner puts them away, so that the next one opens them.
+[void][Smoke.Mouse]::SetCursorPos([Windows.Forms.SystemInformation]::VirtualScreen.Width - 5, 5)
+foreach ($kind in (2, 4)) { Start-Sleep -Milliseconds 100; [Smoke.Mouse]::mouse_event($kind, 0, 0, 0, 0) }
+Start-Sleep 2
+Click (Find "Show Hidden Icons*")
+Click (Find "Sorta is watching*")
 Picture "screen"
 $switch = Find "Watch your folders"
-if (-not $switch) { throw "a right click didn't open the list" }
+if (-not $switch) { throw "a click didn't open the list" }
 Click $switch
 
 # The app must still run after this, which smoke.sh checks.
 Click (Find "Open Sorta")
-[Windows.Forms.SendKeys]::SendWait("^q")
+Picture "window"
+[Windows.Forms.SendKeys]::SendWait("^w")
 Start-Sleep 3
-if (Find "Add folder*") { throw "Ctrl+Q didn't close the window" }
+if (Find "Add folder*") { throw "Ctrl+W didn't close the window" }

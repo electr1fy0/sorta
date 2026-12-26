@@ -1248,5 +1248,15 @@
   "name the tag to remove, or remove that line": "nenne den Tag, der weg soll, oder entferne die Zeile",
   "{file} in it is left alone": "{file} darin wird in Ruhe gelassen",
   "{reason}, and loses the tag {tags}": "{reason}, und verliert den Tag {tags}",
-  "{reason}, compressed into {zip}": "{reason}, in {zip} komprimiert"
+  "{reason}, compressed into {zip}": "{reason}, in {zip} komprimiert",
+  "Change icon…": "Symbol ändern…",
+  "Couldn't show the folder: {error}": "Der Ordner konnte nicht gezeigt werden: {error}",
+  "Couldn't open the help page: {error}": "Die Hilfeseite konnte nicht geöffnet werden: {error}",
+  "Open help": "Hilfe öffnen",
+  "How everything works, on trysorta.app.": "Wie alles funktioniert, auf trysorta.app.",
+  "Help": "Hilfe",
+  "Guide": "Anleitung",
+  "Enter Full Screen": "Vollbildmodus aktivieren",
+  "Exit Full Screen": "Vollbildmodus beenden",
+  "Sorta Help": "Sorta-Hilfe"
 }

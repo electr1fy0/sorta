@@ -2,7 +2,7 @@ use rune::{
     Cursor, El, FileDialogOptions, Icon, Key, KeyEvent, Mods, PointerPress, TextEdit, Tx, col, icon, row, text,
 };
 use rune_kit::shell::{RowStatus, Sidebar, SidebarRow};
-use rune_kit::{Button, ButtonVariant, Kit, Popover, TextInput, glyphs};
+use rune_kit::{Button, ButtonVariant, Kit, Menu, MenuItem, Popover, TextInput, glyphs};
 use sorta_core::i18n::tr;
 use sorta_core::{n, t};
 
@@ -72,10 +72,8 @@ pub fn view(app: &App, k: &Kit) -> El {
             row = row.status(RowStatus::Busy);
         }
         let row = row.build(k).key(format!("folder:{}", folder.path.display()));
-        let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, tx: &mut Tx| {
-            app.icon_picker = Some((pick.clone(), at));
-            app.icon_search = TextEdit::default();
-            tx.focus("icon-search", false);
+        let row = row.on_secondary_press(move |app: &mut App, at: PointerPress, _| {
+            app.folder_menu = Some((pick.clone(), at));
         });
         // Alt with an arrow moves it, as it moves a rule. It keeps the keyboard's attention. Command
         // with Delete takes it off the list, as its close button does for the pointer.
@@ -136,7 +134,53 @@ pub fn view(app: &App, k: &Kit) -> El {
         .build(k)
 }
 
-/// The icons to pick from for a folder of the sidebar, where someone pressed on it.
+/// What can be done with a folder of the sidebar, where someone pressed on it.
+pub fn folder_menu(app: &App, k: &Kit, layer: &mut Vec<El>) {
+    let Some((path, at)) = &app.folder_menu else { return };
+    let (at, name) = (*at, file_name(&path.to_string_lossy()).to_owned());
+    let icon = path.clone();
+    let change = MenuItem::new(t!("Change icon…")).key("folder:icon").icon(&super::PENCIL).on_select_tx(
+        move |app: &mut App, tx| {
+            app.folder_menu = None;
+            app.icon_picker = Some((icon.clone(), at));
+            app.icon_search = TextEdit::default();
+            tx.focus("icon-search", false);
+        },
+    );
+    let show = if cfg!(target_os = "macos") {
+        t!("Show in Finder")
+    } else if cfg!(windows) {
+        t!("Show in Explorer")
+    } else {
+        t!("Show in file manager")
+    };
+    let shown = path.clone();
+    let show =
+        MenuItem::new(show).key("folder:show").icon(&glyphs::FOLDER_OPEN).on_select_tx(move |app: &mut App, tx| {
+            app.folder_menu = None;
+            if let Err(e) = tx.reveal_path(&shown) {
+                app.notice = Some(t!("Couldn't show the folder: {error}", error = e));
+            }
+        });
+    let gone = path.clone();
+    let remove =
+        MenuItem::new(t!("Remove")).key("folder:remove").icon(&glyphs::CLOSE).on_select(move |app: &mut App| {
+            app.folder_menu = None;
+            app.remove_folder(&gone);
+        });
+    Menu::new("folder-menu")
+        .label(name)
+        .open(true)
+        .at(at.x, at.y)
+        .on_close(|app: &mut App| app.folder_menu = None)
+        .item(change)
+        .item(show)
+        .separator()
+        .item(remove)
+        .build_overlay(k, layer);
+}
+
+/// The icons to pick from for a folder of the sidebar, where someone picked that in its menu.
 pub fn icon_picker(app: &App, k: &Kit, layer: &mut Vec<El>) {
     let Some((path, at)) = &app.icon_picker else { return };
     let Some(folder) = app.settings.folder(path) else { return };

@@ -64,8 +64,10 @@ impl Command {
             Command::Settings => "mod+comma",
             // The kit's button for the sidebar says so in its tooltip.
             Command::Sidebar => "mod+shift+b",
-            // Quitting would also stop the watching. The menu bar has a Quit that does.
-            Command::Close => "mod+q",
+            // Ctrl+W closes a window on Windows and Linux. A Mac's Window menu has ⌘W for that already, so there this
+            // takes the keys of Quit, which would also stop the watching. The menu bar has a Quit that does.
+            Command::Close if cfg!(target_os = "macos") => "mod+q",
+            Command::Close => "mod+w",
         }
     }
 
@@ -217,12 +219,37 @@ impl Command {
     }
 }
 
+/// The guide on the website.
+pub fn open_help(tx: &mut Tx) {
+    let opened = tx.open_url_then("https://trysorta.app/help", |app: &mut App, result, _| {
+        if let Err(e) = result {
+            app.notice = Some(t!("Couldn't open the help page: {error}", error = e));
+        }
+    });
+    // A link that is refused never gets as far as that.
+    debug_assert!(opened.is_ok());
+}
+
+/// Whether the keys are for closing a window on Windows or Linux. Ctrl+Q does it too, so that it never does nothing.
+pub fn closes(event: &KeyEvent, tx: &mut Tx) -> bool {
+    ["mod+w", "mod+q"]
+        .iter()
+        .any(|keys| keys.parse::<Shortcut>().is_ok_and(|keys| keys.to_chord().matches_tx(event, tx)))
+}
+
 /// Hears every key before the field or button with the focus, which would keep Return for itself.
 pub fn on_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     if on_timeline_key(app, event, tx) {
         return true;
     }
-    let Some(command) = Command::ALL.into_iter().find(|c| c.shortcut().to_chord().matches_tx(event, tx)) else {
+    // Where F1 is the key for help. A Mac has it in the menu bar.
+    if cfg!(not(target_os = "macos")) && event.key == Key::Function(1) && event.mods == Mods::NONE {
+        open_help(tx);
+        return true;
+    }
+    let command = Command::ALL.into_iter().find(|c| c.shortcut().to_chord().matches_tx(event, tx));
+    let command = command.or_else(|| (cfg!(not(target_os = "macos")) && closes(event, tx)).then_some(Command::Close));
+    let Some(command) = command else {
         return false;
     };
     // While someone types, this is about their text.
@@ -257,8 +284,9 @@ fn on_timeline_key(app: &mut App, event: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
-/// The menus. Moving files and undoing it have a button in the window, which says what it will do.
-pub fn menu() -> Vec<MenuItem<App>> {
+/// The menus. Moving files and undoing it have a button in the window, which says what it will do. A Mac's item for
+/// full screen says whether it enters or leaves it.
+pub fn menu(full_screen: bool) -> Vec<MenuItem<App>> {
     let item = |command: Command, title: &str| {
         MenuItem::with_action(title, move |app: &mut App, tx: &mut Tx| {
             command.run(app, tx);
@@ -278,7 +306,7 @@ pub fn menu() -> Vec<MenuItem<App>> {
         tx.scroll_into_view("check-for-updates");
         tray::show();
     });
-    vec![
+    let mut items = vec![
         updates,
         item(Command::Jump, t!("Sort by Typing…")).menu(t!("File")),
         item(Command::Open, t!("Open Folder…")).menu(t!("File")),
@@ -294,5 +322,13 @@ pub fn menu() -> Vec<MenuItem<App>> {
         item(Command::GoBack, t!("Go Back in Time")).menu(t!("View")),
         MenuItem::separator().menu(t!("View")),
         item(Command::Sidebar, t!("Show or Hide Sidebar")).menu(t!("View")),
-    ]
+    ];
+    if cfg!(target_os = "macos") {
+        let title = if full_screen { t!("Exit Full Screen") } else { t!("Enter Full Screen") };
+        let screen = MenuItem::with_action(title, |_: &mut App, tx: &mut Tx| tx.toggle_full_screen())
+            .key_equivalent("ctrl+mod+f".parse().expect("a valid shortcut"));
+        let help = MenuItem::with_action(t!("Sorta Help"), |_: &mut App, tx: &mut Tx| open_help(tx));
+        items.extend([MenuItem::separator().menu(t!("View")), screen.menu(t!("View")), help.menu(t!("Help"))]);
+    }
+    items
 }
