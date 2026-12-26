@@ -163,10 +163,14 @@ pub fn place_of(rule: &Rule) -> String {
     if rule.trash {
         return t!("Trash").to_owned();
     }
+    if rule.leaves() {
+        return t!("Leave alone").to_owned();
+    }
     if rule.stay {
         return t!("Same folder").to_owned();
     }
     let (folder, split) = Split::of(&rule.folder);
+    let folder = if rule.compress { zip_of(folder) } else { folder.to_owned() };
     match split {
         Split::None => folder.replace(['{', '}'], ""),
         Split::Year => t!("{folder} by year", folder = folder),
@@ -175,16 +179,25 @@ pub fn place_of(rule: &Rule) -> String {
     }
 }
 
+fn zip_of(folder: &str) -> String {
+    let ending = folder.to_lowercase().ends_with(".zip");
+    if ending { folder.to_owned() } else { format!("{folder}.zip") }
+}
+
+/// The tags that are added and taken off, in a few words.
+pub fn tag_words(tags: &[String], untags: &[String]) -> String {
+    let add = (!tags.is_empty()).then(|| t!("Tag {tags}", tags = tags.join(", ")));
+    let remove = (!untags.is_empty()).then(|| t!("Remove tag {tags}", tags = untags.join(", ")));
+    add.into_iter().chain(remove).collect::<Vec<_>>().join(", ")
+}
+
 /// What a rule is called: its name, or else where it puts files.
 pub fn title_of(rule: &Rule) -> String {
+    let also = &rule.also;
     rule.name.clone().unwrap_or_else(|| match rule.stay {
-        true if rule.names.changes_nothing() && !rule.also.tags.is_empty() => {
-            t!("Tag {tags}", tags = rule.also.tags.join(", "))
-        }
-        true => match rule.also.convert {
-            Some(format) if rule.names.changes_nothing() => t!("Convert to {format}", format = format.name()),
-            _ => t!("New names").to_owned(),
-        },
+        true if rule.leaves() => t!("Leave alone").to_owned(),
+        true if rule.names.changes_nothing() && also.convert.is_none() => tag_words(&also.tags, &also.untags),
+        true => t!("New names").to_owned(),
         false => place_of(rule),
     })
 }
@@ -208,6 +221,8 @@ pub fn also_words(rule: &Rule) -> Vec<String> {
         rule.also.run.as_ref().map(|_| t!("Runs a command").to_owned()),
         // A rule that only tags says so in its title.
         (!rule.also.tags.is_empty() && !rule.stay).then(|| t!("Tag {tags}", tags = rule.also.tags.join(", "))),
+        (!rule.also.untags.is_empty() && !rule.stay)
+            .then(|| t!("Remove tag {tags}", tags = rule.also.untags.join(", "))),
     ];
     also.into_iter().flatten().collect()
 }
@@ -217,7 +232,23 @@ pub fn rule_sentence(rule: &Rule) -> String {
     // It is in the middle of the sentence here.
     let files = lower_first(&files_of(rule));
     let tags = rule.also.tags.join(", ");
+    let untags = rule.also.untags.join(", ");
+    if rule.leaves() {
+        return t!("Leave {files} alone.", files = files);
+    }
     if rule.stay {
+        let renames = !rule.names.changes_nothing() || rule.also.convert.is_some();
+        if !renames && !untags.is_empty() {
+            return match tags.is_empty() {
+                true => t!("Remove the tag {tags} from {files}.", tags = untags, files = files),
+                false => t!(
+                    "Remove the tag {old} from {files} and add the tag {new}.",
+                    old = untags,
+                    files = files,
+                    new = tags
+                ),
+            };
+        }
         if rule.names.changes_nothing() && !tags.is_empty() {
             return t!("Add the tag {tags} to {files}.", tags = tags, files = files);
         }
@@ -233,11 +264,15 @@ pub fn rule_sentence(rule: &Rule) -> String {
     }
     let to = match rule.trash {
         true => t!("the Trash").to_owned(),
+        false if rule.compress => zip_of(&Split::of(&rule.folder).0.replace(['{', '}'], "")),
         false => Split::of(&rule.folder).0.replace(['{', '}'], ""),
     };
     let each = match Split::of(&rule.folder).1 {
         Split::None => "",
         _ if rule.trash => "",
+        Split::Year if rule.compress => t!(", in a zip for each year"),
+        Split::Month if rule.compress => t!(", in a zip for each month"),
+        Split::Day if rule.compress => t!(", in a zip for each day"),
         Split::Year => t!(", in a folder for each year"),
         Split::Month => t!(", in a folder for each month"),
         Split::Day => t!(", in a folder for each day"),
@@ -256,7 +291,11 @@ pub fn rule_sentence(rule: &Rule) -> String {
     let then = if rule.also.run.is_some() { t!(", then run a command on them") } else { "" };
     let tag = if tags.is_empty() { String::new() } else { t!(", with the tag {tags}", tags = tags) };
     // Where a language writes the comma differently, it leaves `{comma}` out of its line.
-    let extras = format!("{each}{convert}{names}{copy}{tag}{then}");
+    let untag = if untags.is_empty() { String::new() } else { t!(", without the tag {tags}", tags = untags) };
+    let extras = format!("{each}{convert}{names}{copy}{tag}{untag}{then}");
+    if rule.compress {
+        return t!("Compress {files}{comma} into {to}{extras}.", files = files, comma = comma, to = to, extras = extras);
+    }
     t!("Move {files}{comma} to {to}{extras}.", files = files, comma = comma, to = to, extras = extras)
 }
 

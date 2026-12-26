@@ -28,6 +28,9 @@ pub struct Form {
     folder: String,
     split: Split,
     trash: bool,
+    compress: bool,
+    leave: bool,
+    untags: Option<String>,
     clean: bool,
     replace: Option<(String, String, bool)>,
     case: Option<sorta_core::case::Case>,
@@ -85,6 +88,9 @@ impl RuleEditor {
             folder: self.folder.text.clone(),
             split: self.split,
             trash: self.trash,
+            compress: self.compress,
+            leave: self.leave,
+            untags: text(&self.untags),
             clean: self.clean,
             replace: self.replace.as_ref().map(|swap| (swap.find.text.clone(), swap.with.text.clone(), swap.regex)),
             case: self.case,
@@ -110,6 +116,7 @@ impl RuleEditor {
         self.tags = edit(&form.tags);
         (self.moves, self.folder, self.split, self.trash) =
             (form.moves, TextEdit::new(form.folder.clone()), form.split, form.trash);
+        (self.compress, self.leave, self.untags) = (form.compress, form.leave, edit(&form.untags));
         (self.clean, self.case, self.renames) = (form.clean, form.case, form.renames);
         self.replace = form.replace.as_ref().map(|(find, with, regex)| crate::builder::Swap {
             find: TextEdit::new(find.clone()),
@@ -164,8 +171,16 @@ impl RuleEditor {
         if said.trash {
             self.set(Act::Trash, true);
         }
+        if said.leave {
+            self.set(Act::Leave, true);
+        }
+        if said.compress {
+            self.set(Act::Compress, true);
+        }
         if let Some(folder) = &said.folder {
-            self.set(Act::Move, true);
+            if !self.compress {
+                self.set(Act::Move, true);
+            }
             let (folder, split) = Split::of(folder);
             (self.folder, self.split) = (TextEdit::new(folder), said.split.unwrap_or(split));
         } else if let Some(split) = said.split {
@@ -201,7 +216,12 @@ impl RuleEditor {
             self.tags = self.tags.is_some().then(|| TextEdit::new(tags.clone()));
         }
         // A rule that only renames or tags has nowhere to move to.
-        if said.folder.is_none() && !said.trash && !self.folder.text.trim().is_empty() {
+        if let Some(tags) = &said.untags {
+            self.set(Act::Untag, true);
+            self.untags = self.untags.is_some().then(|| TextEdit::new(tags.clone()));
+        }
+        let goes = said.trash || said.compress || said.leave || self.compress || self.leave;
+        if said.folder.is_none() && !goes && !self.folder.text.trim().is_empty() {
             self.moves = true;
         }
     }

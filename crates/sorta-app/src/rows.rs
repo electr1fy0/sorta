@@ -200,7 +200,7 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
                 _ if is_copy(op) || gone.contains(&i) => continue,
                 Kind::Move => (0, target(op).unwrap_or_default()),
                 Kind::Rename => (1, ""),
-                Kind::Trash => (2, ""),
+                Kind::Trash => (2, op.zip.as_str()),
                 Kind::Dedupe => continue,
                 Kind::Tag => (3, ""),
             };
@@ -210,7 +210,8 @@ pub fn rows(plan: &Plan, toggled: &HashSet<String>) -> Vec<Row> {
             let (key, title, icon) = match (kind, folder) {
                 (0, "") => (folder_key(folder), t!("This folder").to_owned(), GroupIcon::Folder),
                 (0, folder) => (folder_key(folder), sorta_core::shown(folder), GroupIcon::Folder),
-                (2, _) => ("trash:".to_owned(), t!("Trash").to_owned(), GroupIcon::Trash),
+                (2, "") => ("trash:".to_owned(), t!("Trash").to_owned(), GroupIcon::Trash),
+                (2, zip) => (format!("zip:{zip}"), sorta_core::shown(zip), GroupIcon::Folder),
                 (3, _) => {
                     let mut tags: Vec<&str> = operations
                         .iter()

@@ -45,8 +45,8 @@ const NARROW: f32 = 380.0;
 const WIDE: f32 = 900.0;
 
 macro_rules! symbol {
-    ($name:ident, $id:literal, $path:literal) => {
-        static $name: Icon = Icon {
+    ($vis:vis $name:ident, $id:literal, $path:literal) => {
+        $vis static $name: Icon = Icon {
             name: $id,
             view: 16.0,
             body: concat!(
@@ -78,6 +78,9 @@ symbol!(
 );
 symbol!(LABEL, "sorta-tag", "M2.5 2.5H8L13.5 8L8 13.5L2.5 8ZM5.6 5.5V5.6");
 symbol!(PROMPT, "sorta-run", "M2.5 3H13.5V13H2.5V3ZM5 6.25L7 8L5 9.75M8.5 10H11");
+symbol!(NO_LABEL, "sorta-untag", "M2.5 2.5H8L13.5 8L8 13.5L2.5 8ZM6 8H10");
+symbol!(ZIP, "sorta-zip", "M3.5 2.5H12.5V13.5H3.5ZM8 3V4M8 6V7M8 9V10M7 12H9");
+symbol!(pub(super) HOLD, "sorta-leave", "M6 4V12M10 4V12");
 
 fn ask_icon(ask: Ask) -> &'static Icon {
     match ask.field() {
@@ -107,6 +110,9 @@ fn act_icon(act: Act) -> &'static Icon {
         Act::Copy => &glyphs::COPY,
         Act::Run => &PROMPT,
         Act::Tag => &LABEL,
+        Act::Untag => &NO_LABEL,
+        Act::Compress => &ZIP,
+        Act::Leave => &HOLD,
     }
 }
 
@@ -1001,7 +1007,7 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
     let note = |words: &str| small(k, words.to_owned()).wrap().pl(10.0);
     let mut below = None;
     let content = match act {
-        Act::Move => {
+        Act::Move | Act::Compress => {
             let folder = TextInput::new(&rule.folder)
                 .label(t!("Folder"))
                 .placeholder(if rule.stays() { t!("the same folder") } else { t!("Folder name") })
@@ -1022,8 +1028,13 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
                 .key("choose-place");
             // Next to the folder there would be no room for a longer path.
             let refused = app.rule.refused().map(|why| warning(k, why));
-            below = Some(col().w_full().child(row().child(split_select(app).build_trigger(k))).child_if(refused));
-            content.child(verb(t!("Move to"))).child(part(k, folder, "rule-folder")).child(choose)
+            let zipped = (act == Act::Compress).then(|| {
+                note(t!("A zip with this name. The files go to the Trash, so Undo can bring them back."))
+            });
+            let split = row().child(split_select(app).build_trigger(k));
+            below = Some(col().w_full().child(split).child_if(refused).child_if(zipped));
+            let words = if act == Act::Compress { t!("Compress into") } else { t!("Move to") };
+            content.child(verb(words)).child(part(k, folder, "rule-folder")).child(choose)
         }
         Act::Rename => {
             let name = rename::pieces(k, &rule.name)
@@ -1063,6 +1074,18 @@ fn act(app: &App, k: &Kit, act: Act) -> El {
             content.child(verb(t!("Convert pictures to"))).child(convert_select(app).build_trigger(k))
         }
         Act::Trash => content.child(verb(tr(act.label()))),
+        Act::Leave => {
+            below = Some(note(t!("These files stay as they are, and the rules below don't get them.")));
+            content.child(verb(tr(act.label())))
+        }
+        Act::Untag => {
+            let empty = TextEdit::default();
+            let tags = TextInput::new(rule.untags.as_ref().unwrap_or(&empty))
+                .label(t!("Tag"))
+                .placeholder(t!("Red, Work"));
+            let tags = tags.on_edit(|app: &mut App| app.rule.untags.get_or_insert_default());
+            content.child(verb(t!("Remove the tag"))).child(part(k, tags, "rule-untag"))
+        }
         Act::Tag => {
             let empty = TextEdit::default();
             let tags =
@@ -1245,7 +1268,7 @@ pub fn menus(app: &App, k: &Kit, layer: &mut Vec<El>) {
     for line in rule.lines.iter().filter(|line| !line.ask.words().is_empty()) {
         words_select(line, rule.folders).build_overlay(k, layer);
     }
-    if rule.moves {
+    if rule.moves || rule.compress {
         split_select(app).build_overlay(k, layer);
     }
     if rule.case.is_some() {

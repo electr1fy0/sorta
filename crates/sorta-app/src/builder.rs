@@ -45,13 +45,16 @@ pub enum Act {
     Convert,
     Move,
     Trash,
+    Compress,
+    Leave,
     Copy,
     Run,
     Tag,
+    Untag,
 }
 
 impl Act {
-    pub const ALL: [Act; 10] = [
+    pub const ALL: [Act; 13] = [
         Act::CleanUp,
         Act::Replace,
         Act::Rename,
@@ -59,13 +62,17 @@ impl Act {
         Act::Convert,
         Act::Move,
         Act::Trash,
+        Act::Compress,
+        Act::Leave,
         Act::Copy,
         Act::Run,
         Act::Tag,
+        Act::Untag,
     ];
     /// What most rules do. The others are at the end of the menu.
     pub const USUAL: [Act; 3] = [Act::Move, Act::Rename, Act::Trash];
-    pub const RARE: [Act; 4] = [Act::Convert, Act::Tag, Act::Copy, Act::Run];
+    pub const RARE: [Act; 7] =
+        [Act::Leave, Act::Compress, Act::Convert, Act::Tag, Act::Untag, Act::Copy, Act::Run];
     /// The ways to rename. They are one entry in the menu, and each line says which way it is.
     pub const NAMING: [Act; 4] = [Act::Rename, Act::CleanUp, Act::Replace, Act::Case];
 
@@ -76,7 +83,15 @@ impl Act {
             Act::CleanUp => Some(n!("Clean up")),
             Act::Replace => Some(n!("Replace text")),
             Act::Case => Some(n!("Letter case")),
-            Act::Convert | Act::Move | Act::Trash | Act::Copy | Act::Run | Act::Tag => None,
+            Act::Convert
+            | Act::Move
+            | Act::Trash
+            | Act::Compress
+            | Act::Leave
+            | Act::Copy
+            | Act::Run
+            | Act::Tag
+            | Act::Untag => None,
         }
     }
 
@@ -89,6 +104,9 @@ impl Act {
             Act::Copy => n!("Keep a copy"),
             Act::Run => n!("Run a command"),
             Act::Tag => n!("Add a Finder tag"),
+            Act::Untag => n!("Remove a Finder tag"),
+            Act::Compress => n!("Compress into a zip"),
+            Act::Leave => n!("Leave alone"),
         }
     }
 
@@ -104,6 +122,9 @@ impl Act {
             Act::Copy => "copy",
             Act::Run => "run",
             Act::Tag => "tag",
+            Act::Untag => "untag",
+            Act::Compress => "compress",
+            Act::Leave => "leave",
         }
     }
 
@@ -112,11 +133,12 @@ impl Act {
         match self {
             Act::Replace => Some("rule-find"),
             Act::Rename => Some("rule-pattern"),
-            Act::Move => Some("rule-folder"),
+            Act::Move | Act::Compress => Some("rule-folder"),
             Act::Copy => Some("rule-copy"),
             Act::Run => Some("rule-command"),
             Act::Tag => Some("rule-tag"),
-            Act::CleanUp | Act::Case | Act::Convert | Act::Trash => None,
+            Act::Untag => Some("rule-untag"),
+            Act::CleanUp | Act::Case | Act::Convert | Act::Trash | Act::Leave => None,
         }
     }
 }
@@ -228,6 +250,12 @@ pub struct RuleEditor {
     pub split: Split,
     pub split_menu: SelectState,
     pub trash: bool,
+    /// The files go into a zip with the folder's name.
+    pub compress: bool,
+    /// The files stay as they are, and no rule below gets them.
+    pub leave: bool,
+    /// The Finder tags to take off, if the rule takes any off.
+    pub untags: Option<TextEdit>,
     pub clean: bool,
     pub replace: Option<Swap>,
     pub case: Option<Case>,
@@ -319,6 +347,9 @@ impl Default for RuleEditor {
             split: Split::default(),
             split_menu: SelectState::default(),
             trash: false,
+            compress: false,
+            leave: false,
+            untags: None,
             clean: false,
             replace: None,
             case: None,
@@ -497,7 +528,9 @@ impl RuleEditor {
         editor.tags = (!rule.also.tags.is_empty()).then(|| TextEdit::new(rule.also.tags.join(", ")));
         let (folder, split) = Split::of(&rule.folder);
         (editor.folder, editor.split) = (TextEdit::new(folder), split);
-        (editor.moves, editor.trash) = (!rule.trash && !rule.stay, rule.trash);
+        (editor.moves, editor.trash) = (!rule.trash && !rule.stay && !rule.compress, rule.trash);
+        (editor.compress, editor.leave) = (rule.compress, rule.leaves());
+        editor.untags = (!rule.also.untags.is_empty()).then(|| TextEdit::new(rule.also.untags.join(", ")));
         editor.title = TextEdit::new(rule.name.clone().unwrap_or_default());
         let names = &rule.names;
         editor.clean = names.clean;
@@ -580,23 +613,31 @@ impl RuleEditor {
             Act::Copy => self.copy_to.is_some(),
             Act::Run => self.run.is_some(),
             Act::Tag => self.tags.is_some(),
+            Act::Untag => self.untags.is_some(),
+            Act::Compress => self.compress,
+            Act::Leave => self.leave,
         }
     }
 
     /// Whether it makes sense together with the rest.
     pub fn allows(&self, act: Act) -> bool {
+        let goes = self.trash || self.compress;
         match act {
-            Act::CleanUp | Act::Replace | Act::Rename | Act::Case => !self.trash,
+            Act::CleanUp | Act::Replace | Act::Rename | Act::Case => !goes,
             Act::Run => self.moves && !self.folders,
-            Act::Convert => !self.trash && !self.folders,
-            Act::Copy => (self.moves || self.trash) && !self.folders,
+            Act::Convert => !goes && !self.folders,
+            Act::Copy => (self.moves || goes) && !self.folders,
             // A rule that has it keeps it on screen on every system.
-            Act::Tag => !self.trash && (sorta_core::HAS_TAGS || self.tags.is_some()),
-            Act::Move | Act::Trash => true,
+            Act::Tag => !goes && (sorta_core::HAS_TAGS || self.tags.is_some()),
+            Act::Untag => !goes && (sorta_core::HAS_TAGS || self.untags.is_some()),
+            Act::Compress => !self.folders,
+            Act::Move | Act::Trash | Act::Leave => true,
         }
     }
 
     pub fn set(&mut self, act: Act, on: bool) {
+        // Anything else that happens to the files ends leaving them alone.
+        self.leave &= !on;
         match act {
             Act::CleanUp => self.clean = on,
             Act::Replace => self.replace = on.then(Swap::default),
@@ -606,11 +647,25 @@ impl RuleEditor {
             }
             Act::Case => self.case = on.then_some(Case::Title),
             Act::Convert => self.convert = on.then_some(Format::Jpg),
-            Act::Move => (self.moves, self.trash) = (on, self.trash && !on),
-            Act::Trash => (self.trash, self.moves) = (on, self.moves && !on),
+            Act::Move | Act::Trash | Act::Compress => {
+                let was = [(Act::Move, self.moves), (Act::Trash, self.trash), (Act::Compress, self.compress)];
+                let [moves, trash, compress] = was.map(|(one, is)| if one == act { on } else { is && !on });
+                (self.moves, self.trash, self.compress) = (moves, trash, compress);
+            }
+            Act::Leave => {
+                if on {
+                    for other in Act::ALL.into_iter().filter(|other| *other != Act::Leave) {
+                        if self.has(other) {
+                            self.set(other, false);
+                        }
+                    }
+                }
+                self.leave = on;
+            }
             Act::Copy => self.copy_to = on.then(TextEdit::default),
             Act::Run => self.run = on.then(TextEdit::default),
             Act::Tag => self.tags = on.then(TextEdit::default),
+            Act::Untag => self.untags = on.then(TextEdit::default),
         }
         for act in Act::ALL {
             if self.has(act) && !self.allows(act) {
@@ -620,7 +675,7 @@ impl RuleEditor {
     }
 
     fn names(&self) -> Result<Recipe> {
-        if self.trash {
+        if self.trash || self.compress {
             return Ok(Recipe::default());
         }
         let pattern = self.renames.then(|| Pattern::parse(&self.name.pattern())).transpose()?;
@@ -635,16 +690,17 @@ impl RuleEditor {
     /// The folder with its subfolders, if there is one yet.
     pub fn place(&self) -> Option<String> {
         let folder = self.folder.text.trim().trim_end_matches('/');
-        (self.moves && !folder.is_empty()).then(|| format!("{folder}{}", self.split.ending()))
+        ((self.moves || self.compress) && !folder.is_empty()).then(|| format!("{folder}{}", self.split.ending()))
     }
 
     /// What the rule is called without a name.
     pub fn usual_title(&self) -> String {
         let folder = self.place().unwrap_or_default();
-        let also = Extras { convert: self.converts(), tags: self.tags(), ..Extras::default() };
+        let also = Extras { convert: self.converts(), tags: self.tags(), untags: self.untags(), ..Extras::default() };
         title_of(&Rule {
             folder,
             trash: self.trash,
+            compress: self.compress,
             stay: self.stays(),
             names: self.names().unwrap_or_default(),
             also,
@@ -655,16 +711,17 @@ impl RuleEditor {
     /// Whether the files stay in their folder. They do too when they get a new name, and nobody says where to.
     pub fn stays(&self) -> bool {
         let extras = self.copy_to.is_some() || self.run.is_some();
-        !self.trash && (!self.moves || self.place().is_none() && !extras && self.changes_in_place())
+        let goes = self.trash || self.compress;
+        !goes && (!self.moves || self.place().is_none() && !extras && self.changes_in_place())
     }
 
     /// Whether it does something to files that stay where they are.
     fn changes_in_place(&self) -> bool {
-        self.renames_files() || self.adds_tags() || self.converts().is_some()
+        self.renames_files() || self.adds_tags() || !self.untags().is_empty() || self.converts().is_some()
     }
 
     fn converts(&self) -> Option<Format> {
-        self.convert.filter(|_| !self.trash && !self.folders)
+        self.convert.filter(|_| !self.trash && !self.compress && !self.folders)
     }
 
     fn adds_tags(&self) -> bool {
@@ -677,12 +734,17 @@ impl RuleEditor {
 
     /// Whether the rule says what happens to its files.
     fn does_something(&self) -> bool {
-        self.trash || self.place().is_some() || self.stays() && self.changes_in_place()
+        self.trash || self.leave || self.place().is_some() || self.stays() && self.changes_in_place()
     }
 
     fn tags(&self) -> Vec<String> {
         let tags = self.tags.iter().flat_map(|tags| split_words(&tags.text));
-        tags.map(str::to_owned).filter(|_| !self.trash).collect()
+        tags.map(str::to_owned).filter(|_| !self.trash && !self.compress).collect()
+    }
+
+    fn untags(&self) -> Vec<String> {
+        let tags = self.untags.iter().flat_map(|tags| split_words(&tags.text));
+        tags.map(str::to_owned).filter(|_| !self.trash && !self.compress).collect()
     }
 
     fn rule_with(&self, asks: &[(Ask, String)], finished: bool, off: bool) -> Result<Rule> {
@@ -694,11 +756,13 @@ impl RuleEditor {
             copy_to: written(&self.copy_to),
             run: written(&self.run),
             tags: self.tags(),
+            untags: self.untags(),
         };
         let mut rule = Rule {
             name,
             folder: self.place().unwrap_or_default(),
             trash: self.trash,
+            compress: self.compress,
             stay: self.stays(),
             subfolders: self.subfolders && !self.folders,
             folders: self.folders,
@@ -710,7 +774,8 @@ impl RuleEditor {
         };
         if !finished && !self.does_something() {
             // Until it says what happens, this shows which files it is about.
-            (rule.stay, rule.folder, rule.also) = (false, tr(NEW_FOLDER).to_owned(), Extras::default());
+            (rule.stay, rule.compress, rule.folder, rule.also) =
+                (false, false, tr(NEW_FOLDER).to_owned(), Extras::default());
         }
         if finished {
             if rule.words.is_empty() && rule.only_if.is_empty() {
@@ -724,6 +789,9 @@ impl RuleEditor {
             }
             if self.tags.is_some() && !self.trash && !self.adds_tags() {
                 return Err(Error::new("invalid_config", t!("name the tag to add, or remove that line")));
+            }
+            if self.untags.is_some() && self.untags().is_empty() {
+                return Err(Error::new("invalid_config", t!("name the tag to remove, or remove that line")));
             }
             if self.replace.as_ref().is_some_and(|swap| swap.find.text.is_empty()) {
                 return Err(Error::new("invalid_config", t!("fill in the text to replace, or remove that line")));
@@ -740,7 +808,7 @@ impl RuleEditor {
     /// Why nothing may go to a folder that the rule names, as soon as it is typed.
     pub fn refused(&self) -> Option<String> {
         let root = (!self.template).then_some(self.root.as_path());
-        let moves = self.moves.then_some(&self.folder);
+        let moves = (self.moves || self.compress).then_some(&self.folder);
         let mut typed = moves.into_iter().chain(&self.copy_to);
         typed.find_map(|folder| {
             if !self.all {
@@ -811,7 +879,7 @@ impl RuleEditor {
 
     /// Whether files get a name that someone could want to change by hand.
     pub fn can_type(&self) -> bool {
-        !self.trash && !self.template && !self.folders && self.does_something()
+        !self.trash && !self.compress && !self.leave && !self.template && !self.folders && self.does_something()
     }
 }
 
@@ -828,14 +896,17 @@ fn hits_of(
         .iter()
         .map(|op| {
             let to = says.then(|| match op.kind {
+                Change::Trash if !op.zip.is_empty() => shown(&op.zip),
                 Change::Trash => t!("Trash").to_owned(),
-                Change::Tag => t!("Tag {tags}", tags = op.tags.join(", ")),
+                Change::Tag => crate::rule::tag_words(&op.tags, &op.untag),
                 _ => shown(&op.destination),
             });
             let extras = [
                 (!op.copy.is_empty()).then(|| t!("a copy").to_owned()),
                 (!op.run.is_empty()).then(|| t!("your command").to_owned()),
                 (!op.tags.is_empty() && op.kind != Change::Tag).then(|| t!("tag {tags}", tags = op.tags.join(", "))),
+                (!op.untag.is_empty() && op.kind != Change::Tag)
+                    .then(|| t!("Remove tag {tags}", tags = op.untag.join(", "))),
             ];
             let extras: Vec<String> = extras.into_iter().flatten().filter(|_| says).collect();
             let extras = (!extras.is_empty()).then(|| format!("+ {}", extras.join(", ")));
@@ -1208,7 +1279,7 @@ impl App {
         }
         rule.lines.retain(|line| line.ask.fits(folders));
         if folders {
-            (rule.convert, rule.copy_to, rule.run) = (None, None, None);
+            (rule.convert, rule.copy_to, rule.run, rule.compress) = (None, None, None, false);
         }
         (rule.files, rule.preview) = (Arc::default(), None);
         (rule.unticked, rule.ticked, rule.names) = Default::default();

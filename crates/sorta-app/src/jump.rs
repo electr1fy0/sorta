@@ -86,8 +86,9 @@ fn goes_to(root: &Path, op: &Operation) -> String {
         _ => format!("{}/{path}", name_of(root)),
     };
     match op.kind {
+        Change::Trash if !op.zip.is_empty() => folder(&op.zip),
         Change::Trash => t!("Trash").to_owned(),
-        Change::Tag => t!("Tag {tags}", tags = op.tags.join(", ")),
+        Change::Tag => crate::rule::tag_words(&op.tags, &op.untag),
         _ => match only_copy(op) {
             Some(copy) => format!("{} {}", t!("Copy to"), folder(copy)),
             None if parent(&op.destination) == parent(&op.source) => String::new(),
@@ -109,6 +110,9 @@ pub fn also(op: &Operation) -> Option<String> {
         }
         if op.kind != Change::Tag && !op.tags.is_empty() {
             also.push(t!("Tag {tags}", tags = op.tags.join(", ")));
+        }
+        if op.kind != Change::Tag && !op.untag.is_empty() {
+            also.push(t!("Remove tag {tags}", tags = op.untag.join(", ")));
         }
     }
     (!also.is_empty()).then(|| also.join(", "))
@@ -176,6 +180,9 @@ impl Jump {
                 t!("Move {files} to {folder}", files = count, folder = place.unwrap_or_default())
             }
             Change::Tag => t!("Tag {files}", files = count),
+            Change::Trash if self.changes().all(|op| !op.zip.is_empty()) => {
+                t!("Compress {files}", files = count)
+            }
             Change::Trash => t!("Move {files} to Trash", files = count),
             Change::Rename => t!("Rename {files}", files = count),
             _ => t!("Move {files}", files = count),
