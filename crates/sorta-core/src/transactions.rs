@@ -1031,7 +1031,8 @@ fn take_back_converted(root: &Path, op: &Operation, temp: &str, since: i64) {
     let made = paths::on_disk(root, &op.destination);
     let _ = std::fs::remove_file(made.with_file_name(format!("{temp}.{}", op.convert)));
     let first = stat(&paths::on_disk(root, &op.source));
-    let newer = stat(&made).is_ok_and(|found| found.created.max(found.change_time) >= since);
+    // Linux dates files by a clock that can be a few milliseconds behind the one that dates records.
+    let newer = stat(&made).is_ok_and(|found| found.created.max(found.change_time) >= since - 50_000_000);
     if first.is_ok() && newer {
         let _ = trash::put(&made);
     }
