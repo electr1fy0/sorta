@@ -537,7 +537,9 @@ fn a_folder_that_may_not_be_read_is_said_in_plain_words() {
     ui.wait();
     let said = ui.app().folder.unreadable().map(str::to_owned);
     may(0o755);
-    assert!(said.as_deref().is_some_and(|said| said.contains("your account may open")), "{said:?}");
+    let expected =
+        if cfg!(target_os = "macos") { "Privacy & Security, Files & Folders" } else { "your account may open" };
+    assert!(said.as_deref().is_some_and(|said| said.contains(expected)), "{said:?}");
 }
 
 #[cfg(unix)]
