@@ -26,7 +26,7 @@
 <style>
 @font-face { font-family: Inter; src: url(../assets/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: Fraunces; src: url(../assets/fraunces.woff2) format("woff2"); font-display: swap; }
-:root { color-scheme: dark; --bg: #070708; --panel: #0e0f10; --line: #1f2023; --ink: #f2f2f4; --soft: #a0a1a8; --blue: #4a9bff; }
+:root { color-scheme: dark; --bg: #070708; --panel: #0e0f10; --raised: #17181a; --line: #1f2023; --ink: #f2f2f4; --soft: #a0a1a8; --blue: #4a9bff; }
 * { box-sizing: border-box; min-width: 0; margin: 0; }
 body { min-height: 100svh; display: flex; flex-direction: column; background: var(--bg); color: var(--ink); font: 16px/1.6 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; }
 .wrap { width: min(820px, 100% - 40px); margin-inline: auto; }
@@ -41,7 +41,8 @@ nav a:hover, nav [aria-current], footer a:hover { color: var(--ink); }
 h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 400; line-height: 1.1; letter-spacing: -.02em; }
 h1 { margin-block: clamp(40px, 8vw, 80px) clamp(40px, 7.2vw, 72px); text-align: center; font-size: clamp(42px, 8.5vw, 68px); letter-spacing: -.03em; line-height: 1; }
 h2 { margin-block: 8px 10px; font-size: clamp(26px, 4vw, 32px); }
-.post { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 32px; padding: 18px 28px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); }
+.post { display: grid; grid-template-columns: 200px minmax(0, 1fr); align-items: center; gap: 32px; padding: 18px 28px; border: 1px solid var(--line); border-radius: 18px; background: var(--panel); transition: background .2s; }
+.post:is(:hover, :focus-visible) { background: var(--raised); }
 .folder { position: relative; display: block; width: 100%; aspect-ratio: 160 / 136; }
 .folder svg { position: absolute; inset: 0; width: 100%; height: 100%; overflow: visible; }
 .folder .item { transform-origin: 50% 65%; transition: transform .45s cubic-bezier(.3, 1.35, .5, 1); }
@@ -76,7 +77,7 @@ header nav a { white-space: nowrap; }
 <main class="wrap">
   <h1>Blog</h1>
   <article>
-    <a class="post" href="safety/">
+    <a class="post" href="file-safety/">
       <span class="folder" aria-hidden="true">
         <svg viewBox="0 -8 160 136"><path d="M8 20C8 11 14 6 22 6h34c5 0 9 2 12 5l9 9h61c8 0 14 6 14 14v68H8z" fill="#174a99"/></svg>
         <svg class="item photo" viewBox="0 -8 160 136"><g transform="translate(21 -5) rotate(-9) scale(.64)"><rect x="2" y="10" width="80" height="84" rx="5" fill="#f4f3ef"/><rect x="8" y="16" width="68" height="58" fill="url(#dusk)"/><circle cx="56" cy="44" r="8" fill="#ffe3ad"/><path d="M8 66l20-20 18 16 11-7 19 17v2H8z" fill="#2a2048"/></g></svg>
