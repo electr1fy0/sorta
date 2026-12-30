@@ -1,0 +1,536 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>File safety in Sorta</title>
+<meta name="description" content="How a sort is planned, applied, recovered and undone in Sorta, explained step by step: stale previews, overwriting, crashes, Undo and the edge cases.">
+<meta name="theme-color" content="#070708">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://trysorta.app/blog/safety/">
+<meta property="og:type" content="article">
+<meta property="og:site_name" content="Sorta">
+<meta property="og:title" content="File safety in Sorta">
+<meta property="og:description" content="How a sort is planned, applied, recovered and undone in Sorta, explained step by step: stale previews, overwriting, crashes, Undo and the edge cases.">
+<meta property="og:url" content="https://trysorta.app/blog/safety/">
+<meta property="og:image" content="https://trysorta.app/assets/blog-preview-1.png">
+<meta property="og:image:type" content="image/png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="The words File safety in Sorta above a blue folder holding a photo and a page.">
+<meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"File safety in Sorta","datePublished":"2026-12-30","url":"https://trysorta.app/blog/safety/","image":"https://trysorta.app/assets/blog-preview-1.png"}</script>
+<link rel="icon" href="../../assets/icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../../assets/touch-icon.png">
+<style>
+@font-face { font-family: Inter; src: url(../../assets/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
+@font-face { font-family: Fraunces; src: url(../../assets/fraunces.woff2) format("woff2"); font-display: swap; }
+:root { color-scheme: dark; --bg: #070708; --panel: #0e0f10; --raised: #17181a; --line: #1f2023; --ink: #f2f2f4; --soft: #a0a1a8; --text: #cfd0d5; --blue: #4a9bff; }
+* { box-sizing: border-box; min-width: 0; margin: 0; }
+body { background: var(--bg); color: var(--ink); font: 16px/1.6 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
+.wrap { width: min(820px, 100% - 40px); margin-inline: auto; }
+.column { width: min(640px, 100% - 40px); margin-inline: auto; }
+a { color: inherit; text-decoration: none; }
+:is(a, button, input, pre):focus-visible { outline: 2px solid var(--blue); outline-offset: 3px; border-radius: 6px; }
+header { display: flex; align-items: center; justify-content: space-between; padding-block: clamp(8px, 1.4svh, 18px); }
+.brand { display: flex; align-items: center; gap: 8px; font-weight: 600; font-size: 18px; letter-spacing: -.01em; padding-block: 8px; }
+.brand img { width: 24px; height: 24px; }
+nav { display: flex; gap: 28px; font-size: 15px; color: var(--soft); }
+nav a, footer a { padding-block: 10px; transition: color .15s; }
+nav a:hover, footer a:hover, nav [aria-current] { color: var(--ink); }
+h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 400; letter-spacing: -.02em; line-height: 1.1; text-wrap: balance; }
+h1 { font-size: clamp(42px, 8.5vw, 68px); letter-spacing: -.03em; line-height: 1; }
+footer { margin-top: clamp(80px, 12vw, 128px); padding-bottom: 40px; font-size: 14px; color: var(--soft); }
+footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 28px; }
+.title { text-align: center; padding-top: clamp(40px, 8vw, 80px); }
+.title .when { font-size: 14px; color: var(--soft); margin-bottom: 18px; }
+.title .about { font-size: 18px; color: var(--soft); margin: 20px auto 0; text-wrap: balance; }
+.title + article { margin-top: 56px; }
+.toc { display: block; margin-top: 32px; padding-block: 16px; border-block: 1px solid var(--line); font-size: 15px; color: var(--soft); }
+.toc ol { columns: 2; column-gap: 40px; padding-left: 22px; }
+.toc li { margin: 0; padding-block: 3px; break-inside: avoid; }
+.toc li::marker { color: var(--soft); }
+.toc a { text-decoration: none; }
+.toc a:hover { color: var(--ink); }
+article h2 { scroll-margin-top: 24px; }
+article h3 { font-size: 20px; line-height: 1.35; font-weight: 600; margin-top: 44px; margin-bottom: 10px; }
+article :is(figure, dl) + h3 { margin-top: 44px; }
+article { font-size: 18px; line-height: 1.7; }
+article p, article li, article dd { color: #dcdde1; text-wrap: pretty; }
+article h2 { font-size: clamp(27px, 4vw, 34px); margin-top: clamp(64px, 9vw, 88px); margin-bottom: 18px; }
+article p + p, article p + ul, article ul + p { margin-top: 20px; }
+article :is(figure, dl) + p { margin-top: 28px; }
+article a { text-decoration: underline; text-decoration-color: #ffffff47; text-underline-offset: 3px; }
+article a:hover { text-decoration-color: currentColor; }
+article ul { padding-left: 20px; }
+article em { font-style: normal; color: var(--ink); }
+.state > div { overflow-x: auto; }
+.state table { width: 100%; border-collapse: collapse; font-size: 16px; line-height: 1.5; text-align: left; }
+.state th { font-weight: 600; color: var(--ink); }
+.state th, .state td { padding: 10px 14px 10px 0; border-bottom: 1px solid var(--line); vertical-align: top; color: var(--text); }
+.plan ul, .steps ol { list-style: none; padding: 0; border-block: 1px solid var(--line); }
+.plan li, .steps li { margin: 0; padding-block: 12px; }
+.plan li + li, .steps li + li { border-top: 1px solid var(--line); }
+.plan li { display: grid; grid-template-columns: minmax(0, 1fr) 24px minmax(0, 1.3fr); font-size: 16px; overflow-wrap: anywhere; }
+.plan li span:last-child { grid-column: 3; color: var(--ink); }
+.plan li::after { content: "→"; grid-column: 2; grid-row: 1; color: var(--soft); }
+.steps ol { counter-reset: step; }
+.steps li { counter-increment: step; display: grid; grid-template-columns: 32px minmax(0, 1fr); }
+.steps li::before { content: counter(step); font: 400 20px/1.3 Fraunces, Georgia, serif; color: var(--blue); }
+article li { margin-top: 8px; }
+article li::marker { color: var(--blue); }
+code, pre { font-family: ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink); }
+code { font-size: .86em; overflow-wrap: anywhere; }
+figure { margin-top: 28px; }
+pre { overflow-x: auto; padding: 18px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; font-size: 14px; line-height: 1.7; }
+pre i { font-style: normal; color: var(--soft); }
+figcaption { margin-top: 12px; font-size: 15px; color: var(--soft); }
+dl { margin-top: 28px; font-size: 17px; }
+dl div:last-child { border-bottom: 1px solid var(--line); }
+dl div { display: grid; grid-template-columns: 170px minmax(0, 1fr); gap: 4px 20px; padding-block: 14px; border-top: 1px solid var(--line); }
+dt { font-weight: 600; }
+
+@media (max-width: 520px) {
+  .toc ol { columns: 1; }
+  pre { font-size: 12px; padding: 14px; white-space: pre-wrap; }
+  .toc ol { padding-left: 28px; }
+  dl div { grid-template-columns: minmax(0, 1fr); }
+}
+article blockquote { margin: 24px 0; padding: 16px 20px; background: var(--panel); border: 1px solid var(--line); border-radius: 14px; color: var(--ink); }
+article blockquote + p { margin-top: 0; }
+article p > b { color: var(--ink); font-weight: 600; }
+
+/* Things to try. */
+.try { padding: 18px; background: var(--panel); border: 1px solid var(--line); border-radius: 18px; }
+.try .task { font-weight: 500; line-height: 1.5; color: var(--ink); margin-bottom: 16px; }
+.try .result { margin-top: 16px; min-height: 4.7em; font-size: 17px; line-height: 1.55; color: var(--ink); }
+.try :is(.result, dd, .why li)::before { content: ""; display: inline-block; width: 10px; height: 10px; margin-right: 9px; border-radius: 50%; background: var(--soft); }
+.try.try :is(p, dd, li).good::before { background: #3fbf7f; } .try.try :is(p, dd, li).bad::before { background: #ff5d63; }
+.try button { font: 500 15px/1.25 Inter, system-ui, sans-serif; min-height: 44px; padding: 8px 14px; border: 0; border-radius: 10px; background: #2c2d31; color: var(--ink); cursor: pointer; }
+.try button.go { background: #1f6fe5; color: #fff; }
+.try button:disabled { opacity: .35; cursor: default; }
+.try input { display: block; width: 100%; height: 44px; margin: 0; accent-color: var(--blue); }
+.drag { display: block; margin-top: 14px; font-size: 16px; line-height: 1.5; color: var(--text); }
+.drag output { color: var(--ink); font-weight: 600; }
+.try .tracks { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; padding: 4px; margin-bottom: 16px; background: #17181a; border-radius: 13px; }
+.try .tracks button { padding: 6px; background: none; color: var(--soft); }
+.try .tracks [aria-pressed="true"] { background: #2c2d31; color: var(--ink); }
+
+.set { position: relative; container-type: size; overflow: hidden; }
+.set.low { height: 200px; margin-top: 14px; }
+.actor { position: absolute; left: 0; top: 0; width: calc(var(--w) * 1cqw); max-width: 62px; opacity: var(--o, 1); transform: translate(calc(var(--x) * 1cqw - 50%), calc(var(--y) * 1cqh - 50%)); transition: transform .45s cubic-bezier(.4, 0, .2, 1), opacity .25s; }
+.actor > svg { display: block; width: 100%; overflow: visible; }
+.z2 { z-index: 2; } .z3 { z-index: 3; }
+.actor :is(.name, .chip) { position: absolute; left: 50%; translate: -50% 0; white-space: nowrap; }
+.actor .name { top: 100%; margin-top: 5px; font-size: 13px; line-height: 1.2; color: var(--text); }
+.actor .chip { top: calc(100% + 25px); font: 500 13px/1 ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, monospace; color: #9cc8ff; background: #4a9bff24; padding: 4px 7px; border-radius: 6px; }
+.zone { height: calc(var(--h) * 1cqh); max-width: none; border: 1px solid #2c2d31; background: #ffffff08; border-radius: 12px; }
+.zone > span { position: absolute; top: 9px; left: 0; right: 0; text-align: center; font-size: 14px; line-height: 1.2; color: var(--soft); }
+
+/* When Sorta and the browser act. The thumb is 28px wide, so the marks keep 14px from the ends too. */
+.time { display: grid; grid-template-columns: 70px minmax(0, 1fr); align-items: center; }
+.time .who { font-size: 15px; color: var(--soft); }
+.time .lane { position: relative; display: block; height: 44px; }
+.time .lane::before { content: ""; position: absolute; inset: 50% 0 auto; height: 2px; margin-top: -1px; background: #2c2d31; }
+.ev { position: absolute; top: 50%; left: calc(14px + (100% - 28px) * var(--at)); translate: -50% -50%; padding: 5px 9px; border-radius: 8px; background: #e5484d; color: #fff; font-size: 14px; line-height: 1.2; font-weight: 500; white-space: nowrap; }
+.check { --at: .3; } .move { --at: .72; } .both { --at: .5; }
+.gap { position: absolute; top: 8px; bottom: -44px; left: calc(14px + (100% - 28px) * .3); right: calc(14px + (100% - 28px) * .28); border-radius: 8px; background: repeating-linear-gradient(-45deg, #e5484d38 0 5px, #e5484d14 5px 10px); }
+.one .gap, .one .check, .one .move, #t-race:not(.one) .both { display: none; }
+.time input { position: relative; appearance: none; -webkit-appearance: none; background: none; cursor: grab; }
+.time input::-webkit-slider-thumb { -webkit-appearance: none; width: 28px; height: 34px; border: 0; border-radius: 6px; background: #f4f3ef linear-gradient(#2f9e63, #2f9e63) 7px 24px / 14px 5px no-repeat; box-shadow: 0 2px 8px #000a; }
+.time input::-moz-range-thumb { width: 28px; height: 34px; border: 0; border-radius: 6px; background: #f4f3ef linear-gradient(#2f9e63, #2f9e63) 7px 24px / 14px 5px no-repeat; }
+
+/* The size of a download over time. */
+.chart { position: relative; height: 170px; margin-top: 30px; }
+.chart svg { display: block; width: 100%; height: 100%; }
+.chart path { fill: none; vector-effect: non-scaling-stroke; }
+.grid { stroke: #2c2d31; stroke-width: 1; }
+.grows { stroke: var(--blue); stroke-width: 3; stroke-linejoin: round; }
+.chart .top { position: absolute; right: 0; top: 24px; font-size: 13px; line-height: 1; color: var(--soft); }
+.mark { position: absolute; top: 0; bottom: 5px; width: 0; border-left: 2px dashed #3fbf7f; font-style: normal; }
+.mark b { position: absolute; bottom: 100%; left: 0; translate: -50% 0; padding: 4px 7px; border-radius: 7px; background: #3fbf7f; color: #06120b; font-size: 13px; line-height: 1; white-space: nowrap; }
+.mark.bad { border-color: #ff5d63; } .mark.bad b { background: #ff5d63; color: #1d0506; }
+.mark::before { content: none !important; }
+.verdicts { margin-top: 10px; }
+
+/* Three files on their way, and what the record says about them. */
+.trips .heads, .trips li { display: grid; grid-template-columns: minmax(0, 1fr) 84px; align-items: center; }
+.trips .heads { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 84px; font-size: 14px; color: var(--soft); }
+.trips .heads span:nth-child(2) { text-align: right; } .trips .heads span:last-child { text-align: right; }
+.trips ul { list-style: none; padding: 0; margin-top: 8px; }
+.trips li { margin: 0; padding-block: 9px; border-top: 1px solid var(--line); position: relative; }
+.trip { position: relative; height: 48px; container-type: inline-size; }
+.trip::before { content: ""; position: absolute; left: 48px; right: 48px; top: 50%; border-top: 2px dashed #2c2d31; }
+.thing { position: absolute; width: 38px; left: 0; top: 1px; transition: transform .45s cubic-bezier(.4, 0, .2, 1); }
+.thing svg { display: block; width: 100%; }
+.there .thing { transform: translateX(calc(100cqw - 38px)); }
+.what { grid-column: 1 / -1; font-size: 14px; line-height: 1.3; margin-top: 4px; color: var(--soft); }
+.lost .what { color: #ff8b8f; }
+.tick { justify-self: end; margin-right: 24px; }
+.tick i { display: block; width: 24px; height: 24px; border-radius: 7px; box-shadow: inset 0 0 0 2px #55565d; }
+.ticked .tick i { box-shadow: none; background: var(--blue) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M6 12.500l4 4 8-9' fill='none' stroke='%23fff' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E"); }
+.wrong .tick i { box-shadow: inset 0 0 0 2px #ff5d63; }
+.disk .tick, .disk .heads span:last-child { opacity: .25; }
+
+.acts { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.why { list-style: none; padding: 0; margin-top: 16px; min-height: 8.500em; font-size: 17px; line-height: 1.5; }
+.why li { margin: 0 0 8px; padding-left: 19px; text-indent: -19px; color: var(--ink); }
+@media (max-width: 520px) {
+  .try { padding: 14px; }
+  .actor .name { font-size: 11px; }
+  .time { grid-template-columns: 62px minmax(0, 1fr); }
+  .ev { font-size: 13px; padding: 5px 7px; }
+  .try .result { min-height: 6.300em; }
+  .why { min-height: 13em; }
+  .acts button { flex: 1 1 auto; }
+}
+@media (prefers-reduced-motion: reduce) { .try * { transition: none !important; } }
+</style>
+</head>
+<body>
+<header class="wrap">
+  <a class="brand" href="../../"><img src="../../assets/icon.svg" alt="">Sorta</a>
+  <nav><a href="../../help/">Help</a><a href="../">Blog</a><a href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
+</header>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5aa9ff"/><stop offset="1" stop-color="#1f6fe5"/></linearGradient><linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#38306b"/><stop offset=".55" stop-color="#d9667b"/><stop offset="1" stop-color="#ffc47d"/></linearGradient></svg>
+<main>
+<div class="title column">
+  <p class="when"><time datetime="2026-12-30">30 December 2026</time> · 22 minute read</p>
+  <h1>File safety in Sorta</h1>
+  <p class="about">How a sort is planned, applied, recovered and undone.</p>
+</div>
+
+<article class="column">
+<p>Sorta moves files into folders for you, often hundreds at a time. Each move is simple. But between the moment Sorta decides to move a file and the moment you no longer need Undo, a surprising number of things can go wrong.</p>
+<p>This post follows a sort from beginning to end in the development build of Sorta. In a few places, you can try to break things yourself.</p>
+<p>Three safeguards described here are still in development: checking for open writers during manual sorts, rolling back a failed move of related files, and leaving replacement files alone during Undo.</p>
+<nav class="toc" aria-label="In this post">
+  <ol>
+    <li><a href="#plans">It starts with a list</a></li>
+    <li><a href="#words">Did Sorta understand you?</a></li>
+    <li><a href="#leave">Which files should stay where they are?</a></li>
+    <li><a href="#ready">Is the download finished?</a></li>
+    <li><a href="#trust">Can the rule be trusted?</a></li>
+    <li><a href="#stale">Is it still the same file?</a></li>
+    <li><a href="#overwrite">Is the name still free?</a></li>
+    <li><a href="#cycles">What if two files want each other’s names?</a></li>
+    <li><a href="#disks">What if the file goes to another disk?</a></li>
+    <li><a href="#backup">What if a rule copies a file and then throws it away?</a></li>
+    <li><a href="#new-files">What if a rule makes a ZIP or converts a picture?</a></li>
+    <li><a href="#crash">What if Sorta itself stops?</a></li>
+    <li><a href="#undo">Can you still undo it a week later?</a></li>
+    <li><a href="#watch">What if nobody is looking?</a></li>
+    <li><a href="#copies">Which copies are really extra?</a></li>
+    <li><a href="#all">All protections at a glance</a></li>
+    <li><a href="#limits">What Sorta can’t promise</a></li>
+  </ol>
+</nav>
+<h2 id="plans">It starts with a list</h2>
+<p>The simplest way to sort a folder is to take one file after another, decide where it goes and move it. But if a rule has a mistake in it, you only find out once hundreds of files are in the wrong place.</p>
+<p>So Sorta doesn’t move anything at first. It makes a list:</p>
+<figure class="plan">
+  <ul><li><span>beach.jpg</span><span>Photos/beach.jpg</span></li><li><span>invoice.pdf</span><span>Bills/invoice.pdf</span></li><li><span>hills.jpg</span><span>Photos/hills.jpg</span></li></ul>
+</figure>
+<p>We call this list the <em>plan</em>, and it’s what you see as the preview when you sort a folder in the app. You can untick lines before you press Sort. Other changes, including Undo, use plans too, though pressing Undo starts putting files back straight away.</p>
+<p>If you change a rule or switch folders, the app waits for the new preview before it lets you sort. A file that still needs to be read, such as a scan that a rule searches for a word, stays off the plan until Sorta has enough information to decide. The files it’s sure about can move while the others are still being read.</p>
+<p>The list also helps when an AI agent sorts files for you in the terminal. Sorta can answer it with the list and a short code, and nothing has moved yet. The code only works for the moves on that list, so you can read them before you let the agent go on. The terminal option <code>--yes</code> skips that review.</p>
+<h2 id="words">Did Sorta understand you?</h2>
+<p>A list only helps if it contains what you meant. In Sorta, you can type a sort as a sentence, and a sentence is easy to misread. Say you type this:</p>
+<blockquote>everything older than a year to Trash, except pdfs and images</blockquote>
+<p>Does “except” cover both PDFs and images? You could read through hundreds of lines in the preview to check. It’s quicker to look at the rule itself. Sorta shows you how it read the sentence, with both PDFs and images listed as exceptions. You can change either one.</p>
+<p>Now try “pdfs older than a month or bigger than 1 GB to Trash”. Does the size limit apply just to PDFs or to every file? Sorta asks you to rephrase that one. In the rule builder, it lists any words it couldn’t use and waits for you to change them before you can save.</p>
+<h2 id="leave">Which files should stay where they are?</h2>
+<p>The first problem comes up while the list is being made. For some files, any move is a mistake, however carefully it’s done. There are three kinds of reasons to leave a file alone.</p>
+<p><b>It’s part of something bigger.</b> Code projects, video and music projects, virtual machines, games and apps all find their own files by where they are. Sorta recognises them by what’s in the folder, like a <code>package.json</code> or a Unity project’s <code>Assets</code> and <code>ProjectSettings</code>, and doesn’t go inside. If you open such a folder yourself, Sorta asks before it sorts it.</p>
+<p><b>Another file needs it.</b> A Live Photo is a picture and a video, a RAW photo has a JPEG and a file with your edits, a film has subtitles, and a split archive has all its parts. Sorta plans moves for these files together and checks the set before moving it. It also looks inside saved web pages and playlists, and leaves the files they mention.</p>
+<p><b>It’s in use, or isn’t yours to move.</b> Sorta looks for signs that a document is open, such as a lock file next to it. It also skips hidden files, links and files that exist only in the cloud. The system’s own folders, and the ones where programs keep their settings, can’t be sorted at all.</p>
+<p>Say you open an invoice after the preview. When you press Sort, Sorta checks whether another program has the file open for writing. If it can see a writer, the invoice stays. This check works on macOS, Linux and Windows, but the system can hide some writers, and a program can open a file after the check. Simply reading a document needn’t stop it moving.</p>
+<h2 id="ready">Is the download finished?</h2>
+<p>Unfinished downloads deserve a closer look, because Sorta can also watch a folder and sort new files by itself. Then it has to decide, without you, when a file is ready.</p>
+<p>Browsers often give an unfinished download a special ending, like <code>.crdownload</code> or <code>.part</code>, and rename it at the end. But some programs download straight to the final name. If Sorta can’t see a writer, it can still watch the file grow. When it stops, the download may be complete, or the connection may just have stalled. How long should Sorta wait?</p>
+<figure class="try" id="t-wait">
+  <p class="task">Make the connection stall for longer. The dashed lines compare two waiting times, 5 and 30 seconds, with the other checks left out.</p>
+  <div class="chart" aria-hidden="true"><svg viewBox="0 0 100 60" preserveAspectRatio="none"><path class="grid" d="M0 6H100M0 58H100"/><path class="grows" d=""/></svg><i class="mark five"><b>5 s</b></i><i class="mark thirty"><b>30 s</b></i><span class="top">Complete</span></div>
+  <label class="drag">The connection stalls for <output>3</output> seconds<input type="range" min="0" max="45" value="3"></label>
+  <dl class="verdicts"><div><dt>If Sorta waits 5 s</dt><dd class="v5"></dd></div><div><dt>If it waits 30 s</dt><dd class="v30"></dd></div></dl>
+</figure>
+<p>The watcher normally waits 5 seconds. If it has seen the file grow, it waits 30 seconds after the last change. If it recognises a finished download, it can act after just 1 second. It also checks for open writers. A long stall can still fool it if the writer is invisible.</p>
+<h2 id="trust">Can the rule be trusted?</h2>
+<p>In a few folders, a file does something just by being there: a program in the startup folder runs when you log in, and a key in <code>~/.ssh</code> can let someone into your computer.</p>
+<p>You probably wouldn’t write a rule to move a program into your startup folder. But a folder can contain its own rules, and you might download a folder with rules that someone else wrote. One of them could do just that.</p>
+<p>Two things prevent this. Your system marks files that come from the internet, and if a rules file has that mark, Sorta keeps its rules switched off until you turn them on. And even then, Sorta never puts anything into the startup folder, <code>~/.ssh</code> or similar places, whoever wrote the rule. It follows links before it compares folders, so a harmless-looking link to the startup folder doesn’t help either.</p>
+<p>Even a rule you wrote yourself can have a typo. If a rule for the Trash contains a field Sorta doesn’t recognise, it skips the rule and tells you why. Ignoring just the unknown field could turn “trash these files if they’re old” into “trash these files”.</p>
+<p>A rule can also run a command after moving a file. Sorta only runs a command if you have allowed exactly that text on this computer. And because a file’s name can contain anything, even something that looks like a command, the name is passed to the command separately and never becomes part of it. In the terminal, a file name could even contain hidden characters that change what you see on the screen, so Sorta makes those harmless before it shows a name.</p>
+<h2 id="stale">Is it still the same file?</h2>
+<p>Now the plan is made, and you’re looking at the preview. Until you press Sort, a minute or an hour may pass, and your files can change during that time.</p>
+<p>The name of a file doesn’t tell you whether it’s still the same one. But the disk has something better. It gives every file a number, called the <em>inode</em> on macOS and Linux and the file index on Windows. A file keeps its number when it’s renamed, and a new file normally gets a new one.</p>
+<p>When Sorta makes the plan, it writes down each file’s number, and it reads the number again right before the move. Say the plan was made for <code>invoice.pdf</code> with the number 4120. If the <code>invoice.pdf</code> that’s there now has the number 5377, some program has replaced it, and it isn’t the file you saw in the preview.</p>
+<p>The number catches a file that was replaced. If you edited the file, the number can stay the same, so Sorta also compares the size and the time of the last change. When any of these is different, that file stays where it is, and Sorta tells you why. The rest of the plan continues.</p>
+<p>For an individual file that would go to the Trash or be converted, Sorta also records a fingerprint of its contents. It reads the whole file again before acting. If the contents have changed, the file stays, even if its size and modification time still match.</p>
+<p>Imagine that you edit a Live Photo after the preview. The picture has changed but its video hasn’t. Sorta checks the pair before moving either file. If one fails the check, both stay and the rest of the sort can continue.</p>
+<p>What if the picture moves and only then does the disk refuse to move the video? Sorta stops and tries to put the whole sort back, including any unrelated files it already moved. If something has taken an old name, recovery may need your help. This applies to ordinary moves. Undo still lets you put back one file at a time.</p>
+<p>A rule can also move a whole folder, and then a change anywhere inside it matters. The folder’s own date doesn’t show that: if you edit <code>Trip/notes.txt</code>, the date of <code>Trip</code> stays the same. So Sorta goes through everything in the folder, notes each file’s path, size and date, and does it again just before the move. If anything is different, the folder stays.</p>
+<p>And the folder that you’re sorting has a number as well. If it was replaced since the preview, for example because another disk is connected under the same name, Sorta refuses the whole plan.</p>
+<p>The destination can change too. When a rule sends files somewhere by its full path, the plan remembers the nearest folder along that path that already exists. If a different folder or disk takes its place before you apply the plan, Sorta stops and asks for a new preview.</p>
+<h2 id="overwrite">Is the name still free?</h2>
+<p>On macOS and Linux, the usual system call for moving a file is <code>rename</code>, and it replaces whatever has the name, without asking. The obvious solution is to check first whether the name is free.</p>
+<p>But your computer does many things at once. Here, Sorta wants to move <code>invoice.pdf</code> to Bills, while your browser is saving a download there with the same name:</p>
+<figure class="try" id="t-race">
+  <p class="task">Drag the browser’s download to another moment. When does a file get lost?</p>
+  <div class="tracks" role="group"><button type="button" aria-pressed="true">Check, then move</button><button type="button" aria-pressed="false">Both in one step</button></div>
+  <div class="time" aria-hidden="true"><span class="who">Sorta</span><div class="lane"><i class="gap"></i><b class="ev check">checks</b><b class="ev move">moves</b><b class="ev both">checks and moves</b></div></div>
+  <label class="time"><span class="who">Browser</span><span class="lane"><input type="range" min="0" max="100" value="12" aria-label="When the browser saves its file"></span></label>
+  <div class="set low" aria-hidden="true"><div class="actor zone " data-id="dl" style="--x:25;--y:50;--w:44;--h:94"><span>Downloads</span></div><div class="actor zone " data-id="bi" style="--x:75;--y:50;--w:44;--h:94"><span>Bills</span></div><div class="actor z2" data-id="web" style="--x:75;--y:50;--w:13"><svg viewBox="0 0 84 100"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#f4f3ef"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/><path d="M16 40h48M16 54h48M16 68h30" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/><rect x="14" y="76" width="30" height="13" rx="3" fill="#2f9e63"/></svg><span class="name">invoice.pdf</span></div><div class="actor z2" data-id="web1" style="--x:85.5;--y:50;--w:13;--o:0"><svg viewBox="0 0 84 100"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#f4f3ef"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/><path d="M16 40h48M16 54h48M16 68h30" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/><rect x="14" y="76" width="30" height="13" rx="3" fill="#2f9e63"/></svg><span class="name">invoice (1).pdf</span></div><div class="actor z3" data-id="mine" style="--x:25;--y:50;--w:13"><svg viewBox="0 0 84 100"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#f4f3ef"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/><path d="M16 40h48M16 54h48M16 68h30" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/><rect x="14" y="76" width="30" height="13" rx="3" fill="#e5484d"/></svg><span class="name">invoice.pdf</span></div></div>
+  <p class="result" role="status"></p>
+</figure>
+<p>If you check first, there’s a gap between the check and the move. In reality it lasts only a tiny fraction of a second, but whatever another program saves during that time is lost. This is called a <em>race</em>, and checking again doesn’t help, because there’s always a gap after the last check.</p>
+<p>If the check and the move are one step, there is no gap, because the system does both at once. The call for this is <code>renameat2</code> with <code>RENAME_NOREPLACE</code> on Linux, <code>renameatx_np</code> with <code>RENAME_EXCL</code> on macOS, and <code>MoveFileExW</code> on Windows. Sorta uses them whenever it moves a file within a disk.</p>
+<p>A few disks don’t support this, such as USB sticks in the exFAT format on a Mac. There, Sorta first creates an empty file to reserve the name, and then moves the real file over it. The protection is almost as good: only a program that writes into that empty file at the same instant could still lose something.</p>
+<h3>When is a name taken?</h3>
+<p>Names can clash even if they look different. On most Macs and Windows PCs, <code>Photo.jpg</code> and <code>photo.JPG</code> are the same name. And an é can be stored in two ways that look identical, as one character or as an e with a separate accent. Sorta converts names to one common form before it compares them.</p>
+<p>If a rule sends a file to a folder where the name is taken, the file is called <code>invoice 2.pdf</code>. Files that belong together get the same number, so they still match.</p>
+<h2 id="cycles">What if two files want each other’s names?</h2>
+<p>Refusing to overwrite creates a new problem. Say a rule numbers your photos by date, and two of them are the wrong way around. <code>1.jpg</code> should become <code>2.jpg</code>, and the other way around. Neither can go first, because the name it needs is taken.</p>
+<p>You’d have the same problem if you wanted to swap the contents of two cups, and the solution is the same too: you need a third one. Sorta uses a hidden folder. Both photos go in there first, and come out again under their new names.</p>
+<figure class="state"><div tabindex="0"><table><thead><tr><th scope="col"></th><th scope="col">1.jpg</th><th scope="col">2.jpg</th><th scope="col">Hidden folder</th></tr></thead><tbody><tr><td>Before</td><td>beach</td><td>hills</td><td></td></tr><tr><td>Both step aside</td><td></td><td></td><td>beach, hills</td></tr><tr><td>Both come back</td><td>hills</td><td>beach</td><td></td></tr></tbody></table></div></figure>
+<p>Only files that are in each other’s way take the detour, and all others move directly.</p>
+<p>If a photo can’t get out of the hidden folder again, Sorta stops and tries to put the whole sort back. The record it keeps includes the hidden location, so recovery knows where to look.</p>
+<h2 id="disks">What if the file goes to another disk?</h2>
+<p>All moves so far were within one disk. They’re quick, because the contents of the file stay where they are and only the name and folder change.</p>
+<p>Between two disks, that’s impossible. The file has to be copied, and then the original has to be deleted. So for the first time, there is a moment when Sorta deletes something, and everything depends on when that happens:</p>
+<figure class="steps"><ol><li><span>Copy the file to the other disk, under a temporary hidden name.</span></li><li><span>Ask the system to flush the copy to disk and check its size.</span></li><li><span>Give the copy its real name.</span></li><li><span>Compare the two files byte by byte. Only delete the original if they match and the file checks pass.</span></li></ol></figure>
+<p>If someone pulls out the cable during step 1, the original is still untouched, and the unfinished copy has a hidden name. If Sorta stops between steps 3 and 4, there can be two complete files. Recovery may leave both for you to check.</p>
+<p>If the other disk is full, the copy fails, and the original simply stays.</p>
+<p>And if the other disk isn’t connected at all, the files wait. Sorta doesn’t create a folder with the same name on your own disk instead.</p>
+<h2 id="backup">What if a rule copies a file and then throws it away?</h2>
+<p>Suppose a rule copies old invoices to a backup disk and then puts the originals in the Trash. What happens if the disk fills up halfway through?</p>
+<p>Sorta keeps track of each invoice separately. Only the invoices it managed to copy can go to the Trash. The rest stay where they are, and you can see why in the results.</p>
+<p>The Trash comes last because it’s the hardest step to take back. Sorta uses your system’s own Trash and never deletes a file instead. If there is no Trash, as on many network drives, the file stays.</p>
+<p>A copy never replaces an existing file, and gets a number if its name is taken. And if the backup folder is inside the folder you sort, the rule would find its own copies the next time and copy them again. Sorta knows which folders a rule copies to, and leaves the files in there alone.</p>
+<h2 id="new-files">What if a rule makes a ZIP or converts a picture?</h2>
+<p>When a rule compresses files, Sorta builds the ZIP beside its final name and opens it again. It reads back each new entry and checks it against the contents recorded in the plan. If you’re adding to an existing ZIP, Sorta carries over the old entries and replaces the archive with the checked version. The originals only go to the Trash after the checked ZIP is in place.</p>
+<p>That also gives Undo another way to put a file back. Even if you emptied the Trash, Sorta can restore it from the ZIP if the entry still matches and the old name is free.</p>
+<p>Converting a picture works in much the same order. Sorta writes the new picture under a temporary name, gives it the final name only if it’s free, and checks the original again before putting it in the Trash. If you saved changes to the original while it was converting, the original stays.</p>
+<h2 id="crash">What if Sorta itself stops?</h2>
+<p>Sorta could crash, or your computer could restart. Now some files have moved and others haven’t, and Sorta has to work out which.</p>
+<p>That’s why it saves the plan to disk before it moves the first file. We call the saved plan the <em>record</em>. It’s marked <code>applying</code> while files are moving, and <code>done</code> when they all have. When Sorta starts again and finds a record that still says <code>applying</code>, it knows that a sort was interrupted, and offers to put the files back.</p>
+<p>For that, it has to know which files had already moved. The obvious way is to tick off each file in the record after moving it. Try that one first:</p>
+<figure class="try" id="t-crash">
+  <p class="task">Choose the moment when Sorta crashes. Then put the files back, first with the ticks and then by looking at the disk.</p>
+  <div class="tracks" role="group"><button type="button" aria-pressed="true">Go by the ticks</button><button type="button" aria-pressed="false">Look at the disk</button></div>
+  <div class="trips"><p class="heads" aria-hidden="true"><span>Old place</span><span>New place</span><span>Ticked off</span></p><ul><li data-n="0"><span class="trip"><span class="thing"><svg viewBox="0 0 84 100"><rect x="2" y="10" width="80" height="84" rx="5" fill="#f4f3ef"/><rect x="8" y="16" width="68" height="58" fill="url(#dusk)"/><circle cx="56" cy="44" r="8" fill="#ffe3ad"/><path d="M8 66l20-20 18 16 11-7 19 17v2H8z" fill="#2a2048"/></svg></span></span><span class="tick"><i></i></span><span class="what">beach.jpg</span></li><li data-n="1"><span class="trip"><span class="thing"><svg viewBox="0 0 84 100"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#f4f3ef"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/><path d="M16 40h48M16 54h48M16 68h30" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/><rect x="14" y="76" width="30" height="13" rx="3" fill="#e5484d"/></svg></span></span><span class="tick"><i></i></span><span class="what">invoice.pdf</span></li><li data-n="2"><span class="trip"><span class="thing"><svg viewBox="0 0 84 100"><rect x="2" y="10" width="80" height="84" rx="5" fill="#f4f3ef"/><rect x="8" y="16" width="68" height="58" fill="#8ccbee"/><circle cx="56" cy="44" r="8" fill="#ffe3ad"/><path d="M8 66l20-20 18 16 11-7 19 17v2H8z" fill="#2a2048"/></svg></span></span><span class="tick"><i></i></span><span class="what">hills.jpg</span></li></ul></div>
+  <label class="drag">Sorta crashes <output></output><input type="range" min="0" max="6" value="3"></label>
+  <button type="button" class="go">Put files back</button>
+  <p class="result" role="status"></p>
+</figure>
+<p>Moving a file and ticking it off are two steps, so there’s a gap between them again. If Sorta crashes in that gap, the file has moved, but the record says it hasn’t.</p>
+<p>For a move on one disk, Sorta looks for the recorded file at the old name, the new name and the hidden location used for swaps. If it can’t identify the file, it reports the problem instead of guessing.</p>
+<p>A backup rule leaves a separate record of the copy it made. Before recovery sends a finished backup to the Trash, it checks that the copy belongs to this sort, that it hasn’t changed and that the original is safe. Files already sent to the Trash can stay there.</p>
+<p>Our automated tests interrupt a sort at points such as just after a move and just before the final record is saved. They then run recovery and check the files on disk. Try the gap between a move and its tick in the example above.</p>
+<p>Pressing Stop can also start a rollback. Once Sorta has begun sending files to the Trash, some changes can remain. If you’re sorting several folders, folders that already finished stay sorted.</p>
+<p>If something else has taken a file’s old name in the meantime, Sorta doesn’t overwrite it. It tells you which file that is and where it is now, and doesn’t start another sort in that folder until you’ve decided.</p>
+<h3>Making sure there is a record</h3>
+<p>All of this depends on the record. After a crash, it’s there. After a power cut, it might not be, because “saved” doesn’t always mean what you’d think. To be fast, the system first keeps new files in memory and writes them to the disk a little later. If the power goes out before that, the files may have moved while the record is gone, and nothing says where they came from.</p>
+<p>Before the first move, Sorta asks the system to flush the record to disk and waits for that to succeed. On macOS and Linux it also tries to flush the folder containing the record, because that’s where the disk keeps its name. If the folder flush fails, the sort can still go ahead.</p>
+<h3>Only one sort at a time</h3>
+<p>You can use Sorta from the app, from the terminal, and in the background while it watches folders. If two of them moved files at once, each would work with a list that the other is making wrong. So they share a lock, and whoever comes second waits. The system releases the lock when a program ends, even in a crash, so it can’t get stuck.</p>
+<h2 id="undo">Can you still undo it a week later?</h2>
+<p>If nothing goes wrong, the record is marked <code>done</code>. Sorta keeps it, because it says where every file came from, and that’s what Undo needs. An Undo is simply another plan, with every move turned around and all the same checks.</p>
+<p>But a week is a long time, and you’ve been using your files. Undo has to work out whether the file it finds is the one it moved. The number helps again, but many programs save your changes by writing a new file and putting it in place of the old one. So a file you’ve edited can have a new number, just like a completely different file.</p>
+<figure class="try" id="t-undo">
+  <p class="task">Sorta has just moved invoice.pdf into Bills. Do what you like with it, then press Undo.</p>
+  <div class="set low" aria-hidden="true"><div class="actor zone " data-id="dl" style="--x:17.5;--y:50;--w:31;--h:94"><span>Downloads</span></div><div class="actor zone " data-id="bi" style="--x:50;--y:50;--w:31;--h:94"><span>Bills</span></div><div class="actor zone " data-id="dt" style="--x:82.5;--y:50;--w:31;--h:94"><span>Desktop</span></div><div class="actor z2" data-id="f0" style="--x:50;--y:46;--w:13"><svg viewBox="0 0 84 100"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#f4f3ef"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/><path d="M16 40h48M16 54h48M16 68h30" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/><rect x="14" y="76" width="30" height="13" rx="3" fill="#e5484d"/></svg><span class="name">invoice.pdf</span><i class="chip">4120</i></div><div class="actor z2" data-id="f1" style="--x:50;--y:46;--w:13;--o:0"><svg viewBox="0 0 84 100"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#f4f3ef"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/><path d="M16 40h48M16 54h48M16 68h30" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/><rect x="14" y="76" width="30" height="13" rx="3" fill="#e5484d"/></svg><span class="name">invoice.pdf</span><i class="chip">5377</i></div><div class="actor z2" data-id="f2" style="--x:50;--y:46;--w:13;--o:0"><svg viewBox="0 0 84 100"><path d="M8 2h50l20 20v70a6 6 0 0 1-6 6H8a6 6 0 0 1-6-6V8a6 6 0 0 1 6-6z" fill="#f4f3ef"/><path d="M58 2v14a6 6 0 0 0 6 6h14z" fill="#0002"/><path d="M16 40h48M16 54h48M16 68h30" stroke="#b9b8b2" stroke-width="5" stroke-linecap="round"/><rect x="14" y="76" width="30" height="13" rx="3" fill="#2f9e63"/></svg><span class="name">invoice.pdf</span><i class="chip">6012</i></div></div>
+  <div class="acts"><button type="button" data-do="edit">Edit and save it</button><button type="button" data-do="away">Move it to the Desktop</button><button type="button" data-do="other">Save a different invoice in Bills</button></div>
+  <div class="acts"><button type="button" class="go" data-do="undo">Undo</button><button type="button" data-do="reset">Start over</button></div>
+  <ol class="why" role="status"></ol>
+</figure>
+<p>Try editing the invoice, moving it to the Desktop and saving a different invoice in Bills. The name in Bills is exactly what Undo expects, but the file number is 6012. Sorta leaves both invoices where you put them.</p>
+<p>Undo checks the disk, the file number and, when recorded, the creation time. If your editor writes into the same file, it goes back with your edits. If the editor saves a new file in its place, Undo leaves it in Bills. You’ll have to move that one yourself.</p>
+<p>Undo also skips a file if its old name is taken, or if it’s missing. You can put the rest back, or just a single file. A file sent to the Trash may be out of reach if the system won’t let Sorta open the Trash or you’ve emptied it.</p>
+<p>You can also go back several sorts at once, to how a folder looked last week. This shows you the old state first, including the files that can’t return and why, and nothing moves until you say so. It only takes back what Sorta moved. Files that arrived since then stay.</p>
+<p>If you rename the folder or move it on the same disk, Sorta can recognise it by its number and find its history. It stores each sort separately, so you can still read the other records if one gets damaged.</p>
+<h2 id="watch">What if nobody is looking?</h2>
+<p>In a folder that Sorta watches, all of this happens without a preview. Nobody would notice right away if it did something silly, so it needs a few more rules.</p>
+<p>It only touches new files. Everything that was in the folder when you turned watching on stays, until you sort it yourself. A file that you rename stays too, unless you change that in the settings. And if you move a file back to where it came from, Sorta leaves it there, because what you do by hand counts more than a rule.</p>
+<p>How can Sorta tell whether you put an invoice back or downloaded it again? On Linux, a new download can inherit the number of a file you just deleted. So Sorta also checks when the file was created, if the disk provides that date.</p>
+<p>Unplugging a disk can make a watched folder look empty. If a scan finds nothing and the folder appears to be on a different volume, Sorta keeps its list of known files. That way, plugging the disk back in won’t make the whole folder look new.</p>
+<p>Two rules can also work against each other. If Downloads sends invoices to Bills, and Bills sends PDFs to Downloads, a file could go back and forth forever. Sorta remembers where it has already moved a file from, and doesn’t return it there.</p>
+<p>Files that you drop on Sorta are sorted without a preview too, because dropping them there already says what you want. They get the same checks and the same Undo. Files from another disk stay where they are in that case, because moving them would mean deleting the originals.</p>
+<p>When 20 or more files arrive together, for example because you unpacked a folder, Sorta waits up to 30 seconds for the others. That way you can often undo the batch in one go. If a file can’t be moved, Sorta tries again later, less and less often.</p>
+<h2 id="copies">Which copies are really extra?</h2>
+<p>Before Sorta moves an extra copy to the Trash, it has to check whether the two files are really the same.</p>
+<p>Reading every file completely would take very long. Sorta reads as little as it can:</p>
+<figure class="steps"><ol><li><span>Compare sizes, which the system knows without opening the files. If no other file has the same size, there can’t be a copy.</span></li><li><span>Of files with the same size, read the first 8 KB. Most different files already differ there.</span></li><li><span>Read the files that still match completely.</span></li></ol></figure>
+<p>To compare contents, Sorta computes a SHA-256 hash of each file, which is a short fingerprint of everything in it. When you apply the plan, Sorta reads the extra copy and the file it’s keeping once more in full, in case either has changed since the preview.</p>
+<p>Sometimes two names point to the very same file on the disk. These are called hard links. A search across folders counts that file once, because a second name doesn’t give you a second copy.</p>
+<p>But being identical doesn’t make a file useless. In an animation saved as one picture per frame, <code>frame_014.png</code> and <code>frame_015.png</code> can be identical because nothing moves for a moment. The animation needs both.</p>
+<p>That’s why Sorta looks at the names as well. Files in a numbered series, and files that programs look for by name, such as code and settings, are usually left unticked. A clear copy marker, like the <code>(1)</code> in <code>invoice (1).pdf</code>, can still make a file eligible for selection.</p>
+<p>One file is chosen to stay, and the extras can go to the Trash or to a separate folder. If another rule is already going to put the chosen file in the Trash, the extra-copy rule leaves the other copies alone.</p>
+<h2 id="all">All protections at a glance</h2>
+<h3>Before a move</h3>
+<ul>
+  <li>The app shows a preview for a manual sort and waits for a fresh one when you change a rule or switch folders.</li>
+  <li>A typed sentence shows how it was understood.</li>
+  <li>Projects, apps, games, virtual machines and backups are left whole.</li>
+  <li>System folders and folders with program settings can’t be sorted.</li>
+  <li>Sorta skips hidden files, links, cloud-only files, recognised unfinished downloads and files it detects being written.</li>
+  <li>Related files are checked together. A late failure moving one of them starts a rollback.</li>
+  <li>Files that a web page or playlist in the folder needs stay with it.</li>
+  <li>A folder with its own rules is left to those rules.</li>
+  <li>You can add your own files and folders that Sorta must never touch.</li>
+  <li>Downloaded rules start switched off, and commands need your permission.</li>
+  <li>A Trash rule with an unrecognised field is skipped.</li>
+  <li>Nothing is put into startup folders, <code>.ssh</code> and similar places.</li>
+</ul>
+<h3>During a move</h3>
+<ul>
+  <li>Sorta checks the source against the preview before moving it.</li>
+  <li>Individual files going to the Trash or being converted get a full-content check.</li>
+  <li>A plan won’t send files to an external destination that was replaced after the preview.</li>
+  <li>Moves refuse destinations that are already taken, and names that only look different are recognised.</li>
+  <li>Files that swap names go through a hidden folder.</li>
+  <li>Between disks, Sorta compares the files byte by byte before deleting the original.</li>
+  <li>If a rule keeps a copy, makes a ZIP, or converts a picture, it puts the new file in place before sending the original to the Trash.</li>
+  <li>Only one sort runs at a time.</li>
+  <li>The plan is on the disk before the first file moves.</li>
+  <li>After an interruption, recovery uses the record and the files on disk to work out what can go back.</li>
+</ul>
+<h3>After a move</h3>
+<ul>
+  <li>Undo can put back individual files or a whole change, including edits saved in place.</li>
+  <li>Undo can restore a file from a verified ZIP entry if the Trash has been emptied.</li>
+  <li>Go back in time previews which moves can be reversed across several sorts.</li>
+  <li>Undo checks whether a file is still the one that Sorta moved.</li>
+  <li>History survives a renamed folder and a damaged record.</li>
+  <li>A watched folder leaves old files alone, and files that you put back.</li>
+  <li>Extra copies are compared in full and stay put if another rule is taking away the file that was meant to stay.</li>
+  <li>Files that a rule throws away go to the Trash.</li>
+</ul>
+<h2 id="limits">What Sorta can’t promise</h2>
+<ul>
+  <li>Simulated crashes don’t test real power cuts. Recovery can need your help if names are taken or files have disappeared.</li>
+  <li>Writer checks are a snapshot of individual files. They can miss a writer, especially inside a folder moved as a whole. A stalled download can look finished.</li>
+  <li>On disks that can’t check and move in one step, the protection against overwriting is slightly weaker.</li>
+  <li>Rules in a downloaded folder are only switched off if your unzip tool keeps the download mark. Many tools on Linux don’t.</li>
+  <li>Undo can’t reverse what a command did.</li>
+  <li>An interrupted move between disks can leave two complete files to review.</li>
+  <li>Undo can skip edits saved by replacing a file. When imported history contains only paths and sizes, Undo can mistake a same-sized replacement for the original.</li>
+  <li>If a program or shortcut elsewhere on your computer points to a file, it won’t find the file after it has moved.</li>
+</ul>
+<p>Sorta is open source, and the code for all of this is in <a href="https://github.com/electr1fy0/sorta/tree/main/crates/sorta-core/src"><code>sorta-core</code></a>. If you find a way to make it lose a file, please <a href="https://github.com/electr1fy0/sorta/issues">tell us</a>.</p>
+
+</article>
+</main>
+<footer><div class="wrap"><a href="../../">Sorta</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div></footer>
+<script>
+const tabsOf = (figure, change) => {
+  const tabs = [...figure.querySelectorAll(".tracks button")];
+  tabs.forEach((tab, n) => tab.addEventListener("click", () => {
+    tabs.forEach((other) => other.setAttribute("aria-pressed", other === tab));
+    change(n);
+  }));
+};
+const put = (figure, id, place) => {
+  const style = figure.querySelector(`[data-id="${id}"]`).style;
+  for (const [key, value] of Object.entries(place)) style.setProperty(`--${key}`, value);
+};
+const say = (el, text, kind) => { el.textContent = text; el.classList.toggle("good", kind === true); el.classList.toggle("bad", kind === false); };
+
+{ // A download reaches 60% after 12 seconds, stalls, and needs 8 more.
+  const figure = document.querySelector("#t-wait"), stall = figure.querySelector("input"), end = 100;
+  const show = () => {
+    const pause = +stall.value, done = 20 + pause, x = (t) => t / end * 100;
+    figure.querySelector("output").textContent = pause;
+    figure.querySelector(".grows").setAttribute("d", `M0 58L${x(12)} 27H${x(12 + pause)}L${x(done)} 6H100`);
+    for (const [wait, mark, verdict] of [[5, ".five", ".v5"], [30, ".thirty", ".v30"]]) {
+      const early = pause >= wait, at = early ? 12 + wait : done + wait, el = figure.querySelector(mark);
+      el.style.left = `${x(at)}%`;
+      el.classList.toggle("bad", early);
+      say(figure.querySelector(verdict), early ? "Moves it unfinished, at 60%" : "Moves the complete file", !early);
+    }
+  };
+  stall.addEventListener("input", show);
+  show();
+}
+
+{ // Two programs want one name.
+  const figure = document.querySelector("#t-race"), when = figure.querySelector("input"), result = figure.querySelector(".result");
+  const show = () => {
+    const one = figure.classList.contains("one"), at = +when.value / 100;
+    const before = one ? at <= .5 : at < .3;
+    const after = at > (one ? .5 : .72);
+    const lost = !before && !after;
+    put(figure, "mine", { x: before ? 25 : after ? 63 : 75 });
+    put(figure, "web", { o: before ? 1 : 0 });
+    put(figure, "web1", { o: after ? 1 : 0 });
+    say(result, before ? one ? "The browser was first. The system finds that the name is taken and refuses the move, so both files are safe."
+        : "The browser was first. Sorta’s check finds that the name is taken, so it doesn’t move its file. Both are safe."
+      : after ? "Sorta was first. The browser finds that the name is taken and picks another one. Both files are safe."
+      : "Sorta checked while the name was still free. Then the browser saved its file, and Sorta’s move replaced it. The download is lost.", !lost);
+  };
+  tabsOf(figure, (n) => { figure.classList.toggle("one", n === 1); show(); });
+  when.addEventListener("input", show);
+  show();
+}
+
+{ // Each file is moved and then ticked off, and a crash can come after any of these.
+  const figure = document.querySelector("#t-crash"), stop = figure.querySelector("input"), back = figure.querySelector(".go"), result = figure.querySelector(".result");
+  const rows = [...figure.querySelectorAll(".trips li")], names = ["beach.jpg", "invoice.pdf", "hills.jpg"];
+  let restored = false;
+  const show = () => {
+    const at = +stop.value, moved = Math.ceil(at / 2), ticked = Math.floor(at / 2), disk = figure.classList.contains("disk"), gap = moved > ticked;
+    figure.querySelector("output").textContent = at === 0 ? "before the first move" : `right after ${gap ? "moving" : "ticking off"} ${names[moved - 1]}`;
+    rows.forEach((row, n) => {
+      const missed = !disk && gap && n === moved - 1;
+      row.classList.toggle("there", restored ? missed : n < moved);
+      row.classList.toggle("ticked", n < ticked);
+      row.classList.toggle("wrong", missed);
+      row.classList.toggle("lost", restored && missed);
+      row.querySelector(".what").textContent = names[n] + (restored && missed ? " was left behind" : "");
+    });
+    back.disabled = restored;
+    if (!restored) say(result, disk ? "The ticks don’t matter now. Sorta looks for each file by its number."
+      : gap ? `${names[moved - 1]} has moved, but it isn’t ticked off.` : "The ticks match what has really happened.");
+    else if (!disk && gap) say(result, `Sorta put back only what was ticked. It believes that ${names[moved - 1]} never moved, so that file stays in the new place.`, false);
+    else say(result, disk ? "Every file is back. This works at every moment, because Sorta checks where the files really are." : "Every file is back, because the ticks happened to be right. Try a crash right after a move.", true);
+  };
+  tabsOf(figure, (n) => { figure.classList.toggle("disk", n === 1); restored = false; show(); });
+  stop.addEventListener("input", () => { restored = false; show(); });
+  back.addEventListener("click", () => { restored = true; show(); });
+  show();
+}
+
+{ // The same questions that Sorta asks before an Undo. 4120 is the file it moved.
+  const figure = document.querySelector("#t-undo"), why = figure.querySelector(".why"), acts = Object.fromEntries([...figure.querySelectorAll("[data-do]")].map((el) => [el.dataset.do, el]));
+  const art = ["f0", "f1", "f2"], numbers = [4120, 5377, 6012];
+  let at, over;
+  const inBills = () => at.indexOf("bills");
+  const show = (lines) => {
+    art.forEach((id, n) => put(figure, id, at[n] ? { o: 1, x: { downloads: 17.5, bills: 50, desktop: 82.5 }[at[n]] } : { o: 0 }));
+    // One save and one other invoice are enough to try everything.
+    acts.edit.disabled = over || inBills() !== 0;
+    acts.away.disabled = over || inBills() < 0 || at.includes("desktop");
+    acts.other.disabled = over || inBills() >= 0;
+    acts.undo.disabled = over;
+    why.replaceChildren(...lines.map(([text, kind]) => { const li = document.createElement("li"); say(li, text, kind); return li; }));
+  };
+  const reset = () => { at = ["bills", null, null]; over = false; show([["Sorta remembers that it moved file 4120."]]); };
+  const undo = () => {
+    over = true;
+    const file = inBills();
+    if (file < 0) return show([["Is there an invoice.pdf in Bills? No."], ["You have moved it yourself, so Sorta leaves it where you put it.", true]]);
+    if (file === 0) { at[0] = "downloads"; return show([["Is the file in Bills number 4120? Yes."], ["It’s the file that Sorta moved, so it goes back.", true]]); }
+    const lines = [[`Is the file in Bills number 4120? No, it’s ${numbers[file]}.`]];
+    show([...lines, file === 1 ? ["Your editor replaced the file. Sorta can’t verify the new one, so your edits stay in Bills.", true]
+      : ["Sorta leaves the new invoice in Bills. The one you moved stays on the Desktop.", true]]);
+  };
+  acts.edit.addEventListener("click", () => { at[0] = null; at[1] = "bills"; show([["Your program saved a new file in place of the old one. The invoice now has the number 5377, and 4120 is gone."]]); });
+  acts.away.addEventListener("click", () => { at[inBills()] = "desktop"; show([["The invoice is on the Desktop now. Its number is still the same."]]); });
+  acts.other.addEventListener("click", () => { at[2] = "bills"; show([["There’s an invoice.pdf in Bills again, but it’s a different one, with the number 6012."]]); });
+  acts.undo.addEventListener("click", undo);
+  acts.reset.addEventListener("click", reset);
+  reset();
+}
+</script>
+</body>
+</html>

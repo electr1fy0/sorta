@@ -120,7 +120,7 @@ li::marker { color: var(--soft); }
 .end a:hover { background: #222327; }
 footer { margin-top: clamp(80px, 12vw, 128px); padding-bottom: 40px; font-size: 14px; color: var(--soft); }
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 28px; }
-footer .wrap div { display: flex; gap: 28px; }
+footer .wrap div { display: flex; flex-wrap: wrap; gap: 0 clamp(14px, 4vw, 28px); }
 @media (max-width: 560px) { nav { gap: 20px; } .stage { border-radius: 16px; } }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 header nav a { white-space: nowrap; }
@@ -130,7 +130,7 @@ header nav a { white-space: nowrap; }
 <body>
 <header>
   <a class="brand" href="../"><img src="../assets/icon.svg" alt="">Sorta</a>
-  <nav><a href="../help/">Help</a><a data-umami-event="Open GitHub" href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
+  <nav><a href="../help/">Help</a><a href="../blog/">Blog</a><a data-umami-event="Open GitHub" href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
 </header>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -554,7 +554,7 @@ header nav a { white-space: nowrap; }
 <footer>
   <nav class="wrap" aria-label="More">
     <a href="https://github.com/electr1fy0/sorta/blob/main/LICENSE">MIT License</a>
-    <div><a href="../help/">Help</a><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
+    <div><a href="../help/">Help</a><a href="../blog/">Blog</a><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
   </nav>
 </footer>
 
