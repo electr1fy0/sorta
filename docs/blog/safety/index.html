@@ -20,8 +20,11 @@
 <meta property="og:image:alt" content="The words File safety in Sorta above a blue folder holding a photo and a page.">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context":"https://schema.org","@type":"BlogPosting","headline":"File safety in Sorta","datePublished":"2026-12-30","url":"https://trysorta.app/blog/safety/","image":"https://trysorta.app/assets/blog-preview-1.png"}</script>
+<script defer src="https://cloud.umami.is/script.js" data-website-id="5f7122b0-e217-4c4b-aa9b-a2ddff0d490c" data-domains="trysorta.app"></script>
 <link rel="icon" href="../../assets/icon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="../../assets/touch-icon.png">
+<link rel="preload" href="../../assets/fraunces.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="../../assets/inter.woff2" as="font" type="font/woff2" crossorigin>
 <style>
 @font-face { font-family: Inter; src: url(../../assets/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: Fraunces; src: url(../../assets/fraunces.woff2) format("woff2"); font-display: swap; }
@@ -42,6 +45,7 @@ h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 400; letter-spacing
 h1 { font-size: clamp(42px, 8.5vw, 68px); letter-spacing: -.03em; line-height: 1; }
 footer { margin-top: clamp(80px, 12vw, 128px); padding-bottom: 40px; font-size: 14px; color: var(--soft); }
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 28px; }
+footer .wrap div { display: flex; flex-wrap: wrap; gap: 0 clamp(14px, 4vw, 28px); }
 .title { text-align: center; padding-top: clamp(40px, 8vw, 80px); }
 .title .when { font-size: 14px; color: var(--soft); margin-bottom: 18px; }
 .title .about { font-size: 18px; color: var(--soft); margin: 20px auto 0; text-wrap: balance; }
@@ -184,13 +188,16 @@ article p > b { color: var(--ink); font-weight: 600; }
   .why { min-height: 13em; }
   .acts button { flex: 1 1 auto; }
 }
-@media (prefers-reduced-motion: reduce) { .try * { transition: none !important; } }
+header nav a { white-space: nowrap; }
+@media (max-width: 420px) { header nav { gap: 16px; font-size: 14px; } .brand { font-size: 17px; } }
+@media (max-width: 380px) { header nav { gap: 10px; font-size: 12.5px; } .brand { font-size: 16px; gap: 6px; } .brand img { width: 20px; height: 20px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
 <header class="wrap">
   <a class="brand" href="../../"><img src="../../assets/icon.svg" alt="">Sorta</a>
-  <nav><a href="../../help/">Help</a><a href="../">Blog</a><a href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
+  <nav><a href="../../new/">What's new</a><a href="../../help/">Help</a><a href="../" aria-current="true">Blog</a><a data-umami-event="Open GitHub" href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
 </header>
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><linearGradient id="blue" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#5aa9ff"/><stop offset="1" stop-color="#1f6fe5"/></linearGradient><linearGradient id="dusk" x1="0" y1="0" x2="0" y2="1"><stop stop-color="#38306b"/><stop offset=".55" stop-color="#d9667b"/><stop offset="1" stop-color="#ffc47d"/></linearGradient></svg>
 <main>
@@ -421,7 +428,12 @@ article p > b { color: var(--ink); font-weight: 600; }
 
 </article>
 </main>
-<footer><div class="wrap"><a href="../../">Sorta</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div></footer>
+<footer>
+  <nav class="wrap" aria-label="More">
+    <a href="https://github.com/electr1fy0/sorta/blob/main/LICENSE">MIT License</a>
+    <div><a href="../../new/">What's new</a><a href="../../help/">Help</a><a href="../">Blog</a><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
+  </nav>
+</footer>
 <script>
 const tabsOf = (figure, change) => {
   const tabs = [...figure.querySelectorAll(".tracks button")];

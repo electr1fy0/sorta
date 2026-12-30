@@ -53,7 +53,7 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .brand img { width: 24px; height: 24px; }
 nav { display: flex; gap: 28px; font-size: 15px; color: var(--soft); }
 nav a, footer a { padding-block: 10px; transition: color .15s; }
-nav a:hover, footer a:hover { color: var(--ink); }
+nav a:hover, footer a:hover, nav [aria-current] { color: var(--ink); }
 
 .jump { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; margin-top: 28px; font-size: 13px; color: var(--soft); }
 .jump a { border: 1px solid #ffffff1a; border-radius: 99px; padding: 5px 12px; font-variant-numeric: tabular-nums; }
@@ -125,12 +125,13 @@ footer .wrap div { display: flex; flex-wrap: wrap; gap: 0 clamp(14px, 4vw, 28px)
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
 header nav a { white-space: nowrap; }
 @media (max-width: 420px) { header nav { gap: 16px; font-size: 14px; } .brand { font-size: 17px; } }
+@media (max-width: 380px) { header nav { gap: 10px; font-size: 12.5px; } .brand { font-size: 16px; gap: 6px; } .brand img { width: 20px; height: 20px; } }
 </style>
 </head>
 <body>
 <header>
   <a class="brand" href="../"><img src="../assets/icon.svg" alt="">Sorta</a>
-  <nav><a href="../help/">Help</a><a href="../blog/">Blog</a><a data-umami-event="Open GitHub" href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
+  <nav><a href="./" aria-current="page">What's new</a><a href="../help/">Help</a><a href="../blog/">Blog</a><a data-umami-event="Open GitHub" href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
 </header>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -554,7 +555,7 @@ header nav a { white-space: nowrap; }
 <footer>
   <nav class="wrap" aria-label="More">
     <a href="https://github.com/electr1fy0/sorta/blob/main/LICENSE">MIT License</a>
-    <div><a href="../help/">Help</a><a href="../blog/">Blog</a><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
+    <div><a href="./">What's new</a><a href="../help/">Help</a><a href="../blog/">Blog</a><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
   </nav>
 </footer>
 

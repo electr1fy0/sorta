@@ -48,7 +48,7 @@ header { display: flex; align-items: center; justify-content: space-between; pad
 .brand img { width: 24px; height: 24px; }
 nav { display: flex; gap: 28px; font-size: 15px; color: var(--soft); }
 nav a, footer a { padding-block: 10px; transition: color .15s; }
-nav a:hover, footer a:hover { color: var(--ink); }
+nav a:hover, footer a:hover, nav [aria-current] { color: var(--ink); }
 
 h1, h2 { font-family: Fraunces, Georgia, serif; font-weight: 400; letter-spacing: -.02em; line-height: 1.08; text-wrap: balance; }
 h1 { font-size: clamp(44px, 9vw, 72px); letter-spacing: -.03em; line-height: 1; text-align: center; padding-top: clamp(28px, 7vw, 64px); }
@@ -127,6 +127,7 @@ td { color: var(--soft); }
 .up { position: fixed; right: 16px; bottom: calc(16px + env(safe-area-inset-bottom)); display: none; padding: 10px 18px; font-size: 14px; font-weight: 500; background: #222327; border-radius: 99px; box-shadow: inset 0 0 0 1px #ffffff24, 0 8px 24px #000a; }
 footer { margin-top: clamp(80px, 12vw, 128px); padding-bottom: 40px; font-size: 14px; color: var(--soft); }
 footer .wrap { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 4px 28px; }
+footer .wrap div { display: flex; flex-wrap: wrap; gap: 0 clamp(14px, 4vw, 28px); }
 
 /* Drawn scenes to play with, one at the top of the bigger sections. */
 .play { position: relative; margin-bottom: 36px; padding: 24px 20px 20px; text-align: center; border-radius: 22px; overflow: hidden; background: linear-gradient(var(--from), var(--to)); box-shadow: inset 0 0 0 1px #ffffff12; --from: #14376f; --to: #0b1c3c; }
@@ -263,6 +264,7 @@ article.fold + article:not(.fold) { margin-top: 34px; }
 }
 header nav a { white-space: nowrap; }
 @media (max-width: 420px) { header nav { gap: 16px; font-size: 14px; } .brand { font-size: 17px; } }
+@media (max-width: 380px) { header nav { gap: 10px; font-size: 12.5px; } .brand { font-size: 16px; gap: 6px; } .brand img { width: 20px; height: 20px; } }
 @media (prefers-reduced-motion: reduce) { html { scroll-behavior: auto; } * { transition: none !important; animation: none !important; } }
 </style>
 </head>
@@ -270,7 +272,7 @@ header nav a { white-space: nowrap; }
 <a class="skip" href="#install">Skip to the help</a>
 <header class="wrap">
   <a class="brand" href="../"><img src="../assets/icon.svg" alt="">Sorta</a>
-  <nav><a href="../new/">What's new</a><a href="../blog/">Blog</a><a href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
+  <nav><a href="../new/">What's new</a><a href="./" aria-current="page">Help</a><a href="../blog/">Blog</a><a data-umami-event="Open GitHub" href="https://github.com/electr1fy0/sorta">GitHub</a></nav>
 </header>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -1394,7 +1396,12 @@ rm ~/.local/share/icons/hicolor/scalable/apps/io.github.electr1fy0.sorta.svg</pr
 
 <a class="up" href="#top">Contents</a>
 
-<footer><div class="wrap"><a href="../">Sorta</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div></footer>
+<footer>
+  <nav class="wrap" aria-label="More">
+    <a href="https://github.com/electr1fy0/sorta/blob/main/LICENSE">MIT License</a>
+    <div><a href="../new/">What's new</a><a href="./">Help</a><a href="../blog/">Blog</a><a href="https://github.com/electr1fy0/sorta/releases">Releases</a><a href="https://github.com/electr1fy0/sorta/issues">Report a problem</a></div>
+  </nav>
+</footer>
 
 <script>
 {

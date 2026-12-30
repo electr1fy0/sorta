@@ -52,7 +52,7 @@
 <style>
 @font-face { font-family: Inter; src: url(assets/inter.woff2) format("woff2"); font-weight: 100 900; font-display: swap; }
 @font-face { font-family: Fraunces; src: url(assets/fraunces.woff2) format("woff2"); font-display: swap; }
-:root { color-scheme: dark; --bg: #070708; --panel: #0e0f10; --raised: #17181a; --line: #1f2023; --ink: #f2f2f4; --soft: #94959c; --blue: #4a9bff; }
+:root { color-scheme: dark; --bg: #070708; --panel: #0e0f10; --raised: #17181a; --line: #1f2023; --ink: #f2f2f4; --soft: #a0a1a8; --blue: #4a9bff; }
 * { box-sizing: border-box; min-width: 0; margin: 0; }
 html { overflow-x: clip; }
 body { background: var(--bg); color: var(--ink); font: 16px/1.6 Inter, system-ui, sans-serif; -webkit-font-smoothing: antialiased; overflow-x: clip; }
@@ -608,15 +608,16 @@ footer div { display: flex; flex-wrap: wrap; gap: 0 clamp(14px, 4vw, 28px); }
   nav { gap: 20px; }
 }
 header nav a { white-space: nowrap; }
+@media (max-width: 460px) { #stars:not([hidden]) { display: none; } }
 @media (max-width: 420px) { header nav { gap: 16px; font-size: 14px; } .brand { font-size: 17px; } }
-@media (max-width: 380px) { #stars:not([hidden]) { display: none; } header nav { gap: 12px; } }
-@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; }
+@media (max-width: 380px) { header nav { gap: 10px; font-size: 12.5px; } .brand { font-size: 16px; gap: 6px; } .brand img { width: 20px; height: 20px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
 </style>
 </head>
 <body>
 <header class="wrap">
   <a class="brand" href="./"><img src="assets/icon.svg" alt="">Sorta</a>
-  <nav><a href="new/">What's new</a><a href="help/">Help</a><a class="github" data-umami-event="Open GitHub" href="https://github.com/electr1fy0/sorta">GitHub<span id="stars" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg><b></b></span></a></nav>
+  <nav><a href="new/">What's new</a><a href="help/">Help</a><a href="blog/">Blog</a><a class="github" data-umami-event="Open GitHub" href="https://github.com/electr1fy0/sorta">GitHub<span id="stars" hidden><svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 .25a.75.75 0 0 1 .673.418l1.882 3.815 4.21.612a.75.75 0 0 1 .416 1.279l-3.046 2.97.719 4.192a.751.751 0 0 1-1.088.791L8 12.347l-3.766 1.98a.75.75 0 0 1-1.088-.79l.72-4.194L.818 6.374a.75.75 0 0 1 .416-1.28l4.21-.611L7.327.668A.75.75 0 0 1 8 .25Z"/></svg><b></b></span></a></nav>
 </header>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
